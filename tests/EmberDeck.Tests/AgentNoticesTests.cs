@@ -429,8 +429,8 @@ public sealed class AgentNoticesTests : IDisposable
         using var reader = new StreamReader(client, new UTF8Encoding(false), false, 8192, true);
         await using var writer = new StreamWriter(client, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
         await writer.WriteLineAsync(payload.ToJsonString());
-        if (confirmed) Assert.Equal(ClaudeAdapter.ExternalAccepted, await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
-        return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        if (confirmed) Assert.Equal(ClaudeAdapter.ExternalAccepted, await reader.ReadLineAsync().WaitAsync(Hang.Limit));
+        return await reader.ReadLineAsync().WaitAsync(Hang.Limit);
     }
     private static async Task Observe(string pipe, JsonNode payload)
     {
@@ -439,11 +439,7 @@ public sealed class AgentNoticesTests : IDisposable
         await using var writer = new StreamWriter(client, new UTF8Encoding(false), 8192, true);
         await writer.WriteLineAsync(new JsonObject { ["kind"] = "Hook", ["payload"] = payload }.ToJsonString());
     }
-    private static async Task Until(Func<bool> condition)
-    {
-        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(25);
-        Assert.True(condition());
-    }
+    private static Task Until(Func<bool> condition) => Hang.Until(condition);
     private static async Task<PendingRequest> Open(RequestBroker broker)
     {
         await Until(() => broker.Read().Any(r => !r.Stale));
@@ -649,15 +645,18 @@ public sealed class AgentNoticesTests : IDisposable
     {
         var broker = new RequestBroker(_directory); var center = new NotificationCenter(_directory);
         string observe = PipeName("Observe"), approve = PipeName("Approve"), id = Guid.NewGuid().ToString();
-        using var adapter = new ClaudeAdapter(broker, center, observe, approve) { ExternalApprovalsEnabled = true };
+        var time = new SteppedTime();
+        using var adapter = new ClaudeAdapter(broker, center, observe, approve) { ExternalApprovalsEnabled = true, Time = time };
         if (!external) { adapter.TrackOwnedSession(id, _directory, headless: false); approve = adapter.ApprovalPipe; }
         // Two at the same time. Nobody answers the first one in time: Claude now asks in its own dialog.
         adapter.ExternalWindow = adapter.DecisionWindow = TimeSpan.FromSeconds(2);
         var first = Send(approve, Hook("PermissionRequest", id), confirmed: external);
         await Open(broker);
-        await Task.Delay(200);
+        await Until(() => time.Running == 1); // its own two seconds run
         adapter.ExternalWindow = adapter.DecisionWindow = TimeSpan.FromSeconds(60);
         var second = Send(approve, Hook("PermissionRequest", id, command: "npm publish"), confirmed: external);
+        await Until(() => broker.Read().Length == 2 && time.Running == 2);
+        time.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal("{}", await first);
         var request = await Open(broker);
         await broker.AnswerAsync(request.Key, id, request.ConnectionId, new JsonObject { ["choice"] = "accept" });

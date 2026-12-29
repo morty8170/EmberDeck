@@ -78,6 +78,25 @@ public sealed class HighlightCurveTests
     }
 
     [Fact]
+    public void A_green_and_a_blue_light_go_by_their_own_channel()
+    {
+        var picture = Colours(HdrPicture.ToSrgb(Halves((5, 5, 5), (0, 2, 1), (1, 0, 2)), 3, 1, 1));
+        var y = new HighlightCurve(5).At(2);
+        int full = HighlightCurve.Srgb(y), half = HighlightCurve.Srgb(y / 2);
+        void Near(int wanted, int is_) => Assert.InRange(is_, wanted - 1, wanted + 1);
+        Assert.Equal(0, picture[1].R); Near(full, picture[1].G); Near(half, picture[1].B);
+        Near(half, picture[2].R); Assert.Equal(0, picture[2].G); Near(full, picture[2].B);
+    }
+
+    [Fact]
+    public void White_that_is_a_hair_too_bright_is_no_light()
+    {
+        // A screen never meets white exactly: a whole page of 1.01 stays white, one of 1.03 is made of lights.
+        Assert.All(Colours(HdrPicture.ToSrgb(Halves([.. Enumerable.Repeat((1.01f, 1.01f, 1.01f), 100)]), 10, 10, 1)), c => Assert.Equal((255, 255, 255), c));
+        Assert.All(Colours(HdrPicture.ToSrgb(Halves([.. Enumerable.Repeat((1.03f, 1.03f, 1.03f), 99), (2f, 2f, 2f)]), 10, 10, 1)).Take(99), c => Assert.InRange(c.R, 230, 250));
+    }
+
+    [Fact]
     public void Broken_values_of_a_driver_give_a_picture_and_no_error()
     {
         var picture = Colours(HdrPicture.ToSrgb(Halves((float.NaN, 1, float.NegativeInfinity), (float.PositiveInfinity, 0, 0)), 2, 1, 1));

@@ -359,7 +359,7 @@ public sealed class UsageModeTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        Assert.True(thread.Join(Hang.Limit));
         if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
     }
     /// <summary>On top without ever taking the focus. From a program in the background Windows refuses to put a window on top
@@ -473,7 +473,7 @@ public sealed class UsageModeTests
         // The close starts it (overlapping the flush) and waits for it without holding the UI thread; the end removes every
         // session with its leases before the services go, and never blocks.
         Assert.Contains("BeginRemoteStop(); // the devices get their bye while the interface saves", main, StringComparison.Ordinal);
-        Assert.Contains("private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }", main, StringComparison.Ordinal);
+        Assert.Contains("private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); await CaptureStoppedAsync(); if (!_closed) Close(); }", main, StringComparison.Ordinal);
         Assert.Contains("EndRemote(); // every session gets bye \"stopped\" and is removed with its leases before the services below go", main, StringComparison.Ordinal);
         var end = main[main.IndexOf("private void EndRemote()", StringComparison.Ordinal)..];
         end = end[..end.IndexOf("\n    }", StringComparison.Ordinal)];

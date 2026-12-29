@@ -42,6 +42,34 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.False(File.Exists(ChoiceFile));
     }
 
+    /// <summary>The card and the settings say why nothing is received before anybody sends something. Looking makes no folder:
+    /// it stays away until the first file comes.</summary>
+    [Fact]
+    public void Whether_it_takes_files_can_be_asked_without_making_it()
+    {
+        Assert.Equal(RemoteFolderState.Missing, Folder().Now());
+        var downloads = Make("Downloads");
+        Assert.Equal(RemoteFolderState.Fine, Folder().Now());
+        _below = [downloads];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Now());
+        _below = [];
+        _rulesReadable = false;
+        Assert.Equal(RemoteFolderState.Unknown, Folder().Now());
+        _rulesReadable = true;
+        Assert.False(Directory.Exists(Standard));
+        // The same answers as for a file, once it is there or another one was chosen.
+        Make("Downloads/EmberDeck");
+        File.WriteAllText(Path.Combine(Standard, "Setup.exe"), "x");
+        Assert.Equal(RemoteFolderState.Programs, Folder().Now());
+        var own = Make("Fotos");
+        Folder().Choose(own);
+        Assert.Equal(RemoteFolderState.Fine, Folder().Now());
+        Assert.Equal(RemoteFolderState.NoMark, Folder(path => RemoteUploadDisk.Look(path) is { } facts ? facts with { KeepsMarks = false } : null).Now());
+        Directory.Delete(own);
+        Assert.Equal(RemoteFolderState.Missing, Folder().Now());
+        Assert.False(Directory.Exists(own));
+    }
+
     [Fact]
     public void A_choice_is_kept_in_the_hosts_own_file_and_can_be_taken_back()
     {
@@ -133,7 +161,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [Fact]
     public void A_folder_that_holds_a_program_is_refused_as_a_choice_only()
     {
-        foreach (var ending in "exe com scr dll ocx cpl msi bat cmd ps1 psm1 vbs js wsf hta py ahk".Split(' '))
+        foreach (var ending in "exe com scr dll ocx cpl msi bat cmd ps1 psm1 vbs js wsf hta py ahk jar pyw pyz mjs cjs jse vbe rb pl php lua sh r tcl".Split(' '))
         {
             var folder = Make("mit-" + ending);
             File.WriteAllText(Path.Combine(folder, "A." + ending.ToUpperInvariant()), "");
@@ -141,6 +169,8 @@ public sealed class RemoteUploadFolderTests : IDisposable
         }
         var own = Make("Fotos");
         File.WriteAllText(Path.Combine(own, "a.jpg"), "");
+        // Television recordings are called like that, too.
+        File.WriteAllText(Path.Combine(own, "Film.ts"), "");
         File.WriteAllText(Path.Combine(Make("Fotos/unter"), "a.exe"), "");
         Assert.Equal(RemoteFolderState.Fine, Folder().Choose(own));
         // A received program does not stop receiving.
@@ -489,6 +519,9 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("C:\\Empfang\\los.mjs")]
     [InlineData("-File C:\\Bilder\\a.py C:\\Empfang\\los.pyw")]
     [InlineData("/c \"\"%SystemDrive%\\Empfang\\los.bat\"\"")]
+    [InlineData("-javaagent:C:\\Empfang\\agent.jar=8080:config.yaml")]
+    [InlineData("--import=file:///C:/Empfang/x.mjs")]
+    [InlineData("--import=file:///C:/%45mpfang/x.mjs")]
     public void A_script_in_the_arguments_of_a_program_counts(string arguments)
     {
         var profile = new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = arguments }) };
@@ -508,12 +541,78 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("\"..\\Mit Leerzeichen\\..\\Basis\\Empfang\\los.py\" --x", "C:\\Anderswo")]
     [InlineData("\"..\\O'Neil\\..\\Basis\\Empfang\\los.py\"", "C:\\Anderswo")]
     [InlineData("-x a.txt \"Empfang\\los.py\"", null)]
+    // Several in one word: a class path, commands one after the other, a list, a block.
+    [InlineData("-cp lib\\a.jar;Empfang\\b.jar", "C:\\Basis")]
+    [InlineData("-cp \"Mit Leerzeichen\\a.jar;Empfang\\b.jar\"", "C:\\Basis")]
+    [InlineData("-cp C:\\Java\\a.jar;Empfang\\b.jar", "C:\\Basis")]
+    [InlineData("--module-path=lib;--script=Empfang\\los.js", "C:\\Basis")]
+    [InlineData("-Command \"cd x;.\\Empfang\\los.ps1\"", "C:\\Basis")]
+    [InlineData("-Command \"if(1){.\\Empfang\\los.ps1}\"", "C:\\Basis")]
+    [InlineData("-Command \"a|.\\Empfang\\los.ps1|b\"", "C:\\Basis")]
+    [InlineData("/c cd x&Empfang\\los.bat&exit", "C:\\Basis")]
+    [InlineData("a.py,Empfang\\los.py,b.py", "C:\\Basis")]
+    [InlineData("$(Empfang\\los.ps1)", "C:\\Basis")]
+    // An option and what belongs to it, on either side of the path.
+    [InlineData("-javaagent:Empfang\\agent.jar=8080:config.yaml -jar app.jar", "C:\\Basis")]
+    [InlineData("--import=file:Empfang/x.mjs", "C:\\Basis")]
+    [InlineData("--import file:./Empfang/x.mjs", "C:\\Basis")]
+    [InlineData("--a=b=Empfang\\los.py", "C:\\Basis")]
+    [InlineData("-x:y:Empfang\\los.py:z", "C:\\Basis")]
+    [InlineData("--import=file:%45mpfang/x.mjs", "C:\\Basis")]
     public void A_script_named_from_the_start_folder_counts(string arguments, string? start)
     {
         var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
         if (start != null) shortcut["workingDirectory"] = start;
         File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
         Assert.Contains("C:\\Basis\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A script counts like a program wherever a profile names its path.</summary>
+    [Theory]
+    [InlineData("C:\\Empfang\\los.jar")]
+    [InlineData("C:\\Empfang\\los.mjs")]
+    [InlineData("C:\\Empfang\\los.pyw")]
+    public void The_path_of_a_script_anywhere_in_a_profile_counts(string path)
+    {
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["later"] = new JsonObject { ["runs"] = path } }.ToJsonString());
+        Assert.Contains("C:\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A folder may be called like this as well, so the word as it stands still counts.</summary>
+    [Theory]
+    [InlineData("-File .\\a;b\\los.ps1", "C:\\Basis\\a;b")]
+    [InlineData("\"R & D\\los.py\"", "C:\\Basis\\R & D")]
+    [InlineData("Neu(1)\\los.py", "C:\\Basis\\Neu(1)")]
+    public void A_folder_whose_name_holds_one_of_these_characters_counts_too(string arguments, string folder)
+    {
+        var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
+        Assert.Contains(folder, Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A page opened with an encoded address: its percent signs name no variable, however many they are.</summary>
+    [Fact]
+    public void A_long_web_address_in_a_shortcut_does_not_stop_receiving()
+    {
+        var address = "--app=https://example.com/explore?left=" + string.Concat(Enumerable.Repeat("%7B%22a", 1_000));
+        var shortcuts = new JsonArray([.. Enumerable.Range(0, 20).Select(_ => new JsonObject { ["type"] = "app", ["target"] = "C:\\Browser\\b.exe", ["arguments"] = address + " %SystemDrive%\\Empfang\\los.py" })]);
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = shortcuts }.ToJsonString());
+        var watch = Stopwatch.StartNew();
+        Assert.Contains(Environment.GetEnvironmentVariable("SystemDrive") + "\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>LauncherService lets Windows put the variables in; a difference would be a way around the rules.</summary>
+    [Fact]
+    public void Variables_are_put_in_as_windows_does()
+    {
+        var random = new Random(36);
+        string[] parts = ["%", "%", "%", "SystemDrive", "systemdrive", "OS", "os", " ", "a", "\\", "=", ":", "ß", "%SystemRoot%", "%%"];
+        for (var i = 0; i < 20_000; i++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(1, 14)).Select(_ => parts[random.Next(parts.Length)]));
+            Assert.Equal((text, Environment.ExpandEnvironmentVariables(text)), (text, RemoteFolderSources.Expanded(text, new())));
+        }
     }
 
     /// <summary>What Windows cannot open for another program's sake: EmberDeck's own saving swaps the file, and a reader that
@@ -538,10 +637,19 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("variables", "profile.json")]
     [InlineData("programs", "profile.json")]
     [InlineData("broken characters", "profile.json")]
+    [InlineData("one name again and again", "profile.json")]
     public void A_foreign_profile_cannot_fill_the_memory(string kind, string name)
     {
-        // As long as Windows lets one be; six characters of a profile stand for it.
+        // As long as Windows lets one be; six characters of a profile stand for it. Only for this case: every program a later
+        // test starts would inherit it.
+        if (kind != "variables") { Foreign(kind, name); return; }
         Environment.SetEnvironmentVariable("ED_LG", new string('x', 30_000));
+        try { Foreign(kind, name); }
+        finally { Environment.SetEnvironmentVariable("ED_LG", null); }
+    }
+
+    private void Foreign(string kind, string name)
+    {
         string Many(string text, int length) => string.Concat(Enumerable.Repeat(text, length / text.Length));
         string[] arguments = kind switch
         {
@@ -556,16 +664,19 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Make("profiles");
         var json = new JsonObject { ["version"] = 1, ["layouts"] = new JsonObject(), ["steps"] = new JsonArray([.. steps]) }.ToJsonString();
         if (kind == "broken characters") json = json[..^1] + ",\"x\":[" + Many("\"\\ud83d\",", 1_000_000) + "0]}";
+        // No reader of EmberDeck keeps a name twice; such a file can only be put there by hand. It starts nothing, so it refuses nothing.
+        var again = kind == "one name again and again";
+        if (again) json = json[..^1] + ",\"x\":{" + Many("\"arguments\":\"\",", 1_200_000) + "\"target\":\"C:\\\\Empfang\\\\a.exe\"}}";
         File.WriteAllText(Path.Combine(_root, name), json);
         var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
         var before = GC.GetAllocatedBytesForCurrentThread();
         var watch = Stopwatch.StartNew();
-        Assert.Null(sources.Read());
+        Assert.Equal(again, sources.Read() != null);
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000);
         // Not read again each time.
         watch.Restart();
-        Assert.Null(sources.Read());
+        Assert.Equal(again, sources.Read() != null);
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
     }
 

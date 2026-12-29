@@ -53,6 +53,7 @@ import { openHardwareDetail } from "./widgets/hardware/detailTarget";
 import { PanelDialogs } from "./shell/PanelDialogs";
 import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
+import { useCaptureTrouble } from "./capture/shotAnswer";
 import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { overWallpaper } from "./shell/theme";
 import { useThemeVars } from "./shell/useThemeVars";
@@ -108,6 +109,8 @@ const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboar
 });
 // The one-time question about the anonymous usage numbers (usage/ConsentDialog.tsx): only when the host says it is due,
 // on the PC only. While it loads nothing shows; it draws its own dialog frame.
+// A phone's notification as a message on the deck, and the sheet with their whole texts: only here on the PC.
+const PhoneDesk = lazyPart(notOnPhone("phone/PhoneDesk.tsx", () => import("./phone/PhoneDesk").then((m) => m.PhoneDesk)));
 const ConsentDialog = lazyPart(notOnPhone("usage/ConsentDialog.tsx", () => import("./usage/ConsentDialog").then((m) => m.ConsentDialog)));
 // "Neu in EmberDeck" once after an update: the large card over the deck (onboarding/NewsSpotlight.tsx), the PC only.
 /** The tour's card and spotlight, once a tour is started or continued. */
@@ -482,6 +485,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode });
+  useCaptureTrouble();
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts); with the usage "devices"
   // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.
@@ -737,6 +741,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           }}
         />
       )}
+      {/* What a phone sent stays on this PC: its message and its sheet too. */}
+      {!device && ready && <PhoneDesk quiet={profile.settings.dnd || gameRunning} waits={!!popup} />}
       {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
       {!device && <>
       {tour.hint === "tour" && !tour.tourRun && !hintAside && <TourOfferCard usage={center.usage} onDecline={tour.declineTour} onStart={() => tour.startTour(firstTourFor(center.usage))} />}

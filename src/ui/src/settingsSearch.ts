@@ -100,6 +100,9 @@ export const settingIndex: SettingEntry[] = [
   { tab: "pages", label: msg("Langsam wandern"), words: "Standby wandern Drift OLED Einbrennen burn-in bewegen Pixelverschiebung pixel shift" },
   { tab: "shortcuts", label: msg("Shortcuts"), words: "Programme Ordner Webseiten Verknüpfung starten programs folders websites links" },
   { tab: "hotkeys", label: msg("Tastenkürzel"), words: "Hotkey Tasten global keyboard keys", keys: ["hotkeys"] },
+  { tab: "capture", label: msg("Gleich kopieren"), words: "Aufnahme Screenshot Bildschirmfoto Zwischenablage einfügen clipboard copy paste capture record" },
+  { tab: "capture", label: msg("Speicherort"), words: "Aufnahme Screenshot Bildschirmfoto Ordner speichern Aufzeichnung folder save location capture" },
+  { tab: "capture", label: msg("Letzte Aufnahmen ansehen"), words: "Screenshot Bildschirmfoto aufnehmen Galerie recent captures" },
   { tab: "hotkeys", label: msg("Tastenkürzel aktiv"), words: "Hotkey einschalten ausschalten AltGr" },
   { tab: "weather", label: msg("Wetter"), words: "Dein Wetter your weather Ort Standort Einheit Celsius Fahrenheit location place city unit", keys: ["weather"] },
   { tab: "automation", label: msg("Ansicht automatisch wechseln"), words: "automatisch Der passende Modus the right mode Gaming Medien Standby wechseln", keys: ["autoMode"] },
@@ -181,6 +184,7 @@ export const settingIndex: SettingEntry[] = [
   { widget: "news", label: msg("Nur Ungelesenes"), words: "News Feed RSS Nachrichten" },
   { widget: "markets", label: msg("Zeitraum des Verlaufs"), words: "Kurse Aktien Krypto Währung Kurswarnung currency price alert" },
   { widget: "friends", label: msg("Zeigen"), words: "Steam Freunde online im Spiel" },
+  { widget: "phone", label: msg("Ordner für Empfangenes"), words: "Handy iPhone Android Fotos Bilder Dateien empfangen Downloads Zielordner phone photos files received folder" },
   { widget: "notes", label: msg("Linien wie auf Papier"), words: "Notizen Schrift Papier" },
   { widget: "checklist", label: msg("Erledigte Aufgaben anzeigen"), words: "Checkliste Aufgaben Fortschritt" },
 ];

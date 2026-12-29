@@ -30,6 +30,7 @@ import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, focus, getByRole, key, queryByRole, render, settle } from "../test/dom";
 import { Setup } from "./Setup";
 import { firstRunProfile } from "./state";
+import { soon } from "../test/soon";
 
 const primary = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1 } as Monitor;
 const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
@@ -390,7 +391,7 @@ describe("the way of each choice", () => {
     expect(text()).not.toContain("Android");
     await click(back()!);
     expect(title()).toBe("Gerät koppeln");
-    await vi.waitFor(() => expect(calls("remote.pair.cancel")).toHaveLength(1));
+    await soon(() => expect(calls("remote.pair.cancel")).toHaveLength(1));
     await click(getByRole("button", /^Android-Tablet/));
     expect(onboarding()).toMatchObject({ step: "usb", remoteDevice: "android-tablet" });
     expect(title()).toBe("USB\u2011Debugging einschalten");
@@ -532,7 +533,7 @@ describe("Es klappt nicht?", () => {
     answers["remote.status"] = blocked();
     await render(setup());
     await click(getByRole("button", "Es klappt nicht?"));
-    await vi.waitFor(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
+    await soon(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
     const dialog = getByRole("dialog", "Fehlerhilfe");
     expect(dialog.dataset).toMatchObject({ device: "iphone", via: "wlan", backdrop: "setup-backdrop" });
     await click(getByRole("button", "Schließen", dialog));
@@ -554,7 +555,7 @@ describe("Es klappt nicht?", () => {
       setDeck(step, { remoteDevice: kind });
       await render(setup());
       await click(getByRole("button", "Es klappt nicht?"));
-      await vi.waitFor(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
+      await soon(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
       expect(getByRole("dialog", "Fehlerhilfe").dataset, kind).toMatchObject({ ...about, backdrop: "setup-backdrop" });
       cleanup();
     }
@@ -565,7 +566,7 @@ describe("Es klappt nicht?", () => {
     answers["remote.status"] = blocked();
     await render(setup());
     await click(getByRole("button", "Es klappt nicht?"));
-    await vi.waitFor(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
+    await soon(() => expect(queryByRole("dialog", "Fehlerhilfe")).not.toBeNull());
     await click(getByRole("button", "Über das Kabel"));
     expect(onboarding()).toMatchObject({ step: "usb", remoteDevice: "android" });
     expect(title()).toBe("USB\u2011Debugging einschalten");

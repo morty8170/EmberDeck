@@ -38,6 +38,7 @@ import { useSetupRerun } from "./shell/useTour";
 import { emptySnapshot } from "./snapshotStore";
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, key, queryByRole, render, settle } from "./test/dom";
+import { soon } from "./test/soon";
 
 const day = 86_400_000;
 const title = "Neu: EmberDeck auf Handy oder Tablet";
@@ -293,7 +294,7 @@ describe("the answers", () => {
     const finishSetup = async (finished: ReturnType<typeof vi.fn<(offerTour: boolean) => void>>) => {
       await toStep("summary");
       await click(getByRole("button", "Übernehmen"));
-      await vi.waitFor(() => expect(finished).toHaveBeenCalled());
+      await soon(() => expect(finished).toHaveBeenCalled());
     };
 
     it("setup starts phone path with backup and cancel restores", async () => {
@@ -330,7 +331,7 @@ describe("the answers", () => {
       expect(pc).toEqual({ usage: "both", enabled: true });
       // "Abbrechen" puts everything back: the profile, the PC's usage and remote access, and the card stays answered.
       await click(getByRole("button", "Abbrechen"));
-      await vi.waitFor(() => expect(pc).toEqual({ usage: "panel", enabled: false }));
+      await soon(() => expect(pc).toEqual({ usage: "panel", enabled: false }));
       expect(fakeDeck.actions.replace).toHaveBeenCalled();
       expect(fakeDeck.profile.layouts).toEqual(before.layouts);
       expect(onboarding()).toMatchObject({ setup: "done", remoteOffer: { done: true } });
@@ -359,7 +360,7 @@ describe("the answers", () => {
       await render(<Flow />);
       expect(onboarding()?.step).toBe("network");
       await click(getByRole("button", "Abbrechen"));
-      await vi.waitFor(() => expect(pc).toEqual({ usage: "panel", enabled: false }));
+      await soon(() => expect(pc).toEqual({ usage: "panel", enabled: false }));
       expect(calls("remote.usage")).toEqual([{ usage: "panel" }]);
       expect(calls("remote.configure")).toEqual([{ enabled: false }]);
       expect(onboarding()).toMatchObject({ setup: "done", remoteOffer: { done: true } });
@@ -433,7 +434,7 @@ describe("the answers", () => {
       expect(fakeDeck.profile.deviceLayouts).toHaveLength(1);
       const layout = fakeDeck.profile.deviceLayouts![0];
       expect(layout).toMatchObject({ mode: "custom", form: "phone", name: "Testgerät" });
-      await vi.waitFor(() => expect(calls("remote.device.set")).toEqual([{ id: "dev-1", layoutId: layout.id }]));
+      await soon(() => expect(calls("remote.device.set")).toEqual([{ id: "dev-1", layoutId: layout.id }]));
     });
 
     it("starts with phone or tablet for a window user", async () => {
@@ -457,6 +458,9 @@ describe("its place among the cards", () => {
     // Its tour: still no card.
     await click(getByRole("button", "Neuheiten zeigen"));
     expect(document.querySelector(".tour")).not.toBeNull();
+    expect(card()).toBeNull();
+    // Its own card comes once the first step's control is there: that lies in a part of the settings that loads when first needed.
+    await soon(() => expect(queryByRole("button", "Tour beenden")).not.toBeNull());
     expect(card()).toBeNull();
     await click(getByRole("button", "Tour beenden"));
     expect(document.querySelector(".tour")).toBeNull();

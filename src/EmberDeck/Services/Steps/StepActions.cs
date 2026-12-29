@@ -13,7 +13,7 @@ public interface IStepHdr
     Task SetAsync(string monitor, string value, Action still, CancellationToken cancel);
 }
 
-/// <summary>Taking a screenshot or saving the last seconds for the step "capture"; the capture lane brings the real one.</summary>
+/// <summary>Taking a screenshot or saving the last seconds for the step "capture" (<see cref="Capture.CaptureStep"/>).</summary>
 public interface IStepCapture
 {
     /// <summary>Why it cannot be done (a host text), or null. Reads only.</summary>
@@ -24,7 +24,7 @@ public interface IStepCapture
     Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel);
 }
 
-/// <summary>Until that lane is merged: said before anything runs.</summary>
+/// <summary>Where there are no captures: said before anything runs.</summary>
 public sealed class StepNotThereYet : IStepCapture
 {
     public string? Unavailable(string target) => StepTable.NotThereYet;

@@ -20,12 +20,12 @@ public sealed class CaptureLibraryTests : IDisposable
     private string Preview(string id, string more = "") => Path.Combine(_folders.Data, "captures", id + more + ".jpg");
 
     /// <summary>A finished screenshot on the disk and in the list.</summary>
-    private string Shot(CaptureLibrary library, int n, int width = 800, int height = 400, bool black = false)
+    private string Shot(CaptureLibrary library, int n, int width = 800, int height = 400, bool black = false, bool byDevice = false)
     {
         var picture = FakeEngine.Plain(width, height, 200, 120, 40);
         var path = Path.Combine(_folders.Pictures, $"Screenshot {n}.png");
         File.WriteAllBytes(path, CaptureImages.Png(picture));
-        library.Add(Id(n), CaptureKind.Shot, path, At.AddMinutes(n), width, height, null, black, CaptureImages.Jpeg(picture, 640, 85));
+        library.Add(Id(n), CaptureKind.Shot, path, At.AddMinutes(n), width, height, null, black, CaptureImages.Jpeg(picture, 640, 85), byDevice);
         library.AddLarge(Id(n), CaptureImages.Jpeg(picture, 1920, 88));
         return path;
     }
@@ -329,6 +329,41 @@ public sealed class CaptureLibraryTests : IDisposable
         }
         Assert.Equal([Id(2), Id(1)], library.List().Select(i => i.Id));
         Assert.Equal([Id(2), Id(1)], Library().List().Select(i => i.Id));
+    }
+
+    [Fact]
+    public void Nothing_is_written_over_a_list_that_has_not_been_read_even_if_it_is_free_again()
+    {
+        Shot(Library(), 1);
+        var file = Path.Combine(_folders.Data, "captures.json");
+        var written = new List<string>();
+        CaptureLibrary library;
+        using (var held = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            // It becomes free between the reading that failed and the writing: a writer that does not care would get through.
+            library = Library(write: (_, text) => written.Add(text), draw: (path, jpeg) => { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, jpeg); });
+            Shot(library, 2);
+            Assert.Empty(written);
+        }
+        Assert.Equal([Id(2), Id(1)], library.List().Select(i => i.Id));
+        Assert.Contains(Id(1), Assert.Single(written)); // now it is written, with the earlier one in it
+    }
+
+    [Fact]
+    public void Captures_of_a_device_make_room_for_each_other_and_not_the_persons()
+    {
+        var library = Library();
+        foreach (var n in Enumerable.Range(1, 24)) Shot(library, n, 40, 20);
+        foreach (var n in Enumerable.Range(25, 24)) Shot(library, n, 40, 20, byDevice: true);
+        // Only the first of the device's needed a place of the person's.
+        Assert.Equal([Id(48), .. Enumerable.Range(2, 23).Reverse().Select(Id)], library.List().Select(i => i.Id));
+        // Also after a restart, and the person's own captures go by age as before.
+        library = Library();
+        Shot(library, 49, 40, 20, byDevice: true);
+        Assert.Equal([Id(49), .. Enumerable.Range(2, 23).Reverse().Select(Id)], library.List().Select(i => i.Id));
+        Shot(library, 50, 40, 20);
+        Assert.Equal([Id(50), Id(49), .. Enumerable.Range(3, 22).Reverse().Select(Id)], library.List().Select(i => i.Id));
+        Assert.DoesNotContain("evice", library.List()[1].ToString()); // the outside does not learn who asked
     }
 
     [Fact]

@@ -39,7 +39,7 @@ public static class RunMarker
     private static Run? _run;
     private static bool _sessionEnding;
     /// <summary>Sets the marker again when the announced end did not come (see SessionEnding).</summary>
-    private static System.Threading.Timer? _rearm;
+    private static ITimer? _rearm;
     /// <summary>How long an announced session end may take before EmberDeck counts it as cancelled.</summary>
     internal static readonly TimeSpan RearmAfter = TimeSpan.FromSeconds(60);
 
@@ -56,16 +56,16 @@ public static class RunMarker
     /// cancel reaches EmberDeck (WPF asks on its own window, which hears no WM_ENDSESSION false): without
     /// <see cref="SessionEnded"/> within <see cref="RearmAfter"/> the marker is set again.</summary>
     public static void SessionEnding() => SessionEnding(RearmAfter);
-    internal static void SessionEnding(TimeSpan rearmAfter)
+    internal static void SessionEnding(TimeSpan rearmAfter, TimeProvider? time = null)
     {
         lock (Gate)
         {
             if (_run == null || _sessionEnding) return;
             _sessionEnding = true;
             _rearm?.Dispose();
-            System.Threading.Timer? timer = null;
+            ITimer? timer = null;
             // The callback waits for this lock, so it always sees its own timer; an older one does nothing.
-            timer = _rearm = new System.Threading.Timer(_ => { lock (Gate) if (_rearm == timer) SessionContinues(); }, null, rearmAfter, Timeout.InfiniteTimeSpan);
+            timer = _rearm = (time ?? TimeProvider.System).CreateTimer(_ => { lock (Gate) if (_rearm == timer) SessionContinues(); }, null, rearmAfter, Timeout.InfiniteTimeSpan);
             try { File.Delete(MarkerPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
         }

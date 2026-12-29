@@ -67,7 +67,6 @@ export const enSteps: Record<string, string> = {
   "Claude Code eine Aufgabe geben": "Give Claude Code a task",
   "Codex eine Aufgabe geben": "Give Codex a task",
   "Kurz warten": "Wait a moment",
-  "Kopieren": "Copy",
   "Einfügen": "Paste",
   "Ausschneiden": "Cut",
   "Alles auswählen": "Select all",

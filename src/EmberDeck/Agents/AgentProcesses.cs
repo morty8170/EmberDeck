@@ -61,12 +61,14 @@ internal static class AgentSchedule
 
 /// <summary>Bundles bursts of signals (agent "Changed" events while text streams in, Home Assistant control changes)
 /// into at most one action per interval: the first signal is handled at once, the ones that follow within the interval
-/// once at its end.</summary>
-internal sealed class Coalescer(TimeSpan interval, Action action)
+/// once at its end. The interval counts the time that really passes: a PC clock set back would otherwise hold every
+/// update back for as long as it was set back.</summary>
+internal sealed class Coalescer(TimeSpan interval, Action action, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _gate = new();
     private bool _queued;
-    private DateTimeOffset _last = DateTimeOffset.MinValue;
+    private long? _last;
     public void Signal()
     {
         TimeSpan wait;
@@ -74,14 +76,19 @@ internal sealed class Coalescer(TimeSpan interval, Action action)
         {
             if (_queued) return;
             _queued = true;
-            wait = _last + interval - DateTimeOffset.UtcNow;
+            wait = _last is { } last ? interval - _time.GetElapsedTime(last) : TimeSpan.Zero;
         }
         if (wait <= TimeSpan.Zero) Run();
-        else _ = Task.Delay(wait).ContinueWith(_ => Run(), TaskScheduler.Default);
+        else _ = RunLaterAsync(wait);
+    }
+    private async Task RunLaterAsync(TimeSpan wait)
+    {
+        await Task.Delay(wait, _time).ConfigureAwait(false);
+        Run();
     }
     private void Run()
     {
-        lock (_gate) { _queued = false; _last = DateTimeOffset.UtcNow; }
+        lock (_gate) { _queued = false; _last = _time.GetTimestamp(); }
         action();
     }
 }

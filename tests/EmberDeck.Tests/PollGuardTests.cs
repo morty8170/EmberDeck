@@ -46,9 +46,8 @@ public sealed class PollGuardTests
         Assert.Equal(3, reads.Count);
     }
 
-    private static JsonObject[] Lines(string area) => File.Exists(AppPaths.FilePath("emberdeck.log"))
-        ? File.ReadAllLines(AppPaths.FilePath("emberdeck.log")).Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray()
-        : [];
+    private static JsonObject[] Lines(string area) => TestDataFolder.LogLines()
+        .Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray();
     private static string Part() => "test" + Guid.NewGuid().ToString("N")[..8];
 
     [Fact]

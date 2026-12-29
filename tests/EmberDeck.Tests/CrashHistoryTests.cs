@@ -277,13 +277,21 @@ public sealed class CrashHistoryTests
     }
 
     [Fact]
-    public void Reading_the_real_logs_never_throws_and_stays_within_its_limit()
+    public async Task Reading_the_real_logs_never_throws_and_stays_within_its_limit()
     {
         // Without admin rights both logs are readable; a refused one simply reads as nothing.
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         var facts = CrashHistory.Read(DateTimeOffset.UtcNow.AddHours(-1));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3));
         Assert.True(facts.AppCrashes >= 0 && facts.AppHangs >= 0 && facts.RuntimeErrors >= 0);
+
+        // A log that never answers: the read gives up and reports nothing while the log still hangs.
+        Assert.Equal(TimeSpan.FromSeconds(2), CrashHistory.Limit);
+        using var hanging = new ManualResetEventSlim();
+        try
+        {
+            var given = await Task.Run(() => CrashHistory.Read(At, (_, _, _) => { hanging.Wait(); return [AppError(At.AddMinutes(5))]; })).WaitAsync(Hang.Limit);
+            Assert.Equal(CrashHistory.Empty(given.LastRunUnclean), given);
+        }
+        finally { hanging.Set(); }
     }
 
     // ---------- HangWatchdog: decisions on a simulated clock (ms) ----------

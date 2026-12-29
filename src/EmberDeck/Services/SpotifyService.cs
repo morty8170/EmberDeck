@@ -25,15 +25,16 @@ public sealed partial class SpotifyService : IDisposable
     private readonly string _configPath;
     /// <summary>Opens the sign-in page in the browser; tests replace it.</summary>
     private readonly Action<string> _openBrowser;
-    private readonly TimeSpan _waitingAfter;
+    private readonly TimeProvider _time;
 
     public SpotifyService() : this(null) { }
     /// <param name="configPath">Tests: a settings file of their own instead of the person's.</param>
-    internal SpotifyService(string? configPath, Action<string>? openBrowser = null, TimeSpan? waitingAfter = null)
+    /// <param name="time">Tests: the timer of <see cref="WaitingAfter"/>.</param>
+    internal SpotifyService(string? configPath, Action<string>? openBrowser = null, TimeProvider? time = null)
     {
         _configPath = configPath ?? AppPaths.FilePath("spotify.json");
         _openBrowser = openBrowser ?? (url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
-        _waitingAfter = waitingAfter ?? WaitingAfter;
+        _time = time ?? TimeProvider.System;
     }
     private readonly Dictionary<string, string?> _covers = [];
     /// <summary>Endpoints Spotify asked to leave alone (HTTP 429) and until when. Asking again during the pause can
@@ -222,7 +223,7 @@ public sealed partial class SpotifyService : IDisposable
             _openBrowser(url);
             // No answer after WaitingAfter: the settings name what Spotify's own page usually says and how to fix it.
             var waitToken = cancel.Token;
-            _ = Task.Delay(_waitingAfter, waitToken).ContinueWith(task => { if (!task.IsCanceled && ReferenceEquals(_signIn, cancel)) _waiting = true; }, TaskScheduler.Default);
+            _ = Task.Delay(WaitingAfter, _time, waitToken).ContinueWith(task => { if (!task.IsCanceled && ReferenceEquals(_signIn, cancel)) _waiting = true; }, TaskScheduler.Default);
             string? code = null, error = null;
             while (code == null && error == null)
             {

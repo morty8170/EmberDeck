@@ -89,7 +89,7 @@ public sealed class PhotoService
     {
         var kept = false;
         var count = Pictures(folder, out _, except: Private(folder, () => kept = true)).Count;
-        if (count == 0 && kept) throw new InvalidDataException("In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.");
+        if (count == 0 && kept) throw new InvalidDataException("In diesem Ordner liegen nur Screenshots. Wähle dafür genau ihren Ordner.");
         if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
         return count;
     }

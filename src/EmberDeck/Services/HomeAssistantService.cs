@@ -147,7 +147,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     }
 
     // ---------- Controls (switch widget) and calendar ----------
-    private static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script", "cover", "climate", "media_player"];
+    internal static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script", "cover", "climate", "media_player"];
     private readonly object _controlsGate = new();
     private readonly SortedDictionary<string, JsonObject> _controls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _excludedControls = new(StringComparer.Ordinal);
@@ -178,9 +178,11 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     /// <summary>The first change reaches the interface at once; further changes within this time follow as one update with
     /// the newest values at its end (a dimmer or a scene sends several in a row).</summary>
     internal TimeSpan ControlsBatch { get; init; } = TimeSpan.FromMilliseconds(250);
+    /// <summary>The clock and timers of <see cref="ControlsBatch"/> and <see cref="ReportWindow"/> (tests bring their own).</summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
     private EmberDeck.Agents.Coalescer? _controlsBatcher;
     private void ControlsTouched() =>
-        LazyInitializer.EnsureInitialized(ref _controlsBatcher, () => new EmberDeck.Agents.Coalescer(ControlsBatch, () => ControlsChanged?.Invoke())).Signal();
+        LazyInitializer.EnsureInitialized(ref _controlsBatcher, () => new EmberDeck.Agents.Coalescer(ControlsBatch, () => ControlsChanged?.Invoke(), Time)).Signal();
     /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
     /// disconnecting), so built widgets never show old states as current. <paramref name="only"/>: just these entities
     /// (the ones widgets show, see MainWindow "ha.watch") and every calendar; null = all (pickers, before the interface
@@ -209,7 +211,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         var (serviceDomain, service) = domain switch
         {
             "scene" => ("scene", "turn_on"), "script" => ("script", "turn_on"), "cover" => ("cover", "toggle"), "media_player" => ("media_player", "media_play_pause"),
-            "climate" => throw new InvalidOperationException("Thermostate lassen sich nicht einfach umschalten. Temperatur und Modus über die Feinsteuerung einstellen."),
+            "climate" => throw new InvalidOperationException(NoPlainSwitch),
             _ => ("homeassistant", "toggle"),
         };
         var result = await CallServiceAsync(socket, serviceDomain, service, entity);
@@ -280,7 +282,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     // Each call_service waits for Home Assistant's "result" with the same id (at most 5 s), so a refused or unknown
     // service is reported instead of silently doing nothing.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<JsonNode>> _calls = new();
-    internal static TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    internal TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
     private async Task<JsonNode> CallServiceAsync(ClientWebSocket socket, string domain, string service, string? entity, JsonObject? data = null)
     {
@@ -525,33 +527,33 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     }
     // ---------- Reported entities: at most one notice per entity and minute ----------
     // A sensor that changes often would otherwise create a notice (and a write of the notification file) per change.
-    // Further changes within the minute are summed up in one notice with the latest state when the minute is over.
+    // Further changes within the minute are summed up in one notice with the latest state when the minute is over. The minute
+    // is time that really passed (timestamps), so a PC clock set back does not hold the summary back.
     internal TimeSpan ReportWindow { get; set; } = TimeSpan.FromSeconds(60);
-    private readonly Dictionary<string, (DateTimeOffset Last, int Pending, string Name, string State)> _reported = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Last, int Pending, string Name, string State)> _reported = new(StringComparer.Ordinal);
     private void Report(string entity, string name, string state, string time)
     {
         lock (_reported)
         {
-            var now = DateTimeOffset.UtcNow;
-            if (!_reported.TryGetValue(entity, out var known) || now - known.Last >= ReportWindow)
+            var now = Time.GetTimestamp();
+            if (!_reported.TryGetValue(entity, out var known) || Time.GetElapsedTime(known.Last, now) >= ReportWindow)
             {
                 _reported[entity] = (now, 0, name, state);
                 notifications.Add("ha:" + entity + ":" + time, "Home Assistant", name, state);
                 return;
             }
             _reported[entity] = (known.Last, known.Pending + 1, name, state);
-            if (known.Pending == 0) _ = ReportLaterAsync(entity, known.Last + ReportWindow - now, _stop?.Token ?? CancellationToken.None);
+            if (known.Pending == 0) _ = ReportLaterAsync(entity, ReportWindow - Time.GetElapsedTime(known.Last, now), _stop?.Token ?? CancellationToken.None);
         }
     }
     private async Task ReportLaterAsync(string entity, TimeSpan wait, CancellationToken stop)
     {
-        try { await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, stop); } catch (OperationCanceledException) { return; }
+        try { await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Time, stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
         lock (_reported)
         {
             if (!_reported.TryGetValue(entity, out var known) || known.Pending == 0) return;
-            var now = DateTimeOffset.UtcNow;
-            _reported[entity] = (now, 0, known.Name, known.State);
-            notifications.Add("ha:" + entity + ":" + now.ToString("O"), "Home Assistant", known.Name, $"{known.State} ({known.Pending} weitere Änderungen)");
+            _reported[entity] = (Time.GetTimestamp(), 0, known.Name, known.State);
+            notifications.Add("ha:" + entity + ":" + Time.GetUtcNow().ToString("O"), "Home Assistant", known.Name, $"{known.State} ({known.Pending} weitere Änderungen)");
         }
     }
 

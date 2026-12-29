@@ -65,6 +65,21 @@ public sealed class ScreenshotTakerTests
     }
 
     [Fact]
+    public async Task A_driver_that_keeps_hanging_keeps_no_more_than_two_threads()
+    {
+        using var never = new ManualResetEventSlim();
+        var inside = 0;
+        var taker = new ScreenshotTaker((_, _) => { Interlocked.Increment(ref inside); never.Wait(); Interlocked.Decrement(ref inside); return FromCapture; }, (_, _) => FromCopy, _ => Colours(false), true, TimeSpan.FromMilliseconds(30));
+        for (var i = 0; i < 20; i++) Assert.Equal(CaptureError.Failed, (await Assert.ThrowsAsync<CaptureException>(() => taker.TakeAsync(Screen, default))).Error);
+        Assert.InRange(Volatile.Read(ref inside), 1, 2);
+        // As soon as the driver answers again, screenshots work again.
+        never.Set();
+        for (var until = DateTime.UtcNow.AddSeconds(10); ; await Task.Delay(10))
+            try { Assert.Same(FromCapture, await taker.TakeAsync(Screen, default)); break; }
+            catch (CaptureException) when (DateTime.UtcNow < until) { /* one of the two is still on its way out */ }
+    }
+
+    [Fact]
     public async Task Cancelling_is_no_failure()
     {
         var taker = new ScreenshotTaker((_, cancel) => { cancel.ThrowIfCancellationRequested(); return FromCapture; }, (_, _) => FromCopy, _ => Colours(false), true);

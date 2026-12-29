@@ -1,6 +1,95 @@
-/* "Vom Handy": one part fills the card, two share it equally, beside each other on a wide card and one above the other on
-   any other. */
-.phone-card { height: 100%; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
-@container deck-widget (aspect-ratio < 3 / 2) {
-  .phone-card { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template: none / minmax(0, 1fr); }
+/* The card "Vom Handy" (PhoneCard.tsx). Every size comes from phonePlan.ts, so nothing here asks for the card's size and no state
+   changes one. Calm surfaces as every tile (no glass, DESIGN_SYSTEM.md). */
+:root[data-ultra] .app {
+  & .phone-card {
+    --phone-round:min(calc(var(--card-radius) - 5px),15px);
+    contain:size;flex:1 1 0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);gap:12px;
+    &[data-way=side] {grid-template-columns:minmax(0,1fr) var(--phone-part)}
+    &[data-way=stack] {grid-template-rows:auto var(--phone-part);align-content:start}
+    &[data-way=side] > .phone-files {justify-content:start}
+  }
+
+  /* Notifications: rows of one height, the newest app first. */
+  & .phone-notices {min-width:0;min-height:0;display:grid;grid-template-columns:repeat(var(--pn-across),minmax(0,1fr));grid-auto-rows:var(--pn-row);align-content:start;gap:9px}
+  & .phone-notice {
+    display:flex;align-items:center;gap:calc(var(--pn-side)*.9);box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0 var(--pn-side);border:0;overflow:hidden;
+    border-radius:var(--phone-round);background:var(--u-tile,var(--u-well));color:var(--u-ink);font:inherit;text-align:left;transition:opacity .18s ease-out,scale .12s var(--press-ease),filter .12s ease-out;
+    @starting-style {opacity:0}
+    & > svg {flex:none;width:var(--pn-icon);height:var(--pn-icon);color:var(--accent)}
+    & > span {flex:1 1 0;min-width:0;display:block}
+    & strong {display:block;margin:-.06em 0;padding:.06em 0;overflow:hidden;font-size:var(--pn-name);font-weight:620;line-height:1.22;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis}
+    & small {display:-webkit-box;overflow:hidden;font-size:var(--pn-text);font-weight:480;line-height:1.28;color:var(--u-dim);-webkit-box-orient:vertical;-webkit-line-clamp:var(--pn-lines)}
+    /* A word wider than the row: one line that ends in "…", never a word broken in the middle. */
+    & small[data-line] {display:block;white-space:nowrap;text-overflow:ellipsis}
+    & > em {flex:none;display:flex;align-items:center;gap:8px;font-style:normal;font-size:max(12px,calc(var(--pn-text)*.97));color:var(--u-dim);font-variant-numeric:tabular-nums}
+    & > em > i {min-width:1.2em;padding:.1em .5em;border-radius:99px;font-style:normal;font-weight:600;text-align:center;color:var(--u-ink);background:color-mix(in srgb,var(--u-ink) 13%,transparent)}
+    /* Seen already: its symbol steps back. */
+    &[data-read] > svg {opacity:.6}
+    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
+  }
+  & div.phone-notice {cursor:default}
+
+  /* Files: one button for the folder. */
+  & .phone-files {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-sizing:border-box;width:100%;min-width:0;height:100%;min-height:0;margin:0;padding:0;border:0;overflow:hidden;
+    border-radius:var(--phone-round);background:none;color:var(--u-ink);font:inherit;transition:scale .12s var(--press-ease),filter .12s ease-out;
+    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-2px}
+  }
+  & .phone-photos {flex:none;display:grid;grid-template-columns:repeat(var(--pf-cols),var(--pf-width));grid-auto-rows:var(--pf-height);justify-content:center;gap:6px}
+  /* Nothing to show: the card has measured its texts and says what has room (phonePlan.ts emptyPlan); the rest is read out. */
+  & .phone-none {
+    contain:size;position:relative;flex:1 1 0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
+    &[data-alone] {gap:0}
+    & > .phone-none-says {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;max-width:100%}
+    & > .phone-none-says > svg {flex:none;width:var(--pe-icon);height:var(--pe-icon);margin-bottom:4px;color:var(--muted)}
+    & strong {font-size:var(--pe-name);font-weight:600;line-height:1.22;letter-spacing:-.01em;text-wrap:balance;color:var(--u-ink)}
+    & p {max-width:34em;margin:0;font-size:var(--pe-text);line-height:1.36;text-wrap:balance;color:var(--u-dim)}
+    & [data-unseen] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    & > button {
+      flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;min-height:44px;margin:0;padding:4px 14px;border-radius:12px;box-shadow:none;font-size:var(--pe-letters);line-height:1.15;
+      & > svg {flex:none;width:1.15em;height:1.15em}
+    }
+    &[data-beside] {flex-direction:row;gap:16px;text-align:left;& > .phone-none-says {align-items:flex-start}}
+  }
+  & .phone-photo {
+    position:relative;display:grid;place-items:center;overflow:hidden;border-radius:min(11px,var(--phone-round));background:var(--u-tile,var(--u-well));
+    & > svg {width:min(36%,56px);height:auto;max-height:50%;color:var(--accent);opacity:.8}
+    & > img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .2s ease-out;@starting-style {opacity:0}}
+  }
+  & .phone-others {flex:none;display:grid;grid-auto-rows:var(--pf-row);gap:4px;width:100%;&:not(:first-child) {margin-top:6px}}
+  & .phone-file {
+    position:relative;display:flex;align-items:center;gap:9px;box-sizing:border-box;min-width:0;padding:0 10px;overflow:hidden;border-radius:min(10px,var(--phone-round));background:var(--u-tile,var(--u-well));
+    font-size:var(--pf-line);font-weight:500;line-height:1.22;text-align:left;
+    & > svg {flex:none;width:1.3em;height:1.3em;color:var(--accent)}
+    & > span {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  }
+  /* Still coming: it fills from the left or from below, as far as it is there. */
+  & [data-coming] {
+    & > * {z-index:1}
+    &::after {content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--accent) 26%,transparent);transform-origin:0 100%;transition:transform .5s linear}
+    &.phone-photo::after {transform:scaleY(var(--part))}
+    &.phone-file::after {transform:scaleX(var(--part))}
+  }
+  & .phone-line {
+    flex:none;display:flex;align-items:center;justify-content:center;gap:7px;box-sizing:border-box;max-width:100%;height:var(--pf-high);padding:5px 6px 0;font-size:var(--pf-line);font-weight:480;line-height:1.3;color:var(--u-dim);font-variant-numeric:tabular-nums;
+    & > svg {flex:none;width:1.15em;height:1.15em;color:var(--accent)}
+    & > span {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  }
+  /* The line alone is a tile of its own. */
+  & .phone-files:not(:has(> :is(.phone-photos,.phone-others))) {background:var(--u-tile,var(--u-well));justify-content:center;& > .phone-line {height:auto;padding-block:0;color:var(--u-ink);& > span {white-space:normal;text-wrap:balance}}}
+  & .phone-why {display:block;max-width:44em;padding:5px 16px 0;font-size:max(12px,calc(var(--pf-line)*.92));line-height:1.35;color:var(--u-dim);text-wrap:balance}
+  &.reduce-motion :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}
+}
+@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}}
+/* "From your phone" is longer than "Vom Handy": on a narrow card it is as large as it fits. */
+:root[data-ultra][lang=en] .app:not([data-role=device]) .grid-stack [data-widget-kind=phone] > .widget {
+  @container deck-widget (width < 270px) {& .widget-heading {gap:5px;font-size:max(13px,min(calc(15px * var(--card-text)),calc((100cqw - 48px) / 7.7)))}}
+  @container deck-widget (width < 151px) {& .widget-heading {font-size:max(13px,min(calc(14px * var(--card-text)),calc((100cqw - 20px) / 7.7)));letter-spacing:-.02em}}
+}
+/* A Windows contrast theme takes the colours: edges say where a tile ends. */
+@media (forced-colors:active) {
+  :root[data-ultra] .app {
+    & :is(.phone-notice,.phone-photo,.phone-file) {border:1px solid ButtonText}
+    & [data-coming]::after {forced-color-adjust:none;background:Highlight;opacity:.4}
+  }
 }

@@ -209,6 +209,20 @@ public sealed class HomeAssistantConnectionTests : IDisposable
     }
 
     [Fact]
+    public void AThermostatIsRefusedInItsOwnWordsBeforeAnythingAsks()
+    {
+        // A button or long press can hold one since long before 0.36. It never switched it: a thermostat has no plain on and off. The
+        // sentence says what to do, connected or not, and Home Assistant hears nothing.
+        var ha = new HomeAssistantService(new NotificationCenter());
+        Assert.StartsWith("Thermostate lassen sich nicht einfach umschalten.", ha.SwitchProblem("climate.room"));
+        var step = EmberDeck.Services.Steps.Step.Parse(JsonNode.Parse("""{"type":"ha","target":"climate.room","value":"toggle"}"""));
+        Assert.Equal("toggle", step.Word);
+        // Every device a button could hold in 0.35.3 is a step a button can hold now.
+        foreach (var domain in HomeAssistantService.ControlDomains)
+            Assert.Equal("ha", EmberDeck.Services.Steps.Step.Parse(EmberDeck.Services.Steps.WidgetAction.AsStep(new JsonObject { ["kind"] = "ha", ["entity"] = domain + ".room" })).Kind);
+    }
+
+    [Fact]
     public void ARefusedSubscriptionLogsOnlyHomeAssistantsCodeWord()
     {
         Assert.Equal("id_reuse", HomeAssistantService.SubscribeError(JsonValue.Create("id_reuse")));
@@ -253,14 +267,10 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         var toggle = server.Received.Last(m => m["type"]?.GetValue<string>() == "call_service");
         Assert.Equal(("homeassistant", "toggle", "light.desk"), (toggle["domain"]!.GetValue<string>(), toggle["service"]!.GetValue<string>(), toggle["target"]!["entity_id"]!.GetValue<string>()));
 
-        var timeout = HomeAssistantService.CallTimeout;
-        try
-        {
-            HomeAssistantService.CallTimeout = TimeSpan.FromMilliseconds(300);
-            server.CallResult = _ => null; // no answer at all
-            Assert.Equal("Home Assistant hat nicht rechtzeitig geantwortet.", (await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"))).Message);
-        }
-        finally { HomeAssistantService.CallTimeout = timeout; }
+        // Only this service's limit: as a static one it also cut off the calls of tests running at the same time.
+        ha.CallTimeout = TimeSpan.FromMilliseconds(300);
+        server.CallResult = _ => null; // no answer at all
+        Assert.Equal("Home Assistant hat nicht rechtzeitig geantwortet.", (await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"))).Message);
     }
 
     [Fact]

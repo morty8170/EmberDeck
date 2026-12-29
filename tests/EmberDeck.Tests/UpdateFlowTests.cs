@@ -150,12 +150,7 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Throws<IOException>(() => new FileStream(installer, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite).Dispose());
         using (new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read)) { } // reading and running stay possible
         launcher.Exit.SetResult(0);
-        for (var i = 0; i < 100; i++)
-        {
-            try { new FileStream(installer, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(); return; }
-            catch (IOException) { await Task.Delay(20); }
-        }
-        Assert.Fail("The installer was still locked after it had ended.");
+        await Hang.Until(() => { try { new FileStream(installer, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(); return true; } catch (IOException) { return false; } }, "the installer unlocked after it had ended");
     }
 
     [Fact]
@@ -413,7 +408,7 @@ public sealed class UpdateFlowTests : IDisposable
         // A slow check that started right before the download, and the time of the next one comes meanwhile.
         var check = service.CheckQuietlyAsync();
         var download = service.PrepareAsync();
-        for (var i = 0; i < 100 && Text(service.Snapshot(), "prepared") != "loading"; i++) await Task.Delay(20);
+        await Hang.Until(() => Text(service.Snapshot(), "prepared") == "loading", "the download runs");
         http.Hold.SetResult();
         await check;
         Assert.Equal(("available", Version, "loading"), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "latest"), Text(service.Snapshot(), "prepared")));
@@ -562,7 +557,7 @@ public sealed class UpdateFlowTests : IDisposable
         await service.CheckAsync();
         await service.InstallAsync();
         launcher.Exit.SetResult(3);
-        for (var i = 0; i < 100 && Text(service.Snapshot(), "status") == "installing"; i++) await Task.Delay(20);
+        await Hang.Until(() => Text(service.Snapshot(), "status") != "installing", "the installer has ended");
         var state = service.Snapshot();
         Assert.Equal("available", Text(state, "status"));
         Assert.Equal(Version, Text(state, "failedVersion"));
@@ -600,7 +595,7 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_root, "attempt.json")));
         // This EmberDeck is closed by the installer; here the fake installer ends so its file is released.
         launcher.Exit.SetResult(0);
-        for (var i = 0; i < 100 && Text(service.Snapshot(), "status") == "installing"; i++) await Task.Delay(20);
+        await Hang.Until(() => Text(service.Snapshot(), "status") != "installing", "the installer has ended");
 
         // The installer closed EmberDeck and failed afterwards: the old version starts again.
         var (old, _, _) = Setup(current: "0.17.0");
@@ -712,7 +707,7 @@ public sealed class UpdateFlowTests : IDisposable
         http.Routes[Prefix + InstallerName] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new GatedStream(_installer, gate.Task)) };
         await service.CheckAsync();
         var first = service.InstallAsync();
-        for (var i = 0; i < 100 && Text(service.Snapshot(), "status") != "downloading"; i++) await Task.Delay(20);
+        await Hang.Until(() => Text(service.Snapshot(), "status") == "downloading", "the download runs");
         Assert.Equal("downloading", Text(service.Snapshot(), "status"));
         // By hand and from the countdown: the running download goes on, nothing starts twice.
         Assert.Equal("downloading", Text(await service.InstallAsync(), "status"));

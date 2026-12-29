@@ -239,8 +239,9 @@ public sealed class ProfileStore(string? directory = null)
     /// (profile.backup.json) was loaded instead: the time that version was saved. The unreadable file has then been
     /// kept as profile.unreadable-…json, and the interface says once that an older state is shown.</summary>
     public DateTime? RecoveredFrom { get; private set; }
-    /// <summary>Largest profile accepted for saving (UTF-8 bytes of the JSON the interface sends; sizeLimits.ts).</summary>
-    public const int MaxSaveBytes = 2_000_000;
+    /// <summary>Largest profile accepted for saving (UTF-8 bytes of the JSON the interface sends; sizeLimits.ts). The interface lets
+    /// what the person has grow to 2 MB, as large as a file may be; the rest is room for the marks an import or an update puts on it.</summary>
+    public const int MaxSaveBytes = 2_200_000;
     /// <summary>Largest profile file read back. The file is written indented, which can make it several times larger
     /// than the JSON that passed <see cref="MaxSaveBytes"/>; a saved profile must never become unreadable by that.</summary>
     public const int MaxFileBytes = 8_000_000;
@@ -304,7 +305,15 @@ public sealed class ProfileStore(string? directory = null)
             stream.Write(Encoding.UTF8.GetBytes(text));
             stream.Flush(true);
         }
-        if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+        // Whoever reads one of the two files at this moment (a scanner, EmberDeck itself: RemoteFolderSources) keeps Windows from
+        // swapping them. Nothing has changed then, and a few milliseconds later it works.
+        for (var tries = 0; ; tries++)
+            try
+            {
+                if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+                break;
+            }
+            catch (IOException ex) when (tries < 10 && (ex.HResult & 0xFFFF) is 32 or 1175 or 1176) { Thread.Sleep(20); }
         Report.Breadcrumbs.Add("profile", "saved");
     }
     /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.

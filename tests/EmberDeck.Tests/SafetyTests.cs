@@ -208,9 +208,9 @@ public sealed class SafeHttpTests
 
     private static HttpClient ThroughProxy(int port)
     {
-        var handler = new System.Net.Http.SocketsHttpHandler { Proxy = new WebProxy($"http://127.0.0.1:{port}"), UseProxy = true, ConnectTimeout = TimeSpan.FromSeconds(5) };
+        var handler = new System.Net.Http.SocketsHttpHandler { Proxy = new WebProxy($"http://127.0.0.1:{port}"), UseProxy = true, ConnectTimeout = Hang.Limit };
         SafeHttp.GuardPublic(handler);
-        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        return new HttpClient(handler) { Timeout = Hang.Limit };
     }
 
     [Fact]
@@ -222,7 +222,7 @@ public sealed class SafeHttpTests
         {
             using var http = ThroughProxy(((IPEndPoint)listener.LocalEndpoint).Port);
             await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync("https://example.com/"));
-            Assert.Equal("CONNECT example.com:443 HTTP/1.1", await firstLine.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal("CONNECT example.com:443 HTTP/1.1", await firstLine.WaitAsync(Hang.Limit));
         }
         finally { listener.Stop(); }
     }
@@ -237,7 +237,7 @@ public sealed class SafeHttpTests
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var limit = new CancellationTokenSource(Hang.Limit);
             await using (var stream = await SafeHttp.ConnectAsync([IPAddress.IPv6Loopback, IPAddress.Loopback], port, limit.Token)) Assert.True(stream.CanWrite);
             await Assert.ThrowsAsync<System.Net.Sockets.SocketException>(() => SafeHttp.ConnectAsync([IPAddress.IPv6Loopback], port, limit.Token));
             using var stopped = new CancellationTokenSource();

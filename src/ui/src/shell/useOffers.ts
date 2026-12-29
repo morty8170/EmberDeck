@@ -23,11 +23,13 @@ export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gam
   const { run, toast } = useDeckActions();
   const updateState = useSnapshot((s) => s.update);
   const present = useSnapshot((s) => s.activity ? s.activity.idleSeconds < autoUpdatePresentSeconds : undefined);
+  // An update closes EmberDeck: a capture that is not saved yet waits ten minutes at most, and the countdown with it.
+  const unsaved = useSnapshot((s) => !!s.capture?.waiting);
   const updateMode = updateModeOf(settings);
   const [updateLater, setUpdateLater] = useState(0);
   // "Später" on the notice: the version hidden in this session (EmberDeck reminds again at the next start).
   const [hidden, setHidden] = useState<string | null>(null);
-  const autoUpdate = (calm || unattended) && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
+  const autoUpdate = (calm || unattended) && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning || unsaved, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
   const updateNotice = calm && !autoUpdate && updateAvailable(updateState)
     && (!updateState.canInstall || updateReady(updateState))
     && (updateMode === "manual" || !updateState.canInstall || !!updateState.error || updateFailed(updateState) || autoUpdateWaitingUntil(updateState, updateMode, Date.now()) !== null)

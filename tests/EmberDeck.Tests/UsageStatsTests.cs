@@ -52,12 +52,8 @@ public sealed class UsageStatsTests : IDisposable
         return (stats, http, community);
     }
 
-    /// <summary>Waits for something done in the background: up to 10 s (the release gate runs scanners in parallel, so a
-    /// short fixed wait was not enough there), checked every 10 ms.</summary>
-    private static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
-    }
+    /// <summary>Waits for something done in the background.</summary>
+    private static Task Until(Func<bool> done) => Hang.Until(done);
 
     private static JsonNode Profile(bool? usageStats) => JsonNode.Parse($$"""{ "settings": { "usageStats": {{(usageStats == null ? "null" : usageStats.Value ? "true" : "false")}} } }""")!;
     private static string State(UsageStats stats) => (string)stats.State()["state"]!;
@@ -213,7 +209,7 @@ public sealed class UsageStatsTests : IDisposable
         var sending = stats.SendAsync();
         await Until(() => http.Sent.Count >= 1);
         stats.Set("denied", "settings");
-        Assert.False(await sending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.False(await sending.WaitAsync(Hang.Limit));
         Assert.False(File.Exists(IdFile));
     }
 

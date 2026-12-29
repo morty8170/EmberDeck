@@ -46,6 +46,16 @@ describe("useUpdateOffer", () => {
     expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, false]);
   });
 
+  it("does not count down while a capture is not saved yet: an update would close EmberDeck", async () => {
+    const capture = { shots: "ok", clips: "unchecked", screens: [], missing: [], game: false, busy: null, result: null, last: null, since: 0, count: 0, replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 },
+      waiting: { kind: "shot", key: "shot", until: NOW + 600_000, error: "full" } } as const;
+    fakeDeck.reset({ profile: mode("auto"), snapshot: { ...withUpdate(release()), capture: { ...capture, screens: [], missing: [] } } });
+    await render(<Probe />);
+    expect(offer.autoUpdate).toBe(false);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: { ...capture, screens: [], missing: [], waiting: null } }); });
+    expect(offer.autoUpdate).toBe(true);
+  });
+
   it("asks for all users only while someone is at the PC", async () => {
     fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ perUser: false }), 600) });
     await render(<Probe />);

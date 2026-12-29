@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { actionsOf, buttonRun, buttonsOf } from "./actions/actionsOf";
 import { agree, everyTime } from "./actions/asking";
 import type { StepFields } from "./actions/stepCheck";
-import type { Action, Block } from "./custom";
+import type { Action, Block, CustomWidget, Rule } from "./custom";
 import {
   autoTextScale,
   commit,
@@ -16,8 +16,11 @@ import {
   markImportedActions,
   redo,
   undo,
+  profileSchema,
   validateProfile,
 } from "./profile";
+import { shareableProfile } from "./profileShare";
+import { hostJsonBytes, maxProfileBytes, profileTooLarge } from "./sizeLimits";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { fitVoiceGrid } from "./voice";
 import type { Profile, Shortcut, ShortcutStep, Snapshot } from "./types";
@@ -36,6 +39,90 @@ const everyPlace = (action: Action): Profile => {
   profile.deviceLayouts = [{ id: "l1", name: "Tablet", form: "tablet", mode: "custom", hidden: [], pages: [{ id: "p1", name: "Seite", widgets: [card("w3", { custom: custom("b4"), longPress: copy(action) })] }] }];
   return profile;
 };
+
+describe("a PC action on a button from before 0.36", () => {
+  const before = (action: Action, schema = 12) => {
+    const old = everyPlace(action);
+    // A page a layout still holds while it shows the Start dashboard, too.
+    old.deviceLayouts!.push({ ...JSON.parse(JSON.stringify(old.deviceLayouts![0]).replaceAll('"p1"', '"p2"').replaceAll('"w3"', '"w4"')), id: "l2", mode: "auto" });
+    old.settings.schema = schema;
+    return old;
+  };
+  const load = (p: Profile) => loadRepairedProfile(copy(p)).profile;
+  it.each(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"] as const)("%s goes on asking every time, wherever it stands", (action) => {
+    for (const loaded of [load(before({ kind: "power", action })), loadSavedProfile(copy(before({ kind: "power", action })))]) {
+      expect(actionsOf(loaded)).toEqual(Array.from({ length: 13 }, () => ({ kind: "power", action, confirm: true })));
+      expect(loaded.settings.schema).toBe(profileSchema);
+    }
+  });
+  it("until the person ends it, and that stays", () => {
+    const loaded = load(before({ kind: "power", action: "restart" }));
+    agree({ shortcuts: loaded.shortcuts, buttons: buttonsOf(loaded) }, { id: buttonRun("w1", "b1", false), steps: [{ type: "power", target: "restart" }], off: true });
+    const mine = (p: Profile) => buttonsOf(p).find(({ id }) => id === buttonRun("w1", "b1", false))!.action;
+    expect(mine(loaded)).toEqual({ kind: "power", action: "restart" });
+    const again = load(loaded);
+    expect(mine(again)).toEqual({ kind: "power", action: "restart" });
+    expect(buttonsOf(again).filter(({ action }) => action.confirm)).toHaveLength(12);
+  });
+  it("and nothing else does: what did not ask before, a new button, a shortcut", () => {
+    for (const action of [{ kind: "power", action: "displayoff" }, { kind: "deck", action: "lock" }, { kind: "deck", action: "discordMute" }, { kind: "ha", entity: "light.desk" }, { kind: "url", url: "https://example.com/" }] as Action[])
+      expect(actionsOf(load(before(action)))).toEqual(Array.from({ length: 13 }, () => action));
+    const now = before({ kind: "power", action: "shutdown" }, profileSchema);
+    expect(actionsOf(load(now)).some(({ confirm }) => confirm)).toBe(false);
+    const old = before({ kind: "url", url: "https://example.com/" });
+    old.shortcuts = [{ id: "s", label: "S", type: "app", target: "C:\\Tools\\a.exe" }];
+    expect(load(old).shortcuts).toEqual(old.shortcuts);
+  });
+});
+
+describe("an own widget in a profile for sharing", () => {
+  it("keeps every field it has: a new one has to be decided here", () => {
+    // Required: the compiler asks for each field of the types, so none can be forgotten.
+    const rule: Required<Rule> = { op: ">", value: "80", color: "#ff9b8f", hide: true };
+    const block: Required<Block> = { id: "b", type: "button", label: "Mikro", text: "{wert}", source: { kind: "audio", field: "micMuted" }, unit: "%", decimals: 1, min: 0, max: 100, size: "l", color: "#ff9b8f",
+      image: "data:image/png;base64,AAAA", sign: "mic", word: true, action: { kind: "deck", action: "micMute" }, longAction: { kind: "deck", action: "dnd" }, rules: [rule] };
+    const custom: Required<CustomWidget> = { layout: "grid", columns: 2, blocks: [block] };
+    const p = everyPlace({ kind: "deck", action: "dnd" });
+    p.layouts.standard[0].widgets[0].config = { custom: copy(custom) };
+    p.settings.widgetTemplates = [{ id: "t", name: "T", custom: copy(custom) }];
+    const { profile, repairs } = loadRepairedProfile(copy(p));
+    expect(repairs).toEqual([]);
+    const shared = shareableProfile(profile);
+    expect(shared.layouts.standard[0].widgets[0].config.custom).toEqual(custom);
+    expect(shared.settings.widgetTemplates![0].custom).toEqual(custom);
+  });
+});
+
+describe("the size of a profile", () => {
+  /** A file just below the limit, with many shortcuts of somebody else. */
+  const nearly = () => {
+    const p = defaultProfile();
+    p.shortcuts = Array.from({ length: 90 }, (_, i): Shortcut => ({ id: `s${i}`, label: "S", type: "app", target: "", steps: Array.from({ length: 12 }, (_, n) => ({ type: "url" as const, target: `https://example.com/${i}/${n}` })) }));
+    const icon = "data:image/png;base64,", room = () => maxProfileBytes - hostJsonBytes(JSON.stringify(p)), fill = (id: string, bytes: number) => p.shortcuts.push({ id, label: "I", type: "app", target: "", icon: icon + "A".repeat(bytes) });
+    while (room() > 700_000) fill(`i${p.shortcuts.length}`, 600_000);
+    fill("last", room() - 200);
+    return p;
+  };
+  it("counts what the person has, not the marks of an import: a file that fits is taken over", () => {
+    const file = nearly();
+    expect(maxProfileBytes - hostJsonBytes(JSON.stringify(file))).toBeLessThan(200);
+    expect(profileTooLarge(file)).toBe(false);
+    const taken = markImportedActions(validateProfile(copy(file)));
+    expect(hostJsonBytes(JSON.stringify(taken))).toBeGreaterThan(maxProfileBytes + 30_000);
+    expect(profileTooLarge(taken)).toBe(false);
+    // The person's own next change counts as before.
+    taken.shortcuts[0].label = "x".repeat(300);
+    expect(profileTooLarge(taken)).toBe(true);
+  });
+  it("has an end for the marks, too: the host's", () => {
+    const source = readFileSync(join(__dirname, "../../EmberDeck/Services/Storage.cs"), "utf8");
+    const most = Number(/MaxSaveBytes = ([\d_]+);/.exec(source)![1].replaceAll("_", ""));
+    expect(most).toBe(maxProfileBytes + 200_000);
+    const p = defaultProfile(), marks = { confirm: true, imported: "x".repeat(most) };
+    p.shortcuts = [{ id: "s", label: "S", type: "url", target: "https://example.com/", ...marks } as unknown as Shortcut];
+    expect(profileTooLarge(p)).toBe(true);
+  });
+});
 
 describe("what a file brings asks once", () => {
   it.each(cases.actions.filter(({ action }) => action.kind !== "shortcut").map(({ action }) => [JSON.stringify(action), action] as const))("%s, wherever it stands", (_, action) => {
@@ -79,6 +166,7 @@ describe("what a file brings asks once", () => {
   it("and a mark that is damaged costs nothing", () => {
     for (const imported of [true, "always", false, null, 5, "x", {}]) {
       const file = everyPlace({ kind: "power", action: "lock", imported } as unknown as Action);
+      file.settings.schema = profileSchema;
       file.shortcuts = [{ id: "s", label: "S", type: "url", target: "https://example.com/", imported, steps: [{ type: "url", target: "https://example.com/", imported }] } as unknown as Shortcut];
       const { profile, repairs } = loadRepairedProfile(copy(file));
       expect([repairs, profile.shortcuts, actionsOf(profile)], JSON.stringify(imported)).toEqual([[], copy(file.shortcuts), copy(actionsOf(file))]);

@@ -25,14 +25,17 @@ internal static partial class CrashHistory
 
     /// <summary>Crash facts since <paramref name="since"/> (default: the last 24 hours). Never throws: anything that goes
     /// wrong (no access, time-out, unreadable events) gives zeros.</summary>
-    public static CrashFacts Read(DateTimeOffset? since = null)
+    public static CrashFacts Read(DateTimeOffset? since = null) => Read(since, EventLogReader.Read);
+
+    /// <summary>The same with a reader of its own (tests: one that hangs).</summary>
+    internal static CrashFacts Read(DateTimeOffset? since, Func<string, string, int, IEnumerable<string>> read)
     {
         var now = DateTimeOffset.UtcNow;
         var from = since ?? now - TimeSpan.FromHours(24);
         var unclean = App.LastRunUnclean;
         try
         {
-            var work = Task.Run(() => Collect(from, now, unclean, EventLogReader.Read));
+            var work = Task.Run(() => Collect(from, now, unclean, read));
             if (work.Wait(Limit)) return work.Result;
             Log.Warn("crash-history", new TimeoutException());
         }

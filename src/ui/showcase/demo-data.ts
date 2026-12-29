@@ -2,6 +2,7 @@
 // Everything here is invented: no real person, device, network, home, account or copyrighted artwork. Covers and game
 // art are generated SVG. Sensor groups carry no hardware brand. The real host never sees these values; the bridge
 // shim (shim.ts) shows them instead of the host's own data and answers every action with an outside effect locally.
+import type { CaptureItem, CaptureSettings, CaptureState } from "../src/capture/captureTypes";
 import type { AgentState, Notification, Snapshot, Weather } from "../src/types";
 
 const svg = (body: string, w = 512, h = 512) =>
@@ -132,6 +133,19 @@ export const sensorGaming: Record<string, number> = {
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
+/** What came from the demo's phone: two notifications and three photos (drawn by EmberDeck). A picture's id is its cover's; the shim
+ * hands it to the page in place of the host. */
+export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files">> => {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return {
+    phone: { way: "ready", locked: false, count: 2, items: [
+      { id: "phone:1", app: "Chat", kind: "message", title: de ? "Familie" : "Family", text: de ? "Essen um sieben?" : "Dinner at seven?", at: at(0), read: false, alert: 0 },
+      { id: "phone:2", app: de ? "Paketdienst" : "Parcel service", kind: "other", title: de ? "Paketdienst" : "Parcel service", text: de ? "Dein Paket kommt heute" : "Your parcel arrives today", at: at(12), read: false, alert: 0 },
+    ] },
+    files: { way: "ready", folder: "fine", running: [], count: 3, photos: 3, videos: 0, more: false,
+      list: ["demo-lantern", "demo-tide", "demo-orchard"].map((id, i) => ({ id, name: `IMG_20${41 - i}.jpg`, kind: "photo" as const, size: 2_400_000, at: at(i + 3), picture: true })) },
+  };
+};
 /** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
 export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
   { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
@@ -180,6 +194,7 @@ export function demoSnapshot(gaming = false): Snapshot {
       { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
     ],
     dashboardDeviceName: "\\\\.\\DISPLAY2",
+    ...demoPhone(),
     hdr: demoHdr(),
     haStatus: "Verbunden",
     haControls: [
@@ -518,7 +533,21 @@ export const demoHardware = () => {
 };
 
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
+/** Captures: three screens with EmberDeck's own, and six pictures of invented games. Nothing is ever captured; `art` is what the page
+ * shows for each id instead of the host's previews. */
+export function demoCaptures() {
+  const t = now(), id = (n: number) => `${n}`.repeat(32).slice(0, 32);
+  const items: CaptureItem[] = games.map((_, i) => ({ id: id(i + 1), kind: "shot", at: t - [4, 19, 33, 58, 95, 140][i] * 60_000, width: 2560, height: 1440, bytes: [3_420_000, 5_180_000, 2_760_000, 4_050_000, 6_310_000, 1_940_000][i], bin: true }));
+  const state: CaptureState = { shots: "ok", clips: "unchecked", missing: [], game: false, busy: null, result: null, waiting: null, last: items[0], since: t - 8 * 3_600_000, count: items.length,
+    screens: [{ monitor: "demo-1", place: "left", number: 1, key: "00000000000000a1", main: true }, { monitor: "demo-3", place: "right", number: 3, key: "00000000000000a3", main: false }, { monitor: "demo-2", place: "deck", number: 2, key: "00000000000000a2", main: false }],
+    replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 200 } };
+  const settings: CaptureSettings = { mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, microphone: false, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
+    shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: "Ctrl+Alt+F9", clip: null }, hotkeyStatus: { shot: "ok" } };
+  return { items, state, settings, art: Object.fromEntries(items.map((item, i) => [item.id, gameArt(games[i].colors[0], games[i].colors[1], games[i].colors[2], games[i].motif, 1600, 900, i + 5)])) };
+}
+
 export function demoBundle() {
+  const captures = demoCaptures();
   return {
     /** The capture run's switch: the demo shows a connected Spotify account (EMBERDECK_SHOWCASE_SPOTIFY=1). */
     spotifyOn: false,
@@ -527,8 +556,9 @@ export function demoBundle() {
     features: demoFeatures(),
     security: demoSecurity(),
     remote: demoRemote(),
-    snapshot: demoSnapshot(false),
-    gamingSnapshot: demoSnapshot(true),
+    captures,
+    snapshot: { ...demoSnapshot(false), capture: captures.state },
+    gamingSnapshot: { ...demoSnapshot(true), capture: { ...captures.state, game: true } },
     wobble: Object.fromEntries(sensorBase.map((s) => [s.id, s.wobble])),
     notifications: demoNotifications(),
     weather: demoWeather(),

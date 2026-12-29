@@ -173,6 +173,45 @@ public sealed class CaptureStaysOnThePcTests : IDisposable
     }
 
     [Fact]
+    public void A_screenshot_that_lies_only_in_the_cloud_stays_private_on_a_pc_that_never_took_one()
+    {
+        // A second PC with the same pictures, or EmberDeck installed anew: nobody has saved a capture here yet, and looking into
+        // the file would download it. In EmberDeck's own folder hardly anybody else gives such names.
+        _used = false;
+        var cloud = new[] { Shot($@"EmberDeck\Secret Game {Dated}.png"), Shot($@"EmberDeck\Best\Secret Game {Dated} 2.png"), Other(@"EmberDeck\Beach.png"), Other($@"Trip\Recorder {Dated}.png") };
+        foreach (var name in cloud) File.SetAttributes(name, File.GetAttributes(name) | FileAttributes.Offline);
+        Assert.Equal(["Beach", $"Recorder {Dated}"], OnDevice(Frame(_folders.Pictures)));
+        Assert.Equal(["Beach"], OnDevice(Frame(Usual)));
+        Assert.DoesNotContain("Secret", Device(Frame(Usual)).ToJsonString());
+        Assert.Null(Slides(Usual).TryRead("slides", "Secret%20Game%202026-12-28%2020-14-05.png"));
+        Assert.NotNull(Slides(Usual).TryRead("slides", "Beach.png"));
+    }
+
+    [Fact]
+    public void The_previews_of_captures_are_captures_too()
+    {
+        // Readable copies without a note and without such a name. A frame gets there with a portable copy, or with the data folder.
+        var library = new CaptureLibrary(new FakeShell(), _folders.Data, _ => true);
+        var id = CaptureLibrary.NewId();
+        library.Add(id, CaptureKind.Shot, Shot("a.png"), DateTimeOffset.UtcNow, 4, 4, null, false, CaptureImages.Jpeg(FakeEngine.Plain(4, 4, 9, 9, 9), 640, 85));
+        library.AddLarge(id, CaptureImages.Jpeg(FakeEngine.Plain(4, 4, 9, 9, 9), 1920, 88));
+        var beach = Path.Combine(_folders.Data, "Beach.png"); File.Copy(Other("Beach.png"), beach);
+        var previews = Path.Combine(_folders.Data, "captures");
+        Assert.Equal(2, Directory.GetFiles(previews).Length);
+        PhotoService Of(string folder)
+        {
+            var registry = Path.Combine(_folders.Root, "photos.json");
+            File.WriteAllText(registry, JsonSerializer.Serialize(new Dictionary<string, PhotoService.Source> { [Id] = new(folder, null, "frame", DateTimeOffset.UtcNow) }, JsonOptions.Default));
+            return new PhotoService(registry, chosen => CaptureFiles.Places(chosen, _folders.Data));
+        }
+        Assert.Equal(["Beach"], OnDevice(Of(_folders.Data)));
+        Assert.Equal(["Beach", "Beach", "a"], OnDevice(Of(_folders.Root))); // two levels above them, as with a portable copy
+        Assert.Empty(OnDevice(Of(previews)));
+        var slides = new RemotePictures(new RemotePictures.Sources { SlidesFolder = () => previews, Shots = () => CaptureFiles.Places(null, _folders.Data) });
+        Assert.Null(slides.TryRead("slides", id + ".jpg")); Assert.Null(slides.TryRead("slides", id + ".large.jpg"));
+    }
+
+    [Fact]
     public void One_that_is_still_being_written_gives_no_name_away()
     {
         _used = false; // also the very first one, whose note is not in the file yet
@@ -191,7 +230,7 @@ public sealed class CaptureStaysOnThePcTests : IDisposable
         Assert.Equal((true, true, false), Said(Listed(Frame(Usual))));
         Assert.Equal((false, true, true), Said(Device(Frame(Usual))));
 
-        Assert.Equal("In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.", Assert.Throws<InvalidDataException>(() => Frame(Usual).Usable(_folders.Pictures)).Message);
+        Assert.Equal("In diesem Ordner liegen nur Screenshots. Wähle dafür genau ihren Ordner.", Assert.Throws<InvalidDataException>(() => Frame(Usual).Usable(_folders.Pictures)).Message);
         Assert.Equal(1, Frame(Usual).Usable(Usual));
         Other("Cat.png");
         Assert.Equal(1, Frame(Usual).Usable(_folders.Pictures));
@@ -254,5 +293,27 @@ public sealed class CaptureStaysOnThePcTests : IDisposable
             Assert.Equal(~sum, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at + 8 + length)));
             at += 12 + length;
         }
+    }
+}
+
+/// <summary>The same with the stores EmberDeck really uses, so the one line that joins them cannot get lost.</summary>
+[Collection("AppPaths")]
+public sealed class CaptureStaysOnThePcWithTheRealStoresTests : IDisposable
+{
+    private readonly CaptureFolders _folders = new();
+    private readonly string _file = AppPaths.FilePath("backgrounds.json");
+    public void Dispose() { File.Delete(_file); _folders.Dispose(); }
+
+    [Fact]
+    public void The_slideshow_of_a_device_knows_the_folder_the_person_chose_for_screenshots()
+    {
+        // Cropped and saved as another kind of picture: only the folder and the name still say that it is one of ours.
+        var chosen = Directory.CreateDirectory(Path.Combine(_folders.Pictures, "Shots")).FullName;
+        foreach (var name in new[] { "Secret 2026-12-28 20-14-05.jpg", "Beach.jpg" }) File.WriteAllBytes(Path.Combine(chosen, name), CaptureImages.Jpeg(FakeEngine.Plain(4, 4, 9, 9, 9), 640, 85));
+        File.WriteAllText(_file, new JsonObject { ["slides"] = chosen }.ToJsonString());
+        var photos = new PhotoService(Path.Combine(_folders.Data, "photos.json"), own => new ShotPlaces(null, own, true)) { ShotFolder = () => chosen };
+        var pictures = new RemotePictures(new CoverStore(), new GameArtStore(), new IconStore(), photos, new BackgroundService());
+        Assert.NotNull(pictures.TryRead("slides", "Beach.jpg"));
+        Assert.Null(pictures.TryRead("slides", "Secret%202026-12-28%2020-14-05.jpg"));
     }
 }
