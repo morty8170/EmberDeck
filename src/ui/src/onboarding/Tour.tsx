@@ -39,6 +39,8 @@ function findTarget(selector?: string): HTMLElement | null {
 /** Whether an element or something around it is still on its way into place, like a window that opens. What moves without an end
  * (a decoration) does not count. */
 const settling = (el: Element | null): boolean => !!el && ((el.getAnimations?.() ?? []).some((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) || settling(el.parentElement));
+/** Whether a part that loads for the first time still waits for its stylesheet: until then nothing in it stands where it will. */
+const stylesLoad = () => [...document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]')].some((link) => !link.sheet);
 const isThere = (selector?: string) => !!selector && !!document.querySelector(localSelector(selector));
 
 /** A highlight only counts while at least part of it is on screen; a target scrolled away (for example a settings
@@ -255,7 +257,10 @@ export function Tour({ run, aside: asked = false, onAction, onMove, onPause, onE
   // page is painted, and again with the step's own text in the card (`showing`): its height decides where the card goes.
   useLayoutEffect(() => {
     if (aside) return;
-    let timer = 0, waited = 0, moved = 0, before = "", scrolledTo: HTMLElement | null = null;
+    let timer = 0, frame = 0, waited = 0, moved = 0, before = "", scrolledTo: HTMLElement | null = null;
+    // After an action two looks have a frame between them: a bar fits its names while one is painted, and a busy PC (the layout
+    // editor opens for the first time) paints none for a while.
+    const again = () => { if (step?.enter) frame = requestAnimationFrame(() => { timer = window.setTimeout(tick, 50); }); else timer = window.setTimeout(tick, 50); };
     const tick = () => {
       const own = isThere(target), control = findTarget(target), el = control ?? findTarget(fallback);
       if (!showing && (target || fallback) && !(skippable ? el : own || isThere(fallback))) {
@@ -271,7 +276,8 @@ export function Tour({ run, aside: asked = false, onAction, onMove, onPause, onE
       // It stands still: nothing moves it, and after an action it was in the same place a look before. The layout editor's bar is
       // higher than the menu bar in large print, and closing it takes a busy PC some frames.
       const place = el && !showing ? JSON.stringify(boxOf(el)) : "";
-      if (place && moved < ringStays && (settling(el) || (step?.enter && place !== before))) { before = place!; moved += 50; timer = window.setTimeout(tick, 50); return; }
+      if (place && step?.enter && waited < patience && stylesLoad()) { waited += 50; timer = window.setTimeout(tick, 50); return; }
+      if (place && moved < ringStays && (settling(el) || (step?.enter && place !== before))) { before = place!; moved += 50; again(); return; }
       // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
       // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
       // A target taller than its scroll box starts at the box's top (scrollBlock), so its heading is in sight.
@@ -292,7 +298,7 @@ export function Tour({ run, aside: asked = false, onAction, onMove, onPause, onE
     };
     // A step that opens or closes something: measured before that, its place would still be the old one.
     if (showing || !step?.enter) tick(); else timer = window.setTimeout(tick, 50);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [run.chapter, run.step, showing, step, target, fallback, also, hug, skippable, wait, aside]);
 
   // Its place decides how wide the card is, and that how high: measured again until both agree, before it is painted. A few

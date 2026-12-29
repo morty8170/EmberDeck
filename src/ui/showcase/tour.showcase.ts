@@ -11,7 +11,7 @@
 // without its title row ("plain"), or a shortcuts card whose long press does something of its own ("taken"). TOUR_LOOKS is the design, the brightness and the text size, "classic-dark-100
 // glass-light-140". After what's new the dashboard has to be as before. TOUR_MINUTES starts no further one after that time
 // and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
-// turn, add a page), with the tour running.
+// turn, add a page), with the tour running. TOUR_CLIPS=1 has the last seconds switched on, with their sign in the menu bar.
 import { test, expect, chromium, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -38,6 +38,10 @@ const runs: Run[] = (process.env.TOUR_RUNS ?? ":").split(/\s+/).filter(Boolean).
     .filter((d) => u !== "panel" || d === devices[0])
     .map((d) => ({ tour: t, usage: u, devices: Number(d), lang: l as Run["lang"], size: s, cards: wanted[5] || "here", look })))))));
 });
+
+const bundle = demoBundle();
+// As after the update: the last seconds are off, and nobody was asked yet.
+if (process.env.TOUR_CLIPS !== "1") Object.assign(bundle.captures.state.replay, { mode: "off", state: "off", since: undefined, asked: false });
 
 let page: Page, cdp: CDPSession;
 const native = (method: string, args: unknown = {}) => page.evaluate(({ method, args }) => new Promise<any>((resolve, reject) => {
@@ -183,7 +187,7 @@ async function open(run: Run, shot: Shot) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await page.waitForTimeout(700); // the profile of the run before is saved
   await native("profile.save", profileOf(run));
-  const devices = demoBundle().remote.devices.slice(0, run.devices);
+  const devices = bundle.remote.devices.slice(0, run.devices);
   await page.evaluate(({ usage, devices }) => { localStorage.setItem("emberdeck-remote-usage", usage); sessionStorage.setItem("tour-remote", JSON.stringify({ usage, devices })); }, { usage: run.usage, devices });
   await page.reload();
   await page.waitForFunction(() => Boolean((window as any).__showcase) && !!document.querySelector(".workspace"), undefined, { timeout: 30_000 });
@@ -331,7 +335,7 @@ test("the tour", async () => {
   await page.reload();
   await page.waitForLoadState("domcontentloaded");
   if (!(await native("init")).app?.isolated) throw new Error("Refusing to run against a host that uses the real profile.");
-  await page.context().addInitScript(installShim, demoBundle());
+  await page.context().addInitScript(installShim, bundle);
   await page.context().addInitScript(answerVersion, version);
   // Usage and devices are there from the first answer on, as with a real host.
   await page.context().addInitScript(() => { const kept = sessionStorage.getItem("tour-remote"); if (kept) (window as any).__showcaseSetRemote?.(JSON.parse(kept)); });
