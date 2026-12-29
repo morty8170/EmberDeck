@@ -14,8 +14,9 @@ import java.util.Map;
  * The app's own sending code as a program, for the host's tests: they start EmberDeck's real server on 127.0.0.1 and let
  * this one talk to it, so app and host cannot drift apart unnoticed behind the stand-in (FakePc). Reads the addresses, the
  * device and the key from the first line, then one wish per line, and says "done" (or what came of it) after each:
- * {@code files SIZE …}; {@code post NAME TEXT}, {@code many COUNT TEXT}, {@code drop NAME}, {@code look} (the app was
- * opened) and {@code off} for notifications. Test data only.
+ * {@code files SIZE …} and {@code waits} (how often the screen said that it waits); {@code post NAME TEXT},
+ * {@code many COUNT TEXT}, {@code drop NAME}, {@code look} (the app was opened) and {@code off} for notifications. Test
+ * data only.
  */
 final class HostRun implements NotifyCourier.World {
     private final String device;
@@ -25,6 +26,8 @@ final class HostRun implements NotifyCourier.World {
     private final NotifyCourier courier = new NotifyCourier(this);
     private Handover file;
     private String state = "";
+    /** How often the last files were said to wait. */
+    private int waits;
     private boolean over;
 
     private HostRun(String device, String key, List<String> bases) {
@@ -68,6 +71,7 @@ final class HostRun implements NotifyCourier.World {
     }
 
     private String files(String[] sizes) {
+        waits = 0;
         List<Made> files = new ArrayList<>();
         for (String size : sizes) {
             files.add(new Made("Bild \u00FC\uD83D\uDCF7 " + size + ".jpg", UploadKeysTest.content(0, Integer.parseInt(size), 3)));
@@ -88,7 +92,7 @@ final class HostRun implements NotifyCourier.World {
                 Thread.sleep(ms);
             }
         };
-        Shipment.State end = new Shipment(new PcLink(around, new String[] {device, key}, PcSession.hello(2, "1.2.0", "134")), around, files, state -> { }).run();
+        Shipment.State end = new Shipment(new PcLink(around, new String[] {device, key}, PcSession.hello(2, "1.2.0", "134")), around, files, state -> waits += state.waiting() ? 1 : 0).run();
         return end.stop() == null && end.problems().isEmpty() ? "done " + end.done() + " " + end.folder() : "stopped " + end.stop() + " " + end.problems();
     }
 
@@ -96,6 +100,9 @@ final class HostRun implements NotifyCourier.World {
 
     private String notice(String[] wish) throws InterruptedException {
         switch (wish[0]) {
+            case "waits" -> {
+                return "done " + waits;
+            }
             case "post" -> post(wish[1], wish[2]);
             case "many" -> {
                 for (int i = 0; i < Integer.parseInt(wish[1]); i++) {

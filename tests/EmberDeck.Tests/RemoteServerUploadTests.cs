@@ -330,6 +330,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         using var app = AndroidAppRun.Begin(DeviceId("A"), RemoteCrypto.B64Url(Key("A")), $"http://127.0.0.1:{_server.Binding!.Port}/");
         var watch = Stopwatch.StartNew();
         Assert.Equal("done 100 Eingang", await app.Ask("files " + string.Join(' ', Enumerable.Range(5000, 100))));
+        // Nothing was broken, so the screen never says so.
+        Assert.Equal("done 0", await app.Ask("waits"));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"100 files of 5 KB took {watch.Elapsed.TotalSeconds:F1} s");
         Assert.Equal(100, Files().Length);
     }
