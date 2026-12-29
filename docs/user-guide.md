@@ -132,7 +132,7 @@ it, for example for a panel that is rotated later. You find it in the first-run 
 **Settings → Pages & profiles**, together with **Rearrange portrait** (**Hochformat neu anordnen**), which drops your
 portrait changes and arranges the pages automatically again.
 
-<p align="center"><img src="media/overview-portrait-600x1024.webp" width="34%" alt="Home page on a portrait screen: clock and media side by side, shortcuts, hardware and PC controls below"></p>
+<p align="center"><img src="media/overview-portrait-600x1024.webp" width="34%" alt="Home page on a portrait screen: clock and weather side by side, then media and hardware, with the PC controls and the shortcuts below"></p>
 
 | Widget | Notes |
 | --- | --- |
