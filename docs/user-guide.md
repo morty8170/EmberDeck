@@ -570,24 +570,41 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 ## Shortcuts, PC actions and hotkeys
 
 You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
-card, right-click it or press the menu key; or use **Settings → Shortcuts**. A phone or tablet itself never edits.
+card, right-click it or press the menu key, then tap **Edit shortcuts** (**Shortcuts bearbeiten**). While you [customise the
+layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. **Settings → Shortcuts** lists your
+cards and the shortcuts that stand **On no card** (**Auf keiner Karte**). The card of a phone or tablet is edited in the window
+**Phone & tablet**; the device itself never edits.
 
-- **Choose from the shelf:** apps and games, opening (web pages, folders, files, Windows settings, windows), keys and texts,
-  captures, sound, screens, PC, EmberDeck and, if they are set up, Discord, Home Assistant, Claude Code and Codex (all
-  optional). The search understands everyday words in English and German.
-- **Name and symbol** come by themselves: a program shows its own icon, everything else a line symbol. Both can be changed.
-- **Keys:** press the combination you want, or pick a ready-made one such as **Copy** (**Kopieren**).
-- **Several things in a row** are cards you sort, up to twelve, with a pause between them if you like. Locking, restarting,
-  shutting down and turning the screens off can only be the last step.
-- **A card has its own choice of buttons.** A button that stands on several cards is one shortcut: change it once, and it
-  changes everywhere.
-- **Other buttons for a program** (off by default, in the card's settings): while a program you choose is in front, the card
-  shows the buttons you set up for it. It works on the PC; phones and tablets show the normal ones.
+- **Choose from the shelf.** A tap puts a button onto the card:
+  - **Apps**: what is open now, your games and all installed apps. A program that is not there you choose as a file.
+  - **Open** (**Öffnen**): web pages, folders, files, scripts, Windows tools and settings, and bringing a window to the front.
+  - **Keys** (**Tasten**): **Press keys** (**Tasten drücken**) takes the combination as you press it, also without a keyboard
+    by tapping the keys; ready-made ones such as **Copy** (**Kopieren**); and a text EmberDeck types for you.
+  - **Capture** (**Aufnahme**): [screenshots](#screenshots).
+  - **PC**: music and sound, screens, the PC, EmberDeck and, if they are set up, Discord, Home Assistant, Spotify, Claude Code
+    and Codex (all optional).
+  - **Several** (**Mehreres**): ready-made sequences such as **Good night** (**Gute Nacht**), or put one together yourself.
+
+  The search goes through all of them and understands everyday words in English and German.
+- **Tap a button on the card** to change it. Name and symbol come by themselves: a program shows its own icon, everything else
+  a line symbol. Both can be changed, also to a picture of your own.
+- **Several things in a row:** **Do something else after it** (**Danach noch etwas tun**) adds a step. The steps are cards you
+  sort, twelve at most, with pauses of 60 seconds in all. Locking, sleeping, restarting, shutting down and turning the
+  screens off always stay the last step.
+- **Try it out** (**Ausprobieren**) runs the button right there and shows at each step whether it worked; after a mistake it
+  goes on from that step. Sleep, hibernate, sign out, restart and shut down are left out then.
+- **A card has its own choice of buttons** as soon as you change something on it; until then it shows all shortcuts or a
+  group. A button that stands in several places is one shortcut: change it once, and it changes everywhere. The editor says so.
+- **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**, off by default) is under **Set up the whole card**
+  (**Ganze Karte einstellen**), beside **Done**. While a program you choose is in front, the card shows the buttons you set up
+  for it. It works on the PC; phones and tablets show the normal ones.
+- **More settings** (**Mehr einstellen**) has **Ask every time**, the group, the place on the card and, for programs and scripts,
+  start arguments and start folder.
 
 What starts, and when EmberDeck asks:
 
-- Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
-  `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
+- Programs and scripts you choose as a file need a full path on a local drive; network and device paths are refused. Such a
+  program is always an `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
 - What you built yourself starts at once, whatever it does. To see every time what is about to happen, switch on **Ask every
   time** (**Jedes Mal fragen**) in the shortcut. The question on the PC then has a box **Don't ask again** (**Nicht mehr
