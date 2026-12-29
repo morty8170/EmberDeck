@@ -72,6 +72,16 @@ public sealed class CaptureClipTests : IAsyncLifetime
         Assert.Equal(("clip:300", 8d), ((string?)At("result.key"), (double)At("result.seconds")!));
     }
 
+    /// <summary>A length of the person's own is kept, cut and named like the fixed ones; the longest in use decides what is kept.</summary>
+    [Fact]
+    public async Task A_length_of_ones_own_is_saved_as_it_says()
+    {
+        await Keep("clip:30", "clip:45");
+        Assert.Equal(45, (int)At("replay.holds")!);
+        Assert.Equal(("clip:45", 45d), (await _service.ClipAsync(45, CaptureOrigin.Card)) is var own ? (own.Key, own.Seconds!.Value) : default);
+        Assert.Equal(45, _engine.Last.Plan.Seconds);
+    }
+
     [Fact]
     public async Task A_finger_that_bounces_gives_one_clip()
     {
@@ -86,7 +96,7 @@ public sealed class CaptureClipTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(14)] [InlineData(0)] [InlineData(-30)] [InlineData(3000)]
+    [InlineData(4)] [InlineData(301)] [InlineData(0)] [InlineData(-30)] [InlineData(3000)]
     public void Another_length_is_refused(int seconds) => Assert.Throws<ArgumentException>(() => { _ = _service.ClipAsync(seconds, CaptureOrigin.Card); });
 
     [Fact]

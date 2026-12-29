@@ -6,7 +6,7 @@ import type { CaptureKey } from "./captureKeys";
 import type { CaptureScreen } from "./captureTypes";
 
 function whole({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
-  if (seconds) return seconds === 60 ? t("Letzte Minute speichern") : seconds > 60 ? t("Letzte {n} Minuten speichern", { n: seconds / 60 }) : t("Letzte {n} Sekunden speichern", { n: seconds });
+  if (seconds) return seconds === 60 ? t("Letzte Minute speichern") : seconds > 60 && seconds % 60 === 0 ? t("Letzte {n} Minuten speichern", { n: seconds / 60 }) : t("Letzte {n} Sekunden speichern", { n: seconds });
   if (key === AREA) return t("Bereich oder Fenster am PC auswählen");
   const several = all.filter((one) => !one.seconds && one.key !== AREA).length > 1 || screens.filter(({ place }) => place !== "deck").length > 1;
   switch (screen?.place) {

@@ -16,6 +16,7 @@ public sealed class RemoteCommandsCaptureTests
         { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [
           { "id": "w-cap", "kind": "capture", "x": 0, "y": 0, "w": 6, "h": 3, "config": { "captureKeys": ["clip:60", "screen:{{Gone}}", "screen:main", "area", "screen:{{Left}}"] } },
           { "id": "w-usual", "kind": "capture", "x": 0, "y": 3, "w": 6, "h": 3, "config": {} },
+          { "id": "w-own", "kind": "capture", "x": 0, "y": 9, "w": 6, "h": 3, "config": { "captureKeys": ["clip:45", "clip:299"] } },
           { "id": "w-area", "kind": "capture", "x": 6, "y": 3, "w": 6, "h": 3, "config": { "captureKeys": ["area"] } },
           { "id": "w-hidden", "kind": "capture", "x": 6, "y": 0, "w": 6, "h": 3, "config": {} },
           { "id": "w-tiles", "kind": "shortcuts", "x": 3, "y": 6, "w": 3, "h": 2, "config": {} },
@@ -114,6 +115,16 @@ public sealed class RemoteCommandsCaptureTests
         Assert.Equal("""{"ok":true,"seconds":59.6}""", (await Run(phone, "capture.clip", new { widget = "w-cap", seconds = 60 }))!.ToJsonString());
         Assert.Equal(["screen:" + Left, "clip:60"], _taken);
         Assert.Equal(["d1 screenshot 0", "d1 clip 1"], _told);
+    }
+
+    /// <summary>A length of the person's own is a key like the others; one the card does not have stays refused.</summary>
+    [Fact]
+    public async Task A_length_of_ones_own_is_a_key_like_the_others()
+    {
+        var phone = new Caller();
+        foreach (var seconds in new[] { 45, 299 }) { Assert.True((bool)(await Run(phone, "capture.clip", new { widget = "w-own", seconds }))!["ok"]!); Later(1); }
+        foreach (var seconds in new[] { 44, 46, 30, 4500 }) Assert.Equal(NotGranted, await Refused(phone, "capture.clip", new { widget = "w-own", seconds }));
+        Assert.Equal(["clip:45", "clip:299"], _taken);
     }
 
     [Fact]

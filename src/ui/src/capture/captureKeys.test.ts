@@ -66,6 +66,12 @@ describe("the name of a key", () => {
     expect(all.map((key) => keyName(key, all, state().screens).names)).toEqual([["Letzte 15 s", "15 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"]]);
   });
 
+  it("is the same for a length of one's own: seconds up to a minute, then minutes and seconds, in every wording", () => {
+    const named = (language: "de" | "en") => { setLanguage(language); const all = keysOf(["clip:272", "clip:45", "clip:61", "clip:5", "clip:90"], state()); return all.map((key) => keyName(key, all, state().screens).names); };
+    expect(named("de")).toEqual([["Letzte 5 s", "5 s"], ["Letzte 45 s", "45 s"], ["Letzte 1:01 Min", "1:01 Min", "1:01"], ["Letzte 1:30 Min", "1:30 Min", "1:30"], ["Letzte 4:32 Min", "4:32 Min", "4:32"]]);
+    expect(named("en")).toEqual([["Last 5 s", "5 s"], ["Last 45 s", "45 s"], ["Last 1:01 min", "1:01 min", "1:01"], ["Last 1:30 min", "1:30 min", "1:30"], ["Last 4:32 min", "4:32 min", "4:32"]]);
+  });
+
   it("is the place as soon as there are several", () => {
     const now = state({ screens: screens("left", "right", "deck") });
     expect(names(["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`], now)).toEqual([["Links", "Screenshot", "screens"], ["Rechts", "Screenshot", "screens"], ["EmberDeck", "Screenshot", "monitor"]]);
@@ -184,6 +190,7 @@ describe("what a clip key says", () => {
     expect(face({ ...replay(), result: saved() })).toEqual({ ...done, says: "30 s gespeichert" });
     expect(face({ ...replay(), result: saved({ seconds: 8 }) })).toEqual({ ...done, says: "8 s gespeichert" });
     expect(face({ ...replay(), result: saved({ key: "clip:300", seconds: 300 }) }, { seconds: 300 })).toEqual({ ...done, says: "5 Min gespeichert" });
+    expect(face({ ...replay(), result: saved({ key: "clip:90", seconds: 90 }) }, { seconds: 90 })).toEqual({ ...done, says: "1:30 Min gespeichert" });
     expect(face({ ...replay(), result: saved(), last: { id: id(1), kind: "clip", at: NOW, width: 8, height: 8, bytes: 1, seconds: 30, bin: true, black: true } })).toEqual({ ...done, says: "Bild ist schwarz", flaw: true });
     expect(face({ ...replay(), result: saved({ at: NOW - SAID }) }).says).toBe("Hebt 30 s auf");
   });
@@ -249,6 +256,8 @@ describe("what a clip key says", () => {
   it("is spoken whole, and said once how it ended", () => {
     const now = state(replay()), all = keysOf(["clip:15", "clip:60", "clip:300"], now);
     expect(all.map((key) => spokenKey(key, all, now.screens, keyName(key, all, now.screens).names[1], "Bereit", "Bereit"))).toEqual(["15 s, Letzte 15 Sekunden speichern, Bereit", "1 Min, Letzte Minute speichern, Bereit", "5 Min, Letzte 5 Minuten speichern, Bereit"]);
+    const own = keysOf(["clip:45", "clip:90"], now);
+    expect(own.map((key) => spokenKey(key, own, now.screens, keyName(key, own, now.screens).names[0], "", "Bereit"))).toEqual(["Letzte 45 s, Letzte 45 Sekunden speichern, Bereit", "Letzte 1:30 Min, Letzte 90 Sekunden speichern, Bereit"]);
     const end = (more: object, rest: Partial<CaptureState> = {}) => said(state({ result: { key: "clip:30", at: NOW, ...more }, ...rest }));
     expect([end({ id: id(1), seconds: 30 }), end({ id: id(1), seconds: 60 }), end({ id: id(1), seconds: 300 }), end({ error: "notReady" }, replay({ state: "starting" })), end({ error: "failed" }), end({ error: "full" }, { waiting: { kind: "clip", key: "clip:30", until: NOW, error: "full" } })])
       .toEqual(["Clip gespeichert, 30 Sekunden", "Clip gespeichert, eine Minute", "Clip gespeichert, 5 Minuten", "Einen Moment …", "Der Clip hat nicht geklappt", "Der Clip ist noch nicht gespeichert"]);

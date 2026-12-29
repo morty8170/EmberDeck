@@ -9,7 +9,7 @@
   margin: 0 -6px; padding: 4px 6px 12px; }
 .own-main, .own-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @container (min-width: 520px) {
-  .own-scroll { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-content: start; }
+  .own-scroll:has(> .own-side) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-content: start; }
 }
 .own-fields { display: flex; justify-content: center; gap: 12px; }
 .own-field { display: grid; justify-items: center; gap: 6px; width: min(96px, 28%); min-width: 72px; }

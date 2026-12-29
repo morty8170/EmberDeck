@@ -9,6 +9,7 @@ import { entryOf, readyKeys } from "../../actions/catalogue";
 import { chainProblem, stepProblem, type StepFields } from "../../actions/stepCheck";
 import type { InstalledGame, InstalledProgram } from "../../commands";
 import { captureState } from "../../capture/captureTypes";
+import { captureWords } from "../../capture/captureWords";
 import type { HaControl } from "../../haControls";
 import { msg, t } from "../../i18n";
 import { unitText } from "../../numberFormat";
@@ -77,7 +78,7 @@ export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value
     case "hotkey": { const ready = readyKeys.find(({ keys }) => keys === target.toUpperCase()); return { name: ready ? t(ready.name) : sayKeys(target), line: ready ? sayKeys(target) : undefined, icon: signIcon(keySigns[ready?.keys ?? ""]) ?? icon }; }
     case "text": return plain(target.replace(/\s+/g, " ").trim());
     case "spotify": return plain();
-    case "capture": return plain(shotScreen(known, value));
+    case "capture": return target === "replay" && typeof value === "number" ? { name: captureWords.clip(value)[0]!, icon } : plain(shotScreen(known, value));
     case "volume": return target === "output" ? plain(percent(value)) : target === "mute" ? plain(switchWords(step as StepFields)[value as "on"]) : plain(percent(value));
     case "mic": return { ...plain(switchWords(step as StepFields)[value as "on"]), name: value === "on" ? t("Mikro an") : value === "off" ? t("Mikro aus") : t("Mikro stumm"), icon: value === "on" ? signIcon("mic")! : signIcon("micOff")! };
     case "audiodevice": return { name: known.snapshot.audio?.devices.find((d) => d.id === target)?.name ?? (typeof value === "string" ? value : t("Audiogerät")), line: t("Audiogerät"), icon };

@@ -467,8 +467,9 @@ export type Commands = {
   "capture.screen": { args: { monitorId: string }; result: { key: string } };
   /** What holds for every capture on this PC (capture.json, never the profile). */
   "capture.settings": { args: None; result: CaptureSettings };
-  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). */
-  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null } }; result: CaptureSettings };
+  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). `clipLength`: how many seconds the shortcut
+   * for clips saves, null: everything that is kept. */
+  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null }; clipLength?: number | null }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };

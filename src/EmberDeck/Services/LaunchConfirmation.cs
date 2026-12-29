@@ -191,9 +191,9 @@ public static class LaunchConfirmation
     };
     private static string? Duration(Steps.StepValue kind, string value)
     {
-        if (kind is not (Steps.StepValue.Seconds or Steps.StepValue.TimerMinutes or Steps.StepValue.SleepMinutes) || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var time)) return null;
+        if (kind is not (Steps.StepValue.Seconds or Steps.StepValue.ClipSeconds or Steps.StepValue.TimerMinutes or Steps.StepValue.SleepMinutes) || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var time)) return null;
         var number = time.ToString("0.##", CultureInfo.InvariantCulture).Replace(".", Loc.T(",", "."), StringComparison.Ordinal);
-        return (kind == Steps.StepValue.Seconds, time == 1) switch
+        return (kind is Steps.StepValue.Seconds or Steps.StepValue.ClipSeconds, time == 1) switch
         {
             (true, true) => Loc.T("1 Sekunde", "1 second"),
             (true, false) => Loc.T($"{number} Sekunden", $"{number} seconds"),

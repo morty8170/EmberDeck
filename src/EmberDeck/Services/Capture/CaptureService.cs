@@ -35,7 +35,6 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>A second tap on the same clip key within this time is a finger that bounced.</summary>
     internal static readonly TimeSpan Bounce = TimeSpan.FromSeconds(1);
-    internal static readonly IReadOnlyList<int> Lengths = [15, 30, 60, 120, 300];
 
     private readonly ICaptureEngine _engine;
     private readonly CaptureConfig _config;
@@ -256,11 +255,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>Saves the last seconds, as many as there are. The state follows every step; the task ends when the file exists, or with
     /// the reason why not. It never fails. The seconds end now: call it at the tap, on any thread.</summary>
-    /// <param name="seconds">One of <see cref="Lengths"/>; null: the longest that is kept.</param>
+    /// <param name="seconds"><see cref="CaptureNeeds.IsLength"/>; null: the longest that is kept, or what the person has chosen for the
+    /// keyboard shortcut.</param>
     /// <exception cref="ArgumentException">Another length.</exception>
     public Task<CaptureResult> ClipAsync(int? seconds, CaptureOrigin origin)
     {
-        if (seconds is { } asked && !Lengths.Contains(asked)) throw new ArgumentException("No length of a clip.", nameof(seconds));
+        if (origin == CaptureOrigin.Key) seconds ??= _config.Current.ClipLength;
+        if (seconds is { } asked && !CaptureNeeds.IsLength(asked)) throw new ArgumentException("No length of a clip.", nameof(seconds));
         var (tap, now, breaks) = (Interop.SynchApi.Now, _clock.GetUtcNow(), _world.Breaks);
         int holds; lock (_gate) holds = _holds;
         var length = seconds ?? (holds > 0 ? holds : CaptureNeeds.Usual);
@@ -601,7 +602,8 @@ internal sealed class CaptureService : IAsyncDisposable
         int seconds;
         try
         {
-            seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip);
+            var choices = _config.Current;
+            seconds = CaptureNeeds.Seconds(profile, choices.Hotkeys.Clip, choices.ClipLength);
             int before; lock (_gate) before = _holds;
             // Also what is not in use yet, a template or a hidden page: it can be tomorrow, when the file is long forgotten.
             if (fromFile && before == 0 && _config.Current.Mode != CaptureMode.Off && CaptureNeeds.Anywhere(profile))
@@ -717,7 +719,7 @@ internal sealed class CaptureService : IAsyncDisposable
         int Clip(CaptureQuality quality) => screen == null ? 0 : CaptureSizes.ShownMegabytes(CaptureSizes.ClipBytes(CaptureSizes.For(screen.Width, screen.Height, quality), CaptureNeeds.Usual));
         return new CaptureSettings(choices.Mode, choices.ClipScreen, choices.Quality, used, choices.Sound, choices.Copy, seconds,
             Enum.GetValues<CaptureQuality>().ToDictionary(CaptureWords.Word, Clip), screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, used), seconds),
-            _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status);
+            _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status, choices.ClipLength);
     }
 
     /// <summary>For the problem report (Report.CategoryChecks.CaptureCheck): states, counts and codes. No name, folder, title or screen. Looks at the

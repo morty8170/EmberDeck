@@ -47,6 +47,7 @@ function clipEntries(state: CaptureState, items: DemoBundle["captures"]["items"]
     one("battery", replay({ state: "paused", reason: "battery" })), one("no-picture", replay({ state: "failed", reason: "noPicture" })), one("busy", replay({ state: "failed", reason: "busy" })), one("crashed", replay({ mode: "off", state: "off", reason: "crashed" })),
     one("impossible", { clips: "noEncoder" }), one("saved", { result: { key: "clip:30", at: later, id: clip.id, seconds: 30 }, last }), one("unsaved", { waiting: { kind: "clip", key: "clip:30", until: later, error: "full" } }), one("empty", { last: null, count: 0 }),
     one("every", {}, ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"]), one("only", {}, ["clip:30"]),
+    one("own", {}, ["screen:main", "clip:90"]), one("own-many", {}, ["screen:main", "area", "clip:45", "clip:90", "clip:299"]),
   ];
 }
 
@@ -126,7 +127,7 @@ export function deviceCaptures(): { name: string; keys?: string[]; read: DeviceC
     { name: "battery", read: read({ state: "paused", reason: "battery", since: undefined }) }, { name: "locked", read: read({}, { locked: true }) },
     { name: "impossible", read: read({ state: "off", since: undefined }, { clips: "noEncoder" }) }, { name: "missing", keys: ["screen:main", hex(9)], read: read({}, { screens: { "screen:main": { place: "only", number: 1 }, [hex(9)]: { missing: true } } }) },
     { name: "three", keys: [...three, "clip:30"], read: read({}, { screens: placed }) }, { name: "every", keys: ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"], read: read() },
-    { name: "five", keys: [...five, "clip:30"], read: read({}, { screens: numbered }) }, { name: "area", keys: ["area"], read: read() }, { name: "silent", read: null },
+    { name: "five", keys: [...five, "clip:30"], read: read({}, { screens: numbered }) }, { name: "own", keys: ["screen:main", "clip:45", "clip:90", "clip:299"], read: read() }, { name: "own-one", keys: ["clip:299"], read: read() }, { name: "area", keys: ["area"], read: read() }, { name: "silent", read: null },
   ];
 }
 

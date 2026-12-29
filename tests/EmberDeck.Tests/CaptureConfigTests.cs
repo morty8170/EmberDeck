@@ -14,7 +14,7 @@ public sealed class CaptureConfigTests : IDisposable
 
     private const string Whole = """
     { "version": 1, "mode": "games", "lastMode": "games", "asked": true, "crashed": false, "clipScreen": "0123456789abcdef", "quality": "full", "sound": false, "copy": false,
-      "shotFolder": "D:\\Bilder", "clipFolder": "D:\\Clips", "hotkeys": { "shot": "Ctrl+Alt+F9", "clip": "Ctrl+Alt+F10" }, "areaHints": 3,
+      "shotFolder": "D:\\Bilder", "clipFolder": "D:\\Clips", "hotkeys": { "shot": "Ctrl+Alt+F9", "clip": "Ctrl+Alt+F10" }, "clipLength": 45, "areaHints": 3,
       "screens": { "0123456789abcdef": { "monitor": "one", "added": "2026-12-28T20:14:05Z" } },
       "encoder": { "card": "1002:73bf:31.0", "size": "2580x1080@60", "ok": true } }
     """;
@@ -27,6 +27,7 @@ public sealed class CaptureConfigTests : IDisposable
         Assert.Equal((CaptureMode.Off, CaptureMode.Games, false, false), (c.Mode, c.LastMode, c.Asked, c.Crashed));
         Assert.Equal(("auto", CaptureQuality.Normal, true, true), (c.ClipScreen, c.Quality, c.Sound, c.Copy));
         Assert.Equal((null, null, new CaptureHotkeys(null, null), 0, null), (c.ShotFolder, c.ClipFolder, c.Hotkeys, c.AreaHints, c.Encoder));
+        Assert.Null(c.ClipLength);
         Assert.Empty(c.Screens);
     }
 
@@ -51,7 +52,7 @@ public sealed class CaptureConfigTests : IDisposable
         var read = Read(Whole);
         Assert.Equal((CaptureMode.Games, true, "0123456789abcdef", CaptureQuality.Full, false, false), (read.Mode, read.Asked, read.ClipScreen, read.Quality, read.Sound, read.Copy));
         Assert.Equal((@"D:\Bilder", @"D:\Clips", 3), (read.ShotFolder, read.ClipFolder, read.AreaHints));
-        Assert.Equal(new CaptureHotkeys("Ctrl+Alt+F9", "Ctrl+Alt+F10"), read.Hotkeys);
+        Assert.Equal((new CaptureHotkeys("Ctrl+Alt+F9", "Ctrl+Alt+F10"), 45), (read.Hotkeys, read.ClipLength));
         Assert.Equal(new SavedScreen("one", Now), Assert.Single(read.Screens).Value);
         Assert.Equal(new EncoderCheck("1002:73bf:31.0", "2580x1080@60", true), read.Encoder);
 
@@ -65,7 +66,7 @@ public sealed class CaptureConfigTests : IDisposable
     {
         { "mode", "\"later\"" }, { "mode", "2" }, { "lastMode", "\"off\"" }, { "asked", "\"yes\"" }, { "crashed", "1" }, { "clipScreen", "\"0123\"" }, { "clipScreen", "\"0123456789ABCDEF\"" },
         { "quality", "\"ultra\"" }, { "sound", "\"on\"" }, { "copy", "[]" }, { "shotFolder", "\"\\\\\\\\server\\\\share\"" }, { "clipFolder", "\"Clips\"" },
-        { "clipFolder", "\"D:Clips\"" }, { "clipFolder", "\"\\\\\\\\?\\\\D:\\\\Clips\"" }, { "clipFolder", "7" }, { "hotkeys", "\"F9\"" }, { "areaHints", "-1" }, { "areaHints", "6000000000" },
+        { "clipFolder", "\"D:Clips\"" }, { "clipFolder", "\"\\\\\\\\?\\\\D:\\\\Clips\"" }, { "clipFolder", "7" }, { "hotkeys", "\"F9\"" }, { "clipLength", "4" }, { "clipLength", "301" }, { "clipLength", "\"45\"" }, { "clipLength", "45.5" }, { "areaHints", "-1" }, { "areaHints", "6000000000" },
         { "screens", "[]" }, { "encoder", "true" },
     };
 
@@ -79,7 +80,7 @@ public sealed class CaptureConfigTests : IDisposable
         object? Of(CaptureChoices c) => field switch
         {
             "mode" => c.Mode, "lastMode" => c.LastMode, "asked" => c.Asked, "crashed" => c.Crashed, "clipScreen" => c.ClipScreen, "quality" => c.Quality, "sound" => c.Sound,
-            "copy" => c.Copy, "shotFolder" => c.ShotFolder, "clipFolder" => c.ClipFolder, "hotkeys" => c.Hotkeys, "areaHints" => c.AreaHints, "screens" => c.Screens.Count, _ => c.Encoder,
+            "copy" => c.Copy, "shotFolder" => c.ShotFolder, "clipFolder" => c.ClipFolder, "hotkeys" => c.Hotkeys, "clipLength" => c.ClipLength, "areaHints" => c.AreaHints, "screens" => c.Screens.Count, _ => c.Encoder,
         };
         Assert.Equal(Of(usual), Of(read));
         // Only this value is lost.

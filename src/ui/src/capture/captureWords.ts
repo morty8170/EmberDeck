@@ -4,14 +4,19 @@
 import { t, tIn } from "../i18n";
 import "../locales/en-capture";
 
-/** "30 s", "1 Min": the length of a clip as it stands on keys and pictures. */
-export const lengthText = (seconds: number) => seconds >= 60 && seconds % 60 === 0 ? t("{n} Min", { n: seconds / 60 }) : `${Math.round(seconds)} s`;
+/** "1:30". */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+/** "30 s", "1 Min", "1:30 Min": the length of a clip as it stands on keys and pictures. */
+export function lengthText(seconds: number): string {
+  const n = Math.round(seconds);
+  return n < 60 ? `${n} s` : t("{n} Min", { n: n % 60 ? clock(n) : n / 60 });
+}
 
 export const captureWords = {
   // ---- what a key is ----
   shot: () => [t("Screenshot"), tIn("capture", "Bild")],
   whole: () => [t("Ganzer Bildschirm"), tIn("capture", "Vollbild"), ""],
-  clip: (seconds: number) => seconds === 60 ? [t("Letzte Minute"), lengthText(60)] : [t("Letzte {length}", { length: lengthText(seconds) }), lengthText(seconds)],
+  clip: (seconds: number) => [seconds === 60 ? t("Letzte Minute") : t("Letzte {length}", { length: lengthText(seconds) }), lengthText(seconds), ...(seconds > 60 && seconds % 60 ? [clock(seconds)] : [])],
   area: () => [t("Bereich")],
   orWindow: () => [t("oder ein Fenster"), t("oder Fenster"), ""],
   // ---- how it stands ----

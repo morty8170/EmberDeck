@@ -9,7 +9,7 @@ import { defaultHotkeys } from "../hotkeys";
 import { HotkeySettings } from "../MoreSettings";
 import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { WidgetIdContext } from "../widgetContext";
 import { CaptureCard } from "./CaptureCard";
@@ -24,7 +24,7 @@ const state: CaptureState = { shots: "ok", clips: "unchecked", missing: [], game
 const monitor = (id: string, x: number, width: number, height: number, primary = false) => ({ id, deviceName: id, primary, x, y: 0, width, height, scale: 1 });
 const snapshot = { ...emptySnapshot, capture: state, monitors: [monitor("a", 0, 2560, 1440, true), monitor("b", 2560, 1920, 1080), monitor("c", 4480, 1540, 720)] };
 const settings = (more: Partial<Settings> = {}): Settings => ({ mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
-  shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, ...more });
+  shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, clipLength: null, ...more });
 const asked = (method: string) => fakeDeck.actions.run.mock.calls.filter(([name]) => name === method).map(([, args]) => args);
 const said = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
 const press = (init: KeyboardEventInit) => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
@@ -111,10 +111,59 @@ describe("the length of clips on a card", () => {
     const change = vi.fn();
     await render(<CaptureCardSettings keys={undefined} onChange={change} />);
     const lengths = getByRole("group", "Clip der letzten Sekunden");
-    expect(allByRole("button", lengths).map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["15 s", "false"], ["30 s", "true"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"]]);
+    expect(allByRole("button", lengths).map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["15 s", "false"], ["30 s", "true"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"], ["Eigene …", null]]);
     await click(getByRole("button", "5 Min", lengths));
     await click(getByRole("button", "30 s", lengths));
     expect(change.mock.calls).toEqual([[["screen:main", "clip:30", "clip:300"]], [["screen:main"]]]);
+  });
+
+  const lengths = () => getByRole("group", "Clip der letzten Sekunden"), chips = () => allByRole("button", lengths()).map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+  /** Opens the picker and takes minutes and seconds in it. */
+  const own = async (minutes: string, seconds: string) => {
+    await click(getByRole("button", "Eigene …"));
+    await settle();
+    await type(getByRole("textbox", "Minuten") as HTMLInputElement, minutes);
+    await type(getByRole("textbox", "Sekunden") as HTMLInputElement, seconds);
+  };
+
+  it("can be one's own, from 5 seconds to 5 minutes, and stands among the others from then on", async () => {
+    const change = vi.fn(), show = (keys: string[] | undefined) => render(<CaptureCardSettings keys={keys} onChange={change} />);
+    await show(undefined);
+    await own("1", "30");
+    const dialog = getByRole("dialog", "Eigene Länge");
+    expect([allByRole("textbox", dialog).map(nameOf), dialog.textContent!.includes("Von 5 Sekunden bis 5 Minuten."), dialog.textContent!.includes("Zuletzt benutzt")]).toEqual([["Minuten", "Sekunden"], true, false]);
+    await click(getByRole("button", "Übernehmen"));
+    expect([change.mock.calls, queryByRole("dialog")]).toEqual([[[["screen:main", "clip:30", "clip:90"]]], null]);
+    await show(["screen:main", "clip:30", "clip:90"]);
+    expect(chips()).toEqual([["15 s", "false"], ["30 s", "true"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"], ["1:30 Min", "true"], ["Eigene …", null]]);
+    // Another tap takes it off again; it does not stand there any more then.
+    await click(getByRole("button", "1:30 Min"));
+    expect(change).toHaveBeenLastCalledWith(["screen:main", "clip:30"]);
+    // One of the fixed ones, typed: that one is chosen.
+    await own("2", "0");
+    await click(getByRole("button", "Übernehmen"));
+    expect(change).toHaveBeenLastCalledWith(["screen:main", "clip:30", "clip:90", "clip:120"]);
+  });
+
+  it("is not taken outside of that, and says so", async () => {
+    const change = vi.fn();
+    await render(<CaptureCardSettings keys={undefined} onChange={change} />);
+    await own("0", "4");
+    const take = () => getByRole("button", "Übernehmen") as HTMLButtonElement, note = () => document.querySelector(".own-note")!.textContent;
+    expect([take().disabled, note()]).toEqual([true, "Mindestens 5 Sekunden."]);
+    await type(getByRole("textbox", "Sekunden") as HTMLInputElement, "5");
+    expect([take().disabled, note()]).toEqual([false, "Dauer: 5 s"]);
+    await type(getByRole("textbox", "Minuten") as HTMLInputElement, "5");
+    expect([take().disabled, note()]).toEqual([true, "Höchstens 5 Minuten."]);
+    await click(getByRole("button", "Abbrechen"));
+    expect([change.mock.calls, queryByRole("dialog")]).toEqual([[], null]);
+  });
+
+  it("says before the picker opens that the card is full", async () => {
+    await render(<CaptureCardSettings keys={["screen:main", "area", "clip:15", "clip:30", "clip:60", "clip:120"]} onChange={vi.fn()} />);
+    await click(getByRole("button", "Eigene …"));
+    await settle();
+    expect([said(), queryByRole("dialog")]).toEqual([["Höchstens sechs Tasten. Nimm erst eine weg."], null]);
   });
 
   it("says why clips do not work on this PC, and can be chosen all the same", async () => {
@@ -258,6 +307,27 @@ describe("the section Aufnahme", () => {
     // The one for clips has its own, and the two never share a key.
     await click(getByRole("button", "Vorschlag: Strg + Alt + F10"));
     expect(asked("capture.configure").at(-1)).toEqual({ hotkeys: { clip: "Ctrl+Alt+F10" } });
+  });
+
+  it("lets the shortcut for clips save a length of its own, only once there is one", async () => {
+    host({ "capture.configure": ({ clipLength }: { clipLength: number | null }) => (now = { ...now, clipLength }) });
+    await render(<CaptureSettings />);
+    expect(queryByRole("group", "So viel speichert das Kürzel")).toBeNull();
+    cleanup();
+    now = settings({ hotkeys: { shot: null, clip: "Ctrl+Alt+F10" }, hotkeyStatus: { clip: "ok" } });
+    await render(<CaptureSettings />);
+    const chips = () => allByRole("button", getByRole("group", "So viel speichert das Kürzel")).map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+    expect(chips()).toEqual([["Alles", "true"], ["15 s", "false"], ["30 s", "false"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"], ["Eigene …", null]]);
+    await click(getByRole("button", "1 Min"));
+    expect(chips()[3]).toEqual(["1 Min", "true"]);
+    await click(getByRole("button", "Eigene …"));
+    await settle();
+    await type(getByRole("textbox", "Minuten") as HTMLInputElement, "0");
+    await type(getByRole("textbox", "Sekunden") as HTMLInputElement, "45");
+    await click(getByRole("button", "Übernehmen"));
+    expect(chips()).toEqual([["Alles", "false"], ["15 s", "false"], ["30 s", "false"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"], ["45 s", "true"], ["Eigene …", null]]);
+    await click(getByRole("button", "Alles"));
+    expect(asked("capture.configure")).toEqual([{ clipLength: 60 }, { clipLength: 45 }, { clipLength: null }]);
   });
 
   it("does not give both captures the same key", async () => {

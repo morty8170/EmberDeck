@@ -561,7 +561,7 @@ export function demoCaptures() {
     screens: [{ monitor: "demo-1", place: "left", number: 1, key: "00000000000000a1", main: true }, { monitor: "demo-3", place: "right", number: 3, key: "00000000000000a3", main: false }, { monitor: "demo-2", place: "deck", number: 2, key: "00000000000000a2", main: false }],
     replay: { mode: "always", asked: true, state: "running", since: t - 20 * 60_000, holds: 30, place: "left", number: 1, memory: 200 } };
   const settings: CaptureSettings = { mode: "always", clipScreen: "auto", quality: "normal", used: "normal", sound: true, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
-    shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {} };
+    shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, clipLength: null };
   return { items, state, settings, art: Object.fromEntries(items.map((item, i) => [item.id, gameArt(games[i].colors[0], games[i].colors[1], games[i].colors[2], games[i].motif, 1600, 900, i + 5)])) };
 }
 

@@ -15,6 +15,7 @@ import { captureState, type CaptureFolder, type CaptureState } from "./captureTy
 import { ClipSettings } from "./ClipSettings";
 import { CaptureBrowser } from "./CaptureView";
 import { captureWords } from "./captureWords";
+import { ClipLengths } from "./ClipLengths";
 import { useUnsaved } from "./useUnsaved";
 
 /** A capture that could not be saved is still there: here too, for whoever took it with a key and has no card on the page. */
@@ -45,6 +46,7 @@ export function CaptureSettings() {
   // Windows was locked meanwhile: no picture lies open afterwards.
   useEffect(() => setViewing(false), [since]);
   const choose = async (kind: "shot" | "clip", reset?: true) => { setChoosing(true); await set(Promise.resolve(run("capture.folder", reset ? { kind, reset } : { kind }))); setChoosing(false); };
+  const length = (clipLength: number | null) => void set(Promise.resolve(run("capture.configure", { clipLength })));
   const place = (kind: "shot" | "clip", name: string) => <Place name={name} folder={kind === "shot" ? settings?.shotFolder : settings?.clipFolder} busy={choosing}
     onOpen={() => void run("capture.openFolder", { kind })} onChange={() => void choose(kind)} onReset={() => void choose(kind, true)} />;
   return <div className="cap-settings">
@@ -58,6 +60,9 @@ export function CaptureSettings() {
     <h3>{t("Tastenkürzel")}</h3>
     <div className="hotkey-list">{(["shot", "clip"] as const).map((what) => <CaptureHotkeyField key={what} what={what} settings={settings} onSet={(answer) => void set(answer)} />)}</div>
     <p className="muted">{t("Der Screenshot nimmt den Bildschirm, an dem du gerade arbeitest. Beide gehen auch im Spiel.")}</p>
+    {settings?.hotkeys.clip && <div className="field cap-key-length"><span className="field-label">{t("So viel speichert das Kürzel")}</span>
+      <ClipLengths label={t("So viel speichert das Kürzel")} chosen={settings.clipLength ? [settings.clipLength] : []} onPick={length} onAll={() => length(null)} />
+      <p className="muted">{t("„Alles“ nimmt, was gerade bereitliegt.")}</p></div>}
     <button type="button" className="secondary-button cap-recent" disabled={!state} onClick={() => setViewing(true)}><Images size={18} aria-hidden="true" />{t("Letzte Aufnahmen ansehen")}</button>
     {viewing && state && <Dialog icon={<FolderOpen size={24} />} title={captureWords.older()[0]} className="cap-view-dialog" onClose={() => setViewing(false)}><CaptureBrowser state={state} scale={1} /></Dialog>}
   </div>;

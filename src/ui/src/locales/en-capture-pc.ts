@@ -65,6 +65,9 @@ export const enCapturePc: Record<string, string> = {
   "Screenshot von": "Screenshot of", "Jede Auswahl wird eine eigene Taste, höchstens sechs.": "Every choice becomes a key of its own, six at most.",
   "Höchstens sechs Tasten. Nimm erst eine weg.": "Six keys at most. Remove one first.", "Die Karte braucht mindestens eine Taste.": "The card needs at least one key.",
   "Ein Bildschirm, der nicht angeschlossen ist": "A screen that is not connected", "Ordner, Ton und Qualität einstellen": "Set folder, sound and quality",
+  // ---- how long a clip is (ClipLengths.tsx) ----
+  "Alles": "Everything", "Eigene …": "Own …", "Eigene Länge": "Own length", "Von 5 Sekunden bis 5 Minuten.": "From 5 seconds to 5 minutes.", "Mindestens 5 Sekunden.": "At least 5 seconds.", "Höchstens 5 Minuten.": "At most 5 minutes.",
+  "So viel speichert das Kürzel": "How much the shortcut saves", "„Alles“ nimmt, was gerade bereitliegt.": "“Everything” takes what is being kept right now.",
   "Clip der letzten Sekunden": "Clip of the last seconds", "Bereich oder Fenster": "Area or window", "Du wählst mit der Maus am PC.": "You choose with the mouse on the PC.",
   // ---- the section "Aufnahme" of the settings (CaptureSettings.tsx, CaptureHotkey.tsx) ----
   "Danach mit Strg + V einfügen.": "Then paste with Ctrl + V.", "Screenshots": "Screenshots",

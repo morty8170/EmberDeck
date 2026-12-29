@@ -21,7 +21,7 @@ public sealed class CaptureNeedsTests
     }
 
     [Theory]
-    [InlineData("{}")] [InlineData("""{ "captureKeys": ["clip:45"] }""")] [InlineData("""{ "captureKeys": [] }""")] [InlineData("""{ "captureKeys": "clip:300" }""")]
+    [InlineData("{}")] [InlineData("""{ "captureKeys": ["clip:600"] }""")] [InlineData("""{ "captureKeys": [] }""")] [InlineData("""{ "captureKeys": "clip:300" }""")]
     [InlineData("""{ "captureKeys": ["clip:300", "clip:300"] }""")] [InlineData("""{ "captureKeys": ["clip:300", 7] }""")]
     [InlineData("""{ "captureKeys": ["area", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300", "screen:main"] }""")]
     public void A_card_as_it_comes_counts_30(string config)
@@ -78,7 +78,29 @@ public sealed class CaptureNeedsTests
     [InlineData("""{ "id": "s", "type": "capture", "target": "replay" }""", 30)]
     [InlineData("""{ "id": "s", "type": "capture", "target": "screenshot" }""", 0)]
     [InlineData("""{ "id": "s", "type": "folder", "target": "replay" }""", 0)]
-    public void A_step_that_saves_the_last_seconds_counts_30(string shortcut, int seconds) => Assert.Equal(seconds, Seconds(Profile(more: $"\"shortcuts\": [ {shortcut} ]")));
+    // One with a length of its own needs exactly that; one that is none asks for nothing more than the usual.
+    [InlineData("""{ "id": "s", "type": "capture", "target": "replay", "value": 45 }""", 45)]
+    [InlineData("""{ "id": "s", "type": "capture", "target": "replay", "value": 5 }""", 5)]
+    [InlineData("""{ "id": "s", "type": "capture", "target": "replay", "value": 3000 }""", 30)]
+    [InlineData("""{ "id": "s", "type": "app", "target": "", "steps": [ { "type": "capture", "target": "replay", "value": 90 }, { "type": "capture", "target": "replay", "value": 200 } ] }""", 200)]
+    public void A_step_that_saves_the_last_seconds_counts_30_or_its_length(string shortcut, int seconds) => Assert.Equal(seconds, Seconds(Profile(more: $"\"shortcuts\": [ {shortcut} ]")));
+
+    /// <summary>The longest length in use decides how much is kept, also when it is one of the person's own.</summary>
+    [Fact]
+    public void A_length_of_ones_own_counts_like_the_fixed_ones()
+    {
+        Assert.Equal(45, Seconds(Profile(Card("""{ "captureKeys": ["clip:45", "clip:15"] }"""))));
+        Assert.Equal(299, Seconds(Profile(Card("""{ "captureKeys": ["clip:120", "clip:299"] }"""))));
+        Assert.Equal(5, Seconds(Profile(Card("""{ "captureKeys": ["clip:5"] }"""))));
+    }
+
+    [Fact]
+    public void The_keyboard_shortcut_counts_with_its_own_length()
+    {
+        Assert.Equal(45, CaptureNeeds.Seconds(Profile(), "Ctrl+Alt+F10", 45));
+        Assert.Equal(60, CaptureNeeds.Seconds(Profile(Card("""{ "captureKeys": ["clip:60"] }""")), "Ctrl+Alt+F10", 45));
+        Assert.Equal(0, CaptureNeeds.Seconds(Profile(), null, 45)); // a length without a key needs nothing
+    }
 
     [Fact]
     public void The_keyboard_shortcut_counts_30_and_a_longer_key_more()
@@ -98,7 +120,7 @@ public sealed class CaptureNeedsTests
     public void A_profile_in_an_odd_shape_needs_nothing_and_breaks_nothing(string json) => Assert.Equal(0, Seconds(JsonNode.Parse(json)));
 
     [Theory]
-    [InlineData("screen:main", true)] [InlineData("screen:0123456789abcdef", true)] [InlineData("area", true)] [InlineData("clip:15", true)] [InlineData("clip:300", true)]
-    [InlineData("screen:0123456789ABCDEF", false)] [InlineData("screen:0123456789abcde", false)] [InlineData("clip:45", false)] [InlineData("area\n", false)] [InlineData(" area", false)] [InlineData("", false)] [InlineData(null, false)]
+    [InlineData("screen:main", true)] [InlineData("screen:0123456789abcdef", true)] [InlineData("area", true)] [InlineData("clip:15", true)] [InlineData("clip:300", true)] [InlineData("clip:5", true)] [InlineData("clip:45", true)] [InlineData("clip:299", true)]
+    [InlineData("screen:0123456789ABCDEF", false)] [InlineData("screen:0123456789abcde", false)] [InlineData("clip:4", false)] [InlineData("clip:301", false)] [InlineData("clip:045", false)] [InlineData("clip:1000", false)] [InlineData("clip:45.5", false)] [InlineData("area\n", false)] [InlineData(" area", false)] [InlineData("", false)] [InlineData(null, false)]
     public void The_same_keys_are_known_as_in_the_interface(string? key, bool known) => Assert.Equal(known, CaptureNeeds.IsKey(key));
 }

@@ -15,11 +15,11 @@ const cellsOf = ([width, height, cols, rows]: (typeof panels)[number]) => ({ x: 
 
 /** Keys as a card may have them, today's and those the design plans (area, last seconds). */
 const de = { one: [["Screenshot", "Bild"]], places: [["Links"], ["Mitte"], ["Rechts"]], numbers: [1, 2, 3, 4, 5].map((n) => [`Bildschirm ${n}`, `Nr. ${n}`]), deck: [["EmberDeck", "Deck"]], area: [["Bereich"]],
-  clips: [["Letzte 15 s", "15 s"], ["Letzte 30 s", "30 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"]] };
+  clips: [["Letzte 15 s", "15 s"], ["Letzte 30 s", "30 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"], ["Letzte 1:30 Min", "1:30 Min", "1:30"], ["Letzte 4:59 Min", "4:59 Min", "4:59"]] };
 const en: typeof de = { one: [["Screenshot", "Shot"]], places: [["Left"], ["Middle"], ["Right"]], numbers: [1, 2, 3, 4, 5].map((n) => [`Screen ${n}`, `No. ${n}`]), deck: [["EmberDeck", "Deck"]], area: [["Area"]],
-  clips: [["Last 15 s", "15 s"], ["Last 30 s", "30 s"], ["Last minute", "1 min"], ["Last 2 min", "2 min"], ["Last 5 min", "5 min"]] };
+  clips: [["Last 15 s", "15 s"], ["Last 30 s", "30 s"], ["Last minute", "1 min"], ["Last 2 min", "2 min"], ["Last 5 min", "5 min"], ["Last 1:30 min", "1:30 min", "1:30"], ["Last 4:59 min", "4:59 min", "4:59"]] };
 const sets = (w: typeof de) => [w.one, [...w.one, w.clips[1]], [w.places[0], w.places[2]], w.places, [...w.places, ...w.deck], w.numbers.slice(0, 4), w.numbers, [...w.numbers, ...w.deck],
-  [w.places[0], w.places[2], ...w.area, w.clips[1], w.clips[3]], [...w.places, ...w.area, w.clips[0], w.clips[4]]].map((names) => names.map((all) => ({ names: all })));
+  [w.places[0], w.places[2], ...w.area, w.clips[1], w.clips[3]], [...w.places, ...w.area, w.clips[0], w.clips[4]], [...w.one, w.clips[5]], [...w.one, ...w.area, w.clips[1], w.clips[5], w.clips[6]]].map((names) => names.map((all) => ({ names: all })));
 
 function* cards() {
   for (const panel of panels) {

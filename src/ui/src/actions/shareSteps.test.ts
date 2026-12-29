@@ -147,7 +147,7 @@ it("has a decision for every kind", () => {
   // screen of a screenshot.
   for (const step of cases.valid.filter((c) => !c.confirm)) {
     const kept = shared(step);
-    if ((step.type === "discord" && step.target === "join") || (step.type === "capture" && step.value)) continue;
+    if ((step.type === "discord" && step.target === "join") || (step.type === "capture" && typeof step.value === "string")) continue;
     if (kept.target !== "") expect(kept).toEqual(step);
   }
   expect(new Set(cases.valid.map((c) => c.type)).size).toBe(stepKinds.length);

@@ -56,11 +56,11 @@ export interface DeviceCaptured { ok: boolean; seconds?: number; error?: "tooFas
 /** `label`: "Bilder › EmberDeck", never a whole path. `own`: chosen by the person. `cloud`: synced by OneDrive. */
 export interface CaptureFolder { label: string; own: boolean; cloud: boolean; ok: boolean }
 /** `used`: the quality after the memory limit. `megabytes`: of a clip of 30 s. `hotkeyStatus`: what Windows said, "ok", "belegt" or
- * "ungültig". */
+ * "ungültig". `clipLength`: how many seconds the shortcut for clips saves, null: everything that is kept. */
 export interface CaptureSettings {
   mode: CaptureMode; clipScreen: string; quality: CaptureQuality; used: CaptureQuality; sound: boolean; copy: boolean; seconds: number;
   megabytes: Record<CaptureQuality, number>; memory: number; shotFolder: CaptureFolder; clipFolder: CaptureFolder;
-  hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string };
+  hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string }; clipLength: number | null;
 }
 
 /** The state as a card can draw it. Null: not there yet, or in a shape this version does not know. */

@@ -82,6 +82,16 @@ describe("the capture card on a device", () => {
     vi.unstubAllGlobals();
   });
 
+  it("has a key for a length of the person's own like for every other one", async () => {
+    answers["capture.read"] = () => read({ replay: { state: "running", holds: 90, since: Date.now() - 60_000 } });
+    answers["capture.clip"] = () => ({ ok: true, seconds: 45 });
+    await show(widget(["screen:main", "clip:90", "clip:45"]));
+    expect(names().slice(1)).toEqual(["Letzte 45 s, Letzte 45 Sekunden speichern, Hebt 45 s auf", "Letzte 1:30 Min, Letzte 90 Sekunden speichern, Erst 60 s"]);
+    await click(key("45 Sekunden"));
+    expect(sent("capture.clip")).toEqual([{ widget: "w-cap", seconds: 45 }]);
+    expect(nameOf(key("45 Sekunden"))).toContain("Am PC gespeichert");
+  });
+
   /** A screen reader hears what stands on the key, not a failure that is none. */
   it.each([["often", "Später wieder"], ["tooFast", "Einen Moment …"], ["notReady", "Einen Moment …"], ["slow", "Einen Moment …"], ["unsaved", "Hat nicht geklappt"], ["failed", "Hat nicht geklappt"]])("says for a screen reader what the key says: %s", async (error, words) => {
     await show(widget(["clip:30"]));

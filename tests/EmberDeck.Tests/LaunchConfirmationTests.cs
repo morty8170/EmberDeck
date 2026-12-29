@@ -117,6 +117,8 @@ public sealed class LaunchConfirmationTests
     [InlineData("""{"type":"wait","target":"time","value":0.5}""", "Was: Kurz warten | Dauer: 0,5 Sekunden", "What: Wait a moment | Duration: 0.5 seconds")]
     [InlineData("""{"type":"wait","target":"time","value":1}""", "Was: Kurz warten | Dauer: 1 Sekunde", "What: Wait a moment | Duration: 1 second")]
     [InlineData("""{"type":"sleeptimer","target":"start","value":30}""", "Was: Musik später stoppen | Dauer: 30 Minuten", "What: Stop the music later | Duration: 30 minutes")]
+    [InlineData("""{"type":"capture","target":"replay"}""", "Was: Letzte Sekunden speichern", "What: Save the last seconds")]
+    [InlineData("""{"type":"capture","target":"replay","value":45}""", "Was: Letzte Sekunden speichern | Dauer: 45 Sekunden", "What: Save the last seconds | Duration: 45 seconds")]
     [InlineData("""{"type":"claude","target":"C:\\P","arguments":"Tests","value":"terminal"}""", "Was: Claude Code eine Aufgabe geben | Ordner: C:\\P | Wo: im Terminal | Aufgabe: Tests", "What: Give Claude Code a task | Folder: C:\\P | Where: in the terminal | Task: Tests")]
     public void The_rows_use_words_everybody_knows(string step, string german, string english) =>
         Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) switch { ("ha", "light.desk") => "Schreibtisch", ("ha", "light.bare") => id, _ => null }).Select(r => r.Label + ": " + r.Value)));

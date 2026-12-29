@@ -118,5 +118,6 @@ internal sealed record CaptureHotkeyStatus(
 /// <param name="Used">The quality after the memory limit.</param>
 /// <param name="Seconds">What is kept; 30 without a clip key.</param>
 /// <param name="Megabytes">A clip of 30 s per quality ("small", "normal", "full"), as shown.</param>
+/// <param name="ClipLength">How many seconds the keyboard shortcut for clips saves; null: everything that is kept.</param>
 internal sealed record CaptureSettings(CaptureMode Mode, string ClipScreen, CaptureQuality Quality, CaptureQuality Used, bool Sound, bool Copy,
-    int Seconds, IReadOnlyDictionary<string, int> Megabytes, int Memory, CaptureFolder ShotFolder, CaptureFolder ClipFolder, CaptureHotkeys Hotkeys, CaptureHotkeyStatus HotkeyStatus);
+    int Seconds, IReadOnlyDictionary<string, int> Megabytes, int Memory, CaptureFolder ShotFolder, CaptureFolder ClipFolder, CaptureHotkeys Hotkeys, CaptureHotkeyStatus HotkeyStatus, int? ClipLength);

@@ -79,7 +79,7 @@ function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, ti
   const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem({ ...shortcut, steps: undefined });
   if (!keeps) shortcut.target = "";
   // A chosen screen is one of this PC: elsewhere the main one.
-  if (keeps && shortcut.type === "capture" && all.value !== undefined) all.value = "screen:main";
+  if (keeps && shortcut.type === "capture" && typeof all.value === "string") all.value = "screen:main";
   // A Windows tile has no value; that of a Discord button is the channel's number (which button it was stays).
   if (!keeps || shortcut.type === "system" || shortcut.type === "discord") delete all.value;
 }
