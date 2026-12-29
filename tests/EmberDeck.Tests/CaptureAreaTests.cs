@@ -286,6 +286,17 @@ public sealed class CaptureAreaTests : IAsyncLifetime
         Assert.Single(_picker.Asked);
     }
 
+    /// <summary>No test can put windows over somebody's screens or photograph them.</summary>
+    [Fact]
+    public async Task A_copy_that_a_program_drives_shows_no_windows_and_takes_nothing()
+    {
+        var world = new CaptureWorld(() => SessionPresence.Unlocked, true, () => null, () => false, 32L << 30);
+        world.Screens([Left, Right]);
+        await using var service = new CaptureService(_engine, _config, new CaptureFiles(_ => 1L << 40, _ => _folders.Pictures, () => []), _library, _shell, world, _clock, _picker);
+        Assert.Null(await service.AreaAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal((0, 0), (_picker.Asked.Count, _engine.Asked.Count));
+    }
+
     [Fact]
     public async Task How_it_works_is_said_the_first_five_times()
     {
