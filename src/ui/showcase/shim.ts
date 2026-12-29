@@ -346,6 +346,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
         if (mode !== "off" && (mode !== "games" || state.gaming)) setTimeout(() => captureNow({ replay: { ...captures.state.replay, state: "running", since: Date.now() } }), 400);
         return true;
       }
+      case "capture.notNow": return true;
       case "capture.retry": return false;
       case "capture.discard": captureNow({ waiting: null, result: null }); return true;
       case "capture.folder": return args?.reset ? structuredClone(captures.settings) : null; // the dialog, closed again

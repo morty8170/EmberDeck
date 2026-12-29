@@ -107,7 +107,9 @@ public sealed class CaptureWiringTests
     {
         Assert.Contains("Clips = ClipsForDeviceAsync,", Window, StringComparison.Ordinal);
         Assert.Contains("if (_closed || DeckHidden) return CaptureForDevices.No(\"hidden\");", Window, StringComparison.Ordinal);
-        Assert.Contains("Emit(\"capture.ask\", new { device });", Window, StringComparison.Ordinal);
+        Assert.Contains("if (_clipQuestion.Ask(device.Id) is { } no) return no == ClipQuestion.Asked ? CaptureForDevices.Yes() : CaptureForDevices.No(no);", Window, StringComparison.Ordinal);
+        Assert.Contains("Emit(\"capture.ask\", new { device = device.Name, seconds = (int)ClipQuestion.Stands.TotalSeconds });", Window, StringComparison.Ordinal);
+        Assert.Contains("{ \"capture.notNow\", args => ", Window, StringComparison.Ordinal);
         Assert.Contains("CaptureForDevices.Switch(_capture, mode == \"last\", TellClipsOff)", Window, StringComparison.Ordinal);
     }
 

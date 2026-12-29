@@ -52,8 +52,9 @@ export interface DeviceCaptures {
   /** `asked`, while they are off: somebody at the PC has said yes before. */
   replay: Pick<CaptureState["replay"], "state" | "holds" | "since" | "held" | "place" | "number"> & { reason?: "battery" | "noScreen" | "crashed"; asked?: boolean };
 }
-/** What became of a device's switch for them. "never": the yes can only be given at the PC; "hidden": nobody would see the question there. */
-export interface DeviceClips { ok: boolean; error?: "tooFast" | "often" | "never" | "hidden" }
+/** What became of a device's switch for them. "never": the yes can only be given at the PC; "hidden": nobody would see the question there; "busy":
+ * another device's stands there; "declined": this one's has just ended without a yes. */
+export interface DeviceClips { ok: boolean; error?: "tooFast" | "often" | "never" | "hidden" | "busy" | "declined" }
 /** What became of a device's tap. "slow": the PC goes on; "unsaved": it waits there; "often": this device has to wait. */
 export interface DeviceCaptured { ok: boolean; seconds?: number; error?: "tooFast" | "often" | "notReady" | "slow" | "unsaved" | "failed" }
 

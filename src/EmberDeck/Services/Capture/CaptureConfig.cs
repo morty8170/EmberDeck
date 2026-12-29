@@ -46,7 +46,8 @@ internal sealed record CaptureChoices
 /// <summary>capture.json in the data folder. Only this file decides whether seconds are kept, with which sound and where files go,
 /// never the profile: an imported or shared one starts nothing, and one that would where a yes was only left over ends that yes
 /// (<see cref="CaptureService.ProfileChanged"/>). Whatever is damaged or unknown in it becomes the
-/// default, and then nothing is kept until the person switches it on again. Safe on every thread.</summary>
+/// default, and then nothing is kept until the person has been asked again: the old yes was for other values, and a device would go by it. Safe
+/// on every thread.</summary>
 internal sealed class CaptureConfig
 {
     public const int MaxScreens = 32;
@@ -173,7 +174,7 @@ internal sealed class CaptureConfig
             Encoder = Field("encoder", usual.Encoder, n => (n is null or JsonObject, Check(n as JsonObject))),
         };
         var kept = Checked(read, out var repaired);
-        return damaged || repaired ? kept with { Mode = CaptureMode.Off } : kept;
+        return damaged || repaired ? kept with { Mode = CaptureMode.Off, Asked = false } : kept;
     }
 
     /// <summary>Every value within its bounds.</summary>

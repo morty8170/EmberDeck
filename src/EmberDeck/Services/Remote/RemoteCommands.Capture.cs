@@ -44,7 +44,7 @@ public sealed partial class RemoteCommandTable
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
         if (mode == "off" && Text(state()["replay"]?["mode"]) == "off") return CaptureForDevices.Yes();
         if (mode != "off" && Captures.Take(c.Caller.Device.Id, 0, 1) is { } no) return CaptureForDevices.No(no);
-        return await Changing(c, mode switch { "off" => "clips off", "last" => "clips on", _ => "clips ask" }, null, async () => await change(mode, c.Caller.Device.Name));
+        return await Changing(c, mode switch { "off" => "clips off", "last" => "clips on", _ => "clips ask" }, null, async () => await change(mode, c.Caller.Device));
     }
 
     private async Task<JsonNode?> CaptureNow(Call c, string key, string word)

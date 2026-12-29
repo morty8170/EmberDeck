@@ -101,8 +101,8 @@ public sealed class RemoteHostHooks
     /// <summary>Takes what a key of a capture card says ("screen:…", "clip:30") and answers whether it worked. Null: captures stay on the PC.</summary>
     public Func<string, Task<JsonObject>>? Capture { get; init; }
     /// <summary>The last seconds: "off", "last" (on again as the person at the PC had them) or "ask" (the PC's own question comes up there, with
-    /// the device's name, the second value). Answers whether it worked. Null: that stays at the PC.</summary>
-    public Func<string, string, Task<JsonObject>>? Clips { get; init; }
+    /// the device's name). Answers whether it worked. Null: that stays at the PC.</summary>
+    public Func<string, RemoteDevice, Task<JsonObject>>? Clips { get; init; }
     /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
     /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
     /// its rights change. Null: nothing saved starts from a device.</summary>

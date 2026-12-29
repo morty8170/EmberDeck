@@ -144,6 +144,16 @@ describe("a card's settings beside a phone or tablet", () => {
     expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => /ngültig/.test(text))).toEqual([]);
   });
 
+  /** Taken over from the PC with an area on it: that key does nothing on the device, so it neither fills the card nor counts as its last one. */
+  it("does not count the PC's area among the keys of a capture card", async () => {
+    const press = async (root: HTMLElement, name: string) => { await click([...root.querySelectorAll<HTMLElement>(".cap-choice .even-row button")].find((b) => b.textContent === name)!); };
+    await press(await onDevice("capture", { captureKeys: ["area", "screen:main", "clip:15", "clip:30", "clip:60", "clip:120"] }), "5 Min");
+    expect(saved().captureKeys).toEqual(["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"]);
+    await press(await onDevice("capture", { captureKeys: ["area", "clip:30"] }), "30 s");
+    expect(saved().captureKeys).toEqual(["area", "clip:30"]);
+    expect(fakeDeck.actions.toast.mock.calls.at(-1)).toEqual(["Die Karte braucht mindestens eine Taste."]);
+  });
+
   it("offers the PC's look of the news only where the device shows it", async () => {
     const looks = (root: HTMLElement) => allByRole("radiogroup", root).map(nameOf).includes("Darstellung");
     expect(looks(await onDevice("news"))).toBe(false);

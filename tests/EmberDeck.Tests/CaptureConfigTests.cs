@@ -75,7 +75,7 @@ public sealed class CaptureConfigTests : IDisposable
     public void An_unknown_value_becomes_the_default_and_clips_are_off(string field, string value)
     {
         var read = With(field, JsonNode.Parse(value));
-        Assert.Equal(CaptureMode.Off, read.Mode);
+        Assert.Equal((CaptureMode.Off, false), (read.Mode, read.Asked)); // and asked again: the old yes was for other values
         var usual = new CaptureChoices();
         object? Of(CaptureChoices c) => field switch
         {

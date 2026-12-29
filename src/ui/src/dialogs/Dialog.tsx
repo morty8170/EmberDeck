@@ -7,6 +7,7 @@ import { DialogBoundary } from "../ErrorBoundary";
 import { GlassSurface } from "../GlassSurface";
 import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../overlayStack";
 import { BrandMark } from "../Splash";
+import { useArmed } from "../armed";
 import { confirmArmMs } from "../twoStep";
 import { t } from "../i18n";
 
@@ -130,33 +131,17 @@ export function Dialog({
 }
 /** Cancel / confirm row of a confirmation dialog. The confirm button only becomes active after a moment (confirmArmMs),
  *  so a double tap on the button that opened the dialog (touch screens report those easily) cannot confirm by accident;
- *  Cancel has the focus. A press that began before that moment never confirms, however long it is held. */
+ *  Cancel has the focus. A press that began before that moment never confirms, however long it is held (armed.ts). */
 export function ConfirmActions({ label, danger = false, onCancel, onConfirm }: {
   label: string; danger?: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  const [armed, setArmed] = useState(false);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const pressedTooSoon = useRef(false);
-  const forgetPress = () => { pressedTooSoon.current = false; };
+  const cancel = useRef<HTMLButtonElement>(null), armed = useArmed();
   useEffect(() => {
     const focus = window.setTimeout(() => cancel.current?.focus(), 0);
-    const arm = window.setTimeout(() => setArmed(true), confirmArmMs);
-    return () => { window.clearTimeout(focus); window.clearTimeout(arm); };
+    return () => window.clearTimeout(focus);
   }, []);
   return <div className="power-confirm">
     <button ref={cancel} className="secondary-button" onClick={onCancel}>{t("Abbrechen")}</button>
-    <button className={`primary-button ${danger ? "danger" : ""}`} data-armed={armed} aria-disabled={!armed}
-      onPointerDown={() => { pressedTooSoon.current = !armed; }}
-      // A press that ends without a click (scrolled away, dragged off the button) must not count for the next one.
-      onPointerCancel={forgetPress} onPointerLeave={(event) => { if (event.buttons) forgetPress(); }}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        // A held key repeats: only a new press confirms.
-        if (event.repeat) event.preventDefault(); else pressedTooSoon.current = !armed;
-      }}
-      onClick={() => {
-        if (armed && !pressedTooSoon.current) onConfirm();
-        forgetPress();
-      }}>{label}</button>
+    <button className={`primary-button ${danger ? "danger" : ""}`} {...armed(onConfirm)}>{label}</button>
   </div>;
 }

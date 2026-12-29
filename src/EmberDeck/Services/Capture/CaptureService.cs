@@ -326,12 +326,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>When the last seconds are kept. Anything but off is the person's yes, and another try whatever went wrong before.</summary>
     /// <param name="mode">Null: the last one that was on.</param>
+    /// <param name="byDevice">Off from a device: a clip that waits because it could not be saved stays, only the person at the PC throws it away.</param>
     /// <returns>False: it counts until EmberDeck ends, but could not be written.</returns>
-    public bool SetMode(CaptureMode? mode)
+    public bool SetMode(CaptureMode? mode, bool byDevice = false)
     {
         var written = _config.Update(c => c.With(mode ?? c.LastMode));
         // Off means nothing of them is left, also no clip that waits because it could not be saved.
-        if (_config.Current.Mode != CaptureMode.Off) _keeper.Retry(); else { _keeper.Look(); Drop(null, clips: true); }
+        if (_config.Current.Mode != CaptureMode.Off) _keeper.Retry(); else { _keeper.Look(); if (!byDevice) Drop(null, clips: true); }
         Touch();
         return written;
     }

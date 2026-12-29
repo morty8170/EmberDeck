@@ -54,7 +54,7 @@ public sealed class RemoteCommandsCaptureTests
             SessionLocked = () => _locked, Session = () => _locked ? SessionPresence.LockedHere : SessionPresence.Unlocked,
             Captures = State,
             Capture = key => { _taken.Add(key); return Task.FromResult((JsonObject)_answer.DeepClone()); },
-            Clips = (mode, device) => { _clips.Add($"{mode} {device}"); return Task.FromResult((JsonObject)_answer.DeepClone()); },
+            Clips = (mode, device) => { _clips.Add($"{mode} {device.Id} {device.Name}"); return Task.FromResult((JsonObject)_answer.DeepClone()); },
             PcControl = (caller, what) => _told.Add($"{caller.Device.Id} {what} {_taken.Count}"),
             Question = _ => null,
             RunSaved = (_, entry, _) => { _ran.Add((string)entry["target"]!); return Task.CompletedTask; },
@@ -155,7 +155,7 @@ public sealed class RemoteCommandsCaptureTests
             Assert.Equal(NotGranted, await Refused(caller, "capture.read", new { widget = "w-cap" }));
         }
         // An area, the list, the settings: only at the PC, whatever the device's rights.
-        foreach (var method in new[] { "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.discard", "capture.settings", "capture.configure", "capture.folder" })
+        foreach (var method in new[] { "capture.notNow", "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.discard", "capture.settings", "capture.configure", "capture.folder" })
             Assert.Equal("Nur am PC möglich.", await Refused(phone, method, new { }));
         _locked = true;
         Assert.Equal("Der PC ist gesperrt.", await Refused(phone, "capture.shot", new { widget = "w-cap", key = "screen:main" }));
@@ -170,7 +170,7 @@ public sealed class RemoteCommandsCaptureTests
     {
         var phone = new Caller();
         foreach (var mode in new[] { "ask", "last", "off" }) { Assert.Equal("""{"ok":true}""", (await Run(phone, "capture.replay", new { widget = "w-cap", mode }))!.ToJsonString()); Later(1); }
-        Assert.Equal(["ask Demo-Pixel", "last Demo-Pixel", "off Demo-Pixel"], _clips);
+        Assert.Equal(["ask d1 Demo-Pixel", "last d1 Demo-Pixel", "off d1 Demo-Pixel"], _clips);
         Assert.Equal(["d1 clips ask 0", "d1 clips on 0", "d1 clips off 0"], _told);
         // They are off already: nothing to do, and nothing for the log.
         _replay = _replay with { Mode = CaptureMode.Off, State = ReplayState.Off };
@@ -320,6 +320,62 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         _config.Update(c => c with { Asked = true, Crashed = true });
         Assert.Equal(never, Switch(true));
         Assert.Equal((CaptureMode.Off, true), (_config.Current.Mode, _config.Current.Crashed));
+    }
+
+    /// <summary>"Off" ends the keeping of seconds. What the person tapped for before and could not be saved yet is theirs: it waits on, with its
+    /// question at the PC, and is saved as soon as there is room. Only somebody at the PC throws it away.</summary>
+    [Fact]
+    public async Task Off_from_a_device_leaves_the_persons_clip_that_waits_to_be_saved()
+    {
+        _service.ProfileChanged(JsonNode.Parse("""{ "layouts": { "a": [ { "widgets": [ { "kind": "capture", "config": { "captureKeys": ["clip:30"] } } ] } ] } }"""));
+        _service.SetMode(CaptureMode.Always);
+        await Until(() => (string?)_service.State()["replay"]!["state"] == "running");
+        _free = 5;
+        Assert.Equal(CaptureError.Full, (await _service.ClipAsync(30, CaptureOrigin.Card)).Error);
+        Assert.Equal("""{"ok":true}""", CaptureForDevices.Switch(_service, false).ToJsonString());
+        Assert.Equal((CaptureMode.Off, "clip"), (_config.Current.Mode, (string?)_service.State()["waiting"]!["kind"]));
+        // The seconds themselves are gone.
+        await Until(() => (string?)_service.State()["replay"]!["state"] == "off");
+        _free = 1L << 40;
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal((1, null), (_library.Count, _service.State()["waiting"]));
+    }
+
+    [Fact]
+    public async Task Off_at_the_pc_throws_away_what_waits_as_before()
+    {
+        _service.ProfileChanged(JsonNode.Parse("""{ "layouts": { "a": [ { "widgets": [ { "kind": "capture", "config": { "captureKeys": ["clip:30"] } } ] } ] } }"""));
+        _service.SetMode(CaptureMode.Always);
+        await Until(() => (string?)_service.State()["replay"]!["state"] == "running");
+        _free = 5;
+        await _service.ClipAsync(30, CaptureOrigin.Card);
+        CaptureForDevices.Switch(_service, false);
+        _service.SetMode(CaptureMode.Off);
+        Assert.Null(_service.State()["waiting"]);
+    }
+    private static async Task Until(Func<bool> done) { for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10); Assert.True(done()); }
+
+    /// <summary>A file with something unreadable in it says "yes" only for values that are no longer there: a phone switched clips on with the PC's sound
+    /// that the person had switched off. The person is asked again; a device can only ask.</summary>
+    [Theory]
+    [InlineData("""{ "version": 1, "mode": "games", "lastMode": "games", "asked": true, "crashed": false, "sound": "no" }""")]
+    [InlineData("""{ "version": 1, "mode": "always", "lastMode": "sometimes", "asked": true, "sound": false }""")]
+    [InlineData("""{ "version": 1, "mode": "off", "lastMode": "always", "asked": true, "crashed": "yes" }""")]
+    [InlineData("""{ "version": 1, "mode": "off", "lastMode": "always", "asked": true, "clipScreen": "somewhere" }""")]
+    public async Task A_damaged_file_is_no_yes_for_a_device(string json)
+    {
+        var path = Path.Combine(_folders.Data, "damaged.json");
+        File.WriteAllText(path, json);
+        var config = new CaptureConfig(path);
+        var world = new CaptureWorld(() => SessionPresence.Unlocked, false, () => null, () => false, 32L << 30);
+        await using var service = new CaptureService(_engine, config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
+        Assert.Equal("""{"ok":false,"error":"never"}""", CaptureForDevices.Switch(service, true).ToJsonString());
+        Assert.Equal((CaptureMode.Off, false), (config.Current.Mode, config.Current.Asked));
+        Assert.False((bool)CaptureForDevices.Read(service.State(), ["clip:30"], true, false, 0)["replay"]!["asked"]!);
+        // The person's own yes counts as ever.
+        service.SetMode(CaptureMode.Games);
+        CaptureForDevices.Switch(service, false);
+        Assert.Equal("""{"ok":true}""", CaptureForDevices.Switch(service, true).ToJsonString());
     }
 
     /// <summary>Allowed once and switched off again; then a file brings a card with a clip key while nothing of the person's own uses clips. That old

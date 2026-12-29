@@ -227,12 +227,19 @@ describe("the capture card on a device", () => {
       await click(getByRole("button", "Am PC fragen", sheet()));
       await settle();
       expect(sent("capture.replay")).toEqual([{ widget: "w-cap", mode: "ask" }]);
-      expect(getByRole("status", undefined, sheet()).textContent).toBe("Am PC steht jetzt die Frage. Antworte dort.");
+      expect(getByRole("status", undefined, sheet()).textContent).toBe("Antworte am PC. Ist dort noch etwas offen, kommt die Frage danach.");
       // Nobody could see it there.
       answers["capture.replay"] = () => ({ ok: false, error: "hidden" });
       await click(getByRole("button", "Nochmal fragen", sheet()));
       await settle();
       expect(getByRole("status", undefined, sheet()).textContent).toBe("EmberDeck ist am PC gerade nicht zu sehen. Öffne es dort, oder nimm den Weg oben.");
+      // One question at a time, and not again right after one that got no yes.
+      for (const [error, says] of [["busy", "Der PC fragt schon. Antworte dort."], ["declined", "Am PC kam kein Ja. Frag in ein paar Minuten noch einmal."]]) {
+        answers["capture.replay"] = () => ({ ok: false, error });
+        await click(getByRole("button", "Nochmal fragen", sheet()));
+        await settle();
+        expect(getByRole("status", undefined, sheet()).textContent).toBe(says);
+      }
     });
 
     it("goes away as soon as somebody has said yes at the PC", async () => {

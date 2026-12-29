@@ -52,12 +52,12 @@ internal static class CaptureForDevices
         return No(error switch { CaptureError.TooFast => "tooFast", CaptureError.NotReady => "notReady", CaptureError.Full or CaptureError.Gone or CaptureError.Refused => "unsaved", _ => "failed" });
     }
     /// <summary>Switches the last seconds off, or on again as the person at the PC had them (<see cref="CaptureService.Resume"/>). "never": the
-    /// yes to that can only be given at the PC.</summary>
+    /// yes to that can only be given at the PC. Off ends the keeping only: what waits to be saved is not a device's to throw away.</summary>
     /// <param name="unkept">They are off, but that could not be written.</param>
     public static JsonObject Switch(CaptureService service, bool on, Action? unkept = null)
     {
         if (on) return service.Resume() ? Yes() : No("never");
-        if (!service.SetMode(CaptureMode.Off)) unkept?.Invoke();
+        if (!service.SetMode(CaptureMode.Off, byDevice: true)) unkept?.Invoke();
         return Yes();
     }
     internal static JsonObject Yes() => new() { ["ok"] = true };

@@ -217,6 +217,7 @@ public partial class MainWindow
         { "capture.area", args => _captureCommands.Area(args) }, { "capture.cancel", args => _captureCommands.Cancel(args) },
         { "capture.read", args => _captureCommands.Read(args) },
         { "capture.clip", args => _captureCommands.Clip(args) },
+        { "capture.notNow", args => { _clipQuestion.NotNow(); return true; } },
         { "capture.replay", async args => await _captureCommands.ReplayAsync(args) },
         { "capture.retry", async _ => await _captureCommands.RetryAsync() },
         { "capture.discard", args => Task.FromResult<object?>(_captureCommands.Discard(args)) },
