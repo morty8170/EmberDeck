@@ -26,6 +26,7 @@ import { FeatureSettings } from "./FeatureSettings";
 import { AudioDialog } from "./AgentDialogs";
 import { ModeSettings } from "./dialogs/ModeSettings";
 import { setLanguage } from "./i18n";
+import { partsLoading } from "./lazyPart";
 
 const snapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -56,6 +57,8 @@ function setDeck(profile: Profile, snap: Snapshot = snapshot()) {
 }
 async function render(node: ReactNode) {
   await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
+  // Options that load when first needed (lazyPart.tsx).
+  for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
   await act(async () => { await Promise.resolve(); });
 }
 const labelsOf = (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.getAttribute("aria-label"));
