@@ -245,6 +245,11 @@ describe("a yes", () => {
     agree({ shortcuts: [mine], buttons }, { id: page.id!, steps, off: true });
     expect(on()).toEqual([false, true, true, true]);
     expect(page.action).toEqual({ kind: "url", url: "https://example.com/" });
+    // Tried out: what would end the session was left out, and the box still means this shortcut. What came from a file is no yes to that.
+    const night = { ...chain(script, { type: "power", target: "sleep" }), id: "n", confirm: true }, strange = { ...foreign(chain(script, { type: "power", target: "sleep" })), id: "f", imported: "always" as const };
+    agree({ shortcuts: [night, strange], buttons: [] }, { id: "n", steps: [script], off: true });
+    agree({ shortcuts: [night, strange], buttons: [] }, { id: "f", steps: [script], off: true });
+    expect([everyTime(night), everyTime(strange), cameFromFile(strange)]).toEqual([false, false, true]);
     // Changed while the question was open: the switch of what stands there now stays.
     const changed = { ...single(keys), confirm: true };
     agree({ shortcuts: [changed], buttons: [] }, { id: "s", steps: [script], off: true });

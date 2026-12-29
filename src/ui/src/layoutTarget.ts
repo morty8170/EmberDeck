@@ -16,11 +16,12 @@ export type ProfileUpdate = (change: (p: Profile) => void, options?: { history?:
 export interface LayoutTarget {
   /** The pages shown, as the profile has them now. */
   pages: Page[];
-  /** Writes new pages: `change` gets the newest pages and returns the pages to keep, exactly as it returns them.
+  /** Writes new pages: `change` gets the newest pages and returns the pages to keep, exactly as it returns them. The profile they
+   * belong to is there for what goes along in the same step (the shortcuts of a card).
    * `adding`: the change adds a widget (library, duplicate); on a phone or tablet that one gets at least its smallest size
    * there. Never for bringing something back (Undo, "Verwerfen"): a card may be smaller from before those sizes.
    * `entries`: as for ProfileUpdate. */
-  write(change: (pages: Page[]) => Page[], options?: { adding?: boolean; entries?: boolean }): void;
+  write(change: (pages: Page[], profile: Profile) => Page[], options?: { adding?: boolean; entries?: boolean }): void;
   /** Columns, rows and orientation of the target (the panel: the window; a device: its size). */
   raster: Raster;
   gap: number;
@@ -40,7 +41,7 @@ const written = (options: { entries?: boolean } | undefined) => options?.entries
 export function panelTarget(profile: Profile, update: ProfileUpdate, raster: Raster, gap: number, mode: Mode = "standard"): LayoutTarget {
   return {
     pages: profile.layouts[mode],
-    write: (change, options) => update((p) => { p.layouts[mode] = change(p.layouts[mode]); }, written(options)),
+    write: (change, options) => update((p) => { p.layouts[mode] = change(p.layouts[mode], p); }, written(options)),
     raster,
     gap,
     label: "Panel",
@@ -69,7 +70,7 @@ export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: 
       update((p) => {
         const own = p.deviceLayouts?.find((l) => l.id === layoutId);
         if (own?.mode === "custom") {
-          const before = own.pages ?? [], next = change(before);
+          const before = own.pages ?? [], next = change(before, p);
           // A widget added there gets at least the size the device shows it at without cutting it off (phoneMinSize).
           own.pages = options?.adding ? newWidgetsAtPhoneMin(before, next, own.form, rasterStepOf(p, own)) : next;
         } else if (onRefused && !told) { told = true; queueMicrotask(onRefused); }
@@ -92,6 +93,13 @@ export function withWidgetConfig(pages: Page[], widgetId: string, change: (confi
   for (const page of next) for (const widget of page.widgets) if (widget.id === widgetId) change(widget.config);
   return next;
 }
+
+/** The shortcuts of the profile and the card that shows them, changed together. In place: a shortcut that no card shows any more goes,
+ * and that is asked of the pages as they are then. */
+export const withShortcutsCard = (widgetId: string, change: (draft: { profile: Profile; config: Widget["config"] }) => void) => (pages: Page[], profile: Profile): Page[] => {
+  for (const page of pages) for (const widget of page.widgets) if (widget.id === widgetId) change({ profile, config: widget.config });
+  return pages;
+};
 
 /** The target the widgets shown belong to, for changes a widget makes to its own configuration (useWidgetEdit). None
  * on the panel: there a widget's change reaches it wherever it is. A provider keeps its value stable while the pages do,

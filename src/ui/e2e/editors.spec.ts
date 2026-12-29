@@ -85,7 +85,11 @@ for (const [name, width, height] of [["upwards, with the widget above the shelf"
     await expect(layer(page)).toBeVisible();
     await area(page, name === "steeply up" ? 5 : 2);
     await page.waitForTimeout(400);
-    const tiles = page.locator("[data-tile]"), id = name === "steeply up" ? "power:sleep" : "network:ping", from = await middle(page, `[data-tile="${id}"]`), scrolled = () => page.locator(".we-list").evaluate((el) => el.scrollTop), top = await scrolled();
+    const tiles = page.locator("[data-tile]"), id = name === "steeply up" ? "power:sleep" : "network:ping";
+    // Below the groups of everything else a button can do: a person scrolls there first.
+    await page.locator(`[data-tile="${id}"]`).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const from = await middle(page, `[data-tile="${id}"]`), scrolled = () => page.locator(".we-list").evaluate((el) => el.scrollTop), top = await scrolled();
     expect(await tiles.count()).toBeGreaterThan(2);
     await hold(cdp, from, await middle(page, '[data-part="gpu"]'), name.startsWith("down") ? [[from[0], from[1] + 70]] : name === "steeply up" ? [[from[0] + 10, Math.max(80, from[1] - 160)]] : []);
     await expect(page.locator(".we-ghost")).toHaveCount(1);
@@ -207,8 +211,9 @@ test("while the layout is arranged: the pencil, and its undo leaves what was arr
   const { page, close } = await open(browser, 1540, 720, look);
   await page.locator('button[aria-label="Einstellungen"]').click();
   await page.locator('.settings-actions button:has-text("Layout anpassen")').click();
-  await expect(page.locator(".card-pencil")).toHaveCount(1);
-  await page.locator(".card-pencil").click();
+  // The shortcuts card has one, too, and no other card.
+  await expect(page.locator(".card-pencil")).toHaveCount(2);
+  await page.locator('[gs-id="demo-custom"] .card-pencil').click();
   await expect(layer(page)).toBeVisible();
   await area(page, 2);
   await page.locator('[data-tile="network:ping"]').click();
@@ -218,7 +223,7 @@ test("while the layout is arranged: the pencil, and its undo leaves what was arr
   await expect(page.locator('.we-head button[aria-label="Rückgängig"]')).toBeDisabled();
   await page.locator(".we-done").click();
   await expect(layer(page)).toHaveCount(0);
-  await expect(page.locator(".card-pencil")).toHaveCount(1);
+  await expect(page.locator('[gs-id="demo-custom"] .card-pencil')).toHaveCount(1);
   await close();
 });
 

@@ -862,6 +862,50 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Null(RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null)["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]);
     }
 
+    [Fact]
+    public void A_shortcuts_card_reaches_the_device_with_its_choice_and_symbols_but_not_what_belongs_to_one_place()
+    {
+        var profile = JsonNode.Parse(ProfileJson)!;
+        profile["shortcuts"] = JsonNode.Parse("""
+        [ { "id": "a", "label": "Mikro", "type": "mic", "target": "default", "value": "toggle", "sign": "micOff" },
+          { "id": "b", "label": "Seite", "type": "url", "target": "https://example.com/", "sign": "D:\\Daten\\secret.txt", "own": "yes" },
+          { "id": "c", "label": "Gewählt", "type": "url", "target": "https://example.com/", "own": true },
+          { "id": "d", "label": "Nur für ein Programm", "type": "url", "target": "https://example.com/", "own": true } ]
+        """);
+        var widget = profile["layouts"]!["standard"]![0]!["widgets"]![0]!;
+        widget["kind"] = "shortcuts";
+        widget["config"] = JsonNode.Parse("""{ "shortcutIds": ["c", "a"], "programs": [ { "exe": "demo", "name": "Demo", "shortcuts": ["d"] } ] }""");
+        var sent = RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null);
+        Assert.Equal("""{"shortcutIds":["c","a"]}""", sent["layouts"]!["standard"]![0]!["widgets"]![0]!["config"]!.ToJsonString(Json));
+        Assert.Equal("""[{"id":"a","label":"Mikro","sign":"micOff"},{"id":"b","label":"Seite"},{"id":"c","label":"Gewählt","own":true}]""", sent["shortcuts"]!.ToJsonString(Json));
+    }
+
+    [Fact]
+    public void A_button_that_starts_a_program_reaches_the_device_with_the_programs_picture_and_nothing_else_of_its_shortcut()
+    {
+        var profile = JsonNode.Parse(ProfileJson)!;
+        const string picture = "data:image/png;base64,iVBORw0KGgo=";
+        profile["shortcuts"] = JsonNode.Parse($$"""
+        [ { "id": "own-1", "label": "Programm", "type": "app", "target": "D:\\Daten\\secret.exe", "own": true, "icon": "{{picture}}" },
+          { "id": "own-2", "label": "Seite", "type": "url", "target": "https://example.com/", "own": true },
+          { "id": "own-3", "label": "Spiel", "type": "game", "target": "secret:1", "own": true, "sign": "game", "icon": "{{picture}}" } ]
+        """);
+        profile["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"] = JsonNode.Parse("""
+        { "layout": "row", "blocks": [
+          { "id": "b1", "type": "button", "label": "Start", "sign": "app", "action": { "kind": "shortcut", "id": "own-1" } },
+          { "id": "b2", "type": "button", "label": "Stern", "sign": "star", "action": { "kind": "shortcut", "id": "own-1" } },
+          { "id": "b3", "type": "button", "label": "Seite", "sign": "app", "action": { "kind": "shortcut", "id": "own-2" } },
+          { "id": "b4", "type": "button", "label": "Fehlt", "sign": "app", "action": { "kind": "shortcut", "id": "gone" } },
+          { "id": "b5", "type": "button", "label": "Spiel", "sign": "game", "action": { "kind": "shortcut", "id": "own-3" } } ] }
+        """);
+        var sent = RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null);
+        var blocks = sent["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!["blocks"]!.AsArray();
+        Assert.Equal([picture, null, null, null, picture], blocks.Select(b => (string?)b!["image"]));
+        Assert.All(blocks, b => Assert.Equal("""{"kind":"shortcut"}""", b!["action"]!.ToJsonString(Json)));
+        Assert.Empty(sent["shortcuts"]!.AsArray());
+        foreach (var never in new[] { "secret", "example.com", "own-1", "own-2", "own-3" }) Assert.DoesNotContain(never, sent.ToJsonString(Json));
+    }
+
     /* ---------------- the Discord buttons ("discord.action") ---------------- */
 
     private static readonly Caller Discord = new(RemoteTier.Control, discordControl: true);

@@ -30,7 +30,8 @@ public partial class MainWindow
         core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
         core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
         core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
-        core.NavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedNavigation(e.Uri)) e.Cancel = true; };
+        // With a page that goes, nobody shows which program is in front any more; the next one says so itself.
+        core.NavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedNavigation(e.Uri)) e.Cancel = true; else _programInFront?.Show(false); };
         // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe, Workshop or own projects), nothing from outside.
         core.FrameNavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedFrame(e.Uri)) e.Cancel = true; };
         _backgrounds.Attach(core);
@@ -68,6 +69,7 @@ public partial class MainWindow
     private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
     {
         var kind = e.ProcessFailedKind;
+        _programInFront?.Show(false);
         Log.Error("webview-failed", new InvalidOperationException(kind.ToString()), $"{kind} reason={e.Reason} exit={e.ExitCode}");
         // Counted for "Problem melden" by kind (GPU restarts are only counted: Chromium starts the GPU process again).
         Services.Report.ProcessFailures.Record(kind, e.Reason);

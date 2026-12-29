@@ -114,7 +114,6 @@
   .shortcut-grid.quick-shortcuts.fill > button > span {padding-bottom:.1em;margin-bottom:-.1em}
   @container shortcut (width < 118px) {
     .shortcut-grid :is(.shortcut-button,.shortcut-all)>span {font-size:max(12px,calc(clamp(12px,15cqw,15px) * var(--card-text)))}
-    .shortcut-grid .shortcut-button>:is(svg,img) {width:clamp(18px,25cqw,26px);height:auto}
   }
   .audio-devices-widget {container:endpoints / size}
   /* The button of a flat card stands beside the row, not in the card's corner (a container cannot query itself). */

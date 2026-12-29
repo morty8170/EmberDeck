@@ -86,19 +86,7 @@
  .standby-template {border-radius:18px;background:var(--p-well);border:2px solid transparent;color:var(--p-ink)}
  .standby-template.active {background:var(--pref-soft);border-color:var(--p-accent);box-shadow:none}
  .shortcut-card {min-height:82px;padding:14px 16px;border:0;border-radius:17px}
- .shortcut-card.add {background:var(--pref-soft);border:0}
  .shortcut-preview-tile {border:0;box-shadow:none;background:var(--pref-subtle);color:var(--p-ink);border-radius:14px}
- .shortcut-editor {gap:14px;min-width:0}
- .shortcut-editor :is(.shortcut-preview,.shortcut-advanced) {border:0;border-radius:18px;background:none;padding:0}
- .shortcut-editor .shortcut-preview-tile {background:var(--p-well);width:62px;height:62px;border-radius:18px}
- .shortcut-editor .shortcut-types {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;border:0;border-radius:18px;background:var(--p-well);padding:5px}
- .shortcut-editor .shortcut-types.compact {grid-template-columns:repeat(3,minmax(0,1fr))}
- .shortcut-editor .shortcut-types button {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;min-height:74px;padding:9px 5px;border:0;background:none;color:var(--p-ink);border-radius:14px;box-shadow:none;font-size:var(--pref-label);font-weight:560;white-space:normal}
- .shortcut-editor .shortcut-types.compact button {min-height:46px}
- .shortcut-editor .shortcut-types button.active {background:var(--p-accent);color:var(--accent-ink)}
- .shortcut-editor .shortcut-types button.active svg {color:inherit}
- .shortcut-editor .editor-hint {margin-top:-4px}
- .shortcut-editor .dialog-actions {border-top:1px solid var(--pref-line);padding-block:14px;background:none;flex-wrap:wrap}
  .settings-pane :is(.agent-preferences,.agent-connection,.online-services,.pref-service-inner) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;min-width:0}
  .agent-connection {padding:18px 20px;border:0;background:var(--p-panel);border-radius:20px}
  .agent-connection :is(h3,p) {margin:0}
@@ -130,19 +118,15 @@
  .settings-pane :is(.saved-secret,.connected-banner,.remote-device) {flex-wrap:wrap;gap:12px}
  .settings-pane :is(.saved-secret-text,.connected-banner-text,.remote-device-text) {flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
  @media (hover:hover) {
-  :is(.mode-rule-move button,.dock-add,.dock-line button,.settings-jumps button,.shortcut-types button:not(.active),.shortcut-card,.pref-service summary,.stat-pick button,.mode-game,.settings-pane .secondary-button):not(:disabled):hover {background:var(--pref-soft);color:var(--p-ink);border-radius:14px}
+  :is(.mode-rule-move button,.dock-add,.dock-line button,.settings-jumps button,.shortcut-card,.pref-service summary,.stat-pick button,.mode-game,.settings-pane .secondary-button):not(:disabled):hover {background:var(--pref-soft);color:var(--p-ink);border-radius:14px}
  }
  @container pref (width < 790px) {
-  .shortcut-editor .shortcut-types {grid-template-columns:repeat(3,minmax(0,1fr))}
   .dock-columns {grid-template-columns:minmax(0,1fr)}
  }
  @container pref (width < 490px) {
   .mode-rule-head {display:flex;flex-wrap:wrap;gap:8px}
   .mode-rule-title {flex:1 1 65%}
   .mode-rule-move {margin-left:auto}
-  .shortcut-editor .input-action {flex-wrap:wrap}
-  .shortcut-editor .input-action input {flex:1 1 200px}
-  .shortcut-editor .shortcut-types button {font-size:14px;overflow-wrap:anywhere}
   .dock-line {gap:5px}
   .dock-line>svg {display:none}
   .dock-sample {gap:0;padding:4px}
@@ -161,16 +145,6 @@
  .settings-pane .dock-line select {text-align:center;min-height:44px}
  .settings-pane .dock-line {min-height:62px;padding-block:4px}
  .settings-pane .dock-add {min-height:62px}
- .settings-pane .shortcut-editor .editor-hint {margin:8px 0 14px}
- .settings-pane .shortcut-editor .shortcut-preview :is(.field,.shortcut-preview-tile) {margin:0}
- .settings-pane .shortcut-editor .shortcut-preview {margin-bottom:15px}
- .settings-pane .shortcut-editor .shortcut-preview-tile {width:52px;height:52px}
- .settings-pane .shortcut-editor .dialog-actions .button-row {margin:0}
- .settings-pane .shortcut-editor .dialog-actions {margin-top:12px;padding:12px 0;align-items:center}
- .settings-pane .shortcut-editor .disclosure {margin-top:0}
- .settings-pane .shortcut-editor .button-row {margin:8px 0 0}
- .settings-pane .shortcut-editor .shortcut-types:not(.compact) button {min-height:68px}
- .settings-pane .shortcut-editor .shortcut-types:not(.compact) button span {overflow-wrap:anywhere;white-space:normal}
  .settings-pane :is(.mode-chips>button,.hotkey-combo,.page-setting .icon-button,.profile-slot .icon-button,.hotkey-row .icon-button.small,.help-chapters button) {min-height:46px;background:var(--p-well);border:1px solid var(--pref-line);color:var(--p-ink);border-radius:14px}
  .settings-pane :is(.page-setting .icon-button,.profile-slot .icon-button,.hotkey-row .icon-button.small) {width:46px}
  .settings-pane :is(.mode-chips>button[aria-pressed=true],.hotkey-combo.recording) {background:var(--p-accent);color:var(--accent-ink);border-color:transparent}
@@ -194,8 +168,6 @@
  .settings-pane .settings-strip {margin-inline:0;padding-inline:0;max-width:100%}
  .settings-pane .settings-strip button {flex:none}
  @container pref (width >= 650px) and (width < 790px) {
-  .shortcut-editor .shortcut-types:not(.compact) {grid-template-columns:repeat(6,minmax(0,1fr))}
-  .shortcut-editor .shortcut-types:not(.compact) button {font-size:14px}
  }
  @container pref (width < 580px) {
   .hotkey-row {grid-template-columns:minmax(0,1fr) 46px;row-gap:6px}
@@ -204,14 +176,13 @@
   .hotkey-row > button {grid-row:3}
   .hotkey-combo {grid-column:1}
   .hotkey-row > .icon-button {grid-column:2}
-  .page-setting,.profile-slot,.mode-theme-row,.shortcut-editor-head {flex-wrap:wrap}
+  .page-setting,.profile-slot,.mode-theme-row {flex-wrap:wrap}
   .page-setting input {min-width:100%}
   .background-gallery {grid-template-columns:minmax(0,1fr)}
  }
  @media (max-height:560px) {
   &.u-compact-prefs .dialog-header {min-height:56px;padding-block:6px}
   .settings-pane .settings-strip {margin-bottom:10px}
-  .shortcut-editor .shortcut-editor-head {margin-bottom:2px}
  }
 }
 :root[data-ultra] .app .dialog:where(.u-prefs,.u-compact-prefs) {

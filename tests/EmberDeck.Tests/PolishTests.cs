@@ -181,6 +181,10 @@ public sealed class PolishTests : IDisposable
         Assert.Equal("Launcher.exe", Path.GetFileName(GameService.MainExecutable(new GameEntry("x", "Lantern", "Manuell", game, "[]", ""))));
         Assert.Equal("Lantern.exe", Path.GetFileName(GameService.MainExecutable(new GameEntry("x", "Lantern", "Manuell", game, """["bin\\Lantern.exe"]""", ""))));
 
+        // The icon a shortcut keeps in the profile: sharp on the card, and small enough for a full profile.
+        using (var kept = new System.Drawing.Bitmap(new MemoryStream(Convert.FromBase64String(LauncherService.IconFromFile(Path.Combine(Environment.SystemDirectory, "notepad.exe"))!.Split(',')[1]))))
+            Assert.Equal((64, 64), (kept.Width, kept.Height));
+
         var steam = Path.Combine(_directory, "steam");
         Directory.CreateDirectory(Path.Combine(steam, "appcache", "librarycache", "570", "a1b2"));
         File.WriteAllBytes(Path.Combine(steam, "appcache", "librarycache", "570", "a1b2", "library_600x900_2x.jpg"), [1]);

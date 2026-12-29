@@ -1,5 +1,6 @@
 // Whether a step of a shortcut is complete, by the same rules as the host (Services/Steps/Step.cs); both sides are tested with
 // tests/step-cases.json. Small and without texts or symbols, so the profile validation can use it from the start.
+import { isCaptureKey, takesCaptureKey } from "../capture/captureGrammar";
 
 /** What a step holds: `value` belongs to the kind (a number, "on", "off", "toggle" or a word). */
 export interface StepFields { type: string; target: string; value?: string | number; arguments?: string; workingDirectory?: string;
@@ -45,7 +46,8 @@ const kinds: Record<string, [target: (target: string) => boolean, value: Check |
   tool: [anyOf("taskmgr explorer downloads recyclebin calculator keyboard control"), none],
   settings: [anyOf("sound mixer display nightlight bluetooth wifi network vpn notifications power storage update apps defaultapps startup background colors mouse printers gamemode microphone camera"), none],
   hotkey: [validKeys, none], text: [typed, none],
-  capture: [anyOf("screenshot replay"), none],
+  // Missing: the screen the person works on.
+  capture: [anyOf("screenshot replay"), (v, target) => v === undefined || (target === "screenshot" && typeof v === "string" && takesCaptureKey(v) && isCaptureKey(v))],
   media: [anyOf("toggle next previous"), none],
   spotify: [(t) => /^spotify:(playlist|album|artist|track|episode):[A-Za-z0-9]{1,64}$/.test(t), none],
   volume: [anyOf("output up down mute"), { output: whole(0, 100), up: whole(1, 50), down: whole(1, 50), mute: onOff }],

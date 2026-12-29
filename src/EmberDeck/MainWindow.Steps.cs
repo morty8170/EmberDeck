@@ -31,6 +31,8 @@ public partial class MainWindow
     {
         var runner = new StepRunner(new StepActions(StepServices()), Foreign, LaunchConfirmation.Ask, () => _sessionLock.IsLocked);
         // The panel owns the profile: it lifts its own marks and turns the switch off (shell/useAgreedSteps.ts).
+        // The card that started it shows how far it is, and the PC can end what a phone started.
+        runner.Progress += p => Emit("step", new { id = p.Id, index = p.Index, count = p.Count, state = Word(p.State) });
         runner.Agreed += yes => Emit("agreed", new { id = yes.Id, steps = yes.Steps.Select(s => (s with { Mark = default }).Json()), off = yes.Off });
         return runner;
     }
@@ -81,6 +83,19 @@ public partial class MainWindow
         (await Steps.RunAsync(entry, origin, allowed, consent)).ThrowIfFailed();
         return true;
     }
+
+    private static string Word(StepState state) => state.ToString().ToLowerInvariant();
+    /// <summary>"shortcut.try": "Ausprobieren" in the editor.</summary>
+    private async Task<object> TryShortcutAsync(JsonNode args) =>
+        (await Steps.TryAsync(args)).Select(step => new { index = step.Index, state = Word(step.State), error = step.Error }).ToArray();
+
+    /* ---------------- what the shortcut editor offers ---------------- */
+
+    private ProgramList? _programList;
+    private ProgramList Programs => _programList ??= new ProgramList(InstalledPrograms.StartMenu, InstalledPrograms.AppsAsync, _windows.OpenPrograms, path => GameService.SizedIcon(path, LauncherService.KeptIconSize), InstalledPrograms.IconAsync);
+    private object FollowProgram(bool shown) { _programInFront?.Show(shown); return true; }
+    /// <summary>"programs.icon": of a listed program, or of a game by "game:" and its id in the library.</summary>
+    private async Task<object?> ProgramIconAsync(string id) => id.StartsWith("game:", StringComparison.Ordinal) ? await Task.Run(() => _games.ProgramIcon(id[5..])) : await Programs.IconAsync(id);
 
     /// <summary>"shortcut.start": the saved shortcut with this id, exactly as the saved profile holds it (whatever else the
     /// sender adds), with the same questions as a tap on its tile.</summary>

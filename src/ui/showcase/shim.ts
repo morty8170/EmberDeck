@@ -32,7 +32,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   /** Captures change as the host tells it: the state as a patch. */
   const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
+  const state = { version: "", stopped: false, gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
     crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
@@ -172,10 +172,30 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     }
     emit(m);
   });
+  const pngOf = (drawing: string) => new Promise<string>((done) => { const picture = new Image(); picture.onload = () => { const canvas = document.createElement("canvas"), side = Math.min(picture.width, picture.height); canvas.width = canvas.height = 64; canvas.getContext("2d")!.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, 64, 64); done(canvas.toDataURL("image/png")); }; picture.src = drawing; });
+  /** "Ausprobieren": each step is done after a moment; one that opens `fails.example` does not work. */
+  const tryOut = async (entry: any) => {
+    const steps: any[] = entry.steps ?? [entry], results = steps.map((_, index) => ({ index, state: "skipped" as string, error: undefined as string | undefined }));
+    state.stopped = false;
+    for (const [index, step] of steps.entries()) {
+      const say = (now: string) => { results[index]!.state = now; emit({ event: "step", data: { id: entry.id, index, count: steps.length, state: now } }); };
+      if (state.stopped) break;
+      say("running");
+      await new Promise((done) => setTimeout(done, 450));
+      if (String(step.target).includes("fails.example")) { results[index]!.error = "Der Browser antwortet nicht."; say("failed"); break; }
+      say("done");
+    }
+    return results;
+  };
   const answer = (method: string, args: any): unknown => {
     switch (method) {
       case "weather.read": return demo.weather;
       case "weather.search": return [{ id: 1, name: "Sampletown", admin1: "Demo", country: "Demo", latitude: 50, longitude: 10 }];
+      // The shortcut editor: the demo programs, their drawings as the PNG an icon is, and a run whose steps take a moment.
+      case "programs.list": { const lang = (w.savedProfile?.settings?.language ?? document.documentElement.lang) === "en" ? "en" : "de"; return { programs: demo.programs.map((p) => ({ id: p.id, name: p[lang], type: "app", target: `C:\\Demo\\${p.en}\\${p.id}.exe`, process: p.id, open: !!p.open })) }; }
+      case "programs.icon": { const drawing = demo.programs.find((p) => p.id === args?.id)?.icon ?? demo.covers[String(args?.id).replace(/^game:/, "")]; return drawing ? pngOf(drawing) : null; }
+      case "shortcut.try": return tryOut(args);
+      case "shortcut.cancel": state.stopped = true; return true;
       case "games.library": return demo.library;
       case "games.cover": return demo.covers[args?.id] ?? null;
       case "games.hero": return demo.heroes[args?.id] ?? null;
@@ -446,8 +466,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     postMessage: (request: { id: string; method: string; args?: unknown }) => {
       state.calls.push(request.method);
       if (forward.has(request.method)) { if (request.method === "init") pendingInit.add(request.id); real.postMessage(request); return; }
-      const result = answer(request.method, request.args);
-      setTimeout(() => emit({ id: request.id, result }), 15);
+      void Promise.resolve(answer(request.method, request.args)).then((result) => setTimeout(() => emit({ id: request.id, result }), 15));
     },
   };
   try { Object.defineProperty(w.chrome, "webview", { value: fake, configurable: true, writable: true }); }

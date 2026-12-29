@@ -4,11 +4,15 @@ import { useEffect, useState } from "react";
 import { FileUp, History, RefreshCw, UserRound, Wand2 } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
-import { loadRepairedProfile, markImportedActions, profileErrorText } from "../profile";
+import { loadRepairedProfile, profileErrorText } from "../profile";
 import type { ProfileSlotList, SavedProfile } from "../commands";
 import { firstRunProfile } from "./state";
 import { displaySlotName } from "../slotNames";
 import { language, t } from "../i18n";
+import { notOnPhone } from "../notOnPhone";
+
+/** Only for a file from elsewhere. Should it not load, nothing of the file is taken over: never without its marks. */
+const fileMarks = notOnPhone("onboarding/fileMarks.ts", () => import("./fileMarks"));
 
 type Slots = ProfileSlotList;
 
@@ -31,10 +35,10 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
     if (!saved) return;
     if (!(await preserve())) return;
     try {
-      const { profile, repairs } = loadRepairedProfile(saved);
+      const { profile, repairs } = loadRepairedProfile(saved), marks = imported ? await fileMarks() : null;
       const keys = imported && profile.settings.hotkeys?.enabled ? profile.settings.hotkeys : undefined;
       if (keys) keys.enabled = false;
-      if (!replace(imported ? markImportedActions(profile) : profile)) return;
+      if (!replace(marks ? marks.markImportedActions(profile) : profile)) return;
       clearLoadError();
       toast(done(repairs.length) + (keys ? ` ${t("Tastenkürzel daraus sind ausgeschaltet.")}` : ""));
     }

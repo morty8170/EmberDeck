@@ -14,7 +14,7 @@ public enum StepNeeds { None = 0, PcOnly = 1, Media = 2, System = 4, Windows = 8
 public enum StepValue
 {
     /// <summary>No value; one that is there makes the step unknown.</summary>
-    None,
+    None, Screen,
     /// <summary>"on", "off" or "toggle".</summary>
     Switch,
     /// <summary>A whole number, 0 to 100.</summary>
@@ -115,7 +115,7 @@ public static partial class StepTable
         new("hotkey", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Tastenkürzel senden", "Send a key combination"),
         new("text", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Text eintippen", "Type a text"),
         // ---- capture ----
-        new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Screenshot machen", "Take a screenshot"),
+        new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.Screen, "Screenshot machen", "Take a screenshot"),
         new("capture", "replay", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Letzte Sekunden sichern", "Save the last seconds"),
         // ---- music and sound ----
         new("media", "toggle", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Wiedergabe / Pause", "Play / pause"),

@@ -38,11 +38,12 @@ import {
 } from "./profile";
 import { autosaveAllowed, INIT_ATTEMPTS, INIT_TIMEOUT_MS, withRetries } from "./loadState";
 import { profileTooLarge } from "./sizeLimits";
-import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
+import type { Notification, PendingRequest, Profile, Snapshot, Shortcut } from "./types";
 import { firstRunProfile, needsSetup, withInstallerChoice } from "./onboarding/state";
 import type { ProfileUpdate } from "./layoutTarget";
 import { applyQuietly, startOver, takeOver } from "./profileHistory";
 import { endSeason, remembering, seasonNews } from "./season";
+import { tidyingOwn } from "./ownEntries";
 import { keepingEntries, sharingEntries } from "./sharedEntries";
 import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
@@ -155,7 +156,8 @@ export type { ToastAction };
 // carried everything, and every 2-second host update rendered the whole interface). The live host data is not React
 // state at all but a store read by selector (useSnapshot).
 const ActionsContext = createContext<DeckActions | null>(null);
-const HistoryContext = createContext<History<Profile> | null>(null);
+/** For a part that shows a card as it would be (editor/ShortcutEditor.tsx); everything else uses the hooks below. */
+export const HistoryContext = createContext<History<Profile> | null>(null);
 const SavingContext = createContext("");
 const StatusContext = createContext<DeckStatus | null>(null);
 const InboxContext = createContext<Inbox | null>(null);
@@ -511,6 +513,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     setHistory(startOver);
     return true;
   }, []);
+  /** Shortcuts of one place that went with it, for whatever names them again (ownEntries.ts). */
+  const ownGone = useRef(new Map<string, Shortcut>());
   const update = useCallback<ProfileUpdate>(
     (change, options) => {
       // A device never edits: everything is set up on the PC (a change here would only vanish with the next profile).
@@ -519,7 +523,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       // Decided when the change is made (the editor may close before React applies it).
       const record = options?.history ?? recording.current === "panel";
       setHistory((state) => {
-        const next = structuredClone(state.present), whole = remembering(options?.entries ? sharingEntries(change) : keepingEntries(change, state));
+        const next = structuredClone(state.present), whole = remembering(options?.entries ? sharingEntries(change) : tidyingOwn(keepingEntries(change, state), ownGone.current));
         whole(next);
         try {
           const checked = checkedSize(validateProfile(next));

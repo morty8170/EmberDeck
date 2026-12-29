@@ -115,7 +115,8 @@ export function agree({ shortcuts, buttons }: { shortcuts: readonly Asking[]; bu
     const parts = partsOf(entry), same = whole(entry) === shown || (parts.length === 1 && seen.has(whole(entry)));
     if (same || !marked(entry)) for (const step of parts) if (seen.has(doing(step))) lift(step);
     if (same) lift(entry);
-    if (yes.off && same && entry.id === yes.id) setEveryTime(entry, false);
+    // Trying it out leaves out what would end the session: the tick means this shortcut all the same.
+    if (yes.off && entry.id === yes.id && [...seen].every((step) => parts.some((part) => doing(part) === step))) setEveryTime(entry, false);
   }
   for (const { id, action } of buttons) {
     const step = fromAction(action);

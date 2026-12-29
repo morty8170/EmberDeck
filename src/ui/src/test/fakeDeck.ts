@@ -9,9 +9,10 @@ import { useSyncExternalStore } from "react";
 import { vi } from "vitest";
 import type { DeckActions, DeckStatus } from "../DeckContext";
 import { commit, defaultProfile, redo, restartHistory, undo, validateProfile, type History } from "../profile";
+import { tidyingOwn } from "../ownEntries";
 import { applyQuietly, takeOver } from "../profileHistory";
 import { createSnapshotStore, emptySnapshot } from "../snapshotStore";
-import type { Profile, Snapshot } from "../types";
+import type { Profile, Shortcut, Snapshot } from "../types";
 
 type Run = (method: string, args?: unknown) => Promise<unknown>;
 type Toast = (text: string, action?: { label: string; run: () => void }) => void;
@@ -25,14 +26,15 @@ const setHistory = (next: History<Profile>) => { history = next; emit(); };
 let store = createSnapshotStore(emptySnapshot);
 let recorder: "panel" | "device" | null = null;
 
+const ownGone = new Map<string, Shortcut>();
 function createActions() {
   const toast = vi.fn<Toast>();
   return {
     run: vi.fn<Run>(async () => undefined),
     toast,
     // Every change is a step here, but one marked `history: false` stays none, as in DeckContext.
-    update: vi.fn((change: (p: Profile) => void, options?: { history?: boolean }) => {
-      const next = structuredClone(history.present);
+    update: vi.fn((made: (p: Profile) => void, options?: { history?: boolean }) => {
+      const next = structuredClone(history.present), change = tidyingOwn(made, ownGone);
       change(next);
       try { const checked = validateProfile(next); setHistory(options?.history === false ? applyQuietly(history, checked, change, validateProfile) : commit(history, checked)); }
       catch (error) { toast((error as Error).message); }
@@ -76,6 +78,7 @@ export const fakeDeck = {
   reset({ profile = defaultProfile(), snapshot = emptySnapshot }: { profile?: Profile; snapshot?: Snapshot } = {}) {
     history = { past: [], present: validateProfile(profile), future: [] };
     saving = "";
+    ownGone.clear();
     store = createSnapshotStore(snapshot);
     recorder = null;
     actions = createActions();

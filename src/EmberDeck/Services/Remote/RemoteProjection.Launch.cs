@@ -58,6 +58,11 @@ public static partial class RemoteProjection
         if (source["word"] is JsonValue word && word.TryGetValue<bool>(out var said)) block["word"] = said;
         // Embedded pictures only (the builder stores nothing else).
         if (DataImage(Str(source["image"]), 400_000) is { } picture) block["image"] = picture;
+        // A button that starts a program shows the program's picture (custom.ts, startsPicture). The device gets the picture alone, as
+        // with a card of shortcuts: never which shortcut it is of.
+        if (Str(source["type"]) == "button" && Str(source["sign"]) is { } own && source["action"] is JsonObject starts && Str(starts["kind"]) == "shortcut"
+            && Str(starts["id"]) is { } started && ctx.Icons != null && ctx.Icons.TryGetValue(started, out var picked) && (own == "app" || own == picked.Sign)
+            && (DataImage(picked.Icon, 400_000) ?? Image(picked.Icon, ctx)) is { } program) block["image"] = program;
         if (BlockSource(source["source"], ctx, 0) is { } data) block["source"] = data;
         if (Each(source["rules"], rule => Pick(rule, "op", "value", "color", "hide")) is { } rules) block["rules"] = rules;
         foreach (var key in new[] { "action", "longAction" })

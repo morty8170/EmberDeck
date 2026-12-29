@@ -5,6 +5,8 @@
 // reason, never taken over in part.
 import { newerAction, newerSource, ruleOps, validCustom, type Action, type Block, type CustomWidget, type DataSource } from "./custom";
 import { msg } from "./i18n";
+import { defaultProfile, validateProfile } from "./profile";
+import type { Shortcut } from "./types";
 
 /* ---------- export ---------- */
 
@@ -56,11 +58,22 @@ export type PreviewAction = {
   /** Label of the block (or its kind, when it has none) and whether the action runs on a long press. */
   block: Block; long: boolean;
   kind: Action["kind"]; detail: string;
+  /** What the button does, when the file brings it along. */
+  shortcut?: Shortcut;
   /** A shortcut or audio profile this PC does not have: the button does nothing. */
   missing?: boolean;
   newer?: boolean;
 };
-export interface WidgetImport { name: string; custom: CustomWidget; sources: PreviewSource[]; actions: PreviewAction[] }
+export interface WidgetImport { name: string; custom: CustomWidget; /** What its buttons do. */ shortcuts: Shortcut[]; sources: PreviewSource[]; actions: PreviewAction[] }
+/** The shortcuts of a file, checked as those of a profile are; null: not all of them are any. One no button names stays behind. */
+function shortcutsIn(file: unknown, custom: CustomWidget): Shortcut[] | null {
+  if (file === undefined) return [];
+  if (!Array.isArray(file) || file.length > 2 * custom.blocks.length) return null;
+  try {
+    const all = validateProfile({ ...defaultProfile(), shortcuts: file }).shortcuts, named = new Set(custom.blocks.flatMap(({ action, longAction }) => [action, longAction].flatMap((one) => (one?.kind === "shortcut" ? [one.id] : []))));
+    return new Set(all.map(({ id }) => id)).size === all.length ? all.filter(({ id }) => named.has(id)) : null;
+  } catch { return null; }
+}
 
 /** Control, direction and invisible characters (bidi overrides, zero-width characters, soft hyphen, fillers, line
  * breaks), as code points: they can make a label or an address look like another one. The builder's fields are single
@@ -99,10 +112,12 @@ function sourcesOf(source: DataSource | undefined, into: PreviewSource[]) {
  */
 export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { id: string }[]; audioProfiles: readonly { id: string }[] }):
   { ok: true; widget: WidgetImport } | { ok: false; reason: string } {
-  const file = data as { name?: unknown; custom?: unknown } | null;
+  const file = data as { name?: unknown; custom?: unknown; shortcuts?: unknown } | null;
   if (!file || typeof file !== "object" || typeof file.name !== "string" || file.name.length < 1 || file.name.length > 60 || !validCustom(file.custom))
     return { ok: false, reason: msg("Diese Datei ist keine gültige EmberDeck-Widget-Vorlage.") };
-  if (hasHidden(file.name) || hasHidden(file.custom))
+  const shortcuts = shortcutsIn(file.shortcuts, file.custom);
+  if (!shortcuts) return { ok: false, reason: msg("Diese Datei ist keine gültige EmberDeck-Widget-Vorlage.") };
+  if (hasHidden(file.name) || hasHidden(file.custom) || hasHidden(shortcuts))
     return { ok: false, reason: msg("Die Vorlage enthält unsichtbare Steuerzeichen, die Texte oder Ziele verschleiern können. Sie wird nicht geladen.") };
   const custom = structuredClone(file.custom);
   const sources: PreviewSource[] = [];
@@ -115,7 +130,7 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
   };
   const badEntity = msg("Eine Home-Assistant-Entität der Vorlage ist ungültig. Sie wird nicht geladen.");
   // Every address and entity passes the check, also one in a field of a later version.
-  for (const { key, text } of textsOf(custom)) {
+  for (const { key, text } of [...textsOf(custom), ...textsIn(shortcuts, ["label", "icon"])]) {
     const reason = isLink(text) ? badLink(text) : key === "entity" && !entity(text) ? badEntity : null;
     if (reason) return { ok: false, reason };
   }
@@ -129,10 +144,11 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
       }
       const detail = action.kind === "deck" || action.kind === "power" ? action.action : action.kind === "ha" ? action.entity
         : action.kind === "url" ? action.url : action.kind === "shortcut" ? action.id : action.profile;
-      const missing = action.kind === "shortcut" ? !here.shortcuts.some((s) => s.id === action.id)
+      const along = action.kind === "shortcut" ? shortcuts.find((s) => s.id === action.id) : undefined;
+      const missing = action.kind === "shortcut" ? !along && !here.shortcuts.some((s) => s.id === action.id)
         : action.kind === "audio" ? !here.audioProfiles.some((p) => p.id === action.profile) : undefined;
-      actions.push({ block, long, kind: action.kind, detail, ...(missing ? { missing } : {}) });
+      actions.push({ block, long, kind: action.kind, detail, ...(along ? { shortcut: along } : {}), ...(missing ? { missing } : {}) });
     }
   }
-  return { ok: true, widget: { name: file.name, custom, sources, actions } };
+  return { ok: true, widget: { name: file.name, custom, shortcuts, sources, actions } };
 }
