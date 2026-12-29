@@ -99,6 +99,12 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         var label = own == null ? (kind == CaptureKind.Clip ? "Videos" : Loc.T("Bilder", "Pictures")) + " › " + Own : Short(folder);
         return new CaptureFolder(label, own != null, local && _cloud().Any(root => Below(folder, root)), ok);
     }
+    /// <summary>Whether the drive has less room than a capture needs. Nobody knows, or there is no such folder: false.</summary>
+    public bool Low(CaptureKind kind, string? own)
+    {
+        try { return _freeSpace(Folder(kind, own)) < (kind == CaptureKind.Clip ? ClipSpace : ShotSpace); }
+        catch (CaptureException) { return false; }
+    }
     private static string Short(string folder)
     {
         var parts = folder.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);

@@ -43,6 +43,8 @@ const ahead = (25 - new Date().getUTCHours()) % 24 - 11;
 const timeZone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 process.env.TZ = timeZone;
 const bundle = demoBundle();
+// The last seconds are off until somebody switches them on, and then a sign stands in the menu bar: only pictures about clips show it.
+Object.assign(bundle.captures.state.replay, { mode: "off", state: "off", since: undefined });
 bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
 // Interface language of the pictures (README and docs use English). Labels below come from the app's own catalog,
 // so the selectors match whatever language is shown.

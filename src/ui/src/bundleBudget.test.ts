@@ -85,8 +85,9 @@ describe("start budget", () => {
     // for what a phone loads of the card "Vom Handy" (0.36, measured JS 2,211,064), and for the
     // symbols a button can carry (0.36, measured JS 2,218,157), and for names
     // that are not cut (0.36, measured JS 2,221,139), and for the steps
-    // of the 0.36 tour, which profile.ts brings along (measured JS 2,225,113); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_226_000);
+    // of the 0.36 tour, which profile.ts brings along (measured JS 2,225,113), and for a phone's own capture card
+    // (0.36, measured JS 2,242,956); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_244_500);
     expect(remoteBudget.css).toBeLessThanOrEqual(736_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

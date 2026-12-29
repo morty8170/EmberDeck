@@ -207,3 +207,6 @@ if the setup installed it (other hardware tools use it too; remove it under **Se
 it), and, if you unlocked FPS for your account, its membership in the Windows group *Performance Log Users*. To leave
 that group, use **Computer Management → Local Users and Groups**, or run
 `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator.
+
+Your screenshots and clips stay as well, whatever you answer: they are ordinary files in `Pictures\EmberDeck` and
+`Videos\EmberDeck` or in the folders you chose. Seconds that were kept ready but never saved are gone the moment EmberDeck closes.

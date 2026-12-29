@@ -29,7 +29,13 @@ public partial class MainWindow
             _captureWorld.Lights(screensOn);
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
-        if (message == HotkeyService.WmHotkey && _hotkeys.CaptureAction(wParam) == HotkeyService.CapturePress.Shot) { handled = true; _capture.ShotAsync(null, Services.Capture.CaptureOrigin.Key).Forget("capture"); return IntPtr.Zero; }
+        if (message == HotkeyService.WmHotkey && _hotkeys.CaptureAction(wParam) is { } press)
+        {
+            handled = true;
+            // Here and now: a clip ends at this moment.
+            (press == HotkeyService.CapturePress.Shot ? _capture.ShotAsync(null, Services.Capture.CaptureOrigin.Key) : _capture.ClipAsync(null, Services.Capture.CaptureOrigin.Key)).Forget("capture");
+            return IntPtr.Zero;
+        }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == WindowFrame.WmSysCommand && SystemCommand(WindowFrame.SysCommand(wParam))) { handled = true; return IntPtr.Zero; }
         // A forced end sends WM_ENDSESSION without the query; false means another program cancelled it.

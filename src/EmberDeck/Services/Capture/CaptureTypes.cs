@@ -78,7 +78,7 @@ internal sealed record CaptureReplay(CaptureMode Mode, bool Asked, ReplayState S
     int Holds,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapturePlace? Place,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Number,
-    bool Microphone, int Memory);
+    int Memory);
 
 internal sealed record CaptureBusy(CaptureKind Kind, string Key, long At,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Id = null);
@@ -89,7 +89,8 @@ internal sealed record CaptureResult(string Key, long At,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Seconds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaptureError? Error = null);
 
-internal sealed record CaptureWaiting(CaptureKind Kind, string Key, long Until, CaptureError Error);
+internal sealed record CaptureWaiting(CaptureKind Kind, string Key, long Until, CaptureError Error,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int More);
 
 /// <param name="Shots">Only ok, remoteSession or testCopy.</param>
 /// <param name="Missing">Known keys whose screen is not connected.</param>
@@ -117,5 +118,5 @@ internal sealed record CaptureHotkeyStatus(
 /// <param name="Used">The quality after the memory limit.</param>
 /// <param name="Seconds">What is kept; 30 without a clip key.</param>
 /// <param name="Megabytes">A clip of 30 s per quality ("small", "normal", "full"), as shown.</param>
-internal sealed record CaptureSettings(CaptureMode Mode, string ClipScreen, CaptureQuality Quality, CaptureQuality Used, bool Sound, bool Microphone, bool Copy,
+internal sealed record CaptureSettings(CaptureMode Mode, string ClipScreen, CaptureQuality Quality, CaptureQuality Used, bool Sound, bool Copy,
     int Seconds, IReadOnlyDictionary<string, int> Megabytes, int Memory, CaptureFolder ShotFolder, CaptureFolder ClipFolder, CaptureHotkeys Hotkeys, CaptureHotkeyStatus HotkeyStatus);

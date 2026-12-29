@@ -60,6 +60,7 @@ describe("removing EmberDeck from the app", () => {
     expect(text).toContain("Einstellungen → Apps");
     expect(text).toContain("„Leistungsprotokollbenutzer“");
     expect(text).toContain("Computerverwaltung → Lokale Benutzer und Gruppen");
+    expect(text).toContain("Screenshots und Clips bleiben in ihren Ordnern.");
     await cancel();
     const box = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((b) => b.parentElement?.textContent?.includes("gespeicherte Zugangsdaten löschen"))!;
     await act(async () => { box.click(); });

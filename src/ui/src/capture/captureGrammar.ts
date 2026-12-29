@@ -30,11 +30,14 @@ export function shownCaptureKeys(keys: readonly string[] | undefined): readonly 
   return shown.length ? shown : defaultCaptureKeys;
 }
 
-/** What this version can take: whole screens. The area and the last seconds may stand in a profile already; a card leaves
- * them out until EmberDeck can take them, like a key it does not know, and they stay in the profile. */
-export const takesCaptureKey = (key: string) => key.startsWith("screen:");
-/** The keys that stand on a card. */
-export function cardCaptureKeys(keys: readonly string[] | undefined): readonly string[] {
-  const shown = shownCaptureKeys(keys).filter(takesCaptureKey);
-  return shown.length ? shown : defaultCaptureKeys.filter(takesCaptureKey);
-}
+/** The seconds a clip key saves; null: another key. */
+export const clipSeconds = (key: string): number | null => isCaptureKey(key) && key.startsWith("clip:") ? Number(key.slice("clip:".length)) : null;
+/** The lengths a clip can have. */
+export const clipLengths = [15, 30, 60, 120, 300] as const;
+
+/** Whether seconds lie in the PC's memory right now, as CaptureService.Tray says it for the icon in the notification area: also while a game
+ * shares no picture. */
+export const keepsSeconds = ({ state, reason }: { state: string; reason?: string }) => state === "running" || state === "held" || reason === "noPicture";
+
+/** The key for an area or a window. */
+export const AREA = "area";

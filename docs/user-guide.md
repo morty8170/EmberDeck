@@ -148,7 +148,7 @@ portrait changes and arranges the pages automatically again.
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap. Every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)) |
+| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap; every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)). If you switch it on, the last seconds as a clip ([clips](#the-last-seconds-as-a-clip)) |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
@@ -599,7 +599,7 @@ tablet**; the device itself never edits.
   - **Keys** (**Tasten**): **Your own keys** (**Eigene Tasten**) takes the combination as you press it. Without a keyboard
     choose **Tap on the screen** (**Auf dem Bildschirm tippen**) and tap the keys in any order, F13 to F24 as well. There are
     also ready-made ones such as **Copy** (**Kopieren**), and a text EmberDeck types for you.
-  - **Capture** (**Aufnahme**): [screenshots](#screenshots). With several screens you choose at the button which one a
+  - **Capture** (**Aufnahme**): [screenshots](#screenshots) and [the last seconds as a clip](#the-last-seconds-as-a-clip). With several screens you choose at the button which one a
     screenshot takes: **Where you are working** (**Wo du gerade arbeitest**) or **Always the same one** (**Immer derselbe**).
   - **PC**: music and sound, screens, the PC, EmberDeck and, if they are set up, Discord, Home Assistant, Spotify, Claude Code
     and Codex (all optional).
@@ -707,13 +707,14 @@ behind **Recent captures** (**Letzte Aufnahmen**).
 
 <p align="center"><img src="media/widget-capture.webp" width="60%" alt="The Capture card with a key for the left and one for the right screen, below them the last screenshot with its time and size and the one before it (demo pictures)"></p>
 
-If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes. Tap the
-key to try again or to choose another folder; without a capture card on the page EmberDeck shows a message with the same way
-out. If you quit EmberDeck in the meantime, it saves the picture to its own folder in your pictures if it can.
+If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes, up to three
+of them together. Tap the key to try again, to choose another folder or to throw them away; that tap takes the next picture as
+well. Without a capture card on the page EmberDeck shows a message with the way to another folder. If you quit EmberDeck in the
+meantime, it saves the picture to its own folder in your pictures if it can.
 
 **Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
-of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
+of a profile or an export. Own widgets, the long press of a card and the buttons of a shortcut card can take a screenshot too.
 
 Protected videos stay black in a screenshot, and there are none over Remote Desktop. What a phone or tablet can do with the card:
 [direct controls](phone-and-tablet.md#direct-controls).
@@ -727,22 +728,34 @@ whole screen instead, so the game stays in front.
 ### The last seconds as a clip
 
 The **Capture** card (**Aufnahme**) can also save what just happened. This is off until you switch it on, and needs Windows 11
-and a video chip that can encode H.264; if yours cannot, the card says so.
+and a graphics card that can encode H.264; if yours cannot, the card says so.
 
 - **Choose the length beforehand** in the card's settings: the last 15 or 30 seconds, 1, 2 or 5 minutes. Every length becomes a
   key of its own, beside those for screenshots, six keys at most.
 - **The first tap asks once** whether EmberDeck may keep the last seconds ready: **Only in games** (**Nur in Spielen**),
-  **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Then the key fills up, and each further tap saves a clip.
-- **What is in it:** the picture of the whole screen and the sound of the PC, so also voices from calls. Let the others know.
-- **Until you tap, everything stays in memory.** Locking Windows, sleep and switching users throw it away; after a game you have
-  a minute to save its end. The clip is an ordinary MP4 file in the folder you chose (by default `Videos\EmberDeck`).
-  EmberDeck uploads nothing.
-- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes; tap the key to try again or to
-  choose another folder.
+  **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Then the key fills up until it says **Keeping 30 s** (**Hebt 30 s auf**),
+  and each further tap saves a clip.
+- **What is in it:** the picture of the whole screen, private windows and messages on it too, and the sound of the PC, so also
+  voices from calls. Let the others know. Your microphone is not recorded.
+- **Only in games** holds for as long as the game runs, also while it is minimised and you are on the desktop, and up to two seconds
+  longer. After a game you have a minute to save its end.
+- **Until you tap, everything stays in memory.** Locking Windows, sleep and switching users throw it away. The clip is an ordinary
+  MP4 file in the folder you chose (by default `Videos\EmberDeck`). EmberDeck uploads nothing.
+- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes, up to three captures together. Tap the
+  key to try again, to choose another folder or to throw them away; that tap saves the new moment as well.
 
-**Settings → Capture** (**Einstellungen → Aufnahme**) has the switch **Keep the last seconds ready** (**Letzte Sekunden
-bereithalten**) with the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
-of it belongs to this PC: an imported profile can never switch it on.
+**You always see when seconds are being kept:** a sign stands at the end of the menu bar on every page, and the icon in the
+notification area says **Clips ready** (**Clips bereit**). There are several ways to switch it off:
+
+- tap that sign: it opens **Settings → Capture** (**Einstellungen → Aufnahme**) with the choice **Keep the last seconds ready**
+  (**Letzte Sekunden bereithalten**);
+- tap the last picture on the card, or its empty place: the same switch stands below the captures;
+- hold a clip key on the card;
+- **Keep clips ready** (**Clips bereithalten**) in the menu of the icon in the notification area.
+
+The settings also have the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
+of it belongs to this PC: an imported profile can never switch it on. While clips are off or wait for a game, the shortcut says so
+instead of saving. The shortcut editor offers the last seconds as a button as well (**Capture**, **Aufnahme**).
 
 ## Game library
 
@@ -1048,7 +1061,7 @@ The groups and their sections:
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
-| System | Capture | [Screenshots](#screenshots): copy right away, folder, keyboard shortcut, recent captures |
+| System | Capture | [Screenshots](#screenshots) and [clips](#the-last-seconds-as-a-clip): copy right away, keep the last seconds ready, screen, quality and sound of clips, folders, keyboard shortcuts, recent captures |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |

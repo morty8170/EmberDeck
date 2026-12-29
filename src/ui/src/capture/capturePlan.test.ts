@@ -72,7 +72,7 @@ describe("the places in a capture card", () => {
     const wrong: string[] = [];
     for (const language of ["de", "en"] as const) {
       setLanguage(language);
-      const states = Object.entries(captureWords).filter(([name]) => !["older", "nothing", "shot", "whole"].includes(name)).map(([name, words]) => [name, words().at(-1)!] as const);
+      const states = Object.entries(captureWords).filter(([name]) => !["older", "nothing", "shot", "whole", "clip", "area", "orWindow"].includes(name)).map(([name, words]) => [name, (words as (known: unknown) => string[])(name === "filling" ? 299 : "Rechts").at(-1)!] as const);
       for (const keys of sets(language === "de" ? de : en)) for (const scale of [.8, 1, 1.4]) for (const { panel, w, h, width, height } of cards()) {
         const { grid } = capturePlan(keys, { width, height, gap: GAP, scale, em });
         // Beside the symbol a state may be a little wider than the name (evenGrid.ts); else it has the tile inside its margins.

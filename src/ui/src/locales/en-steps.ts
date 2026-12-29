@@ -45,7 +45,6 @@ export const enSteps: Record<string, string> = {
   "Tastenkürzel senden": "Send a key combination",
   "Text eintippen": "Type a text",
   "Screenshot machen": "Take a screenshot",
-  "Letzte Sekunden sichern": "Save the last seconds",
   "Playlist starten": "Play a playlist",
   "Lautstärke einstellen": "Set the volume",
   "Lauter": "Louder",

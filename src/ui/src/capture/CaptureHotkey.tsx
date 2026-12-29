@@ -1,13 +1,14 @@
-// The keyboard shortcut for a screenshot. It belongs to this PC (capture.json), not to the profile, so it stands in the capture settings
-// and in the list of all shortcuts with the same field, and an imported profile never brings one.
+// The keyboard shortcuts for a screenshot and for the last seconds. They belong to this PC (capture.json), not to the profile, so they stand
+// in the capture settings and in the list of all shortcuts with the same field, and an imported profile never brings one.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, isHotkeyAction, typedCharacter } from "../hotkeys";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import "../locales/en-settings35";
-import type { CaptureSettings } from "./captureTypes";
+import { clipsRest } from "./captureSaid";
+import { captureState, type CaptureSettings } from "./captureTypes";
 
 /** The settings of this PC as the host has them; `set` asks it to change them and takes what it answers. */
 export function useCaptureSettings() {
@@ -19,17 +20,20 @@ export function useCaptureSettings() {
   return { settings, set };
 }
 
-const SUGGESTED = "Ctrl+Alt+F9";
+const kinds = { shot: { action: "captureShot", suggested: "Ctrl+Alt+F9" }, clip: { action: "captureClip", suggested: "Ctrl+Alt+F10" } } as const;
 
-export function CaptureHotkeyField({ settings, onSet }: { settings: CaptureSettings | null; onSet: (answer: Promise<CaptureSettings | null | undefined>) => void }) {
+export function CaptureHotkeyField({ what, settings, onSet }: { what: "shot" | "clip"; settings: CaptureSettings | null; onSet: (answer: Promise<CaptureSettings | null | undefined>) => void }) {
   const { run, toast } = useDeckActions(), own = useProfile().settings.hotkeys ?? defaultHotkeys, [recording, setRecording] = useState(false), [typed, setTyped] = useState<string | null>(null);
-  const combo = settings?.hotkeys.shot ?? null, state = settings?.hotkeyStatus.shot, name = hotkeyActions.captureShot;
-  const save = (shot: string | null) => { onSet(Promise.resolve(run("capture.configure", { hotkeys: { shot } }))); };
+  // The key itself works; what it would do now is another thing.
+  const rests = useSnapshot((s) => { const capture = what === "clip" ? captureState(s.capture) : null; return capture ? clipsRest(capture) : ""; });
+  const { action, suggested } = kinds[what], combo = settings?.hotkeys[what] ?? null, state = settings?.hotkeyStatus[what], name = hotkeyActions[action];
+  const save = (key: string | null) => { onSet(Promise.resolve(run("capture.configure", { hotkeys: { [what]: key } }))); };
   // One combination, one action: a key EmberDeck uses for something else is said by its name.
   const free = (wanted: string) => {
-    const action = own.enabled ? Object.entries(own.bindings).find(([, value]) => value === wanted)?.[0] : undefined;
-    if (action) toast(t("{combo} nutzt EmberDeck schon für „{name}“.", { combo: comboLabel(wanted), name: isHotkeyAction(action) ? hotkeyActions[action] : action }));
-    return !action;
+    const other = what === "shot" ? "clip" : "shot";
+    const used = settings?.hotkeys[other] === wanted ? kinds[other].action : own.enabled ? Object.entries(own.bindings).find(([, value]) => value === wanted)?.[0] : undefined;
+    if (used) toast(t("{combo} nutzt EmberDeck schon für „{name}“.", { combo: comboLabel(wanted), name: isHotkeyAction(used) ? hotkeyActions[used] : used }));
+    return !used;
   };
   useEffect(() => {
     if (!recording) return;
@@ -54,15 +58,15 @@ export function CaptureHotkeyField({ settings, onSet }: { settings: CaptureSetti
       {recording ? t("Tasten drücken … (Esc bricht ab)") : combo ? comboLabel(combo) : "—"}</button>
     {combo && (typed || state) && <span className="hotkey-states">
       {typed && <small className="hotkey-state">{t("tippt auf diesem Layout „{character}“", { character: typed })}</small>}
-      {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
+      {state && <small className="hotkey-state">{state === "ok" ? rests || <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
     </span>}
-    {!combo && !recording && settings && <button type="button" className="text-button" onClick={() => { if (free(SUGGESTED)) { setTyped(null); save(SUGGESTED); } }}>{t("Vorschlag: {combo}", { combo: comboLabel(SUGGESTED) })}</button>}
+    {!combo && !recording && settings && <button type="button" className="text-button hotkey-suggestion" onClick={() => { if (free(suggested)) { setTyped(null); save(suggested); } }}>{t("Vorschlag: {combo}", { combo: comboLabel(suggested) })}</button>}
     {combo && <button type="button" className="icon-button small" aria-label={t("{action} entfernen", { action: name })} onClick={() => { setTyped(null); save(null); }}><X size={16} /></button>}
   </div>;
 }
 
-/** The same field in the list of all shortcuts (MoreSettings.tsx). */
-export function CaptureHotkeyRow() {
+/** The same fields in the list of all shortcuts (MoreSettings.tsx). */
+export function CaptureHotkeyRows() {
   const { settings, set } = useCaptureSettings();
-  return <CaptureHotkeyField settings={settings} onSet={(answer) => void set(answer)} />;
+  return <><CaptureHotkeyField what="shot" settings={settings} onSet={(answer) => void set(answer)} /><CaptureHotkeyField what="clip" settings={settings} onSet={(answer) => void set(answer)} /></>;
 }

@@ -37,10 +37,10 @@ describe("remote support of widget kinds", () => {
   });
 
   it("makes every kind live on a device in the target, each behind its right or data area (E10)", () => {
-    // A kind that is pc-only for every device has an entry in a right's table. The exceptions: what a phone sent to the PC
-    // ("phone") is shown on no device, for good; capture has no card for devices yet (0.36, its lane brings it).
+    // A kind that is pc-only for every device has an entry in a right's table. The exception: what a phone sent to the PC
+    // ("phone") is shown on no device, for good.
     const unreachable = kinds.filter((kind) => remoteSupport[kind].support === "pc-only" && !target().some(([k, , right]) => k === kind && right));
-    expect(unreachable).toEqual(["capture", "phone"]);
+    expect(unreachable).toEqual(["phone"]);
     // The rights model of the plan, right by right.
     const kindsOf = (table: Partial<Record<WidgetKind, LiveKind>>) => Object.keys(table).sort();
     // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).
@@ -50,7 +50,7 @@ describe("remote support of widget kinds", () => {
     // buttons (SteamFriends.tsx; lane L8c review).
     expect(remoteLaunch.friends!.scopes).toEqual(["friends"]);
     expect(kindsOf(remotePcActions)).toEqual(["power"]);
-    expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "hdr", "oled", "powerplan", "timer", "windows"]);
+    expect(kindsOf(remotePcControl)).toEqual(["capture", "controls", "dnd", "hdr", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
     expect(kindsOf(remoteAgentApprovals)).toEqual(["agents"]);
     // "Dateien an den PC senden" makes no kind live: it belongs to the page's own sending, not to a widget.

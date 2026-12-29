@@ -5,9 +5,9 @@ namespace EmberDeck.Tests;
 /// <summary>When the last seconds are recorded, kept and thrown away: every row of the table and the changes between them.</summary>
 public sealed class ReplayMachineTests
 {
-    private static readonly ReplayWish Always = new(CaptureMode.Always, false, CaptureAbility.Ok, 30, false, false, false, true, "one", CaptureQuality.Normal, true, false);
+    private static readonly ReplayWish Always = new(CaptureMode.Always, false, CaptureAbility.Ok, 30, false, false, false, true, "one", CaptureQuality.Normal, true);
     private static readonly ReplayWish Game = Always with { Mode = CaptureMode.Games, GameRunning = true };
-    private static readonly ReplayPlan Plan = new("one", 30, CaptureQuality.Normal, true, false);
+    private static readonly ReplayPlan Plan = new("one", 30, CaptureQuality.Normal, true);
 
     private readonly ReplayMachine _machine = new();
     private TimeSpan _now = TimeSpan.FromHours(5);
@@ -143,17 +143,17 @@ public sealed class ReplayMachineTests
 
     // ---- rows 5 and 6: something else is wanted ----
 
-    public static TheoryData<string> Row5 => ["screen", "smaller", "larger", "sound", "microphone", "more"];
+    public static TheoryData<string> Row5 => ["screen", "smaller", "larger", "sound", "more"];
     private static ReplayWish Other(string what) => what switch
     {
         "screen" => Always with { MonitorId = "two" }, "smaller" => Always with { Quality = CaptureQuality.Small }, "larger" => Always with { Quality = CaptureQuality.Full },
-        "sound" => Always with { Sound = false }, "microphone" => Always with { Microphone = true }, _ => Always with { Seconds = 60 },
+        "sound" => Always with { Sound = false }, _ => Always with { Seconds = 60 },
     };
     private void StartsWith(ReplayWish wish, int before)
     {
         var step = Next(wish);
         Assert.Equal((ReplayOrder.Start, ReplayState.Starting, null), Of(step));
-        Assert.Equal(new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound, wish.Microphone), step.Plan);
+        Assert.Equal(new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound), step.Plan);
         Assert.NotEqual(before, step.Run);
     }
 

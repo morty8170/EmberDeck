@@ -152,8 +152,8 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
         _tray = new TrayService(ToggleFromTray, () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
-            new TrayRemote(SetRemoteEnabled, () => OpenRemote("pair"), () => OpenRemote("center")));
-        UpdateRemoteTray();
+            new TrayRemote(SetRemoteEnabled, () => OpenRemote("pair"), () => OpenRemote("center")), SwitchClips);
+        UpdateRemoteTray(); TellCaptureTray(_capture.State());
         // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /
         // WM_ENDSESSION with ENDSESSION_CLOSEAPP). WPF does not exit on that by itself.
         SourceInitialized += (_, _) =>

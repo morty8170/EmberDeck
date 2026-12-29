@@ -44,8 +44,8 @@ public sealed class RemoteTrail
         // "PC-Steuerung" (RemoteCommands.PcControl.cs).
         "brightness", "oled on", "oled off", "dnd on", "dnd off", "hdr on", "hdr off", "power plan", "window to front",
         "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss",
-        // A screenshot and a saved clip (Steps, "capture").
-        "screenshot", "clip saved",
+        // A screenshot and a clip of the last seconds were asked for (RemoteCommands.Capture.cs; Steps, "capture").
+        "screenshot", "clip",
         // Discord (RemoteCommands.Launch.cs, DiscordButton; the favourites: RemoteCommands.Discord.cs).
         "mute", "deafen", "leave", "join", "userMute", "favorite on", "favorite off",
         // AI approvals (RemoteApprovals).

@@ -37,7 +37,7 @@
     }
     & :is(strong,.home-tile-name,:is(.home-control,.shortcut-button,.even-open)>span) {
       grid-area:n;display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;font-size:var(--tile-font);font-weight:620;
-      line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;
+      line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:normal; /* figures as EvenTiles.tsx measures them */
       &:has(>.fit-label) {width:100%}
     }
     /* Two lines, broken at a space or a hyphen only (evenGrid.ts leaves room for the longest word). Every tile starts at the

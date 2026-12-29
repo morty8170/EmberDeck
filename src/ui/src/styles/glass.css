@@ -158,6 +158,8 @@ input[type=range] { min-height: 56px; }
 .deck-dock.icons-only .touch-action > span:not(.badge):not(.unread-dot) { display: none; }
 .deck-dock.icons-only .touch-action > svg { width: 26px; height: 26px; }
 .deck-dock .save-status { align-self: center; text-align: center; }
+/* The sign for the last seconds (capture/ClipSign.tsx) has its place as long as they are switched on: nothing moves when it comes and goes. */
+.deck-dock.clips-on { padding-inline-end: 52px !important; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .settings-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #ffffff0f; border-radius: 15px; }
 .settings-actions svg { width: 18px; color: var(--accent); }

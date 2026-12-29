@@ -185,7 +185,7 @@ public sealed class RemoteCommandsStepsTests
     // Which way it goes is only known once the screens are read.
     [InlineData("""{"type":"hdr","target":"all","value":"toggle"}""", "control|hdr")]
     [InlineData("""{"type":"capture","target":"screenshot"}""", "control|screenshot")]
-    [InlineData("""{"type":"capture","target":"replay"}""", "control|clip saved")]
+    [InlineData("""{"type":"capture","target":"replay"}""", "control|clip")]
     [InlineData("""{"type":"ha","target":"script.open_gate","value":"on"}""", "shortcut.start|home assistant")]
     public async Task What_a_chain_changes_on_the_pc_is_in_the_log_as_from_its_own_widget(string step, string line)
     {

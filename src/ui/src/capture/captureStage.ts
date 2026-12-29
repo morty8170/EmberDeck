@@ -1,6 +1,6 @@
 // Which key on the page answers a capture that no key on it stands for: one taken with a keyboard shortcut, a button of another
-// card or a phone. The first key of the first capture card does, and only if no other card on the page has the right one. A capture
-// of a key that is there is answered by exactly that key.
+// card or a phone. The first key of the same kind does (a clip key for a clip), else the first key of the first card, and only if no
+// card on the page has the right one. A capture of a key that is there is answered by exactly that key.
 import { useCallback, useEffect, useId, useSyncExternalStore } from "react";
 
 let cards: readonly { id: string; keys: readonly string[] }[] = [];
@@ -21,5 +21,10 @@ export function useCaptureStage(keys: readonly string[], off = false): (key: str
     return () => set(cards.filter((card) => card.id !== id));
   }, [id, list, off]);
   const stage = useSyncExternalStore(subscribe, () => cards);
-  return useCallback((key) => (asked) => !off && (asked === key || (stage[0]?.id === id && stage[0].keys[0] === key && !stage.some((card) => card.keys.includes(asked)))), [stage, id, off]);
+  return useCallback((key) => (asked) => {
+    if (off || asked === key) return !off;
+    if (stage.some((card) => card.keys.includes(asked))) return false;
+    const clip = asked.startsWith("clip:"), every = stage.flatMap((card) => card.keys.map((own) => ({ card: card.id, own }))), chief = every.find(({ own }) => own.startsWith("clip:") === clip) ?? every[0];
+    return chief?.card === id && chief.own === key;
+  }, [stage, id, off]);
 }

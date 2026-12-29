@@ -79,7 +79,6 @@ export const enPair35: Record<string, string> = {
   "{done} von {total} MB": "{done} of {total} MB",
   "Dein PC ist bereit.": "Your PC is ready.",
   "EmberDeck sieht nach, was auf dem PC noch fehlt.": "EmberDeck is checking what your PC still needs.",
-  "Einen Moment …": "One moment …",
   "Die Dateien in deinem adb-Ordner haben sich geändert.": "The files in your adb folder have changed.",
   "Hast du sie selbst aktualisiert? Dann wähle den Ordner noch einmal.": "Did you update them yourself? Then choose the folder again.",
   "Auf dem PC läuft schon ein anderes adb.": "Another adb is already running on your PC.",

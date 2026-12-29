@@ -5,9 +5,10 @@ import { textWidth } from "./textWidth";
  * as it is where it is one of the options, on two lines too. */
 export const ChosenWording = createContext<string | undefined>(undefined);
 
-/** Index of the first option (longest first) whose width fits; the last option when none does. */
+/** Index of the first option (longest first) whose width fits; the last option when none does. Without any tolerance: a text a
+ * hundredth of a px wider than its room ends in "…" already. */
 export function pickFitting(widths: number[], available: number): number {
-  const index = widths.findIndex((w) => w <= available + 0.05);
+  const index = widths.findIndex((w) => w <= available);
   return index < 0 ? widths.length - 1 : index;
 }
 

@@ -47,7 +47,7 @@ describe("useUpdateOffer", () => {
   });
 
   it("does not count down while a capture is not saved yet: an update would close EmberDeck", async () => {
-    const capture = { shots: "ok", clips: "unchecked", screens: [], missing: [], game: false, busy: null, result: null, last: null, since: 0, count: 0, replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 },
+    const capture = { shots: "ok", clips: "unchecked", screens: [], missing: [], game: false, busy: null, result: null, last: null, since: 0, count: 0, replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 },
       waiting: { kind: "shot", key: "shot", until: NOW + 600_000, error: "full" } } as const;
     fakeDeck.reset({ profile: mode("auto"), snapshot: { ...withUpdate(release()), capture: { ...capture, screens: [], missing: [] } } });
     await render(<Probe />);

@@ -33,9 +33,9 @@ signed address it gives paired devices and the one-tap handover of a browser pag
 
 Also in scope: what paired devices may send to the PC, which is files and photos (the one folder they go into, their
 names, the small pictures made of them, a picture frame that shows that folder) and the notifications of an Android phone
-(kept in memory only); captures of the screen (what starts one, where they are saved, that EmberDeck hands none to a
-device); and shortcuts and widgets from somebody else's file, which ask before the first start of anything that could do
-harm.
+(kept in memory only); captures of the screen and the PC's sound (what starts one, what is kept in memory before that and
+when it is thrown away, where they are saved, that EmberDeck hands none to a device); and shortcuts and widgets from
+somebody else's file, which ask before the first start of anything that could do harm.
 
 Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO, Google's `adb`,
 Tailscale or Windows itself (please report those to their projects), vulnerabilities in the operating systems or browsers of

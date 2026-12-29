@@ -8,7 +8,7 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
-import type { CaptureItem, CaptureSettings } from "./capture/captureTypes";
+import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
@@ -436,9 +436,21 @@ export type Commands = {
   // ---- captures (capture/, host MainWindow.Capture.cs): pictures and files stay on the PC, only ids travel ----
   /** Takes a screenshot; answers at once, the state key "capture" says the rest. `key`: "screen:…" of a card, else the screen of
    * the window in front. */
-  "capture.shot": { args: { key?: string }; result: true };
-  /** Saves the picture that could not be saved; false: still not. */
+  "capture.shot": { args: { key?: string }; result: true | DeviceCaptured };
+  /** Lets the person choose an area or a window with the mouse, on the PC's other screens; the state says the rest. With a game in front it
+   * is the whole screen of the game. "capture.cancel" ends the choosing. */
+  "capture.area": { args: None; result: true };
+  "capture.cancel": { args: None; result: true };
+  /** How these keys stand, as a phone or tablet is told (it names only its widget: the PC takes the keys from the saved profile). */
+  "capture.read": { args: { keys?: string[]; games?: boolean }; result: DeviceCaptures };
+  /** Saves the seconds until now as a clip; answers at once like a screenshot. `seconds`: 15, 30, 60, 120 or 300, else the longest kept. */
+  "capture.clip": { args: { seconds?: number }; result: true | DeviceCaptured };
+  /** Whether the last seconds are kept: the person's answer, only here on the PC. "last": as it was before it was switched off. */
+  "capture.replay": { args: { mode: CaptureMode | "last" }; result: true };
+  /** Saves what could not be saved; false: still not. */
   "capture.retry": { args: None; result: boolean };
+  /** Throws away what could not be saved. */
+  "capture.discard": { args: None; result: true };
   /** The last 24, newest first. */
   "capture.list": { args: None; result: { items: CaptureItem[] } };
   /** "open": with the program Windows uses for it; "folder": in Explorer. */
@@ -455,7 +467,8 @@ export type Commands = {
   "capture.screen": { args: { monitorId: string }; result: { key: string } };
   /** What holds for every capture on this PC (capture.json, never the profile). */
   "capture.settings": { args: None; result: CaptureSettings };
-  "capture.configure": { args: { copy?: boolean; hotkeys?: { shot: string | null } }; result: CaptureSettings };
+  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). */
+  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null } }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };

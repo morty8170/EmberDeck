@@ -1,4 +1,4 @@
-// A button that takes a screenshot but stands on no capture card (a shortcut, a built widget, a long press): nothing on it would show
+// A button that takes a screenshot or saves the last seconds but stands on no capture card (a shortcut, a built widget, a long press): nothing on it would show
 // that anything happened, so the deck's message says how it ended (captureAnswer.ts, loaded with the first one). What went wrong is said
 // whoever asked for the capture, a keyboard shortcut too: useCaptureTrouble, once for the whole deck (App.tsx).
 import { useEffect, useRef } from "react";
@@ -22,13 +22,13 @@ export function useCaptureTrouble(): void {
 }
 
 interface Runs { type: string; target?: string }
-const takesShot = (step: Runs & { steps?: readonly Runs[] }) => [step, ...step.steps ?? []].some(({ type, target }) => type === "capture" && target === "screenshot");
+const captures = (step: Runs & { steps?: readonly Runs[] }) => [step, ...step.steps ?? []].some(({ type }) => type === "capture");
 
 /** `done`: true once the host ran it; what went wrong the host has said by then. */
 export function useShotAnswer() {
   const store = useSnapshotStore(), { toast } = useDeckActions();
   return (step: Runs & { steps?: readonly Runs[] }, done: Promise<unknown>) => {
-    if (!takesShot(step)) return;
+    if (!captures(step)) return;
     const since = Date.now();
     void Promise.resolve(done).then((ran) => ran ? captureAnswer().then((m) => m.answerCapture(store, since, toast)) : undefined).catch(() => undefined /* the start itself failed: whoever started it says so */);
   };
