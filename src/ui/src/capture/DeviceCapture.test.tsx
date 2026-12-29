@@ -82,6 +82,14 @@ describe("the capture card on a device", () => {
     vi.unstubAllGlobals();
   });
 
+  /** A screen reader hears what stands on the key, not a failure that is none. */
+  it.each([["often", "Später wieder"], ["tooFast", "Einen Moment …"], ["notReady", "Einen Moment …"], ["slow", "Einen Moment …"], ["unsaved", "Hat nicht geklappt"], ["failed", "Hat nicht geklappt"]])("says for a screen reader what the key says: %s", async (error, words) => {
+    await show(widget(["clip:30"]));
+    answers["capture.clip"] = () => ({ ok: false, error });
+    await click(key("30 Sekunden"));
+    expect([status(), nameOf(key("30 Sekunden")).includes(words)]).toEqual([words, true]);
+  });
+
   it("says why nothing was saved", async () => {
     await show(widget(["clip:30"]));
     answers["capture.clip"] = () => ({ ok: false, error: "unsaved" });
