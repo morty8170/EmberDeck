@@ -21,13 +21,17 @@ export function PhoneSettings({ draft, setDraft }: { draft: Config; setDraft: (c
   const shows = draft.phoneShows ?? "both", { phone, files } = useSnapshotOf("phone", "files");
   // The host says whether a phone may send files only while somebody looks.
   useDemand("files", shows !== "notices");
-  const way = wayOf(shows !== "files" && phone?.way, shows !== "notices" && files?.way);
-  const says = { none: t("Noch kein Handy eingerichtet"), off: t("„Handy & Tablet“ ist ausgeschaltet"), ready: "",
-    denied: phone?.way === "denied" && shows !== "files" ? t("Mitteilungen erlaubst du beim Gerät unter „Rechte“ mit „Mitteilungen dieses Handys zeigen“.") : t("Dateien erlaubst du beim Gerät unter „Rechte“ mit „Dateien an den PC senden“.") }[way];
+  const notices = shows !== "files" && phone?.way, received = shows !== "notices" && files?.way, way = wayOf(notices, received);
+  // Each part that stays away has its own sentence.
+  const says = way === "none" ? [t("Noch kein Handy eingerichtet")] : way === "off" ? [t("„Handy & Tablet“ ist ausgeschaltet")] : [
+    notices === "denied" && t("Mitteilungen erlaubst du beim Gerät unter „Rechte“ mit „Mitteilungen dieses Handys zeigen“."),
+    notices === "app" && t("Mitteilungen gibt es nur mit der EmberDeck-App für Android."),
+    received === "denied" && t("Dateien erlaubst du beim Gerät unter „Rechte“ mit „Dateien an den PC senden“."),
+  ].filter((text) => text !== false);
   return <>
     <ChoiceChips label={t("Zeigen")} value={shows} columns={3} options={[["both", t("Beides")], ["notices", t("Mitteilungen")], ["files", t("Fotos und Dateien")]] as const}
       onChange={(next) => setDraft({ ...draft, phoneShows: next === "both" ? undefined : next })} />
-    {says && <div className="phone-way"><p className="muted">{says}</p><button type="button" className="secondary-button" onClick={openDeviceCenter}><Smartphone size={18} aria-hidden="true" />{t("Handy & Tablet")}</button></div>}
+    {says.length > 0 && <div className="phone-way"><div>{says.map((text) => <p key={text} className="muted">{text}</p>)}</div><button type="button" className="secondary-button" onClick={openDeviceCenter}><Smartphone size={18} aria-hidden="true" />{t("Handy & Tablet")}</button></div>}
     {shows !== "notices" && <Folder />}
   </>;
 }

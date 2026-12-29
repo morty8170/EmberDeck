@@ -1,6 +1,6 @@
 // How "Vom Handy" divides its room (phonePlan.ts).
 import { describe, expect, it } from "vitest";
-import { emptyFit, cardPlan, filesPlan, noticeRows, PARTS, PHOTOS, rowsPlan, ROWS, type NoticeRow } from "./phonePlan";
+import { cardPlan, emptyPlan, filesPlan, linesOf, noticeRows, PARTS, PHOTOS, rowsPlan, ROWS, type EmptyTexts, type NoticeRow } from "./phonePlan";
 import type { PhoneNotice } from "./phoneState";
 
 let n = 0;
@@ -80,27 +80,48 @@ describe("the room of the card", () => {
 });
 
 describe("the card without content", () => {
-  it("puts its sentence beside the button only where both have room, with large text too", () => {
-    expect(emptyFit({ width: 342, height: 140 }, 1).beside).toBe(true);
-    // A narrower card, and the same card with the largest text: the sentence lost letters there.
-    expect(emptyFit({ width: 279, height: 140 }, 1).beside).toBe(false);
-    expect(emptyFit({ width: 342, height: 140 }, 1.4).beside).toBe(false);
-    expect(emptyFit({ width: 384, height: 140 }, 1.4).beside).toBe(false);
-    expect(emptyFit({ width: 462, height: 100 }, 1.4).beside).toBe(true);
-    // Small text needs no less: the button's words never get smaller than 13 px.
-    expect(emptyFit({ width: 279, height: 140 }, .8).beside).toBe(false);
+  // About as wide as the letters of the interface; the real card asks its own font.
+  const em = (text: string) => text.length * .53;
+  const none = { title: "Noch kein Handy eingerichtet", detail: "Kopple dein Handy, dann kommen Fotos und Mitteilungen hierher.", button: "Handy & Tablet" };
+  const off = { title: "Noch nichts vom Handy", detail: "Fotos und Dateien schickst du am Handy mit „An den PC senden“.", hint: "Mitteilungen sind noch aus. Erlaube sie beim Gerät unter „Rechte“.", button: "Handy & Tablet" };
+  const quiet = { title: off.title, detail: off.detail }, every: EmptyTexts[] = [none, off, quiet];
+  const said = (plan: { title: boolean; detail: boolean; hint: boolean }) => Number(plan.title) + Number(plan.detail) + Number(plan.hint);
+  const widths = [84, 100, 118, 135, 165, 200, 230, 280, 340, 400, 520, 760, 1480], heights = [60, 84, 96, 110, 130, 150, 190, 240, 330, 560];
+
+  it("never breaks a word", () => {
+    expect([linesOf("ein zwei drei", 10, 100, em), linesOf("ein zwei drei", 10, 45, em), linesOf("Donaudampfschiff", 10, 45, em)]).toEqual([1, 2, Infinity]);
   });
-  it("leaves the explanation out before the title loses a line", () => {
-    expect(emptyFit({ width: 172, height: 110 }, 1.4).brief).toBe(true);
-    expect(emptyFit({ width: 172, height: 150 }, 1.4).brief).toBe(false);
-    expect(emptyFit({ width: 172, height: 110 }, 1).brief).toBe(false);
+
+  it.each([1, 1.2, 1.4, .8])("says as much as fits and never more, and never less on a larger card (text %s)", (scale) => {
+    for (const says of every) for (const [i, width] of widths.entries()) for (const [k, height] of heights.entries()) {
+      const plan = emptyPlan({ width, height }, says, scale, em), at = `${says.title} ${width}x${height}`;
+      const { button, hint } = says, wide = button ? em(button) * plan.letters + 28 + (plan.sign ? plan.letters * 1.15 + 8 : 0) : 0;
+      const room = plan.beside ? width - wide - 16 : width;
+      const texts: [string, number, number][] = [];
+      if (plan.title) texts.push([says.title, plan.name, 1.22]);
+      if (plan.detail) texts.push([says.detail, plan.text, 1.36]);
+      if (plan.hint && hint) texts.push([hint, plan.text, 1.36]);
+      const high = texts.reduce((sum, [text, px, line], n) => sum + linesOf(text, px, room, em) * px * line + (n ? 4 : 0), 0) + (plan.icon && plan.icon + 8);
+      expect(plan.beside || !button || !texts.length ? high : high + 10 + 44, at).toBeLessThanOrEqual(height + .5);
+      if (i) expect(said(plan), `${at} beside a narrower one`).toBeGreaterThanOrEqual(said(emptyPlan({ width: widths[i - 1], height }, says, scale, em)));
+      if (k) expect(said(plan), `${at} beside a lower one`).toBeGreaterThanOrEqual(said(emptyPlan({ width, height: heights[k - 1] }, says, scale, em)));
+      expect(Math.min(plan.name, plan.letters)).toBeGreaterThanOrEqual(13);
+      expect(plan.text).toBeGreaterThanOrEqual(12);
+    }
   });
-  it("gives a narrow button to its words alone", () => {
-    expect(emptyFit({ width: 130, height: 270 }, 1.4).tight).toBe(true);
-    expect(emptyFit({ width: 172, height: 110 }, 1.4).tight).toBe(false);
-    expect(emptyFit({ width: 216, height: 140 }, 1).tight).toBe(false);
+
+  it("takes smaller letters before a title or the button's words need three lines", () => {
+    for (const height of [150, 200, 330, 560]) {
+      const narrow = emptyPlan({ width: 100, height }, off, 1, em), wider = emptyPlan({ width: 165, height }, none, 1, em);
+      expect([linesOf(off.title, narrow.name, 100, em), linesOf(off.button, narrow.letters, 72, em)], `${height}`).toEqual([2, 2]);
+      expect(linesOf(none.title, wider.name, 165, em), `${height}`).toBe(2);
+    }
   });
-  it("says nothing before it is laid out", () => {
-    expect(emptyFit({ width: 0, height: 0 }, 1)).toEqual({ beside: false, brief: false, tight: false });
+
+  it("has the title and the sentence on low cards, too, not only the button", () => {
+    // The smallest windows: cards of 116 px height without a title bar.
+    for (const width of [165, 230, 300, 360, 750]) expect(emptyPlan({ width, height: 100 }, none, 1, em).title, `${width}`).toBe(true);
+    for (const width of [300, 360, 750]) expect(emptyPlan({ width, height: 100 }, none, 1, em).detail, `${width}`).toBe(true);
+    expect(emptyPlan({ width: 750, height: 60 }, none, 1, em)).toMatchObject({ title: true, detail: true, beside: true });
   });
 });

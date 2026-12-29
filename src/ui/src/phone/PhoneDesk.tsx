@@ -36,8 +36,12 @@ export function PhoneDesk({ quiet, waits }: { quiet: boolean; waits: boolean }) 
     return () => window.removeEventListener(openPhoneSheetEvent, show);
   }, []);
   const hide = () => setPopup((now) => (now?.alert === popup?.alert ? null : now));
+  // Its time is over: answered on the phone, Windows is locked, or the person wants quiet now. On the deck it leaves by itself; one that
+  // still waits never appears.
+  const over = !!popup && (quiet || !phone?.items?.some(({ id }) => id === popup.id));
+  if (over && waits) setPopup(null);
   return <>
-    {popup && !waits && <NotificationBanner key={popup.alert} from={popup.app} seconds={seconds} over={!phone?.items?.some(({ id }) => id === popup.id)}
+    {popup && !waits && <NotificationBanner key={popup.alert} from={popup.app} seconds={seconds} over={over}
       item={{ id: popup.id, source: "Vom Handy", title: popup.title ?? popup.app, message: popup.text ?? (popup.title ? "" : t("Neue Mitteilung")), time: popup.at, priority: "normal", read: popup.read }}
       onHide={hide} onOpen={() => { hide(); setOpen(popup.id); }}
       onDelete={() => { hide(); deleteWithUndo(() => void run("phone.delete", { id: popup.id }), toast); }} />}

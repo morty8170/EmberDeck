@@ -148,9 +148,60 @@ export function cardPlan({ width, height }: Size, count: { notices: number; file
   return more > 0 || (more === 0 && width > height * 1.6) ? side : stack;
 }
 
-/** The card without content: whether its sentence stands `beside` the button on a flat card, whether the explanation is left out
-    (`brief`), and whether the button shows its words alone (`tight`). The text size counts, so the stylesheet cannot ask for it. */
-export function emptyFit({ width, height }: { width: number; height: number }, scale: number): { beside: boolean; brief: boolean; tight: boolean } {
-  const text = Math.max(1, scale);
-  return { beside: width >= 306 * text, brief: width > 0 && width < 150 * text && height < 100 * text, tight: width > 0 && width < 120 * text };
+/* ---------------- nothing to show ---------------- */
+
+/** What the card says without content; `button`: the words of the way there. */
+export interface EmptyTexts { title: string; detail: string; hint?: string; button?: string }
+export interface EmptyPlan {
+  /** What stands there; the rest is read out and in the tooltip. */
+  title: boolean; detail: boolean; hint: boolean;
+  /** Size of the symbol above them, 0: none. */
+  icon: number;
+  /** The button beside the texts, and its symbol. */
+  beside: boolean; sign: boolean;
+  /** Letters of the title, the sentences and the button. */
+  name: number; text: number; letters: number;
+}
+const GAP = 4, APART = 10, SIDE = 16, BUTTON = 14;
+/** Lines a text takes in a width, a word never broken; infinitely many when a word is wider. */
+export function linesOf(text: string, px: number, width: number, em: (text: string) => number): number {
+  let lines = 1, used = 0;
+  for (const word of text.split(" ")) {
+    const wide = em(word) * px, space = used ? em(" ") * px : 0;
+    if (wide > width) return Infinity;
+    if (used + space + wide > width) { lines++; used = wide; } else used += space + wide;
+  }
+  return lines;
+}
+/** The most that fits, letters as large as they can be with it: first every sentence, then without the last one, then the title and
+ * the button, at last the button alone. The texts themselves are measured, with the person's text size, so nothing is cut. */
+export function emptyPlan({ width, height }: Size, says: EmptyTexts, scale: number, em: (text: string) => number): EmptyPlan {
+  const least = Math.max(NAME, NAME * scale), most = Math.max(least, between(NAME, 10.5 + height * .042, 21) * scale), { button } = says;
+  const texts = [says.title, says.detail, ...(says.hint ? [says.hint] : [])];
+  const plan = (shown: number, name: number, more: Partial<EmptyPlan>): EmptyPlan => ({ title: shown > 0, detail: shown > 1, hint: shown > 2, icon: 0, beside: false, sign: false, name, text: Math.max(TEXT, name * .87), letters: Math.max(NAME, name * .98), ...more });
+  /** Height of the first texts in a width. */
+  const high = (shown: number, { name, text }: EmptyPlan, room: number) => texts.slice(0, shown).reduce((sum, words, i) => sum + linesOf(words, i ? text : name, i ? Math.min(room, text * 34) : room, em) * (i ? text * 1.36 : name * LINE) + (i ? GAP : 0), 0);
+  /** Width of the button on one line, with its symbol or without. */
+  const wide = (letters: number, sign: boolean) => em(button!) * letters + 2 * BUTTON + (sign ? letters * 1.15 + 8 : 0);
+  const mark = between(22, height * .11, 46), icon = (all: number) => (all + mark + 2 * GAP <= height * .86 ? mark : 0);
+  for (let shown = texts.length; shown > 0; shown--) for (const part of [1, .85, .7, 0]) {
+    const one = plan(shown, Math.max(least, most * part), {});
+    // Rather smaller letters than a title in three lines.
+    if (part && linesOf(says.title, one.name, width, em) > 2) continue;
+    if (!button) {
+      const all = high(shown, one, width);
+      if (all <= height) return { ...one, icon: icon(all) };
+      continue;
+    }
+    const sign = wide(one.letters, true) <= width;
+    let lines = sign ? 1 : linesOf(button, one.letters, width - 2 * BUTTON, em);
+    if (lines > 2) lines = linesOf(button, one.letters = least, width - 2 * BUTTON, em);
+    const all = high(shown, one, width) + APART + Math.max(FINGER, lines * one.letters * 1.15 + 10);
+    if (all <= height) return { ...one, sign, icon: icon(all) };
+    // On a flat card the button stands beside them.
+    const room = width - wide(one.letters, true) - SIDE;
+    if (height >= FINGER && room >= 90 * scale && high(shown, one, room) <= height) return { ...one, sign: true, beside: true };
+  }
+  const letters = Math.max(NAME, Math.min(most, least * 1.2));
+  return plan(0, least, { letters: button && wide(letters, false) <= width ? letters : least, sign: !!button && wide(letters, true) <= width });
 }

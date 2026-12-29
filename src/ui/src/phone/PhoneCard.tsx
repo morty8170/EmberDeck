@@ -14,8 +14,9 @@ import { Nothing } from "../widgets/Nothing";
 import { filesState, noticesState, phoneFace, wayOf, type PhonePart } from "./phoneFace";
 import { PhoneFiles, shownFiles } from "./PhoneFiles";
 import { PhoneNotices } from "./PhoneNotices";
-import { cardPlan, emptyFit } from "./phonePlan";
+import { cardPlan, emptyPlan } from "./phonePlan";
 import type { PhoneFiles as Files, PhoneNotices as Notices, PhoneWay } from "./phoneState";
+import { awayText } from "./phoneWords";
 import "./phoneCard.css";
 
 export function PhoneCard({ id, config }: { id: string; config: WidgetConfig }) {
@@ -23,8 +24,12 @@ export function PhoneCard({ id, config }: { id: string; config: WidgetConfig }) 
   useDemand("files", received);
   const face = phoneFace(notices ? noticesState(phone) : null, received ? filesState(files) : null);
   if (face === "loading") return <Nothing icon={Smartphone} title={t("Wird gelesen …")} />;
-  if (face === "empty") return <Empty title={t("Noch nichts vom Handy")}
-    detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} />;
+  if (face === "empty") {
+    // One part may come. That the other one stays away is said here and, once something is there, in the card's settings.
+    const hint = (notices && awayText("notices", phone?.way)) || (received && awayText("files", files?.way)) || undefined;
+    return <Empty title={t("Noch nichts vom Handy")} hint={hint} set={!!hint}
+      detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} />;
+  }
   if (face === "unset") return <Unset way={wayOf(notices && phone?.way, received && files?.way)} />;
   return <Parts card={id} parts={face} phone={phone} files={files} />;
 }
@@ -33,15 +38,25 @@ export function PhoneCard({ id, config }: { id: string; config: WidgetConfig }) 
 function Unset({ way }: { way: PhoneWay }) {
   const [title, detail] = way === "off" ? [t("„Handy & Tablet“ ist ausgeschaltet"), t("Schalte es ein, dann kommen Fotos und Mitteilungen hierher.")]
     : way === "denied" ? [t("Dein Handy darf noch nichts schicken"), t("Erlaube es beim Gerät unter „Rechte“.")]
+    : way === "app" ? [t("Noch keine Mitteilungen"), t("Mitteilungen gibt es nur mit der EmberDeck-App für Android.")]
     : [t("Noch kein Handy eingerichtet"), t("Kopple dein Handy, dann kommen Fotos und Mitteilungen hierher.")];
-  return <Empty title={title} detail={detail} set />;
+  return <Empty title={title} detail={detail} set first />;
 }
 
-/** One sentence and what to do about it, in the room the card has (phonePlan.ts emptyFit). `set`: with the way to the phones. */
-function Empty({ title, detail, set }: { title: string; detail: string; set?: boolean }) {
-  const box = useRef<HTMLDivElement>(null), room = useRoom(box), { beside, brief, tight } = emptyFit(room, room.scale);
-  return <div ref={box} className="phone-none" title={`${title}. ${detail}`} data-beside={beside || undefined} data-brief={brief || undefined} data-tight={tight || undefined}>
-    <Nothing icon={Smartphone} title={title} detail={detail} {...(set ? { action: openDeviceCenter, actionLabel: t("Handy & Tablet"), actionIcon: Smartphone } : {})} />
+/** Nothing to show: what is so, what to do about it, and with `set` the way there (`first`: nothing can come before that). What has no
+ * room stands in the tooltip and is read out (phonePlan.ts emptyPlan). */
+function Empty({ title, detail, hint, set, first }: { title: string; detail: string; hint?: string; set?: boolean; first?: boolean }) {
+  const box = useRef<HTMLDivElement>(null), measured = useRoom(box), button = set ? t("Handy & Tablet") : undefined;
+  const plan = emptyPlan(measured.width && measured.height ? measured : { width: 420, height: 160 }, { title, detail, hint, button }, measured.scale, ruler(measured.font, 14));
+  return <div ref={box} className="phone-none" title={[`${title}.`, detail, hint].filter(Boolean).join(" ")} data-beside={plan.beside || undefined} data-alone={!plan.title || undefined}
+    style={{ "--pe-name": `${plan.name}px`, "--pe-text": `${plan.text}px`, "--pe-letters": `${plan.letters}px`, "--pe-icon": `${plan.icon}px` } as CSSProperties}>
+    <div className="phone-none-says">
+      {plan.icon > 0 && <Smartphone strokeWidth={1.4} aria-hidden="true" />}
+      <strong data-unseen={!plan.title || undefined}>{title}</strong>
+      <p data-unseen={!plan.detail || undefined}>{detail}</p>
+      {hint && <p data-unseen={!plan.hint || undefined}>{hint}</p>}
+    </div>
+    {button && <button type="button" className={first ? "primary-button" : "secondary-button"} onClick={openDeviceCenter}>{plan.sign && <Smartphone aria-hidden="true" strokeWidth={2} />}<span>{button}</span></button>}
   </div>;
 }
 

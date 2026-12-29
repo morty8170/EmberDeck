@@ -36,24 +36,20 @@
     &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-2px}
   }
   & .phone-photos {flex:none;display:grid;grid-template-columns:repeat(var(--pf-cols),var(--pf-width));grid-auto-rows:var(--pf-height);justify-content:center;gap:6px}
-  /* No phone may send anything yet: the sentence goes with its button. On a flat card it stands beside it, and where even that has
-     no room it is still read out (and in the tooltip). */
+  /* Nothing to show: the card has measured its texts and says what has room (phonePlan.ts emptyPlan); the rest is read out. */
   & .phone-none {
-    flex:1 1 0;width:100%;height:100%;min-width:0;min-height:0;
-    & .empty-state {height:100%;& > :is(strong,span) {text-wrap:balance}}
-    @container deck-widget (max-height:200px) {
-      & .empty-state:has(.setup-cta) > strong {display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    contain:size;position:relative;flex:1 1 0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
+    &[data-alone] {gap:0}
+    & > .phone-none-says {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;max-width:100%}
+    & > .phone-none-says > svg {flex:none;width:var(--pe-icon);height:var(--pe-icon);margin-bottom:4px;color:var(--muted)}
+    & strong {font-size:var(--pe-name);font-weight:600;line-height:1.22;letter-spacing:-.01em;text-wrap:balance;color:var(--u-ink)}
+    & p {max-width:34em;margin:0;font-size:var(--pe-text);line-height:1.36;text-wrap:balance;color:var(--u-dim)}
+    & [data-unseen] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    & > button {
+      flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;min-height:44px;margin:0;padding:4px 14px;border-radius:12px;box-shadow:none;font-size:var(--pe-letters);line-height:1.15;
+      & > svg {flex:none;width:1.15em;height:1.15em}
     }
-    /* What to do on the phone stands there wherever title and sentence have room. */
-    & .empty-state:not(:has(.setup-cta)) > span {display:block;max-width:34em}
-    @container deck-widget (max-height:200px) {& .empty-state:not(:has(.setup-cta)) {gap:4px;& > svg {display:none}}}
-    @container deck-widget (max-height:150px) or (max-width:180px) {& .empty-state:not(:has(.setup-cta)) > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-    /* With the text size, so measured by the card (phonePlan.ts emptyFit). */
-    &[data-brief] .empty-state > span {display:none}
-    &[data-tight] .empty-state {& > svg, & > .setup-cta svg {display:none} & > .setup-cta {flex:none;padding-inline:6px}}
-    @container deck-widget (max-height:200px) {
-      &[data-beside] .empty-state:has(.setup-cta) {flex-direction:row;align-items:center;justify-content:center;gap:16px;padding-inline:10px;& > strong {position:static;flex:0 1 auto;width:auto;height:auto;min-width:0;clip-path:none;text-align:left} & > .setup-cta {flex:none;width:auto;padding-inline:14px}}
-    }
+    &[data-beside] {flex-direction:row;gap:16px;text-align:left;& > .phone-none-says {align-items:flex-start}}
   }
   & .phone-photo {
     position:relative;display:grid;place-items:center;overflow:hidden;border-radius:min(11px,var(--phone-round));background:var(--u-tile,var(--u-well));
@@ -85,6 +81,11 @@
   &.reduce-motion :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}
 }
 @media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}}
+/* "From your phone" is longer than "Vom Handy": on a narrow card it is as large as it fits. */
+:root[data-ultra][lang=en] .app:not([data-role=device]) .grid-stack [data-widget-kind=phone] > .widget {
+  @container deck-widget (width < 270px) {& .widget-heading {gap:5px;font-size:max(13px,min(calc(15px * var(--card-text)),calc((100cqw - 48px) / 7.7)))}}
+  @container deck-widget (width < 151px) {& .widget-heading {font-size:max(13px,min(calc(14px * var(--card-text)),calc((100cqw - 20px) / 7.7)));letter-spacing:-.02em}}
+}
 /* A Windows contrast theme takes the colours: edges say where a tile ends. */
 @media (forced-colors:active) {
   :root[data-ultra] .app {

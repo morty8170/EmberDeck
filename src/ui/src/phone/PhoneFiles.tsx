@@ -2,16 +2,15 @@
 // other files as short rows, and one line that says how much is on the PC, or how far the next one is. The whole part is one
 // button: it opens the folder in Explorer. Nothing in it is ever opened from here.
 import { ArrowDownToLine, Check, FolderX } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useDeckActions } from "../DeckContext";
 import { openWidgetSettings } from "../dialogs/WidgetSettings";
 import { t } from "../i18n";
 import "../locales/en-phone";
-import { percent } from "../numberFormat";
-import { folderTrouble } from "./phoneFace";
+import { BURST_MS, folderTrouble, nextBurst, type Burst } from "./phoneFace";
 import type { FilesPlan } from "./phonePlan";
 import type { FileKind, PhoneFiles as State } from "./phoneState";
-import { fileIcons, folderSentence, onThePc } from "./phoneWords";
+import { arriving, fileIcons, folderSentence, onThePc } from "./phoneWords";
 
 /** One place on the card: a received file, or one that is still coming (`part`: how much of it is there). */
 interface Shown { id: string; name: string; kind: FileKind; picture?: boolean; part?: number }
@@ -24,13 +23,24 @@ export function shownFiles({ running, list }: State): { photos: Shown[]; others:
 export const phonePicture = (id: string) => `https://phone.emberdeck.local/${id}`;
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 
+/** What is coming in, from the first file until a moment after the last: between two of them the line does not change back. */
+function useBurst(files: State): Burst | null {
+  const [burst, setBurst] = useState<Burst | null>(null), now = nextBurst(burst, files), busy = files.running.length > 0;
+  if (now !== burst) setBurst(now);
+  useEffect(() => {
+    if (busy || !now) return;
+    const timer = window.setTimeout(() => setBurst(null), BURST_MS);
+    return () => window.clearTimeout(timer);
+  }, [busy, now]);
+  return now;
+}
+
 /** `fits`: whether a text stands whole in the line below. `roomy`: alone the line leaves room for a sentence. */
 export function PhoneFiles({ card, files, plan, fits, roomy }: { card: string; files: State; plan: FilesPlan; fits: (text: string) => boolean; roomy: boolean }) {
   const { run, toast } = useDeckActions();
-  const { photos, others } = shownFiles(files), { running } = files, trouble = folderTrouble(files);
-  const all = running.reduce((sum, file) => sum + file.size, 0), part = all > 0 ? running.reduce((sum, file) => sum + file.received, 0) / all : 1;
-  const done = percent(Math.floor(part * 100)), [line, short] = trouble ? [t("Der Ordner nimmt nichts an"), t("Ordner prüfen")] : running.length ? [t("Kommt an … {percent}", { percent: done }), done] : onThePc(files);
-  const Sign = trouble ? FolderX : running.length ? ArrowDownToLine : Check;
+  const { photos, others } = shownFiles(files), burst = useBurst(files), trouble = folderTrouble(files);
+  const [line, short] = trouble ? [t("Der Ordner nimmt nichts an"), t("Ordner prüfen")] : burst ? arriving(burst, files.running) : onThePc(files);
+  const Sign = trouble ? FolderX : burst ? ArrowDownToLine : Check;
   const open = async () => {
     if (trouble) return openWidgetSettings(card, t("Ordner für Empfangenes"));
     const now = await run("phone.folder", { action: "open" });

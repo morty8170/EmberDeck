@@ -3,8 +3,8 @@
 // somebody nobody here knows, so it is shown as it is: never through t(), never in a log, a storage or a report.
 
 /** Whether anything can come at all: no phone or tablet is paired; "Handy & Tablet" is switched off; none of them may send it;
- * one may. */
-export type PhoneWay = "none" | "off" | "denied" | "ready";
+ * one may. "app" (notifications alone): none of them runs the EmberDeck app for Android, and nothing else can send any. */
+export type PhoneWay = "none" | "off" | "denied" | "app" | "ready";
 
 /** A kind of notification a symbol exists for (host NotifyMessage.Kinds); any other word is "other". */
 export type NoticeKind = "message" | "mail" | "missed" | "calendar" | "reminder" | "social" | "other";
@@ -20,6 +20,7 @@ export interface PhoneNotice {
 export interface PhoneNotices { way: PhoneWay; locked: boolean; count: number; items?: PhoneNotice[]; apps?: { app: string; count: number }[] }
 
 export type FileKind = "photo" | "video" | "audio" | "document" | "archive" | "file";
+/** `id`: the same as while it was on its way (`running`). */
 export interface PhoneFile { id: string; name: string; kind: FileKind; size: number; at: string; /** There is a small picture (`phonePicture`). */ picture: boolean }
 /** Why the folder takes nothing ("fine": it does; host RemoteFolderState). */
 export type FolderWord = "fine" | "refused" | "missing" | "network" | "link" | "programs" | "noMark" | "unknown";

@@ -13,6 +13,10 @@ export const enPhone: Record<string, string> = {
   "Schalte es ein, dann kommen Fotos und Mitteilungen hierher.": "Switch it on and photos and notifications come here.",
   "Dein Handy darf noch nichts schicken": "Your phone may not send anything yet",
   "Erlaube es beim Gerät unter „Rechte“.": "Allow it for the device under “Rights”.",
+  "Noch keine Mitteilungen": "No notifications yet",
+  "Mitteilungen gibt es nur mit der EmberDeck-App für Android.": "Notifications need the EmberDeck app for Android.",
+  "Mitteilungen sind noch aus. Erlaube sie beim Gerät unter „Rechte“.": "Notifications are still off. Allow them for the device under “Rights”.",
+  "Fotos und Dateien sind noch aus. Erlaube sie beim Gerät unter „Rechte“.": "Photos and files are still off. Allow them for the device under “Rights”.",
   // Notifications.
   "Mitteilungen": "Notifications",
   "1 Mitteilung": "1 notification",
