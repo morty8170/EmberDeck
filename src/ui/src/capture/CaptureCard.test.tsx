@@ -213,7 +213,7 @@ describe("a clip key", () => {
     // What is on it, how long "in games" is, what is heard, where it is, and how it ends: before the yes.
     expect([...layer.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Dann speichert ein Tipp, was gerade passiert ist.",
       "Im Clip ist der ganze Bildschirm, auch private Fenster und Nachrichten. „Nur in Spielen“ gilt, solange das Spiel läuft, auch wenn es minimiert ist.",
-      "Mit Ton vom PC, auch mit Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.",
+      "Mit Ton vom PC und Stimmen aus Gesprächen, ohne dein Mikrofon. Sag den anderen Bescheid.",
       "Bis du tippst, bleibt alles im Arbeitsspeicher, etwa 200 MB. EmberDeck lädt nichts hoch.",
       "Ein Zeichen in der Leiste unten zeigt, wann Sekunden bereitliegen. Tipp darauf, um es auszuschalten."]);
     expect(allByRole("button", layer).map(nameOf)).toEqual(["Schließen", "Nicht jetzt", "Immer", "Nur in Spielen"]);

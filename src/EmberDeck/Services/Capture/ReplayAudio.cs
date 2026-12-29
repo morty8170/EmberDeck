@@ -30,8 +30,8 @@ internal sealed class ReplayAudio : IDisposable
     /// <summary>Windows hands a packet over a little after it was played. Without one for so long, silence follows.</summary>
     private const long Behind = 200 * TimeSpan.TicksPerMillisecond;
     /// <summary>The same while something plays, and at a tap: then the next packet is on its way, only the PC gives nobody a turn (a game).
-    /// Silence in its place would be the end of the clip.</summary>
-    private const long Playing = 1000 * TimeSpan.TicksPerMillisecond;
+    /// Silence in its place would be the end of the clip, so a tap rather waits half a second longer.</summary>
+    private const long Playing = 600 * TimeSpan.TicksPerMillisecond;
     /// <summary>At a tap while nothing plays: how long sound from before it may still arrive.</summary>
     private const long Late = 60 * TimeSpan.TicksPerMillisecond;
     /// <summary>About ten seconds. More piles up only when this program is held up for so long; the gap becomes silence.</summary>
@@ -93,7 +93,7 @@ internal sealed class ReplayAudio : IDisposable
     public void DeviceChanged() { _changed = true; _look.Set(); }
 
     /// <summary>Done when the ring holds the sound up to this time, with silence where none came: about a tenth of a second later, because the
-    /// encoder looks ahead. While something plays it waits for that sound, on a busy PC up to a second after the last packet. At a tap, before
+    /// encoder looks ahead. While something plays it waits for that sound, on a busy PC up to 600 ms after the last packet. At a tap, before
     /// the cut.</summary>
     public Task CompleteAsync(long until)
     {

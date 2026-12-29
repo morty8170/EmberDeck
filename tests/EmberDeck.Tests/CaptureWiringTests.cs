@@ -51,6 +51,8 @@ public sealed class CaptureWiringTests
         // The sound of the PC only where the person has left it on: asked in one place, and nothing else opens it.
         Assert.Contains("if (Heard(plan, from) is { } outputs) made.Push(_audio = new ReplayAudio(_sound, outputs, ", recorder, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(recorder, "new ReplayAudio\\("));
+        // Beside a game the thread that fetches the sound gets its turn first, or Windows throws away what nobody has fetched in time.
+        Assert.Contains(".WithMmcssThreadPriority(\"Audio\").WithBufferLength(200)", Repository.Read("src/EmberDeck/Services/Capture/SoundOutputs.cs"), StringComparison.Ordinal);
         // Dropping: the memory of pictures and sound goes first, before anybody waits for a driver.
         var drop = Part("public async ValueTask DisposeAsync()");
         Assert.True(drop.IndexOf("_dropped = true;", StringComparison.Ordinal) is > 0 and var dropped && dropped < drop.IndexOf("_pictures.Dispose(); _sound.Dispose();", StringComparison.Ordinal)
@@ -84,10 +86,17 @@ public sealed class CaptureWiringTests
         tray.SetCapture(offered, on, keeping);
         Assert.Equal(ready, tray.Tooltip.Contains("lips", StringComparison.Ordinal)); // "Clips bereit", "clips ready"
         Assert.False(CaptureService.Tray(System.Text.Json.Nodes.JsonNode.Parse("""{ "clips": "noEncoder", "replay": { "asked": true, "mode": "off", "state": "off" } }""")!.AsObject()).Offered);
-        Assert.Contains("CaptureService.Tray(state);", Between("private void TellCaptureTray(JsonObject state)", "\n    }"), StringComparison.Ordinal);
+        var told = Between("private void TellCaptureTray(JsonObject state)", "\n    }");
+        Assert.Contains("var (offered, on, keeping) = CaptureService.Tray(state);", told, StringComparison.Ordinal);
+        Assert.Contains("_tray?.SetCapture(offered, on, keeping);", told, StringComparison.Ordinal);
     }
 
     /// <summary>A deck in a window is a window like any other: its screen has a key, clips and areas as every screen.</summary>
+    [Theory]
+    [InlineData(false, true, false, true)] [InlineData(false, false, false, false)] [InlineData(true, true, false, false)] [InlineData(false, true, true, false)] // in full screen; a window; hidden; its panel is missing
+    public void A_deck_has_its_screen_for_itself_only_in_full_screen(bool hidden, bool fullscreen, bool missing, bool takes) =>
+        Assert.Equal(takes, DeckScope.TakesScreen(hidden, fullscreen, missing));
+
     [Fact]
     public void Only_a_deck_in_full_screen_takes_its_screen() =>
         Assert.Contains("_captureWorld.Deck(DeckScope.TakesScreen(DeckHidden, PanelFullscreen, _panelMissing) ? CaptureMonitor(new WindowInteropHelper(this).Handle) : null);", Window, StringComparison.Ordinal);

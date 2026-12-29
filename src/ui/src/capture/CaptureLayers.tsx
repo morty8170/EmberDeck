@@ -54,7 +54,7 @@ function Ask({ memory, onClose }: { memory: number; onClose: () => void }) {
     <button type="button" className="main" onClick={() => say("games")}>{t("Nur in Spielen")}</button></>}>
     <p>{t("Dann speichert ein Tipp, was gerade passiert ist.")}</p>
     <p>{onEveryClip()}</p>
-    <p>{t("Mit Ton vom PC, auch mit Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.")}</p>
+    <p>{t("Mit Ton vom PC und Stimmen aus Gesprächen, ohne dein Mikrofon. Sag den anderen Bescheid.")}</p>
     <p>{staysInMemory(memory)}</p>
     <p>{t("Ein Zeichen in der Leiste unten zeigt, wann Sekunden bereitliegen. Tipp darauf, um es auszuschalten.")}</p>
   </QuietLayer>;

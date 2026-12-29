@@ -49,7 +49,7 @@ export const enCapturePc: Record<string, string> = {
   // ---- the one question about the last seconds (CaptureLayers.tsx) ----
   "Die letzten Sekunden bereithalten?": "Keep the last seconds ready?", "Dann speichert ein Tipp, was gerade passiert ist.": "Then one tap saves what just happened.",
   "Im Clip ist der ganze Bildschirm, auch private Fenster und Nachrichten. „Nur in Spielen“ gilt, solange das Spiel läuft, auch wenn es minimiert ist.": "The clip shows the whole screen, private windows and messages too. “Only in games” holds for as long as the game runs, also while it is minimised.",
-  "Mit Ton vom PC, auch mit Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.": "With PC sound, voices from calls too: let the others know. Your microphone is not recorded.",
+  "Mit Ton vom PC und Stimmen aus Gesprächen, ohne dein Mikrofon. Sag den anderen Bescheid.": "With PC sound and voices from calls, without your microphone. Let the others know.",
   "Ein Zeichen in der Leiste unten zeigt, wann Sekunden bereitliegen. Tipp darauf, um es auszuschalten.": "A sign in the bar below shows when seconds are being kept. Tap it to switch this off.",
   "Nicht jetzt": "Not now", "Nur in Spielen": "Only in games",
   // ---- the other quiet layers (CaptureLayers.tsx) ----

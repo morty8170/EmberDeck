@@ -361,18 +361,18 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
     [Fact]
     public async Task Closing_waits_for_a_start_that_is_on_its_way()
     {
-        var held = new TaskCompletionSource();
-        _engine.Probe = async _ => { await held.Task; return CaptureAbility.Ok; };
+        var (asked, held) = (new TaskCompletionSource(), new TaskCompletionSource());
+        _engine.Probe = async _ => { asked.SetResult(); await held.Task; return CaptureAbility.Ok; };
         _keeper.Needs(30);
-        await Until(ReplayState.Starting);
+        await asked.Task.WaitAsync(Hang.Limit); // really in the driver, not only on its way there
         var closing = _keeper.DisposeAsync().AsTask();
         await Task.Delay(50);
         var again = _keeper.DisposeAsync().AsTask();
         await Task.Delay(20);
         Assert.Equal((false, false), (closing.IsCompleted, again.IsCompleted));
         held.SetResult();
-        await again.WaitAsync(TimeSpan.FromSeconds(5));
-        await closing.WaitAsync(TimeSpan.FromSeconds(5));
+        await again.WaitAsync(Hang.Limit);
+        await closing.WaitAsync(Hang.Limit);
         Assert.All(_engine.Replays, replay => Assert.True(replay.Dropped));
     }
 

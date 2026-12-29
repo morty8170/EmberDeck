@@ -7,7 +7,7 @@ using EmberDeck.Services.Capture.Interop;
 namespace EmberDeck.Tests;
 
 /// <summary>The sound of the kept seconds with outputs that only exist here: no sound device is opened.</summary>
-public sealed class ReplayAudioTests : IDisposable
+public sealed class ReplayAudioTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     private const long Ms = 10_000;
     private readonly IDisposable? _media = MfApi.TryStart();
@@ -116,17 +116,18 @@ public sealed class ReplayAudioTests : IDisposable
         var start = clock.At;
         using var audio = Begin(start, clock);
         Assert.True(Wait(() => _outputs.Last != null));
-        _outputs.Last!.Tone(start, 240 * 48);
-        clock.Forward(300);
+        clock.Forward(290);
+        _outputs.Last!.Tone(start + 50 * Ms, 190 * 48);
+        clock.Forward(10);
         var tap = clock.At;
         var done = audio.CompleteAsync(tap);
-        clock.Forward(600);
+        clock.Forward(500);
         await Task.Delay(100); // only time to do the wrong thing
         Assert.False(done.IsCompleted);
         _outputs.Last!.Tone(tap - 60 * Ms, 150 * 48);
         await done.WaitAsync(Hang.Limit); // the clock stands still: it is the sound that ends the waiting
         var heard = Heard(audio, start);
-        Assert.True(Loud(heard, 5, 235) > 230 * 48 * .8 && Loud(heard, 245, 299) > 54 * 48 * .8, $"{Loud(heard, 5, 235)} and {Loud(heard, 245, 299)}");
+        Assert.True(Loud(heard, 95, 235) > 140 * 48 * .8 && Loud(heard, 245, 299) > 54 * 48 * .8, $"{Loud(heard, 95, 235)} and {Loud(heard, 245, 299)}");
         Assert.Equal(0, _lost);
     }
 
@@ -148,7 +149,7 @@ public sealed class ReplayAudioTests : IDisposable
     }
 
     [MediaFoundationTheory]
-    [InlineData(null, 150)] [InlineData(500, 510)] // nothing has played at all; the music ended half a second ago
+    [InlineData(null, 150)] [InlineData(300, 310)] // nothing has played at all; the music ended just before
     public async Task Without_sound_a_tap_does_not_wait_for_any(int? endedBefore, int ms)
     {
         var clock = new Clock();
@@ -158,6 +159,59 @@ public sealed class ReplayAudioTests : IDisposable
         var done = audio.CompleteAsync(clock.At);
         clock.Forward(ms);
         await done.WaitAsync(Hang.Limit);
+    }
+
+    /// <summary>On request, in real time: every core is busy as beside a game, and the output's thread has no priority. A tap may take longer then, but
+    /// no clip ends in silence while something plays, and none has a hole.</summary>
+    [CaptureDeviceFact]
+    public async Task On_a_busy_PC_no_sound_before_a_tap_is_lost()
+    {
+        using var media = MfApi.TryStart();
+        using var stop = new CancellationTokenSource();
+        for (var i = 0; i < Environment.ProcessorCount * 4; i++) new Thread(() => { while (!stop.IsCancellationRequested) Thread.SpinWait(5000); }) { IsBackground = true }.Start();
+        var (waits, ends, holes) = (new List<long>(), new List<int>(), new List<int>());
+        try
+        {
+            for (var round = 0; round < 16; round++)
+            {
+                using var ring = new ReplayRing(20, pictures: false);
+                var outputs = new Outputs();
+                var start = SynchApi.Now;
+                using var audio = new ReplayAudio(ring, outputs, start, () => { });
+                Assert.True(Wait(() => outputs.Last != null));
+                // As Windows does it: whatever was played since the last look, in pieces of 10 ms.
+                using var over = new CancellationTokenSource();
+                long came = 0;
+                var player = new Thread(() =>
+                {
+                    Volatile.Write(ref came, SynchApi.Now);
+                    for (var at = start; !over.IsCancellationRequested; Thread.Sleep(5))
+                        for (; at + 10 * Ms <= SynchApi.Now; at += 10 * Ms) outputs.Last!.Tone(at, 480);
+                }) { IsBackground = true, Priority = ThreadPriority.Highest };
+                player.Start();
+                Assert.True(Wait(() => Volatile.Read(ref came) != 0));
+                await Task.Delay(1000 + round * 7);
+                var tap = SynchApi.Now;
+                await audio.CompleteAsync(tap);
+                waits.Add((SynchApi.Now - tap) / Ms);
+                over.Cancel();
+                using var cut = ring.Take(0, long.MaxValue);
+                var pieces = new List<byte[]>();
+                foreach (var item in cut.Items) item.Read(item.Time, (span, _) => pieces.Add(span.ToArray()));
+                var heard = Aac.Decode(audio.Type, pieces);
+                // Quiet stretches of 2 ms, from the moment the first sound came: at the end of the clip, and anywhere in it.
+                var (from, until) = ((int)((came - start) / Ms), (int)((tap - start) / Ms));
+                var quiet = Enumerable.Range(0, until / 2).Where(i => i * 2 >= from && (i + 1) * 96 <= heard.Length && Loud(heard, i * 2, i * 2 + 2) < 20).ToList();
+                var end = 0;
+                while (quiet.Contains(until / 2 - 1 - end)) end++;
+                ends.Add(end * 2);
+                holes.Add(quiet.Count * 2 - end * 2);
+            }
+        }
+        finally { stop.Cancel(); }
+        var said = $"tap answered after {waits.Average():0} ms on average, {waits.Max()} at most; clips that end in silence {ends.Count(e => e > 4)} of {ends.Count}, longest {ends.Max()} ms; silence inside {holes.Count(h => h > 4)} of {holes.Count}, longest {holes.Max()} ms";
+        output.WriteLine("MEASURED " + said);
+        Assert.True(ends.Max() <= 4 && holes.Max() <= 4, said);
     }
 
     /// <summary>In real time, on request: a busy PC says nothing about the program.</summary>

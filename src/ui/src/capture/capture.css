@@ -98,6 +98,8 @@
   & :is(.quiet-layer,.cap-browser) .cap-view-note {margin:6px 0 0;color:var(--u-dim)}
   & .cap-browser > .quiet-actions {margin-top:14px}
   & .cap-view-acts {height:max(60px,calc(58px*var(--font-scale)));margin-top:12px}
+  /* Everything that is said before a yes can be seen at once, on a low screen with large letters too. */
+  @media (max-height:500px) {& .cap-ask p {line-height:1.3}}
   /* The switch below the view and the note about a game take their height from the picture. */
   & .cap-view:has(.cap-view-leaves) {--view-rest:360px}
   & .cap-view-keeps {--view-rest:388px;&:has(.cap-view-leaves) {--view-rest:418px}}
