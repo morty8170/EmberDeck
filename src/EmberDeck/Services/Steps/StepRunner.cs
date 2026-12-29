@@ -37,7 +37,7 @@ public sealed class StepFailedException(int number, string name, Exception reaso
 {
     /// <summary>Its place in the chain, and what went wrong without the place.</summary>
     internal int Index => number - 1;
-    internal Exception Reason => reason;
+    internal Exception Reason => InnerException!;
     private static string Said(Exception reason) => CommandErrors.Describe(reason, "shortcut.run");
 }
 
