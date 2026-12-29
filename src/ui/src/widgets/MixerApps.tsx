@@ -8,7 +8,7 @@ import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { labels, msg, t } from "../i18n";
 import { choiceOf, closedApps, inOrder, isShown, programs, stateOf, tap, why, type MixerChoice, type Program, type Why } from "../mixer";
-import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
+import { isTopOverlay, keepTabInside, leaveLayersEvent, registerOverlay } from "../overlayStack";
 import { useRadioGroup } from "../radioGroup";
 import { confirmArmMs } from "../twoStep";
 import type { Widget, WidgetConfig } from "../types";
@@ -105,8 +105,10 @@ export function MixerAppsPanel({ id, anchor, onClose }: { id: string; anchor: ()
       if (event.key === "Escape") { event.stopImmediatePropagation(); close.current(); }
       if (event.key === "Tab") keepTabInside(el, event);
     };
+    const leave = () => close.current();
     document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("keydown", key); unregister(); if (from?.isConnected) from.focus({ preventScroll: true }); };
+    window.addEventListener(leaveLayersEvent, leave);
+    return () => { document.removeEventListener("keydown", key); window.removeEventListener(leaveLayersEvent, leave); unregister(); if (from?.isConnected) from.focus({ preventScroll: true }); };
   }, []);
   // The card was removed meanwhile (another window, a profile switched).
   useEffect(() => { if (!widget) close.current(); }, [widget]);

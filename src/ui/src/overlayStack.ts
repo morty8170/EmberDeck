@@ -4,6 +4,9 @@
 
 const layers: HTMLElement[] = [];
 
+/** Something else takes the window (the tour goes on or ends): a layer beside a card, which no other code can close, closes. */
+export const leaveLayersEvent = "emberdeck:leave-layers";
+
 /** Registers a modal layer by its root element; returns the function that removes it again. */
 export function registerOverlay(element: HTMLElement): () => void {
   layers.push(element);

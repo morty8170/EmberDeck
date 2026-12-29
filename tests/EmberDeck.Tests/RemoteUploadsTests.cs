@@ -386,6 +386,27 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Equal("unknown", Word(await phone.Status(upload)));
     }
 
+    /// <summary>The device hears the name the file really has, and the proof covers that one.</summary>
+    [Theory]
+    [InlineData("AGENTS.md", "AGENTS.md.download")]
+    [InlineData(".mcp.json", ".mcp.json.download")]
+    [InlineData("notes.md", "notes.md")]
+    public async Task The_answer_names_the_file_as_it_lies_there(string sent, string kept)
+    {
+        var phone = On(Device());
+        var content = Content(9);
+        foreach (var name in new[] { kept, kept.EndsWith(".download", StringComparison.Ordinal) ? sent + " (2).download" : "notes (2).md" })
+        {
+            var upload = await phone.Begin(sent, 9);
+            await phone.Pieces(upload, content);
+            var saved = await phone.End(upload, content);
+            Assert.Equal(name, (string?)saved["name"]);
+            Assert.True(phone.Proves(upload, content, saved));
+            Assert.Contains(name, Files());
+        }
+        Assert.Equal(2, Files().Length);
+    }
+
     /// <summary>The other way round: files arrive already, and then the person makes a shortcut that sends an AI agent into that
     /// very folder. The profile on the drive decides, the agent need never have run.</summary>
     [Theory]

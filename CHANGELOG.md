@@ -159,6 +159,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Speed test:** an upload, or a line, that moved all its data in one go showed 0 Mbit/s.
 - **Agents and home switches** (both optional) reached the panel late after the PC's clock was set back, by as much as it was
   set back.
+- **Large photos stand upright in the picture frame** and behind Standby. A photo of more than 6 MB that was taken with the
+  phone held upright lay on its side.
+- **The tour's card** jumped a few pixels when a window opened, and in large print it could cover what it explains or cut off
+  its text. After the tour of what's new, the view and the page you came from are back.
 
 ### Security
 

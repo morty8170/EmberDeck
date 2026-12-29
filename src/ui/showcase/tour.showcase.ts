@@ -9,8 +9,8 @@
 // them), several separated by spaces: "first:devices:3:en:800x480 news::0". Cards, what's new only: the shortcuts and the
 // mixer card on the page shown ("here", also when left empty), on another one ("away"), nowhere ("none"), or a mixer card
 // without its title row ("plain"). TOUR_LOOKS is the design, the brightness and the text size, "classic-dark-100
-// glass-light-140", TOUR_SCALE the pictures' scale. After what's new the dashboard has to be as before. TOUR_MINUTES starts
-// no further one after that time and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
+// glass-light-140". After what's new the dashboard has to be as before. TOUR_MINUTES starts no further one after that time
+// and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
 // turn, add a page), with the tour running.
 import { test, expect, chromium, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
@@ -28,7 +28,7 @@ import type { Profile, Widget } from "../src/types";
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9850", out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/tour");
 const version = "0.36.0", tries = process.env.TOUR_TRY === "1", until = Date.now() + Number(process.env.TOUR_MINUTES || 1440) * 60_000;
 const parts = [["first", "news", "help", "earlier", "older", "again"], ["devices", "both", "panel"], ["3", "0"], ["de", "en"], ["1540x720", "800x480"]] as const;
-const looks = (process.env.TOUR_LOOKS || "classic-dark-100").split(/\s+/), scale = Number(process.env.TOUR_SCALE || 1);
+const looks = (process.env.TOUR_LOOKS || "classic-dark-100").split(/\s+/);
 interface Run { tour: string; usage: string; devices: number; lang: "de" | "en"; size: string; cards: string; look: string }
 const runs: Run[] = (process.env.TOUR_RUNS ?? ":").split(/\s+/).filter(Boolean).flatMap((text) => {
   const wanted = text.split(":");
@@ -179,7 +179,7 @@ async function again(run: Run, shot: Shot) {
 }
 async function open(run: Run, shot: Shot) {
   const [width, height] = run.size.split("x").map(Number);
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await page.waitForTimeout(700); // the profile of the run before is saved
   await native("profile.save", profileOf(run));
   const devices = demoBundle().remote.devices.slice(0, run.devices);
@@ -201,13 +201,14 @@ async function open(run: Run, shot: Shot) {
 }
 
 /** The card, the ring and the device once they rest (the control appears a moment after its window, the device's page and the
- * shelf's pictures some moments later). */
+ * shelf's pictures some moments later). While the tour waits for the next control, which an older tour skips when it is not
+ * there, nothing rests. */
 async function rest() {
   let last = "", calm = 0;
   for (let i = 0; i < 90 && calm < 4; i++) {
     await page.waitForTimeout(120);
     const [now, loads] = await page.evaluate(() => [[...document.querySelectorAll(".tour-card, .tour-ring, .preview-device, .shelf-tile .still[data-ready]")]
-      .map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(); }).join("|"), !!document.querySelector(".preview-device[data-loading]")] as const);
+      .map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(); }).join("|"), !!document.querySelector(".preview-device[data-loading], .tour[data-waiting]")] as const);
     calm = now === last && !loads ? calm + 1 : 0;
     last = now;
   }
@@ -253,6 +254,8 @@ const germanLeft = () => page.evaluate(() => {
 /** A card before the tour (the question about the design, what's new, the offer) shows all it says without scrolling, at the usual text size. */
 const scrolls = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".hint-card-body")].filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => `${el.scrollHeight - el.clientHeight} px to scroll to`));
 
+/** What a tap on a control of what's new in 0.36 opens. */
+const open36 = () => page.evaluate(() => [".mixer-apps-panel", ".library-dialog, .library-option", ".we-layer"].filter((name) => document.querySelector(name)).join(" ") || "nothing");
 /** Does what the card says, while it is there. */
 async function attempt(title: string, shot: Shot) {
   const center = async (selector: string) => { const b = (await page.locator(selector).first().boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
@@ -280,6 +283,12 @@ async function attempt(title: string, shot: Shot) {
     const pages = page.locator("[data-tour=device-pages] [data-page]"), before = await pages.count();
     await page.locator("[data-tour=device-pages] .st-page-add button").click(); await page.waitForTimeout(600);
     return `pages ${before} -> ${await pages.count()}`;
+  }
+  // What's new in 0.36: the library, and the list of apps beside the mixer card. "Weiter" has to close them again (left).
+  if (/Drei neue|Three new|Mixer zeigt|mixer shows/.test(title)) {
+    const [x, y] = await center(".tour-ring");
+    await page.mouse.click(x, y); await page.waitForTimeout(900); await shot("tapped");
+    return `opened: ${await open36()}`;
   }
   return "";
 }
@@ -319,6 +328,7 @@ test("the tour", async () => {
       await rest();
       const now = await measure();
       now.bad.push(...await germanLeft());
+      if (tries && run.tour === "news" && await open36() !== "nothing") now.bad.push(`still open: ${await open36()}`);
       steps++;
       await shot();
       console.log(`${n} ${now.title} | ring ${now.ring ?? "-"} | card ${now.card}${now.device ? ` | device ${now.device}` : ""}${now.over ? ` | ${now.over} % of the device covered` : ""} | ${now.glided} shapes${now.bad.length ? ` | !! ${now.bad.join("; ")}` : ""}`);

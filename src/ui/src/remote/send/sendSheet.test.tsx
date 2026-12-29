@@ -124,6 +124,14 @@ describe("the sheet", () => {
     expect(queryByRole("progressbar")).toBeNull();
   });
 
+  it("calls a file that has arrived what it is called on the PC", async () => {
+    await page(true);
+    await pick("Dateien", file("AGENTS.md", 5, "text/markdown"));
+    await done();
+    expect(rows()).toEqual(["AGENTS.md.download – 5 B"]);
+    expect(said()).toEqual(["Angekommen", "„AGENTS.md.download“ ist am PC im Ordner „EmberDeck“."]);
+  });
+
   it("takes the same file once more, picked right after", async () => {
     await page(true);
     await pick("Dateien", file("Notiz.txt", 5, "text/plain"));
@@ -133,7 +141,8 @@ describe("the sheet", () => {
     await pick("Dateien", file("Notiz.txt", 5, "text/plain"));
     await done();
     expect(pc.saved).toHaveLength(2);
-    expect(rows()).toEqual(["Notiz.txt – 5 B"]);
+    // Both are on the PC: the row says which one this is.
+    expect(rows()).toEqual(["Notiz.txt (2) – 5 B"]);
   });
 
   it("cancels one with its button; the row stays where it is, and a double tap does not send it again", async () => {

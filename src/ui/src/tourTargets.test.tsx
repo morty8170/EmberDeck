@@ -27,6 +27,7 @@ const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterato
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
 import App from "./App";
+import { editWidget } from "./editor/entrances";
 import { setLanguage, t } from "./i18n";
 import { partsLoading } from "./lazyPart";
 import { compareVersions, designsSince, earlierTours, forUsage, newsOffer, tours, tourTitles } from "./onboarding/newsTour";
@@ -295,6 +296,27 @@ describe("0.36: the new widgets, the shortcuts, the mixer, captures and the phon
       await stepShown();
       expect(document.querySelector(".tour")).toBeNull();
       expect(deck(), `left at step ${index + 1}`).toEqual(before);
+      cleanup();
+    }
+  });
+
+  it("closes what somebody opened in a step, when it goes on and when it ends", async () => {
+    const own = { ...newWidget("custom", 8, 3), id: "own-widget", w: 4, h: 3 };
+    // The list of apps by its button on the mixer card; the editor as a long press on a card opens it.
+    const opened = { 1: () => act(async () => { editWidget({ id: own.id }); }), 2: () => press(document.querySelector(".dashboard")!, t("Apps im Mixer wählen")) };
+    for (const [step, open] of Object.entries(opened)) for (const way of ["Weiter", "Tour beenden"]) {
+      await start("0.36.0", { change: (p) => { p.layouts.standard[0].widgets.push(own); } });
+      const before = deck(), windows = () => document.querySelectorAll('[role="dialog"]:not(.tour-card), .we-layer').length;
+      await press(document.querySelector(".hint-card")!, t("Neuheiten zeigen"));
+      for (let i = 0; i < Number(step); i++) { await stepShown(); await press(cardOf(), t("Weiter")); }
+      await stepShown();
+      await open();
+      await stepShown();
+      expect(windows(), `step ${step}: it is open`).toBeGreaterThan(0);
+      await press(cardOf(), t(way));
+      await stepShown();
+      expect(document.querySelectorAll(".mixer-apps-panel, .we-layer"), `step ${step}, ${way}`).toHaveLength(0);
+      if (way === "Tour beenden") expect(deck()).toEqual(before);
       cleanup();
     }
   });

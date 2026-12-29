@@ -104,8 +104,8 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * its option in the shared settings, its place in the search and a banner that leaves a text as it is; measured JS 2,211,064,
  * CSS 728,468).
  * JS +3,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
- * about 2.3 kB, and the way back to the page and the view of before; measured JS 2,211,736 before and 2,214,947 after; the
- * panel's start 1,563,550 and 1,566,761, within its budget). */
+ * about 2.3 kB, and the way back to the page and the view of before; measured JS 2,211,736 before and 2,215,095 after; the
+ * panel's start 1,563,550 and 1,566,892, within its budget). */
 export const remoteBudget = { js: 2_216_000, css: 736_000 };
 
 /**

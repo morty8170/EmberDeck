@@ -142,6 +142,9 @@
   Start pages (only with a profile file changed by hand; the released versions remove such pages themselves).
 - Unreleased: Half an emoji in a name, a note or a shortcut kept the whole profile from being saved, and a profile file with one
   could not be imported (found by a test).
+- Unreleased: The card of the tour was placed while a window still slid in, and jumped a few pixels a moment later. In large
+  print its text ended out of sight at 800 × 480, and at 1920 × 1080 it covered the rights it explained. After the tour of
+  what's new, the Start view stayed instead of the view it was started from.
 - Unreleased: Discord buttons (mute, deafen) of a widget from a file started without ever asking.
 - Unreleased: OLED protection ended when only HDR, the colours or the refresh rate of a screen changed.
 - Unreleased: The **Audio mixer** listed apps that were merely open or kept a silent stream, one app several times, and EmberDeck

@@ -44,6 +44,7 @@ import { modes, type Mode, type Page, type Widget, type WidgetKind } from "./typ
 import { usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
+import { leaveLayersEvent } from "./overlayStack";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner";
 import { t, takeReopen } from "./i18n";
 import { GuidePages } from "./guidePages";
@@ -386,12 +387,14 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     else { closeSettings(); setEditAsk(target); }
   };
   /* ---------- first run, tour, what's new, updates ---------- */
+  // What somebody opened on a card during a step of the tour goes with the step: its editor, the mixer's list of apps.
+  const leaveOpened = useCallback(() => { setWork(null); window.dispatchEvent(new Event(leaveLayersEvent)); }, []);
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is "Handy & Tablet", so the tour explains that instead of the panel's grid.
   // The one-time question about the anonymous usage numbers (usage/useUsagePrompt.ts, opt-in): due when the host has no
   // decision. What's new and the cards below wait for it; it waits for the setup, its tour offer and the tour.
   const usagePrompt = useUsagePrompt(ready && !device && !blocked);
-  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
+  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); leaveOpened(); },
     usage: center.usage, held: usagePrompt.pending || usagePrompt.settling || !usagePrompt.known });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
@@ -476,6 +479,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   });
   useEffect(() => { keepPlace(); }, [touring]);
   const tourAction = useCallback((action: TourAction, card?: WidgetKind) => {
+    leaveOpened();
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); if (card) showCard.current(card); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
     if (action === "leave-edit") setEditing(false);
@@ -500,7 +504,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     const place = studioPlaces[action];
     if (place) { wishStudioAt(place); setEditing(false); setSettingsTab(""); setPanel(centerIsMain || action === "leave-devices" ? null : "devices"); }
     if (action === "start") setEditing(false);
-  }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
+  }, [mode, selectMode, openSettings, centerIsMain, setPanel, leaveOpened]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode });
   useCaptureTrouble();
