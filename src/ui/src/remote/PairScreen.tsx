@@ -24,6 +24,7 @@ import { HomeScreenGuide } from "./HomeScreenGuide";
 import { codeCaret, decodeManualCode, formatManualCode, ICON_SEARCH } from "./pairing";
 import { usePairStep } from "./pairStep";
 import { PcHelp } from "./PcHelp";
+import { PhotoPicture } from "./PhotoPicture";
 import type { PhotoProblem } from "./qrPhoto";
 import { refreshStart } from "./road";
 import type { PairReason, RemoteLink } from "./remoteLink";
@@ -46,14 +47,18 @@ function refusedText(reason: PairReason | null | undefined): string {
   }
 }
 
-function photoText(problem: PhotoProblem, standalone: boolean): string {
+/** "again": no code on the photo before it either. "unread": the reader itself could not be loaded. */
+function photoText(problem: PhotoProblem | "again" | "unread", standalone: boolean): string {
   switch (problem) {
-    case "none": return t("Auf dem Foto ist kein Code zu erkennen. Geh näher heran und versuche es noch einmal.");
+    // Mostly the written code was photographed. Missed once more, the QR code may be on it, but too small.
+    case "none": return t("Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code.");
+    case "again": return t("Immer noch kein QR-Code. Geh näher heran.");
+    case "unread": return t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.");
     case "other": return t("Das ist nicht der Code von EmberDeck. Fotografiere den, den der PC gerade zeigt.");
     // An icon keeps the address it was made with, so a PC at a new one needs a new icon.
     case "address": return standalone ? t("Dieser Code gehört zu einer anderen Adresse. Lösche dieses EmberDeck-Symbol und scanne den Code mit der Kamera-App.")
       : t("Dieser Code gehört zu einer anderen Adresse. Scanne ihn mit der Kamera-App.");
-    case "unreadable": return t("Das Bild ließ sich nicht öffnen. Versuche es noch einmal oder tippe den Code ein.");
+    case "unreadable": return t("Das Bild ließ sich nicht öffnen.");
   }
 }
 
@@ -135,6 +140,8 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
   // ---- The photo of the PC's code ----
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  // What was wrong with the last photo: said in the place of the sentence below the picture, right above the button.
+  const [missed, setMissed] = useState<PhotoProblem | "again" | "unread" | null>(null);
   // Whether the page went to the background while the camera was open.
   const left = useRef(false);
   useEffect(() => {
@@ -153,16 +160,18 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     // Never loaded anew without the PC: the browser's own error page would take the place of this one.
     const anew = !!secretRead && left.current && await answers();
     setReading(false);
-    if (!result) { setError(t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.")); return; }
-    if ("problem" in result) { setError(photoText(result.problem, device.standalone)); return; }
+    if (!result) { setMissed("unread"); return; }
+    if ("problem" in result) { setMissed(result.problem === "none" && (missed === "none" || missed === "again") ? "again" : result.problem); return; }
+    setMissed(null);
     const called = name.trim().slice(0, NAME_MAX) || (defaultDeviceName(device) ?? t("Mein Gerät"));
     if (anew && holdPair({ secret: result.secret, name: called, go: true, again: true }, Date.now())) { reload(); return; }
     pairWith(result.secret, called);
   };
 
-  // What is wrong stands below the form: on a small screen it comes into sight.
-  const says = useRef<HTMLDivElement>(null);
+  // What is wrong stands below the form, or above it for a photo: on a small screen it comes into sight.
+  const says = useRef<HTMLDivElement>(null), shot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (error) says.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
+  useLayoutEffect(() => { if (missed) shot.current?.scrollIntoView?.({ block: "nearest" }); }, [missed]);
 
   // ---- The typed code: a character corrected in the middle leaves the cursor there ----
   const codeField = useRef<HTMLInputElement>(null);
@@ -172,6 +181,7 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     caret.current = at < field.value.length ? codeCaret(next, field.value.slice(0, at).replace(/[^0-9a-z]/gi, "").length) : null;
     setCode(next);
     setError("");
+    setMissed(null);
   };
   useLayoutEffect(() => {
     if (caret.current === null) return;
@@ -231,11 +241,16 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
       {problem === "refused" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />
         {refusedText(state?.pairReason)}</p>}
       {problem === "refused" && <PcHelp />}
+      {photo && <div ref={shot} className="remote-pair-shot">
+        <PhotoPicture />
+        {missed ? <p className="remote-pair-error" role="alert"><TriangleAlert size={17} aria-hidden="true" /><span>{photoText(missed, device.standalone)}</span></p>
+          : <p>{t("Fotografiere am PC das Quadrat im Rahmen.")}</p>}
+      </div>}
     </div>
     <form onSubmit={submit} noValidate>
       {photo && <>
         <button type="button" className="primary-button" aria-busy={reading} onClick={() => { left.current = false; if (!reading) picker.current?.click(); }}>
-          {reading ? <LoaderCircle size={19} className="spin" aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}{t("Code fotografieren")}</button>
+          {reading ? <LoaderCircle size={19} className="spin" aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}{missed && missed !== "address" ? t("Noch einmal") : t("Code fotografieren")}</button>
         {/* No camera is asked for by name: some Home Screen apps show it black, and the library works everywhere. */}
         <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
         <p className="remote-pair-or">{t("oder eintippen")}</p>

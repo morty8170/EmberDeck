@@ -184,6 +184,8 @@ describe("pairing dialog: iPhone and iPad", () => {
     await wait(125_000);
     expect(getByRole("img", "QR-Code zum Koppeln")).toBeTruthy();
     expect(queryByRole("progressbar")).toBeNull();
+    // This one is scanned with the Camera app, not photographed.
+    expect([document.querySelector(".pairing-qr-box[data-photo]"), text().includes("Dieses Feld fotografieren")]).toEqual([null, false]);
     await press("Weiter");
     expect(title()).toBe("Zum Home-Bildschirm");
     // The iPad's own way, with the switch that keeps it an app.
@@ -191,7 +193,11 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(text()).toContain("Lass Als Web-App öffnen an und tippe auf Hinzufügen.");
     await press("Weiter");
     expect(title()).toBe("Code fotografieren");
-    expect(getByRole("img", "QR-Code zum Koppeln")).toBeTruthy();
+    // What belongs on the photo is framed and says so; the short code is not part of it.
+    const framed = document.querySelector(".pairing-qr-box[data-photo]")!;
+    expect(framed.contains(getByRole("img", "QR-Code zum Koppeln"))).toBe(true);
+    expect(framed.querySelector("strong")!.textContent).toBe("Dieses Feld fotografieren");
+    expect(framed.contains(document.querySelector(".device-pair-code"))).toBe(false);
     expect(text()).toContain("Tippe in EmberDeck auf deinem iPad auf „Code fotografieren“.");
     expect(document.querySelector(".device-pair-code")!.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
     expect(text()).toContain("Dort lässt du das Gerät zu.");

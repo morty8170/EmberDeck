@@ -75,12 +75,14 @@ function notReadyView(context: AppleContext): StepView {
 }
 
 const validUntil = (at: string) => t("Der Code gilt bis {time}.", { time: new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
-/** The QR code and until when it holds; the same place offers a new one when it is over. */
-function QrPicture({ win }: { win: PairWindow }) {
+/** The QR code and until when it holds; the same place offers a new one when it is over. `photo`: it is photographed, so a frame
+ * shows what belongs on the photo – this square, not the short code beside it (the phone shows the same, remote/PhotoPicture.tsx).
+ * Its line takes the place of the time, which the step before said; a code that is over says so by itself. */
+function QrPicture({ win, photo = false }: { win: PairWindow; photo?: boolean }) {
   const { state, pairing, qrLeft, start } = win;
-  if (pairing && state === "open" && qrLeft > 0) return <div className="pairing-qr-box">
+  if (pairing && state === "open" && qrLeft > 0) return <div className="pairing-qr-box" data-photo={photo || undefined}>
     <PairingQr value={pairing.url} size={208} label={t("QR-Code zum Koppeln")} />
-    <small>{validUntil(pairing.expires)}</small>
+    {photo ? <strong>{t("Dieses Feld fotografieren")}</strong> : <small>{validUntil(pairing.expires)}</small>}
   </div>;
   return <div className="pairing-qr-box"><div className="pairing-qr-empty">
     {state === "starting" || state === "closed" ? <Wait>{t("Der Code kommt …")}</Wait> : <>
@@ -144,7 +146,7 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
   return {
     id: "code", title: t("Code fotografieren"), symptom: "pairing",
     lead: t("Tippe in EmberDeck auf deinem {device} auf „Code fotografieren“.", { device }),
-    picture: <QrPicture win={win} />,
+    picture: <QrPicture win={win} photo />,
     more: valid ? <>
       <div className="pairing-code-box">
         <small>{t("Oder tippe dort diesen Code ein:")}</small>

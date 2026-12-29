@@ -183,8 +183,8 @@ export const enTroubleshoot: Record<string, string> = {
   "Zeigt das Handy einen Vergleichscode, fragt der PC in einem eigenen Windows-Fenster nach. Es liegt manchmal hinter anderen Fenstern. Dort den gleichen Code bestätigen.":
     "When the phone shows a comparison code, the PC asks in a Windows window of its own. It sometimes lies behind other windows. Confirm the same code there.",
   "iPhone und iPad: über den Home-Bildschirm": "iPhone and iPad: through the Home Screen",
-  "Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.":
-    "On iPhone and iPad, first add EmberDeck to the Home Screen and open it from there. Then photograph the code on the PC or type the short code. A pairing made in the browser does not last.",
+  "Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den QR-Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.":
+    "On iPhone and iPad, first add EmberDeck to the Home Screen and open it from there. Then photograph the QR code on the PC or type the short code. A pairing made in the browser does not last.",
   "Safari warnt vor der Seite": "Safari warns about the page",
   "Warnt Safari, dass die Verbindung nicht sicher ist? Im Heimnetz gibt es kein HTTPS, deshalb ist das bei dieser Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht.":
     "Does Safari warn that the connection is not secure? There is no HTTPS on the home network, so this is normal for this address. Continue anyway there, but not on other people's networks.",

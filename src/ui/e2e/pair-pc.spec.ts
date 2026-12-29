@@ -91,9 +91,13 @@ const broken = (selector: string) => {
   if (told.clientWidth < 9 * em) found.push(`the text has only ${Math.round(told.clientWidth)} px beside its picture`);
   // The codes: whole, in sight, and not on each other.
   const place = setup.querySelector(".pairing-body")!.getBoundingClientRect();
-  const codes = [...setup.querySelectorAll(".pairing-qr, .device-pair-code, .device-pair-address")].map((el) => [name(el), el.getBoundingClientRect()] as const);
+  // (The frame of the QR code that is photographed is drawn around it, 8 px wide with its gap.)
+  const framed = (el: Element) => { const r = el.getBoundingClientRect(), more = el.closest("[data-photo]") && el.matches(".pairing-qr") ? 8 : 0; return new DOMRect(r.x - more, r.y - more, r.width + 2 * more, r.height + 2 * more); };
+  const codes = [...setup.querySelectorAll(".pairing-qr, [data-photo] > strong, .device-pair-code, .device-pair-address")].map((el) => [name(el), framed(el)] as const);
   for (const [what, r] of codes) if (r.top < place.top - 0.5 || r.bottom > place.bottom + 0.5 || r.left < place.left - 0.5 || r.right > place.right + 0.5) found.push(`${what} is not whole in sight`);
   codes.forEach(([what, r], i) => { for (const [other, s] of codes.slice(i + 1)) if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) found.push(`${what} lies on ${other}`); });
+  const photographed = setup.querySelector("[data-photo] .pairing-qr"), edge = photographed && getComputedStyle(photographed);
+  if (edge && (edge.outlineStyle !== "solid" || parseFloat(edge.outlineWidth) < 3)) found.push("no frame around the code that is photographed");
   const port = setup.querySelector(".device-pair-address wbr")?.nextSibling;
   if (port) { const text = document.createRange(); text.selectNode(port); if (text.getClientRects().length !== 1) found.push("the port breaks in two"); }
   const qr = setup.querySelector(".pairing-qr")?.getBoundingClientRect();

@@ -248,7 +248,7 @@ const STEPS = {
   pairConfirm: (r: number) => s("pair-confirm", r, msg("Vergleichscode am PC bestätigen"),
     msg("Zeigt das Handy einen Vergleichscode, fragt der PC in einem eigenen Windows-Fenster nach. Es liegt manchmal hinter anderen Fenstern. Dort den gleichen Code bestätigen."), { verify: true }),
   pairIos: (r: number) => s("pair-ios", r, msg("iPhone und iPad: über den Home-Bildschirm"),
-    msg("Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.")),
+    msg("Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den QR-Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.")),
   safariWarns: (r: number) => s("safari-warns", r, msg("Safari warnt vor der Seite"),
     msg("Warnt Safari, dass die Verbindung nicht sicher ist? Im Heimnetz gibt es kein HTTPS, deshalb ist das bei dieser Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht."), { verify: true }),
   pcAwake: (r: number) => s("pc-awake", r, msg("PC wach halten"),

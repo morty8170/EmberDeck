@@ -243,10 +243,10 @@ describe("an iPhone or iPad photographs the code on the PC", () => {
   const button = "Code fotografieren";
   const field = () => document.querySelector<HTMLInputElement>("input[type=file]")!;
   /** The person takes (or picks) a picture. */
-  const take = async (result: PhotoResult, during?: () => void) => {
+  const take = async (result: PhotoResult, during?: () => void, name = button) => {
     photo.result = result;
     photo.read = [];
-    await click(getByRole("button", button));
+    await click(getByRole("button", name));
     during?.();
     Object.defineProperty(field(), "files", { configurable: true, value: [new Blob(["x"], { type: "image/jpeg" })] });
     await act(async () => { field().dispatchEvent(new Event("change", { bubbles: true })); });
@@ -300,17 +300,58 @@ describe("an iPhone or iPad photographs the code on the PC", () => {
     expect(link.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "iPhone");
   });
 
+  const shot = () => document.querySelector(".remote-pair-shot")!;
+
+  it("shows what belongs on the photo before the camera opens: the framed square on the PC, and one sentence", async () => {
+    await show(fakeLink(), null);
+    // The frame lies around the QR code, not around the written one beside it.
+    const picture = shot().querySelector("svg")!, box = (part: string) => ["x", "y", "width", "height"].map((side) => Number(picture.querySelector(part)!.getAttribute(side)));
+    const [x, y, width, height] = box(".shot-frame"), [qrX, qrY, qrWidth, qrHeight] = box(".shot-qr"), [codeX] = box(".shot-code");
+    expect([x < qrX, y < qrY, x + width > qrX + qrWidth, y + height > qrY + qrHeight, codeX > x + width]).toEqual([true, true, true, true, true]);
+    expect(picture.getAttribute("aria-hidden")).toBe("true");
+    expect(shot().textContent).toContain("Fotografiere am PC das Quadrat im Rahmen.");
+    // Above the button, so it is seen first.
+    expect(shot().compareDocumentPosition(getByRole("button", button)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    // Nothing to photograph: no picture of it.
+    await show(fakeLink(), vector.secretS);
+    expect(shot()).toBeNull();
+  });
+
+  it("says that the QR code was missing when only the written code was photographed, shows it again and offers both ways on", async () => {
+    const link = fakeLink();
+    await show(link, null);
+    await take({ problem: "none" });
+    expect(queryByRole("alert")?.textContent).toBe("Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code.");
+    // In the place of the sentence, under the same picture; nothing stands there twice.
+    expect(shot().contains(queryByRole("alert"))).toBe(true);
+    expect(shot().querySelector("svg .shot-frame")).toBeTruthy();
+    expect(shot().textContent).not.toContain("Fotografiere am PC");
+    expect(queryByRole("button", button)).toBeNull();
+    expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
+    // Missed again: perhaps it was on it, only too small.
+    await take({ problem: "none" }, undefined, "Noch einmal");
+    expect(queryByRole("alert")?.textContent).toBe("Immer noch kein QR-Code. Geh näher heran.");
+    await take({ secret: vector.secretS }, undefined, "Noch einmal");
+    expect(link.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "iPhone");
+  });
+
   it("says what is wrong with the photo, and the code can still be typed", async () => {
     const link = fakeLink();
     await show(link, null);
-    for (const [problem, says] of [["none", "Auf dem Foto ist kein Code zu erkennen."], ["other", "Das ist nicht der Code von EmberDeck."],
-      ["address", "Dieser Code gehört zu einer anderen Adresse."], ["unreadable", "Das Bild ließ sich nicht öffnen."]] as const) {
-      await take({ problem });
+    let name = button;
+    // Another photo of a code with another address helps nobody: there the button keeps its name.
+    for (const [problem, says, next] of [["none", "Auf dem Foto ist kein QR-Code.", "Noch einmal"], ["other", "Das ist nicht der Code von EmberDeck.", "Noch einmal"],
+      ["address", "Dieser Code gehört zu einer anderen Adresse.", button], ["unreadable", "Das Bild ließ sich nicht öffnen.", "Noch einmal"]] as const) {
+      await take({ problem }, undefined, name);
       expect(queryByRole("alert")?.textContent).toContain(says);
+      name = next;
+      expect(getByRole("button", name)).toBeTruthy();
     }
     expect(link.pair).not.toHaveBeenCalled();
     await type(getByRole("textbox", "Code vom PC"), vector.manualCode);
     expect(queryByRole("alert")).toBeNull();
+    expect(getByRole("button", button)).toBeTruthy();
     await click(getByRole("button", "Koppeln"));
     expect(link.pair).toHaveBeenCalledWith(vector.manualCodeBytes, "iPhone");
   });

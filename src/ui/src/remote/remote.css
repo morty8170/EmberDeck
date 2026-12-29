@@ -285,8 +285,19 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-pair form .secondary-button { border: 0; border-radius: 12px; background: #2f2d38; color: #f1f1f3; font-weight: 600; }
 /* In sight as soon as it is said, also on a phone held sideways. */
 .remote-pair-say { scroll-margin-block: 18px; display: grid; align-content: start; justify-items: center; width: min(100%, 360px); min-height: calc(3 * 1.4 * 15px); font-size: 15px; line-height: 1.4; }
-.remote-pair-say .remote-pair-error { text-align: start; }
-.remote-pair-say svg { flex: none; margin-top: 2px; }
+.remote-pair :is(.remote-pair-say, .remote-pair-shot) .remote-pair-error { text-align: start; }
+.remote-pair-error svg { flex: none; margin-top: 2px; }
+/* What belongs on the photo (PhotoPicture.tsx) and its sentence. The two always take the same room: a longer answer to a
+   photo makes the picture smaller, so the button below them stays where it is. */
+.remote-pair-shot { scroll-margin-block: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(100%, 360px); height: 146px; font-size: 15px; line-height: 1.4; }
+.remote-pair-shot > p:not([role]) { text-wrap: balance; }
+.shot-picture { flex: 1; min-height: 0; max-width: 100%; }
+.shot-window { fill: #1c1b24; stroke: #ffffff4d; stroke-width: 2; }
+.shot-frame { fill: none; stroke: #ffbc91; stroke-width: 5; }
+.shot-qr { fill: #fff; }
+.shot-marks { fill: none; stroke: #000; stroke-width: 3.5; }
+.shot-dots { fill: none; stroke: #000; stroke-width: 3; stroke-dasharray: 3 3 6 3 3 6 9 3 3 9; }
+.shot-code { fill: #a5a2ae; font: 600 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .remote-pair .remote-pair-or { max-width: none; font-size: 14px; text-align: center; }
 /* The way to the Home Screen (HomeScreenGuide.tsx). It stands at the top of a phone's page: Safari's sheets cover the lower
    half while the person follows it (stronger than the centred pairing screen of design/details.css). The arrow points at the
