@@ -6,7 +6,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { installShim } from "./shim";
-import { demoBundle, demoVpn } from "./demo-data";
+import { demoBundle, demoPrograms, demoVpn, eveningSound } from "./demo-data";
+import { mineIn, shortcutsIn } from "./editorRig";
+import { besideEachOther, DemoPc, inFrame, openPhone, phoneBrowser, phoneProfile, sizeOf, type PhoneLook } from "./phonePages";
 import { defaultProfile, newWidget, profileSchema } from "../src/profile";
 import { everyPageFine } from "../src/finePages";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
@@ -29,6 +31,7 @@ import "../src/locales/en-usb";
 import "../src/locales/en-app-pc";
 import "../src/locales/en-troubleshoot";
 import "../src/locales/en-vpn34";
+import "../src/locales/en-webapp";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
 const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
@@ -45,6 +48,9 @@ bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
 // so the selectors match whatever language is shown.
 const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
 setLanguage(lang);
+for (const snapshot of [bundle.snapshot, bundle.gamingSnapshot]) snapshot.audio = eveningSound(lang === "de");
+/** The invented place of the demo's weather. */
+const place = "Sampletown";
 const exact = (text: string) => new RegExp(`^${t(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 const themeLabel = (name: string, scheme: "hell" | "dunkel") => `${t(name)} ${t(scheme)}`;
 
@@ -154,6 +160,7 @@ const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
 /** Screenshot of the whole view (PNG). Playwright takes it at the CSS size (1×), whatever device scale viewport() sets;
  *  Optimize-Media.ps1 keeps that size. */
 async function shot(name: string) {
+  await page.mouse.move(1, 1); // a card under the resting pointer would look chosen
   await page.waitForTimeout(250);
   await assertNoPrivateText(name);
   await collectGerman(name);
@@ -172,6 +179,21 @@ async function shotOf(name: string, target: Locator) {
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
   await fs.mkdir(path.join(out, "shots"), { recursive: true });
   await fs.writeFile(path.join(out, "shots", `${name}.png`), Buffer.from(data, "base64"));
+}
+
+/** Parts of a long column beside each other, each as the window draws it, on the window's own dark. */
+async function shotBeside(name: string, parts: { x: number; y: number; width: number; height: number }[]) {
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(250);
+  await assertNoPrivateText(name);
+  await collectGerman(name);
+  const pictures: string[] = [];
+  for (const part of parts) pictures.push((await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...part, scale: 1 } })).data);
+  const other = await phoneBrowser();
+  try {
+    await fs.mkdir(path.join(out, "shots"), { recursive: true });
+    await fs.writeFile(path.join(out, "shots", `${name}.png`), await besideEachOther(other, pictures, scale));
+  } finally { await other.close(); }
 }
 
 /** Records the view while `action` runs: frames + timestamps for ffmpeg (Update-Showcase.ps1 encodes GIF/MP4). */
@@ -243,7 +265,7 @@ function demoProfile(presetId: string, tweak?: (p: Profile) => void): Profile {
   const p = applyPreset(defaultProfile(), presetById(presetId)!, allCapabilities(), "replace");
   if (shortcuts.length) p.shortcuts = structuredClone(shortcuts);
   p.settings.language = lang;
-  p.settings.weather = { enabled: true, name: "Berlin", latitude: 52.52, longitude: 13.405, unit: "celsius" };
+  p.settings.weather = { enabled: true, name: place, latitude: 50, longitude: 10, unit: "celsius" };
   p.settings.autoMode = false;
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version };
   // On purpose with motion: "Bewegung reduzieren" is on by default, but the pictures and clips show each theme's full
@@ -486,8 +508,11 @@ test("clock designs", async () => {
 });
 
 test("presets", async () => {
-  test.skip(!wanted("presets"), "not selected");
-  for (const id of ["monitor", "smarthome", "media", "ai", "minimal", "daily"]) {
+  const presets = ["monitor", "smarthome", "media", "ai", "minimal", "daily"].filter((id) => wanted("presets") || wanted(`preset-${id}`));
+  test.skip(!presets.length, "not selected");
+  // ("monitor" has the card of the PC actions, lock to shut down. The shim answers them and a Debug build runs none, but
+  // where a real host must not even hold them, choose the others by name: "-Only preset-media,preset-daily".)
+  for (const id of presets) {
     // Home switches show the demo entities, as after choosing them in the widget's settings.
     await useProfile(demoProfile(id, (p) => p.layouts.standard.flatMap((pg) => pg.widgets).filter((w) => w.kind === "homecontrols")
       .forEach((w) => { w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"]; })));
@@ -661,28 +686,24 @@ test("phone and tablet", async () => {
         await openHalf("design");
       }
       if (wanted("device-rights")) {
-        // The chosen device's "Rechte": Demo-iPhone with "Bedienen" and every right of its own granted (the Wi-Fi note
-        // below "PC-Aktionen"), "Programme und Shortcuts starten" offered but off; its preview shows the shortcut card
-        // refused, with the way there.
-        await tier("demo-device-iphone", "control");
+        // The chosen device's "Rechte": Demo-Pixel with "Bedienen" and every right of its own granted, "Programme und
+        // Shortcuts starten" offered but off, and, as only a phone with the app has it, "Mitteilungen dieses Handys zeigen"
+        // on. The section is a long column: the picture has it in its two parts beside each other, what the device may do
+        // and what it may show, both as the window draws them.
+        await tier("demo-device-pixel", "control", { phoneNotices: true });
+        await chooseDevice("Demo-Pixel");
         await openDeviceGroup("device-rights");
-        // A taller window, so the whole section fits from "Rechte" down to its last right and the Wi-Fi note: as tall as
-        // the section needs (measured), at least 1080 and at most 1600 pixels.
-        await viewport(1280, 1080);
-        await scrollPaneTo('[data-tour="device-rights"]');
-        const overflow = await page.locator('[data-tour="device-rights"]').first().evaluate((el) => {
-          let box = el.parentElement;
-          while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
-          return box ? Math.ceil(el.getBoundingClientRect().height - box.clientHeight) : 0;
-        });
-        if (overflow > 0) await viewport(1280, Math.min(1600, 1080 + overflow + 24));
-        await previewReady();
+        await viewport(1280, 2600);
         await scrollPaneTo('[data-tour="device-rights"]');
         await page.waitForTimeout(1200);
-        await shot("device-rights");
-        await tier("demo-device-iphone", "launch");
+        const section = page.locator('[data-tour="device-rights"]').first(), lists = section.locator(".rights-list");
+        await expect(lists).toHaveCount(2);
+        const whole = (await section.boundingBox())!, does = (await lists.nth(0).boundingBox())!, shows = (await lists.nth(1).boundingBox())!;
+        if (whole.y + whole.height > 2600) throw new Error("The rights do not fit the window.");
+        await shotBeside("device-rights", [{ ...whole, height: does.y + does.height - whole.y + 12 }, { ...whole, y: shows.y - 12, height: whole.y + whole.height - shows.y + 12 }]);
         await viewport(1280, 720);
         await openHalf("design");
+        await chooseDevice("Demo-iPhone");
         await page.waitForTimeout(800);
       }
       // The phone page of a paired device in its live preview (its reported size, the neutral frame of a paired device),
@@ -1013,64 +1034,131 @@ test("phone help", async () => {
   }
 });
 
-// The phone page's own card when the PC opened the link but sends no data (E-INIT-TIMEOUT, "PC antwortet nicht"). The
-// panel's host serves the phone page only as the device centre's preview, which never shows link cards, so this one
-// picture comes from the built page (dist) in a separate headless Edge with a phone's size: every request to the demo
-// address 192.0.2.10 is answered here (files from dist, a socket that signs in and then stays silent); nothing leaves
-// this PC. The key is an invented demo value.
-test("phone error card", async () => {
-  test.skip(!wanted("phone-error"), "not selected");
-  const { PROTOCOL_VERSION, fromB64u, readyMac } = await import("../src/remote/protocol");
-  // The invented demo device key; the fake PC signs its ready frame with it like the host (RemoteAuth.ReadyMac), or the
-  // page would not trust it (integration B13).
-  const key = Buffer.from("demo-showcase-device-key-0000000").toString("base64url");
-  const nonceS = "ZGVtby1zaG93Y2FzZS1ub25jZQ";
+// The phone page where the live preview never shows it (phonePages.ts): the card when the PC opened the link but sends no data
+// (E-INIT-TIMEOUT, "PC antwortet nicht"), pairing an iPhone with a photo of the PC's code, and photos and files on their way to
+// the PC. The built page in a headless Edge of its own; nothing leaves this PC. The last two are drawn in the preview's phone.
+const phonePageScenes = ["phone-error", "phone-pair-photo", "phone-send"];
+test("phone pages", async () => {
+  test.skip(!phonePageScenes.some(wanted), "not selected");
   const appVersion = JSON.parse(await fs.readFile(path.resolve("package.json"), "utf8")).version as string;
-  const dist = path.resolve("dist");
-  const origin = "http://192.0.2.10:47823";
-  const phone = await chromium.launch({ channel: "msedge", headless: true });
-  try {
-    const context = await phone.newContext({
-      viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: lang === "en" ? "en-US" : "de-DE", timezoneId: timeZone,
-      userAgent: "Mozilla/5.0 (Linux; Android 15; Demo) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
-    });
-    const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json" };
-    await context.route("**/*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin !== origin) return route.abort();
-      const file = path.join(dist, decodeURIComponent(url.pathname === "/" ? "/remote.html" : url.pathname));
-      if (!file.startsWith(dist)) return route.abort();
-      try { await route.fulfill({ status: 200, body: await fs.readFile(file), contentType: types[path.extname(file)] ?? "application/octet-stream" }); }
-      catch { await route.fulfill({ status: 404, body: "" }); }
-    });
-    await context.routeWebSocket(`${origin.replace("http", "ws")}/ws`, (ws) => {
-      ws.send(JSON.stringify({ t: "challenge", v: PROTOCOL_VERSION, nonceS }));
-      ws.onMessage((message) => {
-        let frame: any; try { frame = JSON.parse(String(message)); } catch { return; }
-        if (frame?.t === "auth" && typeof frame.nonceC === "string") ws.send(JSON.stringify({ t: "ready", appVersion, tier: "view", scopes: ["system", "media", "weather"], secure: false, name: "Demo-Pixel", layout: null,
-          mac: readyMac(fromB64u(key), nonceS, frame.nonceC) }));
-        else if (frame?.t === "ping") ws.send(JSON.stringify({ t: "pong" }));
-        // Every command (the first data, "init") stays unanswered: that is the fault shown.
-      });
-    });
-    await context.addInitScript(({ origin, language, key }) => {
-      localStorage.setItem("emberdeck-language", language);
-      localStorage.setItem(`emberdeck.remote.${origin}`, JSON.stringify({ device: "demo-device-pixel", key }));
-    }, { origin, language: lang, key });
-    const remote = await context.newPage();
-    await remote.goto(`${origin}/remote.html`);
-    const card = remote.locator(".remote-card", { hasText: t("PC antwortet nicht") });
-    await expect(card).toBeVisible({ timeout: 40_000 });
-    await expect(card).toContainText("E-INIT-TIMEOUT");
-    await remote.waitForTimeout(800);
-    const text = (await remote.evaluate(() => document.body.innerText)).toLowerCase();
-    const hit = guard.find((g) => text.includes(g.value.toLowerCase()));
-    if (hit) throw new Error(`Capture "phone-error" shows private text (${hit.kind}). Nothing was saved.`);
-    if (lang === "en" && /[äöüß]/i.test(text)) throw new Error(`Capture "phone-error" shows German text: ${text.match(/[^\n]*[äöüß][^\n]*/i)?.[0]}`);
+  const phone = await phoneBrowser(), look = (as: PhoneLook["as"], fresh = false): PhoneLook => ({ as, language: lang, timeZone, fresh });
+  const keep = async (name: string, remote: Page, framed?: PhoneLook["as"]) => {
+    const text = (await remote.evaluate(() => document.body.innerText)).toLowerCase(), hit = guard.find((g) => text.includes(g.value.toLowerCase()));
+    if (hit) throw new Error(`Capture "${name}" shows private text (${hit.kind}). Nothing was saved.`);
+    if (lang === "en" && /[äöüß]/i.test(text)) throw new Error(`Capture "${name}" shows German text: ${text.match(/[^\n]*[äöüß][^\n]*/i)?.[0]}`);
+    const picture = await remote.screenshot();
     await fs.mkdir(path.join(out, "shots"), { recursive: true });
-    await remote.screenshot({ path: path.join(out, "shots", "phone-error.png") });
-  } finally {
-    await phone.close();
+    await fs.writeFile(path.join(out, "shots", `${name}.png`), framed ? await inFrame(phone, picture, sizeOf(framed)) : picture);
+  };
+  try {
+    if (wanted("phone-error")) {
+      const { page: remote, context } = await openPhone(phone, new DemoPc(appVersion, bundle), look("android"));
+      const card = remote.locator(".remote-card", { hasText: t("PC antwortet nicht") });
+      await expect(card).toBeVisible({ timeout: 40_000 });
+      await expect(card).toContainText("E-INIT-TIMEOUT");
+      await remote.waitForTimeout(800);
+      await keep("phone-error", remote);
+      await context.close();
+    }
+    if (wanted("phone-pair-photo")) {
+      // EmberDeck opened from the Home Screen for the first time: "Code fotografieren", or the short code typed.
+      const { page: remote, context } = await openPhone(phone, new DemoPc(appVersion, bundle), look("iphone", true));
+      await expect(remote.getByRole("button", { name: t("Code fotografieren"), exact: true })).toBeVisible({ timeout: 40_000 });
+      await remote.locator(".remote-pair form input").last().fill("Demo-iPhone");
+      await remote.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await remote.waitForTimeout(800);
+      await keep("phone-pair-photo", remote, "iphone");
+      await context.close();
+    }
+    if (wanted("phone-send")) {
+      // Two photos are there, a video is on its way, a file waits: the demo PC takes that many pieces and no more until the picture is made.
+      const pc = new DemoPc(appVersion, bundle, phoneProfile(lang, place)), { page: remote, context } = await openPhone(phone, pc, look("iphone"));
+      await expect(remote.locator(".grid-stack-item[data-widget-kind]").first()).toBeVisible({ timeout: 40_000 });
+      await remote.waitForTimeout(1500);
+      await remote.locator(".remote-sheet-open").click();
+      await remote.locator("button.send-entry").click();
+      pc.pieces = 60;
+      const piece = 262_144, files: [string, string, number][] = [["IMG_2041.jpg", "image/jpeg", 12.6], ["IMG_2042.jpg", "image/jpeg", 9.3], [lang === "en" ? "Beach video.mp4" : "Film vom Strand.mp4", "video/mp4", 90.2], [lang === "en" ? "Train ticket.pdf" : "Fahrkarte.pdf", "application/pdf", 1.4]];
+      await remote.locator('.send input[type="file"]').first().setInputFiles(files.map(([name, mimeType, pieces]) => ({ name, mimeType, buffer: Buffer.alloc(Math.round(pieces * piece), 1) })));
+      await expect(remote.locator(".send-row[data-state=saved]")).toHaveCount(2, { timeout: 60_000 });
+      await remote.waitForTimeout(2000);
+      await keep("phone-send", remote, "iphone");
+      pc.go();
+      await context.close();
+    }
+  } finally { await phone.close(); }
+});
+
+/** The shortcuts of a full card, programs with their pictures (editorRig.ts shortcutsIn), a screenshot in place of the lock: no
+ *  profile of a real host gets an action like locking or restarting, although the shim would answer it. */
+async function fullShortcuts(): Promise<Shortcut[]> {
+  const pictures = await page.evaluate((all) => Promise.all(all.map(({ id, icon }) => new Promise<[string, string]>((done, failed) => {
+    const picture = new Image(), canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    picture.onerror = failed;
+    picture.onload = () => { canvas.getContext("2d")!.drawImage(picture, 0, 0, 96, 96); done([id, canvas.toDataURL("image/png")]); };
+    picture.src = icon;
+  }))), demoPrograms.map(({ id, icon }) => ({ id, icon }))).then((all) => Object.fromEntries(all));
+  const list = shortcutsIn({ lang }).filter(({ type }) => type !== "power").map((one) => one.icon?.startsWith("demo:") ? { ...one, icon: pictures[one.icon.slice(5)] } : one);
+  return [...list, { id: "s-shot", label: "Screenshot", type: "capture", target: "screen:main", sign: "camera" }];
+}
+type Place = [kind: WidgetKind, x: number, y: number, w: number, h: number, config?: Widget["config"]];
+/** One page in the fine raster (24 × 12) with these cards. */
+const pageOf = (p: Profile, cards: Place[]) => {
+  p.settings.audioIsland = false; // on a page without a media card it would keep a row of its own
+  p.layouts.standard = [{ id: p.layouts.standard[0].id, name: p.layouts.standard[0].name, fine: true,
+    widgets: cards.map(([kind, x, y, w, h, config]) => ({ ...newWidget(kind), id: `demo-${kind}`, x, y, w, h, config: { ...newWidget(kind).config, ...config } })) }];
+};
+const cardOnPage = (kind: WidgetKind) => page.locator(`.grid-stack-item[data-widget-kind="${kind}"] .grid-stack-item-content`).first();
+
+// The cards of 0.36: a dashboard for a game evening with "Audiomixer", "HDR", "Aufnahme" and "Vom Handy", then each of the four
+// alone and larger. The mixer hears the demo's game, a call and music; the screens, captures, notifications and photos are the
+// demo's (demo-data.ts): nothing is switched, captured or received.
+const cardScenes: [name: string, kind: WidgetKind, x: number, y: number, h: number][] = [["widget-mixer", "mixer", 0, 0, 6], ["widget-capture", "capture", 12, 0, 6], ["widget-phone", "phone", 0, 6, 4], ["widget-hdr", "hdr", 12, 6, 4]];
+test("new widgets", async () => {
+  test.skip(!wanted("dashboard-evening") && !cardScenes.some(([name]) => wanted(name)), "not selected");
+  const calm = (p: Profile) => { p.settings.reducedMotion = true; }; // no particles over the small cards
+  const captureKeys = ["screen:00000000000000a1", "screen:00000000000000a3"];
+  if (wanted("dashboard-evening")) {
+    const own = await fullShortcuts();
+    await useProfile(demoProfile("balanced", (p) => {
+      calm(p);
+      p.shortcuts = own;
+      pageOf(p, [["clock", 0, 0, 6, 4], ["hdr", 0, 4, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 5], ["capture", 14, 5, 10, 3, { captureKeys }], ["phone", 0, 8, 12, 4], ["mixer", 12, 8, 12, 4]]);
+    }));
+    await page.waitForTimeout(3000);
+    await shot("dashboard-evening");
+  }
+  if (cardScenes.some(([name]) => wanted(name))) {
+    await useProfile(demoProfile("balanced", (p) => { calm(p); pageOf(p, cardScenes.map(([, kind, x, y, h]): Place => [kind, x, y, 12, h, kind === "capture" ? { captureKeys } : undefined])); }));
+    await page.waitForTimeout(3000);
+    for (const [name, kind] of cardScenes) if (wanted(name)) await shotOf(name, cardOnPage(kind));
+  }
+});
+
+// The two editors that open on the dashboard itself: the card stays the real one, at the left is the shelf. Shortcuts with the
+// demo's programs and games (invented names and drawings), an own widget with the values of the demo PC.
+const editorScenes = ["shortcut-editor", "widget-editor"];
+test("editors", async () => {
+  test.skip(!editorScenes.some(wanted), "not selected");
+  const own = await fullShortcuts();
+  await useProfile(demoProfile("balanced", (p) => {
+    p.settings.reducedMotion = true;
+    p.shortcuts = own;
+    pageOf(p, [["clock", 0, 0, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 5], ["controls", 0, 4, 6, 4], ["custom", 0, 8, 14, 4, { title: lang === "de" ? "Mein PC" : "My PC", custom: mineIn({ lang }) }], ["weather", 14, 5, 10, 7]]);
+  }));
+  await page.waitForTimeout(10_000); // the own widget's line gets a few values
+  for (const [name, id, area] of [["shortcut-editor", "demo-shortcuts", 0], ["widget-editor", "demo-custom", 1]] as const) {
+    if (!wanted(name)) continue;
+    await page.evaluate((id) => window.dispatchEvent(new CustomEvent("emberdeck:edit-widget", { detail: { id } })), id);
+    const editor = page.locator(".we-layer");
+    await expect(editor).toBeVisible();
+    await editor.locator(".we-areas > button").nth(area).click();
+    await page.waitForTimeout(1500);
+    await shot(name);
+    await editor.locator(".we-done").click();
+    await expect(editor).toHaveCount(0);
+    await page.waitForTimeout(500);
   }
 });
 
@@ -1139,7 +1227,10 @@ test("widget library", async () => {
   const pick = async (name: string) => { await library.getByRole("option", { name: exact(name) }).click(); await page.waitForTimeout(1500); };
   await openLibrary();
   await pick("Hardware");
-  await library.getByRole("radio", { name: t("Verlauf"), exact: true }).click();
+  const history = library.getByRole("radio", { name: t("Verlauf"), exact: true });
+  await history.click();
+  // Back to the top of that side: the chosen widget itself is there.
+  await history.evaluate((el) => { for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollTop > 0) box.scrollTop = 0; });
   await page.waitForTimeout(2500);
   if (wanted("widget-library")) await shot("widget-library");
   await closeDialogs();

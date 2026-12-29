@@ -252,6 +252,8 @@ No cable is needed; the PC and the device have to be on the same Wi-Fi.
    tap **Photograph the code** and take a picture of it (or choose one you took). The picture is read on the device and
    never leaves it. Or type the **short code** beside it.
 
+<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck on an iPhone, opened from the Home Screen for the first time, in a generic phone frame: Pair with the PC with the button Photograph the code, below it the field for the short code and the name of the device"></p>
+
 Both codes are valid for **10 minutes** and work once; **Show a new code** (**Neuen Code zeigen**) makes new ones. While
 the dialog is open, it turns to the page that fits as the device gets there.
 
@@ -529,7 +531,7 @@ under **Phone & tablet → device → Settings → Rights** (**Handy & Tablet �
 devices under **Settings → Phone & tablet → Default rights for new devices** (**Standardrechte für neue Geräte**). A
 device can never change its own rights or the default.
 
-<p align="center"><img src="media/device-rights.webp" width="80%" alt="The window Phone and tablet on the PC, settings of the demo phone with the group Rights open: What may this device do, with the answers Allow everything, View only and Let me choose (demo values)"></p>
+<p align="center"><img src="media/device-rights.webp" width="60%" alt="The group Rights in the settings of a demo phone, in its two parts beside each other: What may this device do with the answers Allow everything, View only and Let me choose and the switches of what it may do, the last one Send files to the PC; then the data areas it may show and Show this phone's notifications (demo values)"></p>
 
 **What may this device do?** (**Was darf dieses Gerät?**) has three answers:
 
@@ -737,6 +739,8 @@ Photos and files go from the phone or tablet straight to your PC, without a cabl
 at the bottom left and tap **Send to the PC** (**An den PC senden**). **Photos** (**Fotos**) and **Files** (**Dateien**)
 open the device's own chooser, on an iPhone and iPad Apple's; you can pick several at once. EmberDeck reads nothing but
 what you pick.
+
+<p align="center"><img src="media/phone-send.webp" width="30%" alt="The sheet Send to the PC on a phone, in a generic phone frame: 2 of 4 sent, two photos have arrived, a video is on its way with a progress bar, a file waits (demo files)"></p>
 
 - Each file has a row with its name, its size, how far it is and **Cancel** (**Abbrechen**). They go one after the other.
 - You can close the sheet while files are on their way. A small ring at the bottom right shows the progress and opens the
@@ -960,6 +964,8 @@ Since app 1.2 the PC can show what arrives on the phone. It is off until you say
 device's right **Show this phone's notifications**), on the app's own screen **Notifications on the PC** and on
 Android's own page, which asks whether EmberDeck may read notifications. To get to the app's screen, open the menu at the
 bottom left of the page and tap **Show notifications on the PC** (**Mitteilungen am PC zeigen**).
+
+<p align="center"><img src="media/widget-phone.webp" width="70%" alt="The widget From your phone on the PC: a message from Family, one from a parcel service, and three photos that are on the PC (demo values)"></p>
 
 - **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
   and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.

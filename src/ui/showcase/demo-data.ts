@@ -4,6 +4,7 @@
 // shim (shim.ts) shows them instead of the host's own data and answers every action with an outside effect locally.
 import type { CaptureItem, CaptureSettings, CaptureState } from "../src/capture/captureTypes";
 import type { AgentState, Notification, Snapshot, Weather } from "../src/types";
+import { demoPhotos } from "./demo-photos";
 
 const svg = (body: string, w = 512, h = 512) =>
   "data:image/svg+xml;base64," + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`).toString("base64");
@@ -56,7 +57,7 @@ const now = () => Date.now();
 /** Icons of invented programs (own drawings): a rounded tile with one plain sign. */
 const appIcon = (color: string, sign: string) => svg(`<rect width="64" height="64" rx="16" fill="${color}"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${sign}</g>`, 64, 64);
 export const appIcons = {
-  game: gameArt("#1b1f4a", "#ff7a59", "#ffd28a", "sun", 64, 64, 1),
+  game: gameArt("#1b1f4a", "#ff7a59", "#ffd28a", "sun", 512, 512, 1),
   chat: appIcon("#5b6ee8", '<path d="M16 20h32v20H32l-9 8v-8h-7z"/>'),
   player: appIcon("#1f9d6b", '<path d="M26 44V20l20-4v24"/><circle cx="21" cy="44" r="5"/><circle cx="41" cy="40" r="5"/>'),
   browser: appIcon("#2f7fd1", '<circle cx="32" cy="32" r="16"/><path d="M16 32h32M32 16c9 10 9 22 0 32c-9-10-9-22 0-32"/>'),
@@ -92,6 +93,15 @@ export function headsetSound(playing: boolean, de: boolean): NonNullable<Snapsho
       ...on(["hs-game", "hs-media"], { name: "demo-player", title: "Demo Player", icon: appIcons.player, volume: .5 }, "hs-media"),
       ...["hs-game", "hs-chat", "hs-media", "hs-real"].map((deviceId): DemoSession => ({ id: `system-${deviceId}`, deviceId, name: "Systemklänge", pid: 0, volume: 1, mute: false, playing: false, system: true }))] };
 }
+/** The sound of a game evening, for the public pictures: the game, a call and music, each once, with names every mixer has room for. */
+export const eveningSound = (de = false): NonNullable<Snapshot["audio"]> => {
+  const app = (id: string, title: string, icon: string, volume: number, more: Partial<DemoSession> = {}): DemoSession =>
+    ({ id: `evening-${id}`, deviceId: "demo-speakers", name: id, title, icon, pid: 300 + id.length, volume, mute: false, playing: true, heard: "now", ...more });
+  return { levels: true,
+    devices: [{ id: "demo-speakers", name: de ? "Lautsprecher" : "Speakers", flow: "Render", volume: .62, mute: false, active: true },
+      { id: "demo-headset", name: "Headset", flow: "Render", volume: .48, mute: false, active: false }, { id: "demo-mic", name: de ? "Mikrofon" : "Microphone", flow: "Capture", volume: .8, mute: false, active: true }],
+    sessions: [app("skyline-drift", "Skyline Drift", appIcons.game, .65, { game: true }), app("demo-chat", "Chat", appIcons.chat, .8, { mic: true }), app("demo-player", de ? "Musik" : "Music", appIcons.player, .45)] };
+};
 const agent = (_name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
   status: "Verbunden",
   installed: true,
@@ -142,8 +152,8 @@ export const sensorGaming: Record<string, number> = {
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
-/** What came from the demo's phone: two notifications and three photos (drawn by EmberDeck). A picture's id is its cover's; the shim
- * hands it to the page in place of the host. */
+/** What came from the demo's phone: two notifications and three photos (drawn, demo-photos.ts). The shim hands a picture to the
+ * page by its id, in place of the host. */
 export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files">> => {
   const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   return {
@@ -152,7 +162,7 @@ export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files"
       { id: "phone:2", app: de ? "Paketdienst" : "Parcel service", kind: "other", title: de ? "Paketdienst" : "Parcel service", text: de ? "Dein Paket kommt heute" : "Your parcel arrives today", at: at(12), read: false, alert: 0 },
     ] },
     files: { way: "ready", folder: "fine", running: [], count: 3, photos: 3, videos: 0, more: false,
-      list: ["demo-lantern", "demo-tide", "demo-orchard"].map((id, i) => ({ id, name: `IMG_20${41 - i}.jpg`, kind: "photo" as const, size: 2_400_000, at: at(i + 3), picture: true })) },
+      list: ["photo-sea", "photo-lake", "photo-forest"].map((id, i) => ({ id, name: `IMG_20${41 - i}.jpg`, kind: "photo" as const, size: 2_400_000, at: at(i + 3), picture: true })) },
   };
 };
 /** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
@@ -574,6 +584,8 @@ export function demoBundle() {
     library: demoLibrary(),
     covers: Object.fromEntries(games.map((g) => [g.id, g.cover])),
     heroes: Object.fromEntries(games.map((g) => [g.id, g.hero])),
+    /** Photos from the phone by their id. */
+    photos: demoPhotos,
     calendar: demoCalendar(),
     windows: demoWindows(),
     programs: demoPrograms,

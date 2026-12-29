@@ -11,7 +11,7 @@ import type { CustomWidget } from "../src/custom";
 import type { Profile, Shortcut, WidgetConfig, WidgetKind } from "../src/types";
 
 export interface Look { lang: "de" | "en"; text?: number; design?: "classic" | "glass"; theme?: string; scheme?: "dark" | "light"; contrast?: boolean; scale?: number; /** With movement, as a person may set it. */ moves?: boolean }
-const mineIn = (look: Look): CustomWidget => ({ layout: "row", blocks: [
+export const mineIn = (look: Look): CustomWidget => ({ layout: "row", blocks: [
   { id: "cpu", type: "ring", label: look.lang === "de" ? "Prozessor" : "Processor", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "90", color: "#ff9b8f" }] },
   { id: "gpu", type: "ring", label: look.lang === "de" ? "Grafik" : "Graphics", source: { kind: "sensor", id: "/gpu-demo/0/load/0" }, unit: "%", min: 0, max: 100 },
   { id: "ram", type: "ring", label: look.lang === "de" ? "Arbeitsspeicher" : "Memory", source: { kind: "sensor", id: "windows/ram/load" }, unit: "%", min: 0, max: 100 },
