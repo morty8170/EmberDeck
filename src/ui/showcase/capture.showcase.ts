@@ -202,6 +202,8 @@ async function shotBeside(name: string, parts: { x: number; y: number; width: nu
 
 /** Records the view while `action` runs: frames + timestamps for ffmpeg (Update-Showcase.ps1 encodes GIF/MP4). */
 async function record(name: string, action: () => Promise<void>, fps = 15) {
+  await page.mouse.move(1, 1); // the clip before has left the pointer on a button, which would look chosen
+  await page.waitForTimeout(400);
   await assertNoPrivateText(name);
   const dir = path.join(out, "frames", name);
   await fs.rm(dir, { recursive: true, force: true });
