@@ -6,6 +6,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Large photos stand upright in the picture frame** and behind Standby. A photo of more than 6 MB that was taken with the
+  phone held upright lay on its side.
+
 ## [0.35.3] - 2026-12-28
 
 ### Security

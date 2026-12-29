@@ -224,13 +224,13 @@ internal static class RemoteUploadPreview
         {
             using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
             if (input.Length > MaxBytes) return null;
+            var turn = Turn(Direction(input));
             using var source = ForWindows(input, out var most);
             if (source == null) return null;
             // Only the header so far.
             var frame = BitmapDecoder.Create(source, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             int width = frame.PixelWidth, height = frame.PixelHeight;
             if (width < 1 || height < 1 || (long)width * height > most) return null;
-            var turn = Turn(frame);
 
             var scale = Math.Min(1, Math.Min((double)Side / Math.Min(width, height), 4.0 * Side / Math.Max(width, height)));
             source.Position = 0;
@@ -401,24 +401,86 @@ internal static class RemoteUploadPreview
     /// <summary>JPEG, PNG, WebP that does not move, HEIC, by their first bytes.</summary>
     internal static bool Known(ReadOnlySpan<byte> start) =>
         start.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) || start.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        || (start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8) && !Moves(start))
+        || (IsWebp(start) && !Moves(start))
         || (start[4..].StartsWith("ftyp"u8) && (start[8..].StartsWith("heic"u8) || start[8..].StartsWith("heix"u8) || start[8..].StartsWith("mif1"u8)));
 
-    /// <summary>GIF, or a WebP of many pictures.</summary>
-    internal static bool Moves(ReadOnlySpan<byte> start) =>
-        start.StartsWith("GIF8"u8) || (start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBPVP8X"u8) && (start[20] & 2) != 0);
+    internal static bool IsWebp(ReadOnlySpan<byte> start) => start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8);
 
-    /// <summary>How the picture has to be turned to stand upright: phones store it as the sensor saw it and write the way they
-    /// were held beside it. Null: not at all.</summary>
-    private static Transform? Turn(BitmapFrame frame)
+    /// <summary>GIF, or a WebP of many pictures.</summary>
+    internal static bool Moves(ReadOnlySpan<byte> start) => start.StartsWith("GIF8"u8) || (IsWebp(start) && start[12..].StartsWith("VP8X"u8) && (start[20] & 2) != 0);
+
+    /// <summary>JPEG, PNG or WebP: how it lies in its file, as phones write it beside it, 1 (upright) to 8. Phones store a picture as
+    /// the sensor saw it. Read from the file itself, before anything is decoded: Windows does not find it in a PNG, nor in every
+    /// WebP. 1 for everything else, and that is right for HEIC and AVIF: whoever decodes one turns it by himself.</summary>
+    internal static int Direction(Stream input)
     {
-        object? value;
-        try { value = (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation"); }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or IOException or System.Runtime.InteropServices.COMException) { return null; }
-        var (mirror, angle) = value is ushort way ? way switch
+        Span<byte> head = stackalloc byte[12];
+        input.Position = 0;
+        if (input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return 1;
+        if (head.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
+        {
+            input.Position = 2;
+            for (var parts = 0; parts < MaxParts && input.ReadAtLeast(head[..4], 4, throwOnEndOfStream: false) == 4; parts++)
+            {
+                // Up to the picture itself.
+                if (head[0] != 0xFF || head[1] is 0xDA or 0xD9) return 1;
+                // Any number of them may stand in front of a part.
+                if (head[1] == 0xFF) { input.Position -= 3; continue; }
+                var length = Math.Max(2, (int)BinaryPrimitives.ReadUInt16BigEndian(head[2..])) - 2;
+                var next = input.Position + length;
+                // The same kind of part may hold something else, too.
+                if (head[1] == 0xE1 && Note(input, length) is { } way) return way;
+                input.Position = next;
+            }
+        }
+        else if (head[0] == 0x89 && head[1..].StartsWith("PNG"u8))
+        {
+            input.Position = 8;
+            for (var parts = 0; parts < MaxParts && input.ReadAtLeast(head[..8], 8, throwOnEndOfStream: false) == 8 && !head[4..].StartsWith("IDAT"u8); parts++)
+            {
+                var length = BinaryPrimitives.ReadUInt32BigEndian(head);
+                if (head[4..].StartsWith("eXIf"u8)) return Note(input, length) ?? 1;
+                input.Position += length + 4L;
+            }
+        }
+        else if (IsWebp(head))
+            for (var parts = 0; parts < MaxParts && input.ReadAtLeast(head[..8], 8, throwOnEndOfStream: false) == 8; parts++)
+            {
+                var length = BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
+                if (head.StartsWith("EXIF"u8)) return Note(input, length) ?? 1;
+                input.Position += length + (length & 1L);
+            }
+        return 1;
+    }
+
+    /// <summary>The direction out of a camera's note (EXIF) that begins here; null: this is none, or it does not say. Only its first
+    /// list, at most the 64 KB a JPEG has room for.</summary>
+    private static int? Note(Stream input, long length)
+    {
+        var whole = new byte[Math.Min(length, 1 << 16)];
+        ReadOnlySpan<byte> note = whole.AsSpan(0, input.ReadAtLeast(whole, whole.Length, throwOnEndOfStream: false));
+        // In front of it in a JPEG, and in a WebP of some programs.
+        if (note.StartsWith("Exif\0\0"u8)) note = note[6..];
+        var big = note.StartsWith("MM\0*"u8);
+        if (note.Length < 8 || (!big && !note.StartsWith("II*\0"u8))) return null;
+        var list = big ? BinaryPrimitives.ReadUInt32BigEndian(note[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(note[4..]);
+        if (list > note.Length - 2) return null;
+        note = note[(int)list..];
+        ushort Two(ReadOnlySpan<byte> at) => big ? BinaryPrimitives.ReadUInt16BigEndian(at) : BinaryPrimitives.ReadUInt16LittleEndian(at);
+        var entries = Two(note);
+        for (var at = 2; entries > 0 && at + 12 <= note.Length; entries--, at += 12)
+            // Its number, one short number, and its value.
+            if (Two(note[at..]) == 0x0112) return Two(note[(at + 2)..]) == 3 && Two(note[(at + 8)..]) is >= 1 and <= 8 and var way ? way : null;
+        return null;
+    }
+
+    /// <summary>How a picture has to be turned to stand upright. Null: not at all.</summary>
+    internal static Transform? Turn(int direction)
+    {
+        var (mirror, angle) = direction switch
         {
             2 => (true, 0), 3 => (false, 180), 4 => (true, 180), 5 => (true, 270), 6 => (false, 90), 7 => (true, 90), 8 => (false, 270), _ => (false, 0),
-        } : (false, 0);
+        };
         if (!mirror && angle == 0) return null;
         var turn = new TransformGroup();
         if (mirror) turn.Children.Add(new ScaleTransform(-1, 1));
