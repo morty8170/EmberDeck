@@ -17,7 +17,7 @@ export function useCaptureTrouble(): void {
   useEffect(() => {
     if (!at || at === told.current) return;
     told.current = at;
-    if (Date.now() - at < FRESH) void captureAnswer().then((m) => m.sayTrouble(store, actions)).catch(() => undefined);
+    if (Date.now() - at < FRESH) void captureAnswer().then((m) => m.sayTrouble(store, actions)).catch(() => undefined /* the part could not be loaded: lazyPart.tsx reported it */);
   }, [at, store, actions]);
 }
 
@@ -30,6 +30,6 @@ export function useShotAnswer() {
   return (step: Runs & { steps?: readonly Runs[] }, done: Promise<unknown>) => {
     if (!captures(step)) return;
     const since = Date.now();
-    void Promise.resolve(done).then((ran) => ran ? captureAnswer().then((m) => m.answerCapture(store, since, toast)) : undefined).catch(() => undefined);
+    void Promise.resolve(done).then((ran) => ran ? captureAnswer().then((m) => m.answerCapture(store, since, toast)) : undefined).catch(() => undefined /* the start itself failed: whoever started it says so */);
   };
 }

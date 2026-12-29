@@ -36,6 +36,7 @@ import { cssRules } from "../test/cssRules";
 import { type } from "../test/dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { soon } from "../test/soon";
 
 /** The setup's stylesheets: setup.css loads at start (the setup's layer while it loads, tour, hint cards),
  * styles/setup-steps.css with the setup itself (Setup.tsx, bundleBudget.ts). */
@@ -411,7 +412,7 @@ describe("connections step", () => {
     await render(setup());
     await flip();
     await type(placeField()!, "Sample");
-    await vi.waitFor(() => expect(container.querySelector('[role="option"]')).not.toBeNull(), { timeout: 2000 });
+    await soon(() => expect(container.querySelector('[role="option"]')).not.toBeNull());
     await act(async () => { container.querySelector<HTMLButtonElement>('[role="option"]')!.click(); });
     expect(profile().settings.weather).toMatchObject({ enabled: true, name: "Sampletown", latitude: 50, longitude: 10 });
     await render(setup());

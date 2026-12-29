@@ -9,7 +9,9 @@
  * the app's versionName/versionCode; `webview`: the WebView's major version; `via`: whether the page came over the cable
  * (adb reverse to 127.0.0.1), Wi-Fi or (app 1.1) the address for on the road of the PC's remote access over a private
  * VPN. */
-export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" | "vpn" }
+export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" | "vpn";
+  /** App 1.2: whether this phone shares its notifications with the PC; "none": it cannot. Missing in an older app. */
+  notices?: "on" | "off" | "none" }
 
 /** The orientations `setOrientation` takes. */
 export type AppOrientation = "auto" | "portrait" | "landscape";
@@ -29,6 +31,8 @@ export interface RawAppBridge {
   /** App 1.1: the address for on the road the PC's signed-in session named (handover.ts appVpnUrl, "http://host:port/";
    * "" drops it). The app checks it (Connection.validVpn) and keeps it only from a page it trusts with the key. */
   setVpn?(url: string): boolean;
+  /** App 1.2: opens the app's own screen where the person chooses which notifications the PC shows. Nothing is switched by it. */
+  openNotificationSetup?(): void;
 }
 
 /** The bridge as the page uses it: every method there, a missing or failing one does nothing (`loadKey` then answers
@@ -100,7 +104,17 @@ export function readAppInfo(bridge: AppBridge): AppBridgeInfo | null {
   const v = value as Record<string, unknown>;
   const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
   if (!whole(v.api) || typeof v.version !== "string" || !whole(v.code) || typeof v.webview !== "string" || (v.via !== "cable" && v.via !== "wifi" && v.via !== "vpn")) return null;
-  return { api: v.api, version: v.version, code: v.code, webview: v.webview, via: v.via };
+  const notices = v.notices === "on" || v.notices === "off" || v.notices === "none" ? v.notices : undefined;
+  return { api: v.api, version: v.version, code: v.code, webview: v.webview, via: v.via, ...(notices ? { notices } : {}) };
+}
+
+/** The app's screen for the phone's notifications on the PC, and whether they are on; null in a browser, in an app from before
+ * 1.2 and on a phone that cannot share them. */
+export function noticeSetup(): { on: boolean; open: () => void } | null {
+  const bridge = appBridge(), raw = (globalThis as { EmberDeckApp?: RawAppBridge }).EmberDeckApp;
+  if (!bridge || typeof raw?.openNotificationSetup !== "function") return null;
+  const notices = readAppInfo(bridge)?.notices;
+  return notices === "none" ? null : { on: notices === "on", open: () => attempt(() => raw.openNotificationSetup!(), undefined) };
 }
 
 /** What the hello of the phone page tells the PC about the app (undefined in a browser, or when the app's `info()` is not

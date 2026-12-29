@@ -10,11 +10,13 @@ import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
-import { browserSupported, type Platform } from "./device";
+import { browserSupported, currentDevice, type Platform } from "./device";
 import { changeText, grantLabels, scopeLabels, tierLabels } from "./grants";
 import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
+import { NoticeRow } from "./NoticeEntry";
 import { scopeNames } from "./scopes";
+import { SendRow } from "./SendEntry";
 import { useLinkState } from "./useLink";
 
 /** What the PC granted this device, as it said when the device signed in; read only. Nothing while it is not known. */
@@ -46,11 +48,13 @@ export function OldBrowserNotice() {
 
 const focusable = "button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
-export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
+export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: {
   nav: DeviceNav;
   onClose: () => void;
   /** Phone or tablet only (the preview never forgets a pairing). */
   onForget?: () => void;
+  /** Phone or tablet only: photos and files for the PC (SendEntry.tsx). */
+  onSend?: () => void;
   platform: Platform;
   wake: WakeLock;
 }) {
@@ -87,6 +91,8 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
         <button className="icon-button" aria-label={t("Schließen")} onClick={onClose}><X size={20} /></button>
       </header>
       <OldBrowserNotice />
+      {onSend && <SendRow onOpen={onSend} />}
+      {onForget && <NoticeRow form={currentDevice().form} />}
       {nav.pages.length > 1 && <section>
         <h3>{t("Seite")}</h3>
         <div className="remote-sheet-choices even-row" style={evenRow(nav.pages.map(pageName))}>

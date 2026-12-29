@@ -385,7 +385,8 @@ it("fits the mixer when the audio snapshot arrives after the dashboard has mount
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180);
   await render(<WidgetContent widget={card} />);
-  expect(container.querySelector(".mix-strips")).toBeNull();
+  // Until then only the faint seats (mixerCard.test.tsx).
+  expect([...container.querySelectorAll(".mix-strip")].every((strip) => strip.getAttribute("aria-hidden") === "true")).toBe(true);
   setDeck({ snapshot: { ...emptySnapshot(), audio: {
     devices: [{ id: "output", flow: "Render", active: true, name: "Test", volume: 1, mute: false }],
     sessions: Array.from({ length: 5 }, (_, i) => ({

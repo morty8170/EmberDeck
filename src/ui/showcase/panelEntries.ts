@@ -6,7 +6,7 @@ import { sampleCustom, type Block, type CustomWidget, type DataSource } from "..
 import { widgetCatalog } from "../src/profile";
 import type { CapturePlace, CaptureScreen, CaptureState, DeviceCaptures } from "../src/capture/captureTypes";
 import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type Snapshot, type WidgetConfig, type WidgetKind } from "../src/types";
-import { appIcons, headsetSound, type DemoBundle } from "./demo-data";
+import { appIcons, demoPhone, headsetSound, type DemoBundle } from "./demo-data";
 
 /** What the page is told instead of the demo data. */
 export interface State {
@@ -50,6 +50,44 @@ function clipEntries(state: CaptureState, items: DemoBundle["captures"]["items"]
   ];
 }
 
+/** "Vom Handy" in every state the host has a word for (phone/phoneState.ts), from nothing set up to more than fits. */
+export function phoneStates(de: boolean): { name: string; part: Required<Pick<Snapshot, "phone" | "files">>; config?: WidgetConfig }[] {
+  type Notices = NonNullable<Snapshot["phone"]>; type Files = NonNullable<Snapshot["files"]>; type Item = NonNullable<Notices["items"]>[number]; type Received = Files["list"][number];
+  const demo = demoPhone(de), at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const notice = (id: number, app: string, kind: string, title: string | null, text: string | null, minutes = id * 7): Item => ({ id: `phone:${id}`, app, kind, title, text, at: at(minutes), read: id > 3, alert: 0 });
+  const phone = (items: Item[], more: Partial<Notices> = {}): Notices => ({ way: "ready", locked: false, count: items.length, items, ...more });
+  const file = (id: string, name: string, kind: Received["kind"], picture = kind === "photo"): Received => ({ id, name, kind, size: 2_400_000, at: at(5), picture });
+  const files = (list: Received[], more: Partial<Files> = {}): Files => ({ way: "ready", folder: "fine", running: [], list, count: list.length, photos: list.filter((f) => f.kind === "photo").length, videos: list.filter((f) => f.kind === "video").length, more: false, ...more });
+  const covers = ["demo-lantern", "demo-tide", "demo-orchard", "demo-rally", "demo-skyline", "demo-tower"], photos = (count: number, picture = true) => Array.from({ length: count }, (_, i) => ({ ...file(`${covers[i % covers.length]}~${i}`, `IMG_${2041 - i}.jpg`, "photo"), picture }));
+  const other = [file("d1", de ? "Rechnung Dezember.pdf" : "Invoice December.pdf", "document"), file("d2", "Video 2026-12-28.mp4", "video"), file("d3", de ? "Sprachnotiz.m4a" : "Voice note.m4a", "audio"), file("d4", "Backup.zip", "archive")];
+  const none = files([]), quiet = phone([]);
+  const many = de ? [notice(1, "Chat", "message", "Familie", "Essen um sieben?"), notice(2, "Mail", "mail", "Praxis am Park", "Ihr Termin am Montag um 9 Uhr"), notice(3, "Chat", "message", "Anna", "Bin in zehn Minuten da"), notice(4, "Telefon", "missed", "Werkstatt", "Verpasster Anruf"),
+    notice(5, "Kalender", "calendar", "Zahnarzt", "Heute, 15:30"), notice(6, "Chat", "message", "Ben", "Hast du die Karten?"), notice(7, "Mail", "mail", "Bibliothek", "Zwei Bücher sind bald fällig"), notice(8, "Erinnerungen", "reminder", "Wäsche", "Jetzt aufhängen"), notice(9, "Fotokreis", "social", "Mia", "gefällt dein Bild")]
+    : [notice(1, "Chat", "message", "Family", "Dinner at seven?"), notice(2, "Mail", "mail", "Park Surgery", "Your appointment on Monday at 9"), notice(3, "Chat", "message", "Anna", "There in ten minutes"), notice(4, "Phone", "missed", "Garage", "Missed call"),
+    notice(5, "Calendar", "calendar", "Dentist", "Today, 15:30"), notice(6, "Chat", "message", "Ben", "Do you have the tickets?"), notice(7, "Mail", "mail", "Library", "Two books are due soon"), notice(8, "Reminders", "reminder", "Laundry", "Hang it up now"), notice(9, "Photo circle", "social", "Mia", "likes your picture")];
+  const long = [notice(1, "Eine App mit einem ungewöhnlich langen Namen", "message", "Donaudampfschifffahrtsgesellschaftskapitänsverein Oberammergau e. V.", "Die Jahreshauptversammlung findet am kommenden Donnerstag im großen Saal statt; bitte bringt eure Mitgliedsausweise, die unterschriebenen Vollmachten und gute Laune mit. ".repeat(2).slice(0, 299)),
+    notice(2, "Mail", "mail", "vorname.nachname-mit-sehr-langer-adresse@example.com", "https://example.com/ein/sehr/langer/pfad/ohne/jede/luecke/und/noch/viel/laenger/als/gedacht")];
+  const app = (name: string, count: number) => ({ app: name, count });
+  const way = (which: Notices["way"]) => ({ phone: phone([], { way: which }), files: files([], { way: which }) });
+  return [
+    { name: "none", part: way("none") }, { name: "off", part: way("off") }, { name: "denied", part: way("denied") }, { name: "empty", part: { phone: quiet, files: none } },
+    { name: "empty-denied", part: { phone: phone([], { way: "denied" }), files: none } }, { name: "empty-app", part: { phone: phone([], { way: "app" }), files: none } }, { name: "app", part: { phone: phone([], { way: "app" }), files: none }, config: { phoneShows: "notices" } },
+    { name: "one", part: { phone: phone(many.slice(0, 1)), files: none } }, { name: "one-both", part: { phone: phone(many.slice(0, 1)), files: files(photos(1)) } }, { name: "three", part: { phone: phone(many.slice(0, 3)), files: demo.files } },
+    { name: "many", part: { phone: phone(many), files: files([...photos(20), ...other], { count: 214, photos: 196, videos: 9 }) } }, { name: "notices-many", part: { phone: phone(many), files: files([], { way: "denied" }) } }, { name: "notices-only", part: { phone: phone(many.slice(0, 4)), files: demo.files }, config: { phoneShows: "notices" } },
+    { name: "photo", part: { phone: quiet, files: files(photos(1)) } }, { name: "photos", part: { phone: quiet, files: files(photos(5)) } }, { name: "photos-many", part: { phone: quiet, files: files(photos(24), { count: 500, photos: 500, more: true }) } },
+    { name: "coming-many", part: { phone: quiet, files: files(photos(24), { count: 214, photos: 213, videos: 1, running: [{ id: "u1", name: "Film.mp4", kind: "video", size: 90_000_000, received: 43_000_000 }] }) } },
+    { name: "mixed", part: { phone: phone(many.slice(0, 2)), files: files([...other.slice(0, 2), ...photos(3)]) } }, { name: "others", part: { phone: quiet, files: files(other) } }, { name: "files-only", part: { phone: phone(many), files: files([...photos(3), other[0]]) }, config: { phoneShows: "files" } },
+    { name: "coming", part: { phone: phone(many.slice(0, 2)), files: files(photos(2), { running: [{ id: "u1", name: "IMG_2042.jpg", kind: "photo", size: 4_000_000, received: 1_800_000 }] }) } },
+    { name: "coming-first", part: { phone: quiet, files: files([], { running: [{ id: "u1", name: "IMG_2042.jpg", kind: "photo", size: 4_000_000, received: 1_800_000 }, { id: "u2", name: other[0].name, kind: "document", size: 9_000_000, received: 0 }] }) } },
+    { name: "no-picture", part: { phone: quiet, files: files(photos(4, false)) } },
+    { name: "folder", part: { phone: quiet, files: files([], { folder: "missing" }) } }, { name: "folder-both", part: { phone: phone(many.slice(0, 2)), files: files(photos(3), { folder: "programs" }) } },
+    { name: "locked", part: { phone: { way: "ready", locked: true, count: 6, apps: [app("Chat", 4), app("Mail", 1), app(de ? "Kalender" : "Calendar", 1)] }, files: demo.files } },
+    { name: "name-only", part: { phone: phone([notice(1, "Chat", "message", null, null), notice(2, "Mail", "mail", null, null)]), files: none } },
+    { name: "long", part: { phone: phone(long), files: files([file("d1", "Ein_Dateiname_der_einfach_nicht_mehr_aufhören_will_und_noch_länger_wird_als_alle_anderen.pdf", "document"), ...photos(1)]) } },
+    { name: "rtl", part: { phone: phone([notice(1, "Chat", "message", "عائلة", "هل العشاء في السابعة مساءً اليوم في البيت أم في المطعم؟"), notice(2, "Mail", "mail", "משפחה", "ארוחת ערב בשבע?")]), files: files([file("d1", "فاتورة ديسمبر.pdf", "document"), ...photos(2)]) } },
+    { name: "emoji", part: { phone: phone([notice(1, "Chat", "message", "👨‍👩‍👧 Familie", "🎉🎂🥳 Heute Abend! 🍕"), notice(2, "Chat", "message", "🐈", "👍🏽")]), files: files(photos(3)) } },
+  ];
+}
 /** The capture card with one screen to five, EmberDeck's own among them, and in every state a key or the last picture can have. */
 function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry, "extra">[] {
   const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i }));
@@ -272,6 +310,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     // Windows names its power plans in its own language; a person adds more of them.
     ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
       : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
+    ...phoneStates(de).map(({ name, part, config = {} }) => ({ label: `phone:${name}`, kind: "phone" as const, config, state: patch(part) })),
     ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },

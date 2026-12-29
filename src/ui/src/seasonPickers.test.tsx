@@ -78,12 +78,16 @@ describe("the settings", () => {
   });
 
   it("say where a theme from a file is when its season is over", async () => {
-    const answer = (theme: Theme) => fakeDeck.actions.run.mockImplementation(async (method: string) => method === "theme.import" ? structuredClone(theme) : undefined);
+    const answer = (theme: Theme) => fakeDeck.actions.run.mockImplementation(async (method: string) => method === "theme.import" ? { file: 5, data: structuredClone(theme) } : undefined);
     const take = async (theme: Theme) => { answer(theme); await click(getByRole("button", "Theme importieren")); return fakeDeck.actions.toast.mock.calls.at(-1)![0]; };
     await settings("themes", summer);
     expect(await take({ ...own[1], name: "Vom Freund" })).toBe("„Vom Freund“ ist importiert und erscheint hier ab dem 1. Dezember.");
     expect(await take({ ...own[0], name: "Schnee" })).toBe("„Schnee“ importiert.");
     expect(fakeDeck.profile.settings.themes!.map((theme) => theme.name)).toEqual(["Mein Winter", "Mein Fest", "Mein Zimmer", "Vom Freund", "Schnee"]);
+    // Done with each file, also with one that is no theme: what else stood in it is nobody's concern any more (threat model T2).
+    expect(fakeDeck.actions.fileDone.mock.calls).toEqual([[5], [5]]);
+    expect(await take({ name: "Keins" } as Theme)).toBe("Diese Datei ist kein gültiges EmberDeck-Theme.");
+    expect(fakeDeck.actions.fileDone.mock.calls).toEqual([[5], [5], [5]]);
     await act(async () => { vi.setSystemTime(christmas); });
     expect(await take({ ...own[1], name: "Noch eins" })).toBe("„Noch eins“ importiert.");
   });

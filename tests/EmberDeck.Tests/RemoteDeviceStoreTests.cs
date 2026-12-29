@@ -463,6 +463,59 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.All(new RemoteDeviceStore(File_).All, d => Assert.Equal(RemoteTier.Launch, d.Tier));
     }
 
+    /// <summary>Files under way and a phone's notifications go with the right (RemoteUploads, RemoteNotices). So whatever takes it
+    /// away says so, also the 90 days, for which nobody presses anything.</summary>
+    [Fact]
+    public void Every_right_and_every_device_that_goes_is_told_and_nothing_else_is()
+    {
+        const string A = "dev-a-AAAAAAAAAAAAAAAAAA", B = "dev-b-AAAAAAAAAAAAAAAAAA", C = "dev-c-AAAAAAAAAAAAAAAAAA";
+        var store = new RemoteDeviceStore(File_);
+        var told = 0;
+        var readable = true;
+        store.RightsChanged += () =>
+        {
+            // Written already, and outside the lock: whoever listens reads the list, on another thread too.
+            var known = Task.Run(() => store.All.Count);
+            readable &= known.Wait(TimeSpan.FromSeconds(5)) && known.Result == new RemoteDeviceStore(File_).All.Count;
+            told++;
+        };
+        void Tells(int times, string what, Action change)
+        {
+            told = 0;
+            change();
+            Assert.Equal((what, times, true), (what, told, readable));
+        }
+        foreach (var id in new[] { A, B, C }) store.Add(Device(id) with { Tier = RemoteTier.Control, PhoneNotices = true });
+        Tells(0, "name", () => store.Update(store.Find(A)! with { Name = "Küche", LayoutId = "layout-1" }));
+        Tells(0, "sign-in", () => store.Touch(A, T0.AddHours(1), new Viewport(393, 852, 3), "App 1.2.0"));
+        Tells(0, "address", () => store.SetAppLan(A, ""));
+        Tells(1, "right", () => store.Update(store.Find(A)! with { PhoneNotices = false }));
+        Tells(1, "only looks", () => store.Update(store.Find(B)! with { Tier = RemoteTier.View }));
+        Tells(1, "raise", () => store.ChangeAll(RemoteDefaults.Everything.ApplyTo));
+        Tells(0, "raised already", () => store.ChangeAll(RemoteDefaults.Everything.ApplyTo));
+        Tells(1, "removed", () => store.Remove(C));
+        Tells(0, "not there", () => store.Remove(C));
+        Tells(0, "nobody too old", () => store.ExpireInactive(T0.AddDays(90)));
+        var blocker = Directory.CreateDirectory(File_ + ".tmp");
+        Tells(0, "not written", () => Assert.ThrowsAny<Exception>(() => store.Remove(B)));
+        blocker.Delete();
+        // A was there an hour later than B.
+        Tells(1, "90 days", () => store.ExpireInactive(T0.AddDays(90).AddMinutes(1)));
+        Assert.Equal(A, Assert.Single(store.All).Id);
+        Tells(1, "all removed", store.RemoveAll);
+        Tells(0, "none left", store.RemoveAll);
+    }
+
+    [Fact]
+    public void A_listener_that_fails_undoes_no_change()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        store.RightsChanged += () => throw new InvalidOperationException();
+        Assert.True(store.Remove(Device().Id));
+        Assert.Empty(new RemoteDeviceStore(File_).All);
+    }
+
     [Fact]
     public void The_list_keeps_which_version_of_the_rights_it_reached()
     {

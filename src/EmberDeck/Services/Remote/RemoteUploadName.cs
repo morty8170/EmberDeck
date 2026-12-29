@@ -8,8 +8,9 @@ namespace EmberDeck.Services.Remote;
 /// <summary>
 /// What a file from a phone or tablet is called on the PC. The name comes from a device, so it may not choose a place (only
 /// the last part of a path counts), not mean something else to Windows than to the person (device names, another stream of a
-/// file, direction characters), not act on its own when somebody only looks at the folder (<see cref="Defused"/>), and not be
-/// changed by Windows afterwards (spaces and dots at the end): the proof the device gets covers exactly this name. The order
+/// file, direction characters), not act on its own when somebody only looks at the folder (<see cref="Defused"/>), not tell an AI
+/// agent what to do that is sent there later (<see cref="ForAgents"/>), and not be changed by Windows afterwards (spaces and dots
+/// at the end): the proof the device gets covers exactly this name. The order
 /// of the steps matters; the checks for whole names come last, because cutting can make one.
 /// </summary>
 internal static class RemoteUploadName
@@ -20,6 +21,9 @@ internal static class RemoteUploadName
     public const int MaxLength = 120;
     /// <summary>How a file that is not finished yet begins; no received file may.</summary>
     public const string UnfinishedPrefix = ".emberdeck-";
+    /// <summary>UTF-16 units of what a device sends that are looked at, from its end; the contract allows no longer name. Thousands
+    /// of accents in the wrong order cost Windows time with the square of their number (<see cref="OneSpelling"/>).</summary>
+    private const int MaxSent = 1024;
     private const int MaxEnding = 16, Numbers = 999, Draws = 5;
 
     /// <summary>The ending for a name that has none, by the type the device gives.</summary>
@@ -38,6 +42,18 @@ internal static class RemoteUploadName
         "zfsendtotarget", "accountpicture-ms", "theme", "themepack", "deskthemepack", "msstyles",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whole names an AI agent takes for its instructions or settings when it starts in the folder: a shortcut may send one
+    /// there long after the file came. Like the types above they get ".download" behind them. Looked up in the two programs the
+    /// steps "claude" and "codex" start: Codex reads AGENTS.md and the override beside it (and names somebody adds in its own
+    /// settings), Claude Code CLAUDE.md, the local one, AGENTS.md and .mcp.json. Both run git, which follows a file called ".git" to
+    /// another folder, over the network as well. Claude Code is built with Bun, which by itself reads the last ones where it
+    /// starts, unless it was built not to; that was not tried. Their folders (".claude", ".codex") no device can make.</summary>
+    internal static readonly FrozenSet<string> ForAgents = new[]
+    {
+        "AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", ".mcp.json", ".git",
+        ".env", ".env.local", ".env.development", ".env.production", ".env.test", "bunfig.toml",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Names Windows keeps for devices, whatever ending follows.</summary>
     private static readonly FrozenSet<string> Reserved = new[] { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" }
         .Concat("0123456789¹²³".SelectMany(digit => new[] { "COM" + digit, "LPT" + digit })).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
@@ -46,7 +62,7 @@ internal static class RemoteUploadName
     /// <param name="type">The MIME type as the device gives it; only used when the name has no ending.</param>
     public static string Clean(string? name, string? type)
     {
-        var text = Trimmed(Legible(name ?? ""));
+        var text = Trimmed(Legible(name is { Length: > MaxSent } ? name[^MaxSent..] : name ?? ""));
         if (text.Length == 0) text = Fallback;
         var (stem, ending) = Split(text);
         if (ending.Length == 0 && type != null && Endings.TryGetValue(type.Split(';')[0].Trim(), out var known)) ending = "." + known;
@@ -63,7 +79,7 @@ internal static class RemoteUploadName
         if (Reserved.Contains((dot < 0 ? text : text[..dot]).TrimEnd(' ')) || text.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
             || text.Equals("autorun.inf", StringComparison.OrdinalIgnoreCase) || text.StartsWith(UnfinishedPrefix, StringComparison.OrdinalIgnoreCase)) text = "_" + text;
         var last = text.LastIndexOf('.');
-        return last >= 0 && Acts(text[(last + 1)..]) ? text + ".download" : text;
+        return (last >= 0 && Acts(text[(last + 1)..])) || ForAgents.Contains(text) ? text + ".download" : text;
     }
 
     /// <summary>The names to try, in this order, until one is free: the name itself, "name (2).ext" to "(999)", then a few

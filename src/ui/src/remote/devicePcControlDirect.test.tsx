@@ -88,6 +88,15 @@ describe("the PC controls on the PC's panel", () => {
 });
 
 describe("the volume with the direct controls on a phone", () => {
+  it("does not say “Kein Gerät” before the PC has said anything about its sound", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(widget("controls", { controlTiles: ["volume"] }), { extra: { audio: undefined } });
+    const state = () => document.querySelector(".direct-level small")!.textContent;
+    expect(state()).toBe("…");
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(state()).toBe("Noch nicht gemeldet");
+  });
+
   it("never goes to headphones that become the output while the finger moves", async () => {
     const audio = (active: string) => ({ audio: { devices: ["out", "bt"].map((id) => ({ id, name: id, flow: "Render", active: id === active, volume: id === "out" ? .3 : .8, mute: false })), sessions: [] } }) as unknown as Partial<Snapshot>;
     await show(widget("controls", { controlTiles: ["volume"] }), { extra: audio("out") });

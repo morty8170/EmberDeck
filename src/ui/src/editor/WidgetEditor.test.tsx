@@ -343,35 +343,38 @@ describe("files", () => {
     await press("Laden");
     expect(blocks().map((b) => b.action?.imported)).toEqual([true, undefined, true]);
   });
-  /** How often a file was let go, always the one read last here. */
-  const dismissed = () => { const calls = fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss"); for (const [, args] of calls) expect(args).toEqual({ file: read }); return calls.length; };
-  it("tell the host when nothing of them was taken over: cancelled, refused, or the editor went meanwhile", async () => {
+  /** How often the editor was done with a file, always the one read last here. */
+  const done = () => { const { calls } = fakeDeck.actions.fileDone.mock; for (const args of calls) expect(args).toEqual([read]); return calls.length; };
+  it("are done when nothing of them was taken over: cancelled, refused, or the editor went meanwhile", async () => {
     await open();
     await load(file);
-    expect(dismissed()).toBe(0);
+    expect(done()).toBe(0);
     await press("Abbrechen");
-    expect(dismissed()).toBe(1);
-    fakeDeck.actions.run.mockClear();
+    expect(done()).toBe(1);
+    fakeDeck.actions.fileDone.mockClear();
     await load({ name: "", custom: {} });
-    expect(dismissed()).toBe(1);
-    fakeDeck.actions.run.mockClear();
+    expect(done()).toBe(1);
+    fakeDeck.actions.fileDone.mockClear();
     await load(file);
     cleanup();
-    expect(dismissed()).toBe(1);
+    expect(done()).toBe(1);
   });
-  it("and when the profile does not take the widget, but not once it is saved", async () => {
+  it("and when the profile does not take the widget, or once it holds it, not before", async () => {
     await open();
     await load(file);
     await pause(950);
     fakeDeck.actions.update.mockImplementationOnce(() => undefined);
     await press("Laden");
-    expect([ids(), dismissed()]).toEqual([["cpu", "ping", "mute"], 1]);
-    fakeDeck.actions.run.mockClear();
+    expect([ids(), done()]).toEqual([["cpu", "ping", "mute"], 1]);
+    fakeDeck.actions.fileDone.mockClear();
     await load(file);
     await pause(950);
+    expect(done()).toBe(0);
     await press("Laden");
+    expect([labels(), done()]).toEqual([["Licht", "Aus"], 1]);
+    expect(fakeDeck.actions.fileDone.mock.invocationCallOrder[0]).toBeGreaterThan(fakeDeck.actions.update.mock.invocationCallOrder.at(-1)!);
     cleanup();
-    expect([labels(), dismissed()]).toEqual([["Licht", "Aus"], 0]);
+    expect(done()).toBe(1);
   });
   it("with something dangerous are refused with the reason", async () => {
     await open();

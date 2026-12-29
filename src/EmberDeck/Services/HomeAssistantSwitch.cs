@@ -15,9 +15,12 @@ public sealed partial class HomeAssistantService
         _ => throw new InvalidOperationException("Diese Steuerung gibt es für dieses Gerät nicht."),
     };
 
+    internal const string NoPlainSwitch = "Thermostate lassen sich nicht einfach umschalten. Temperatur und Modus über die Feinsteuerung einstellen.";
+
     /// <summary>Why this device cannot be switched right now, or null. Sends nothing.</summary>
     internal string? SwitchProblem(string entity)
     {
+        if (entity.StartsWith("climate.", StringComparison.Ordinal)) return NoPlainSwitch;
         if (_socket?.State != WebSocketState.Open) return "Home Assistant ist nicht verbunden.";
         lock (_controlsGate) return _controls.ContainsKey(entity) ? null : "Unbekannte oder nicht schaltbare Entität.";
     }

@@ -80,11 +80,12 @@ describe("start budget", () => {
     // input (0.35.3, measured CSS 717,083) and for the photo of the pairing code and the way to the Home Screen on an iPhone
     // and iPad (0.36, measured JS 2,139,199, CSS 721,192) and for the steps of a shortcut with the question of a device
     // (0.36, measured JS 2,157,455, CSS 721,805) and for the HDR card (0.36, measured JS
-    // 2,171,786, CSS 727,476) and for the message about a capture that went wrong (0.36, measured JS 2,175,266) and for the
-    // host's sentences about clips (0.36, measured JS 2,176,218) and for a phone's own capture card (0.36, measured JS 2,195,468); a further
-    // raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_196_500);
-    expect(remoteBudget.css).toBeLessThanOrEqual(729_000);
+    // 2,171,786, CSS 727,476) and for photos and files to the PC (0.36, measured JS
+    // 2,198,825, CSS 734,950) and so that none of them is lost without a word (0.36, measured JS 2,203,794); and for the message about a capture that went wrong, and
+    // for what a phone loads of the card "Vom Handy" (0.36, measured JS 2,211,064),
+    // and for a phone's own capture card (0.36, measured JS 2,231,969); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_233_500);
+    expect(remoteBudget.css).toBeLessThanOrEqual(736_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 

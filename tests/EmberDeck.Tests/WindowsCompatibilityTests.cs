@@ -70,9 +70,10 @@ public sealed class WindowsCompatibilityTests
                 if (message == PowerService.WmSysCommand && (wParam.ToInt64() & 0xFFF0) == PowerService.ScMonitorPower) { handled = true; seen++; Assert.Equal(2, lParam.ToInt64()); }
                 return IntPtr.Zero;
             });
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             Assert.True(PowerService.DisplayOff(handle));
-            Assert.True(watch.ElapsedMilliseconds < 500, "posting must not wait for other windows");
+            // Posted: it lies in the queue until the window's loop runs. A sent message would have been handled by now, and a
+            // sent one waits for its window (as a broadcast for every window on the PC).
+            Assert.Equal(0, seen);
             PumpUntil(() => seen > 0);
             Assert.Equal(1, seen);
             window.Close();
@@ -112,7 +113,7 @@ public sealed class WindowsCompatibilityTests
         {
             if (id == "a" && Interlocked.Increment(ref running) > 1) overlap = true;
             lock (sent) sent.Add((id, value));
-            if (value == 10) gate.Wait(TimeSpan.FromSeconds(5));
+            if (value == 10) gate.Wait(Hang.Limit);
             if (id == "a") Interlocked.Decrement(ref running);
             return value;
         });
@@ -121,17 +122,17 @@ public sealed class WindowsCompatibilityTests
         var second = queue.SetAsync("a", 20);
         var third = queue.SetAsync("a", 30);
         var other = queue.SetAsync("b", 55); // another monitor does not wait
-        Assert.Equal(55u, await other.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(55u, await other.WaitAsync(Hang.Limit));
         gate.Release();
-        Assert.Equal(10u, await first.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal(30u, await second.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal(30u, await third.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(10u, await first.WaitAsync(Hang.Limit));
+        Assert.Equal(30u, await second.WaitAsync(Hang.Limit));
+        Assert.Equal(30u, await third.WaitAsync(Hang.Limit));
         Assert.False(overlap);
         Assert.Equal([10u, 30u], sent.Where(s => s.Id == "a").Select(s => s.Value).ToArray());
         // Errors reach the caller and do not block the next value.
         var failing = new BrightnessQueue((_, v) => v == 1 ? throw new InvalidOperationException("Monitor lehnt DDC/CI-Helligkeitsänderung ab.") : v);
         await Assert.ThrowsAsync<InvalidOperationException>(() => failing.SetAsync("a", 1));
-        Assert.Equal(2u, await failing.SetAsync("a", 2).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(2u, await failing.SetAsync("a", 2).WaitAsync(Hang.Limit));
     }
 
     /// <summary>The OLED start waits on the thread pool: the dashboard thread is free right away, and an error still comes
@@ -139,12 +140,16 @@ public sealed class WindowsCompatibilityTests
     [Fact]
     public async Task OledStartDoesNotHoldTheCallingThread()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var start = OledSession.OpenAsync("no-such-monitor", 0x4F, false);
-        var returnedAfter = watch.ElapsedMilliseconds;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => start);
+        // The black window's thread hangs at its start: the call is back all the same, with the start still under way.
+        using var hanging = new ManualResetEventSlim();
+        var held = OledSession.StartAsync(_ => hanging.Wait());
+        var returnedWhileStarting = !held.IsCompleted;
+        hanging.Set();
+        await held.WaitAsync(Hang.Limit);
+        Assert.True(returnedWhileStarting, "the call waited for the start");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => OledSession.OpenAsync("no-such-monitor", 0x4F, false));
         Assert.Contains("Monitor ist nicht angeschlossen", error.Message);
-        Assert.True(returnedAfter < 1000, $"the call blocked for {returnedAfter} ms");
     }
 
     /// <summary>After standby or a display change the cursor guard sets its mouse hook again (Windows may have removed it
@@ -301,9 +306,5 @@ public sealed class WindowsCompatibilityTests
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
 
-    internal static async Task WaitForAsync(Func<bool> condition)
-    {
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (!condition()) { Assert.True(DateTime.UtcNow < until, "condition not reached"); await Task.Delay(10); }
-    }
+    internal static Task WaitForAsync(Func<bool> condition) => Hang.Until(condition);
 }

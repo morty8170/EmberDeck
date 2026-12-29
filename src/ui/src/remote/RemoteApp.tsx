@@ -41,6 +41,8 @@ import { layoutOrientation, turnTo, useAppOrientation, useScreenShape } from "./
 import { RemoteGate } from "./RemoteWidgets";
 import { renewal, useRoadReady } from "./road";
 import { RotateHint } from "./RotateHint";
+import { filesInHand } from "./send/sendLine";
+import { SendHost } from "./SendEntry";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
 
@@ -136,6 +138,13 @@ function useStandbySettings(ready: boolean, current: StandbySettings | undefined
   return ready ? cleanStandby(current) : stored;
 }
 
+/** "Neu verbinden": a reload, but the link alone on the road (the page's own address does not answer there) and while files for
+ * the PC are waiting (they would be gone with the page). */
+export function connectAgain(link: Pick<RemoteLink, "get" | "reconnect">, reload = () => location.reload()) {
+  if (link.reconnect && (link.get().road || filesInHand())) link.reconnect();
+  else reload();
+}
+
 function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
   const state = useLinkState();
   const profile = useProfile();
@@ -148,8 +157,7 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
   useRoadReady();
   const renew = useCallback(() => renewal(link, () => pageAnswers()), [link]);
-  // "Neu verbinden": a reload, but on the road the link alone (the page's own address does not answer there).
-  const again = useCallback(() => { if (link.get().road && link.reconnect) link.reconnect(); else location.reload(); }, [link]);
+  const again = useCallback(() => connectAgain(link), [link]);
   const retry = useCallback(() => link.reconnect?.(), [link]);
   // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
   const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
@@ -160,6 +168,10 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
     setSheet(true);
   }, []);
   const closeSheet = useCallback(() => { setSheet(false); opener.current?.focus?.({ preventScroll: true }); }, []);
+  // Photos and files for the PC: from the menu, or from the sign that stays while they are on their way.
+  const [send, setSend] = useState(false);
+  const openSend = useCallback(() => { closeSheet(); setSend(true); }, [closeSheet]);
+  const closeSend = useCallback(() => setSend(false), []);
   const hold = useRimHold(openSheet);
   // A connection card covers the dashboard: nothing under it can be reached (keyboard, screen reader) meanwhile.
   const [covered, setCovered] = useState(false);
@@ -180,10 +192,10 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
       </button>}
       <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || !!turn || undefined} {...hold}>
         <App deviceForm={phone ? device.form : undefined} stage={state?.stage ?? null} sheet={(nav) => <>{phone && linkOpen && <UpdateOfferCard />}{sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
-          onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />}</>} />
+          onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} onSend={phone ? openSend : undefined} />}{phone && <SendHost open={send} onOpen={openSend} onClose={closeSend} />}</>} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
-      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} reload={again} renew={renew} onRetry={retry} />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet || send} onCover={setCovered} ready={ready} reload={again} renew={renew} onRetry={retry} />}
       {phone && <AppUpdateNotice shipped={state?.appShipped} auto={state?.appAutoUpdate} />}
       {phone && linkOpen && state?.paired && state.appShipped && androidBrowser(device) && <AndroidAppNote />}
     </Standby>

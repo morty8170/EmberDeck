@@ -90,12 +90,20 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,171,786, CSS 727,476). JS +1,000 (0.36: the deck's message about a capture that went wrong hangs in App.tsx, 400 bytes a phone never uses, on top of the
- * reworked mixer; measured 2,175,266), and +1,000 (0.36: the host's sentences about clips and one more action of a button; measured
- * 2,176,218). JS +19,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state
- * and word of the PC's keys, captureKeys.ts, captureWords.ts and captureWhy.ts, with their English texts, so both say the same; what
- * only the PC shows of captures stays out, notOnPhoneParts and en-capture-pc.ts; measured 2,195,468). */
-export const remoteBudget = { js: 2_196_500, css: 729_000 };
+ * states; measured JS 2,171,786, CSS 727,476).
+ * JS +25,500 and CSS +8,000 (0.36, photos and files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
+ * ahead for the road, but is counted here like every part a phone loads; the start itself grew by 4.7 kB and 0.9 kB for the
+ * menu row and what the transport tells apart; measured alone JS 2,170,829, CSS 728,297). JS +2,500 (0.36, the menu's way to the
+ * phone's notifications in the Android app, remote/NoticeEntry.tsx with its texts; measured on top of
+ * all above JS 2,198,825, CSS 734,950). JS +5,000 (0.36, files that are waiting are never lost without a word: what is kept for a
+ * page that is loaded anew, what has arrived is recognised, names shortened by measuring; measured JS 2,203,794).
+ * JS +4,500 (0.36, all of these merged with the mixer's words before the first audio state; measured JS 2,206,437).
+ * JS +3,000 (0.36, "Vom Handy" on the PC merged on top: its card, sheet, message and settings never load on a phone; what does is
+ * its option in the shared settings, its place in the search and a banner that leaves a text as it is; measured JS 2,211,064,
+ * CSS 728,468). JS +20,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and
+ * word of the PC's keys, captureKeys.ts, captureWords.ts and captureWhy.ts, with their English texts, so both say the same; what only
+ * the PC shows of captures stays out, notOnPhoneParts and en-capture-pc.ts; measured JS 2,231,969, CSS 728,468). */
+export const remoteBudget = { js: 2_233_500, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -131,6 +139,9 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
   { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
+  { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
+  { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
+  { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
   { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },

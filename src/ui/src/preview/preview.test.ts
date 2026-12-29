@@ -48,6 +48,8 @@ const snapshot = (): Snapshot => ({
   security: {} as Snapshot["security"],
   update: {} as Snapshot["update"],
   haCheck: ["x"],
+  phone: { way: "ready", locked: false, count: 1, items: [{ id: "n1", app: "Chat", kind: "message", title: "Familie", text: "Essen um sieben?", at: "2026-12-28T17:10:00Z", read: false, alert: 1 }] },
+  files: { way: "ready", folder: "fine", running: [], list: [], count: 0, photos: 0, videos: 0, more: false },
 });
 
 function setUp(options: { scopes?: PreviewConfig["scopes"]; rights?: PreviewConfig["rights"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
@@ -141,7 +143,7 @@ describe("preview frame between panel and phone page", () => {
     expect(result.snapshot.time).toBe("09:00");
     expect(result.snapshot.sensors).toHaveLength(1);
     expect(result.snapshot.media).toEqual({ title: "Testlied" });
-    for (const key of ["activity", "security", "update", "monitors", "oledActive", "dashboardDeviceName", "haCheck"]) expect(result.snapshot).not.toHaveProperty(key);
+    for (const key of ["activity", "security", "update", "monitors", "oledActive", "dashboardDeviceName", "haCheck", "phone", "files"]) expect(result.snapshot).not.toHaveProperty(key);
     expect(call).not.toHaveBeenCalled();
 
     // Read commands go to the host through the panel; the leases with the preview's own holder.

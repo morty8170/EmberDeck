@@ -273,9 +273,7 @@ public sealed class SetupConsentTests : IDisposable
     {
         using var log = new SetupLog(Folder("logs"));
         var stalled = new BodyStream(System.Text.Encoding.UTF8.GetBytes("{\"at\":\"2026-12-18T09:55:00Z\",\"live\":"), stall: true);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(await CommunityStats.FetchAsync(new Uri(CommunityStats.Url), () => Now, CancellationToken.None, new StreamAnswer(stalled), log, TimeSpan.FromMilliseconds(300)));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+        Assert.Null(await CommunityStats.FetchAsync(new Uri(CommunityStats.Url), () => Now, CancellationToken.None, new StreamAnswer(stalled), log, TimeSpan.FromMilliseconds(300)).WaitAsync(Hang.Limit));
     }
 
     [Fact]

@@ -298,7 +298,7 @@ public sealed class AndroidAppTests : IDisposable
         Assert.Equal(AndroidAppStates.Current, Assert.Single(bridge.Status.Devices).App!.State);
         var start = string.Join(' ', AndroidApp.RestartArgs("TEST0001"));
         Assert.Equal("-s TEST0001 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n io.github.morty8170.emberdeck/.MainActivity", start);
-        for (var i = 0; i < 100 && adb.Count(c => c == start) == 0; i++) await Task.Delay(10);
+        await Hang.Until(() => adb.Count(c => c == start) != 0, "the app starts again");
         Assert.Equal(1, adb.Count(c => c == start));
         Assert.True(adb.Taken().FindIndex(IsInstall) < adb.Taken().IndexOf(start));
         Assert.DoesNotContain(adb.Taken(), c => c.Contains("--es", StringComparison.Ordinal));
@@ -730,8 +730,8 @@ public sealed class AndroidAppTests : IDisposable
         var bridge = new AdbBridge(new AdbLocator(new FakeEnv()), null, Port, hang, () => _now, new AndroidAppSupport(Apk(versionCode: 3)));
         await bridge.PollAsync();
         Assert.Equal(AndroidAppStates.Installing, Assert.Single(bridge.Status.Devices).App!.State);
-        await bridge.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        await bridge.App!.Idle().WaitAsync(TimeSpan.FromSeconds(5));
+        await bridge.StopAsync().WaitAsync(Hang.Limit);
+        await bridge.App!.Idle().WaitAsync(Hang.Limit);
         Assert.Empty(bridge.Status.Devices);
         // Not a failure of this version: when the device is there again, it is updated again.
         Volatile.Write(ref hold, false);

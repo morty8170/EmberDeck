@@ -359,7 +359,7 @@ public sealed class UsageModeTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        Assert.True(thread.Join(Hang.Limit));
         if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
     }
     /// <summary>On top without ever taking the focus. From a program in the background Windows refuses to put a window on top

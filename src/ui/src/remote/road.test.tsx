@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { keepRoute, keptRoute, pageAtHome, policyAllows, PRELOAD_AFTER_MS, refreshStart, renewal, roadSockets, START_FILES, useRoadReady } from "./road";
+import { setSendLine } from "./send/sendLine";
 import type { SocketLike } from "./socketTransport";
 import { RemoteLinkContext } from "./useLink";
 
@@ -124,6 +125,17 @@ describe("while the PC is near", () => {
     // Another address of the PC is worth another try.
     await set({ vpn: { origin: VPN, named: NAMED } });
     expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not load the page anew while files for the PC are waiting: they would be lost; it does at the next chance", async () => {
+    allows.mockResolvedValue(false);
+    setSendLine("1 von 3 gesendet", true);
+    await show();
+    expect(reload).not.toHaveBeenCalled();
+    setSendLine(null, false);
+    await set({ state: "closed" });
+    await set({ state: "open" });
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it("asks once per route, about each of its addresses", async () => {

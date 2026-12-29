@@ -79,6 +79,38 @@ public sealed class RemoteUploadNameTests
         }
     }
 
+    /// <summary>An AI agent that is sent into the folder later would take these for its instructions or settings: whatever a phone
+    /// sends keeps another name. The one list stands in <see cref="RemoteUploadName.ForAgents"/>.</summary>
+    [Fact]
+    public void What_an_ai_agent_reads_by_name_is_defused()
+    {
+        const string names = "AGENTS.md AGENTS.override.md CLAUDE.md CLAUDE.local.md .mcp.json .git .env .env.local .env.development .env.production .env.test bunfig.toml";
+        Assert.Equal(names.Split(' ').Order(StringComparer.Ordinal), RemoteUploadName.ForAgents.Order(StringComparer.Ordinal));
+        foreach (var name in RemoteUploadName.ForAgents)
+        {
+            Assert.Equal(name + ".download", RemoteUploadName.Clean(name, null));
+            Assert.Equal(name.ToUpperInvariant() + ".download", RemoteUploadName.Clean(name.ToUpperInvariant(), "text/markdown"));
+            Assert.Equal(name.ToLowerInvariant() + ".download", RemoteUploadName.Clean("a\\b/" + name.ToLowerInvariant() + " . ", null));
+            // Only the final name counts, so nothing unseen in it hides one, and a taken name never leads back to it.
+            Assert.Equal(name + ".download", RemoteUploadName.Clean(name.Insert(2, "\u200B"), null));
+            Assert.Equal([name + ".download", name + " (2).download"], RemoteUploadName.Candidates(RemoteUploadName.Clean(name, null)).Take(2));
+        }
+    }
+
+    /// <summary>A name that only resembles one, and every other Markdown file, stays as it is.</summary>
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("Notizen.md")]
+    [InlineData("AGENTS (2).md")]
+    [InlineData("Meine CLAUDE.md")]
+    [InlineData("CLAUDE.md.txt")]
+    [InlineData("AGENTS.markdown")]
+    [InlineData("mcp.json")]
+    [InlineData(".gitignore")]
+    [InlineData(".env.example")]
+    [InlineData(".nomedia")]
+    public void Other_names_stay(string name) => Assert.Equal(name, RemoteUploadName.Clean(name, null));
+
     /// <summary>Explorer takes a class id for a type of its own and does not show it.</summary>
     [Theory]
     [InlineData("photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", "photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}.download")]
@@ -100,6 +132,26 @@ public sealed class RemoteUploadNameTests
             Assert.Equal("Grüße.txt", clean);
             Assert.True(clean.IsNormalized(NormalizationForm.FormC));
         }
+    }
+
+    /// <summary>Thousands of accents in the wrong order take Windows time with the square of their number; 30,000 fit into one
+    /// command and took up to 743 ms, while every other device waited to begin.</summary>
+    [Fact]
+    public void Endless_accents_take_no_time_and_the_ending_stays()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 20; i++)
+        {
+            var name = RemoteUploadName.Clean("a" + string.Concat(Enumerable.Repeat("\u0301\u0316", 15_000)) + ".jpg", null);
+            Assert.EndsWith(".jpg", name, StringComparison.Ordinal);
+            Assert.InRange(name.Length, 5, RemoteUploadName.MaxLength);
+        }
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        // Only its end is looked at: the last part of a path, and never half a character.
+        Assert.Equal("a.jpg", RemoteUploadName.Clean(new string('x', 5_000) + "/a.jpg", null));
+        Assert.Equal(new string('é', RemoteUploadName.MaxLength - 4) + ".jpg", RemoteUploadName.Clean(new string('é', 5_000) + ".jpg", null));
+        Assert.DoesNotContain(RemoteUploadName.Clean(string.Concat(Enumerable.Repeat("📷", 1_000)) + ".jpg", null), c => c == '\uFFFD');
+        Assert.Equal((RemoteUploadName.MaxLength - 4) / 2, RemoteUploadName.Clean(string.Concat(Enumerable.Repeat("📷", 1_000)) + ".jpg", null).EnumerateRunes().Count(r => r.Value == 0x1F4F7));
     }
 
     [Fact]

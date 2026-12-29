@@ -17,6 +17,7 @@ import type { WidgetKind } from "../types";
 import { parts, type LevelAxis } from "./audioShape";
 import { controlModeOf, useControlStyleInfo, type CardSize } from "./direct/controlStyle";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { faint } from "./firstAudio";
 import { useTapTarget } from "./tapTarget";
 import "./audioLevel.css";
 
@@ -110,9 +111,14 @@ export function LevelSurface({ level, className, tap, children }: { level: Level
   </div>;
 }
 
-/** The value: the number, or the word "Stumm". While a finger sets it, always the number. */
-export function LevelValue({ level }: { level: Level }) {
-  return level.muted && !level.dragging ? <strong className="level-word">{t("Stumm")}</strong>
+/** The same surface before the PC has said anything about its level: faint, for nobody to touch. */
+export function WaitingSurface({ axis, className, children }: { axis: LevelAxis; className: string; children: ReactNode }) {
+  return <div className={`level ${className}`} data-axis={axis} style={faint} aria-hidden="true">{children}</div>;
+}
+
+/** The value: the number, or the word "Stumm". While a finger sets it, always the number. Without a level only its place. */
+export function LevelValue({ level }: { level?: Level }) {
+  return !level ? <strong className="level-number">{"\u00a0"}</strong> : level.muted && !level.dragging ? <strong className="level-word">{t("Stumm")}</strong>
     : <strong className="level-number" aria-hidden="true">{level.shown}<small>{percentSign()}</small></strong>;
 }
 

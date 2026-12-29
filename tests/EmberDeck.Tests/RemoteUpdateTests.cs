@@ -121,8 +121,7 @@ public sealed class RemoteUpdateTests : IDisposable
         hub.PublishState(State("""{"game":{"id":"steam:1"}}"""));
         var last = new JsonObject { ["time"] = "last", ["updateOffer"] = new JsonObject { ["version"] = "9.9.9" } };
         hub.PublishState(last);
-        var watch = Stopwatch.StartNew();
-        while (!Enumerable.Range(0, 4).All(i => Got(i).Any(f => f["data"]?["time"]?.ToString() == "last")) && watch.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(5);
+        await Hang.Until(() => Enumerable.Range(0, 4).All(i => Got(i).Any(f => f["data"]?["time"]?.ToString() == "last")), "the last update");
 
         foreach (var i in new[] { 0, 1 })
         {

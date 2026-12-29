@@ -75,6 +75,61 @@ public sealed class ForeignStepsTests : IDisposable
     }
 
     [Fact]
+    public void What_a_file_leaves_behind_is_forgotten_once_the_profile_that_took_it_over_is_saved()
+    {
+        // An own export of another PC with its keys switched on: an ordinary import keeps this PC's.
+        var file = J($$"""{"version":1,"shortcuts":[{{Page}}],"settings":{"hotkeys":{"enabled":true,"bindings":{"discordMute":"Ctrl+Alt+M"} } } }""");
+        const string mute = """{"type":"discord","target":"mute"}""";
+        var list = List();
+        var number = list.Arrived(file, []);
+        list.Kept(Profile(Page));
+        Assert.True(list.Contains(S(mute)));
+        list.Dismiss(number);
+        Assert.False(list.Contains(S(mute)));
+        // What was taken over is on the list; what the person builds afterwards is not.
+        list.Kept(Profile(Page, mute));
+        Assert.True(list.Contains(S(Page)) && List().Contains(S(Page)));
+        Assert.False(list.Contains(S(mute)) || List().Contains(S(mute)));
+    }
+
+    [Fact]
+    public void Half_a_character_stops_neither_the_import_nor_a_save()
+    {
+        // Messages and files are made whole before (JsonText); this is for what comes another way, a backup changed by hand for example.
+        // Such a step never runs, so it is known by its kind and target, like everything this version cannot read.
+        const string half = """{"type":"claude","target":"C:\\Projects\\demo","arguments":"abc \ud83d"}""", whole = """{"type":"claude","target":"C:\\Projects\\demo","arguments":"abc"}""";
+        foreach (var odd in new[] { half, """{"type":"text","target":"abc \ud83d"}""", """{"type":"url","target":"https://example.com/x","label":"\ud83d"}""", """{"kind":"url","url":"\ude00"}""" })
+        {
+            var list = List();
+            // In the file, beside a step everybody can read.
+            list.Arrived(Profile(odd, Script), []);
+            Assert.True(list.Contains(S(Script)));
+            // In the person's own profile, while a file waits.
+            list.Kept(Profile(odd, Script));
+            Assert.True(List().Contains(S(Script)));
+            list.Forget([Profile(odd, Script)]);
+            Assert.True(List().Contains(S(Script)));
+            File.Delete(Store);
+        }
+        // A later version that can read it asks.
+        Assert.True(Import(List(), Profile(half)).Contains(S(whole)));
+        Assert.Throws<InvalidDataException>(() => E(half));
+    }
+
+    [Fact]
+    public void A_field_whose_name_nobody_can_read_makes_a_file_unclear_and_never_stops_a_save()
+    {
+        const string odd = """{"type":"script","target":"C:\\Tools\\b.ps1","\ud83d":1}""";
+        var list = List();
+        Assert.Equal(ForeignSteps.Unclear, Assert.Throws<InvalidDataException>(() => list.Arrived(Profile(Script, odd), [])).Message);
+        Assert.False(list.Contains(S(Script)));
+        // Such a profile says nothing about what is the person's own, and in doubt it holds everything that waits.
+        list.Arrived(Profile(Script), [Profile(odd)]);
+        list.Kept(Profile(odd));
+        Assert.True(List().Contains(S(Script)));
+    }
+
+    [Fact]
     public void What_stands_in_the_file_as_foreign_and_as_agreed_is_foreign()
     {
         // EmberDeck never writes both; after a repair by hand or a mixed-up copy it asks once too often, not once too little.
@@ -524,7 +579,8 @@ public sealed class ForeignStepsTests : IDisposable
         Holds("RemoteHooks", "Question = entry => Steps.Question(entry),");
         Holds("ImportProfile", "return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };");
         Holds("ImportJson", "return new { file = Foreign.Arrived(widget, OwnProfiles()), data = widget };");
-        Holds("ImportTheme", "Foreign.Arrived(theme, OwnProfiles());");
+        Holds("ImportTheme", "return new { file = Foreign.Arrived(theme, OwnProfiles()), data = theme };");
+        foreach (var import in new[] { "ImportProfile", "ImportJson", "ImportTheme" }) Holds(import, "JsonText.Whole(File.ReadAllText(dialog.FileName))");
         Holds("OwnProfiles", "new ProfileReferences().Collect(_profile?.ToJsonString() ?? \"{}\")?.Profiles()");
         Holds("DismissImport", "Foreign.Dismiss(Arg.Int(args, \"file\", 0));");
         Holds("PruneUnused", "Foreign.Forget(saved.Profiles());");

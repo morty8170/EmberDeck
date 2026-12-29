@@ -172,7 +172,7 @@ public sealed partial class ClaudeAdapter
                 Changed?.Invoke();
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var closed = WaitForCloseAsync(reader, watch.Token);
-                var timeout = Task.Delay(ExternalWindow, watch.Token);
+                var timeout = Task.Delay(ExternalWindow, Time, watch.Token);
                 var first = await Task.WhenAny(delivered.Task, closed, timeout, asked.Retracted.Task);
                 var here = false;
                 if (first != delivered.Task && Interlocked.Exchange(ref answered, 1) == 0)

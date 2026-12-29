@@ -55,7 +55,7 @@ public partial class MainWindow
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Widget|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
-        var widget = JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
+        var widget = JsonNode.Parse(JsonText.Whole(File.ReadAllText(dialog.FileName)), documentOptions: new() { MaxDepth = 16 });
         if (widget == null) return null;
         // With the file's number: the interface names it when it is done with it ("import.dismiss").
         return new { file = Foreign.Arrived(widget, OwnProfiles()), data = widget };
@@ -65,9 +65,9 @@ public partial class MainWindow
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Theme|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 200_000) throw new InvalidDataException("Theme überschreitet 200 KB.");
-        var theme = JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
-        if (theme != null) Foreign.Arrived(theme, OwnProfiles());
-        return theme;
+        var theme = JsonNode.Parse(JsonText.Whole(File.ReadAllText(dialog.FileName)), documentOptions: new() { MaxDepth = 8 });
+        if (theme == null) return null;
+        return new { file = Foreign.Arrived(theme, OwnProfiles()), data = theme };
     }
     private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
     /// <summary>"Diagnosebericht speichern": the quick report of "Problem melden" (no area, no texts; redacted, see
@@ -96,7 +96,7 @@ public partial class MainWindow
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
-        var profile = ProfileStore.Validate(File.ReadAllText(dialog.FileName));
+        var profile = ProfileStore.Validate(JsonText.Whole(File.ReadAllText(dialog.FileName)));
         return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };
     }
     private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }

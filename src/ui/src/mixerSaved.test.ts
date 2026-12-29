@@ -23,6 +23,12 @@ describe("a mixer card saved before 0.36", () => {
     expect(load({ mixerPinned: ["Backup", "steam", "Discord ", "wallpaper64"] }).configs).toEqual(both({ mixerPinned: ["Backup", "wallpaper64"] }));
     expect(load({ mixerPinned: ["steam"], mixerHidden: ["Spotify"] }).configs).toEqual(both({ mixerHidden: ["Spotify"] }));
   });
+  it("also on a page a device layout still holds while it shows the Start dashboard", () => {
+    const old: Profile = defaultProfile(), card = { ...newWidget("mixer", 0, 0), id: "rest", w: 8, h: 6, config: { mixerPinned: ["Discord", "Backup"] } };
+    old.settings.schema = 12;
+    old.deviceLayouts = [{ ...newDeviceLayout("phone", "Demo"), mode: "auto", pages: [{ id: "d1", name: "Alt", fine: true, widgets: [card] }] }];
+    expect(loadSavedProfile(JSON.parse(JSON.stringify(old))).deviceLayouts![0].pages![0].widgets[0].config).toEqual({ mixerPinned: ["Backup"] });
+  });
   it("keeps every pin with all apps, and what is hidden", () => {
     const config: WidgetConfig = { mixerMode: "all", mixerPinned: ["steam"], mixerHidden: ["msedge"] };
     expect(load(config).configs).toEqual(both(config));

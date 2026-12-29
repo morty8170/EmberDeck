@@ -133,6 +133,19 @@ export const sensorGaming: Record<string, number> = {
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
+/** What came from the demo's phone: two notifications and three photos (drawn by EmberDeck). A picture's id is its cover's; the shim
+ * hands it to the page in place of the host. */
+export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files">> => {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return {
+    phone: { way: "ready", locked: false, count: 2, items: [
+      { id: "phone:1", app: "Chat", kind: "message", title: de ? "Familie" : "Family", text: de ? "Essen um sieben?" : "Dinner at seven?", at: at(0), read: false, alert: 0 },
+      { id: "phone:2", app: de ? "Paketdienst" : "Parcel service", kind: "other", title: de ? "Paketdienst" : "Parcel service", text: de ? "Dein Paket kommt heute" : "Your parcel arrives today", at: at(12), read: false, alert: 0 },
+    ] },
+    files: { way: "ready", folder: "fine", running: [], count: 3, photos: 3, videos: 0, more: false,
+      list: ["demo-lantern", "demo-tide", "demo-orchard"].map((id, i) => ({ id, name: `IMG_20${41 - i}.jpg`, kind: "photo" as const, size: 2_400_000, at: at(i + 3), picture: true })) },
+  };
+};
 /** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
 export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
   { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
@@ -181,6 +194,7 @@ export function demoSnapshot(gaming = false): Snapshot {
       { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
     ],
     dashboardDeviceName: "\\\\.\\DISPLAY2",
+    ...demoPhone(),
     hdr: demoHdr(),
     haStatus: "Verbunden",
     haControls: [

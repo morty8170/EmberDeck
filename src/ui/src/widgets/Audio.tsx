@@ -14,8 +14,9 @@ import { percentSign, t } from "../i18n";
 import { percent } from "../numberFormat";
 import { MixerCard } from "./audioDirectParts";
 import { Empty } from "./Basics";
+import { faint, noAudioYet, useFirstAudio } from "./firstAudio";
 import { MixerAppsPanel } from "./mixerAppsParts";
-import { microphoneChannel, outputChannel, programChannel, setMore, useChannel, useMixer, useSeats, useWholeMixer, type MixChannel } from "./mixerChannels";
+import { microphoneChannel, outputChannel, programChannel, setMore, useChannel, useMixer, useSeats, useWholeMixer, waitingChannels, type MixChannel } from "./mixerChannels";
 import { ProgramSign } from "./ProgramSign";
 import { useTapTarget } from "./tapTarget";
 
@@ -154,12 +155,24 @@ function MixStrip({ channel, em, room, lines }: StripProps) {
     </div>
   );
 }
+/** The seat of the output or the microphone before the PC has said anything about it: its empty track and its name exactly
+ * where they will be, without a number. */
+function WaitingStrip({ channel, em }: StripProps) {
+  const Icon = channel.kind === "input" ? Mic : Volume2;
+  return <div className={`mix-strip kind-${channel.kind}`} style={faint} aria-hidden="true">
+    <div className="fader"><output style={{ visibility: "hidden" }}>{"\u00a0"}</output><div className="fader-hit"><div className="fader-track" /></div></div>
+    <button className="icon-button mix-mute" disabled><Icon size={22} /></button>
+    <StripName channel={channel} em={em} />
+  </div>;
+}
 /** How wide a name is, in the interface's own letters; `shown`: they are known once the mixer stands on the page. */
 function useNameWidth(shown = true) {
   const { fontFamily } = useProfile().settings;
   return useMemo(() => { void [fontFamily, shown]; return emWidth(600, 16); }, [fontFamily, shown]);
 }
 const NoOutput = ({ error }: { error?: string }) => <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={error || t("Kein aktives Ausgabegerät.")} />;
+/** The sentence before the first state: in the free places, on the smallest card on all of it, and never higher than the card. */
+const sentence = (gridColumn: string): CSSProperties => ({ gridColumn, fontSize: "max(12px,min(16px * var(--card-text),20cqh,8.5cqw))", lineHeight: 1.25 });
 
 interface MixerProps {
   widget: Widget;
@@ -177,12 +190,12 @@ const LYING = 280, LYING_FROM = 180;
  * until it leaves (mixer.ts). What has no room is counted in the title line (MixerHead.tsx), which opens the large mixer. */
 function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
   const choice = choiceOf(widget.config), titled = !untitled && !widget.config.hideTitle;
-  const { devices, output, mic, audioError, told, apps, touch, resting } = useMixer(choice);
+  const { devices, output, mic, audioError, apps, touch, resting } = useMixer(choice), wait = useFirstAudio(), [outputSeat, micSeat] = waitingChannels();
   const board = useRef<HTMLDivElement>(null), strips = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<{ capacity: number; width: number; height: number; gap: number } | null>(null);
   const em = useNameWidth(room !== null);
   // Larger text needs wider strips; the card does not change its size then, so nothing else would measure again.
-  const fontScale = useProfile().settings.fontScale;
+  const fontScale = useProfile().settings.fontScale, stands = output?.id ?? wait;
   useLayoutEffect(() => {
     const el = strips.current;
     if (!el) return;
@@ -193,30 +206,32 @@ function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
     measure();
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
-  }, [output?.id, fontScale]);
+  }, [stands, fontScale]);
   // Not measured yet (before the first frame): the smallest card.
-  const capacity = room?.capacity ?? 2, hasMic = !!mic;
-  const seats = useSeats(widget.id, room && `${capacity} ${titled}`, resting, (before) => card(apps, choice, capacity, hasMic, titled, before).seats, true);
+  const capacity = room?.capacity ?? 2, hasMic = !!mic || !!wait;
+  // Nobody sits before the first state, so the places from before are not forgotten.
+  const seats = useSeats(widget.id, room && !wait ? `${capacity} ${titled}` : null, resting, (before) => card(apps, choice, capacity, hasMic, titled, before).seats, true);
   const { slots, more, mic: micShown } = card(apps, choice, capacity, hasMic, titled, seats), strip = !titled && more > 0;
   const count = output && titled ? more : 0;
   // Only the card on its page has the title line that Grid draws; a preview of it elsewhere has not.
   useLayoutEffect(() => { if (board.current?.closest(".grid-stack-item")) setMore(widget.id, count); });
   useEffect(() => () => setMore(widget.id, 0), [widget.id]);
-  // Before the PC's first word about its audio the card is empty: nothing is wrong yet.
-  if (!output) return told && <NoOutput error={audioError} />;
+  if (!output && !wait) return <NoOutput error={audioError} />;
   const inner = slots - 1 - (micShown ? 1 : 0) - (strip ? 1 : 0), quiet = !apps.length && inner >= 2;
   const each = room ? (room.width - room.gap * (slots - 1)) / slots : 0, lying = !!room && room.height >= 96 && room.height < 205 && each >= LYING_FROM;
   // What the line under the output has: its strip (as wide as --most lets it be) without the padding, on a lying one without the fader, too.
   const most = room && (lying ? LYING : Math.min(142, Math.max(88, .46 * room.height, .16 * room.width))), line = most ? Math.min(each, most) - (lying ? 106 : 12) : undefined;
   return <div ref={board} className="mixer-board fit" data-lying={lying || undefined} {...touch.on}>
     <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips} style={{ "--slots": slots } as CSSProperties}>
-      <MixStrip channel={outputChannel(output, devices)} em={em} room={line} />
-      {quiet ? <p className="mix-quiet" style={{ gridColumn: `2 / span ${inner}` }}>{t("Gerade spielt keine App.")}</p>
+      {/* Before the PC's first word about its sound: the seats that will be there, then a sentence where there is room for it. */}
+      {!output ? (inner >= 2 || wait === "quiet") && <WaitingStrip channel={outputSeat} em={em} /> : <MixStrip channel={outputChannel(output, devices)} em={em} room={line} />}
+      {!output ? <p className="mix-quiet" role="status" style={sentence(inner >= 2 ? `2 / span ${inner}` : wait === "late" ? "1 / -1" : "2")}>{wait === "late" && noAudioYet()}</p>
+        : quiet ? <p className="mix-quiet" style={{ gridColumn: `2 / span ${inner}` }}>{t("Gerade spielt keine App.")}</p>
         : Array.from({ length: inner }, (_, i) => {
           const p = apps.find((app) => app.key === seats[i]);
           return p ? <MixStrip key={p.key} channel={programChannel(p, touch, output.id)} em={em} /> : <span key={`free-${i}`} className="mix-free" aria-hidden="true" />;
         })}
-      {micShown && <MixStrip channel={microphoneChannel(mic!)} em={em} />}
+      {micShown && (mic ? <MixStrip channel={microphoneChannel(mic)} em={em} /> : <WaitingStrip channel={micSeat} em={em} />)}
       {strip && <button className="mix-more" onClick={() => onOpen?.()} aria-label={t("{count} weitere im Mixer öffnen", { count: more })}>
         <Plus size={20} /><strong>{more}</strong><small>{t("Mixer")}</small></button>}
     </div>
@@ -227,7 +242,7 @@ function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
  * Wichtiges"), scrolling sideways; below it all apps on a tap, the way to the list of programs, the devices and profiles. */
 export function LargeMixer({ selection }: { selection?: Widget }) {
   const { run } = useDeckActions(), [choosing, setChoosing] = useState(false), root = useRef<HTMLDivElement>(null), em = useNameWidth();
-  const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection), { fontScale } = useProfile().settings;
+  const { devices, output, mic, audioError, told, seated, touch, everything, toggle } = useWholeMixer(selection), { fontScale } = useProfile().settings;
   // How wide a strip is (widgetLayout.css, "The large mixer"), for the line under a name.
   const strips = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), count = 1 + seated.length + (mic ? 1 : 0);
   useLayoutEffect(() => {
@@ -238,7 +253,7 @@ export function LargeMixer({ selection }: { selection?: Widget }) {
     return () => observer.disconnect();
   }, [output?.id]);
   const line = { em, lines: 2, room: width ? Math.max(Math.min(132, Math.max(98, 84 * fontScale)), Math.min(146, (width - 10 * (count - 1)) / count)) - 16 : undefined };
-  if (!output) return <NoOutput error={audioError} />;
+  if (!output) return told ? <NoOutput error={audioError} /> : <Empty icon={Volume2} title={noAudioYet()} />;
   return <div className="mixer-board large" ref={root} {...touch.on}>
     <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips}>
       <MixStrip channel={outputChannel(output, devices)} {...line} />

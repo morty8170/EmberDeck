@@ -186,6 +186,7 @@ export const settingIndex: SettingEntry[] = [
   { widget: "news", label: msg("Nur Ungelesenes"), words: "News Feed RSS Nachrichten" },
   { widget: "markets", label: msg("Zeitraum des Verlaufs"), words: "Kurse Aktien Krypto Währung Kurswarnung currency price alert" },
   { widget: "friends", label: msg("Zeigen"), words: "Steam Freunde online im Spiel" },
+  { widget: "phone", label: msg("Ordner für Empfangenes"), words: "Handy iPhone Android Fotos Bilder Dateien empfangen Downloads Zielordner phone photos files received folder" },
   { widget: "notes", label: msg("Linien wie auf Papier"), words: "Notizen Schrift Papier" },
   { widget: "checklist", label: msg("Erledigte Aufgaben anzeigen"), words: "Checkliste Aufgaben Fortschritt" },
 ];

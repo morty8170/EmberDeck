@@ -3,8 +3,8 @@
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { isCaptureKey } from "./capture/captureGrammar";
-import { allPages } from "./deviceLayouts";
-import { sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
+import { storedPages } from "./deviceLayouts";
+import { sourceNames, type Action, type Block, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { msg, t } from "./i18n";
 import { shareableUrl } from "./widgetShare";
 import { stepProblem } from "./actions/stepCheck";
@@ -45,8 +45,11 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
 /** Leaves the fields this version knows. Whether a further one of a later version is personal is not known here, so it stays
  * behind, on a known kind as on an unknown one (newer.ts). A new field that may be shared belongs into these lists. */
 const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
-const customKeys = ["layout", "columns", "blocks"], ruleKeys = ["op", "value", "color", "hide"];
-const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
+/** Every field of a type, whether it may be shared: the compiler asks for a new one here, so none is left out by forgetting it. */
+const shared = <T,>(fields: Record<keyof Required<T>, boolean>) => Object.entries(fields).filter(([, may]) => may).map(([field]) => field);
+const customKeys = shared<CustomWidget>({ layout: true, columns: true, blocks: true }), ruleKeys = shared<Rule>({ op: true, value: true, color: true, hide: true });
+const blockKeys = shared<Block>({ id: true, type: true, label: true, text: true, source: true, unit: true, decimals: true, min: true, max: true, size: true, color: true, image: true, sign: true, word: true, action: true,
+  longAction: true, rules: true });
 /** What each kind has beside its kind; every source not named here has a field. */
 const actionKeys: Record<Action["kind"], string> = { deck: "action", power: "action", shortcut: "id", ha: "entity", url: "url", audio: "profile" };
 const sourceKeys: Partial<Record<DataSource["kind"], readonly string[]>> = { sensor: ["id"], ha: ["entity"], formula: ["expr", "vars"] };
@@ -155,8 +158,8 @@ export function shareableProfile(profile: Profile): Profile {
     if (audio.input) audio.input = sharedDevice("Capture");
     for (const device of audio.devices ?? []) Object.assign(device, sharedDevice(device.flow));
   }
-  // Device layouts (phone, tablet) travel along; the widgets on their own pages are cleaned like the panel's.
-  for (const page of allPages(p))
+  // Device layouts (phone, tablet) travel along; the widgets on their pages, shown or not, are cleaned like the panel's.
+  for (const page of storedPages(p))
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;

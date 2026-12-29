@@ -15,6 +15,7 @@ import { fakeDeck } from "./test/fakeDeck";
 import { asRole } from "./test/roles";
 import type { HostRole } from "./transport";
 import type { WidgetConfig } from "./types";
+import { StandbyBackdrop } from "./standby/StandbyBackdrop";
 import { WidgetContent } from "./widgets";
 
 const source: WidgetConfig = { photoSource: { id: "p1", name: "Urlaub", kind: "folder" }, photoOrder: "name" };
@@ -80,6 +81,54 @@ describe("the picture frame without a picture", () => {
     await settle();
     expect(reads()).toBe(before + 1);
     expect(image()).not.toBeNull();
+  });
+});
+
+describe("a picture that does not load", () => {
+  const many = (names: string[]) => ({ ...listing, items: names.map((name, i) => ({ url: `https://photos.emberdeck.local/${name}.png`, name, date: i })) });
+  const image = () => document.querySelector<HTMLImageElement>(".photo-layer.entering");
+  const fail = async () => { await act(async () => { image()!.dispatchEvent(new Event("error")); }); await settle(); };
+  it.each(["remote", "panel"] as const)("is skipped, and one that loads counts the others anew (%s)", async (role) => {
+    await show(source, many(["a", "b", "c"]), role);
+    expect(image()!.alt).toBe("a");
+    await fail();
+    expect(image()!.alt).toBe("b");
+    await act(async () => { image()!.dispatchEvent(new Event("load")); });
+    await fail();
+    expect(image()!.alt).toBe("c");
+  });
+  // The PC leaves out what it refused (PhotoService.List): what a phone sent must not stop the person's own pictures.
+  it.each(["remote", "panel"] as const)("does not stop the show when the PC has refused five in a row (%s)", async (role) => {
+    // The newest first: the pictures that stay are the first ones of the PC's list before and after.
+    await show({ ...source, photoOrder: "date" }, many(["1", "2", "3", "4", "5", "6", "7"]), role);
+    for (let i = 0; i < 4; i++) await fail();
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "photos.list" ? many(["1", "2"]) : undefined));
+    await fail();
+    expect(["1", "2"]).toContain(image()?.alt);
+  });
+  it("nor the photos behind the Standby", async () => {
+    asRole("panel");
+    fakeDeck.reset({ profile: defaultProfile() });
+    let offered = many(["1", "2", "3", "4", "5", "6"]);
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "photos.list" ? offered : undefined));
+    await render(<StandbyBackdrop look={{ template: "photoFrame", background: "photo", photoSource: { id: "p1", name: "Urlaub", kind: "folder" }, photoSeconds: 30, cover: false, drift: false }} reducedTransparency={false} />);
+    await settle();
+    const behind = () => document.querySelector<HTMLImageElement>(".standby-photo.current");
+    const first = behind()!.getAttribute("src")!;
+    for (let i = 0; i < 5; i++) {
+      // The first one of the list stays, whatever the shuffle did.
+      if (i === 4) offered = many(["1", "2"]);
+      await act(async () => { behind()!.dispatchEvent(new Event("error")); });
+      await settle();
+    }
+    expect(first).toMatch(/^https:\/\/photos\.emberdeck\.local\//);
+    expect(behind()?.getAttribute("src")).toMatch(/\/[12]\.png$/);
+  });
+  it("still stops when nothing changed, as with a drive that is gone", async () => {
+    await show(source, many(["1", "2", "3", "4", "5", "6", "7"]), "panel");
+    for (let i = 0; i < 5; i++) await fail();
+    expect(image()).toBeNull();
+    expect(getByRole("button", "Neu einlesen")).toBeTruthy();
   });
 });
 

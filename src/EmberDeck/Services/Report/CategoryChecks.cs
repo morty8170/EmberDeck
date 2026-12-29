@@ -45,15 +45,16 @@ internal static partial class CategoryChecks
 
     /// <summary>Like <see cref="RunAsync(string?, JsonObject, CancellationToken)"/>, with the window's own states for
     /// the checks that need them (chosen screen, update state, GitHub requests).</summary>
-    public static async Task<JsonObject> RunAsync(string? category, JsonObject facts, CancellationToken cancel, CheckSources? sources)
+    /// <param name="time">The clock of the two limits (tests bring their own).</param>
+    public static async Task<JsonObject> RunAsync(string? category, JsonObject facts, CancellationToken cancel, CheckSources? sources, TimeProvider? time = null)
     {
         var started = Stopwatch.GetTimestamp();
         var area = ReportCategories.Known(category);
         var result = new JsonObject { ["category"] = area ?? "none" };
         try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            limit.CancelAfter(TotalLimit);
+            using var total = new CancellationTokenSource(TotalLimit, time ?? TimeProvider.System);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel, total.Token);
             // The facts are read here, on the caller's thread, before the checks run side by side.
             var cpuTemperature = ReportFacts.Str(facts, "sensors.cpuTemperature");
             var haStatus = ReportFacts.Str(facts, "integrations.homeAssistant");
@@ -68,7 +69,7 @@ internal static partial class CategoryChecks
             var rateKnown = sources?.GitHubRate != null;
 
             var checks = new List<(string Name, Task<JsonNode> Run)>();
-            void Add(string name, Func<JsonObject> work) => checks.Add((name, Bounded(work, limit.Token)));
+            void Add(string name, Func<JsonObject> work) => checks.Add((name, Bounded(work, limit.Token, time)));
             Add("system", SystemCheck);
             Add("webview", () => WebViewCheck(webview));
             if (Wants(area, "display")) Add("display", () => Display(MonitorService.Read(), displayId, AppInfo.Touch));
@@ -87,9 +88,9 @@ internal static partial class CategoryChecks
 
     /// <summary>One check on the thread pool with its own time limit; failure, time-out or cancellation give "unknown".
     /// A check that hangs (a drive that does not answer) is left behind, never waited for.</summary>
-    internal static async Task<JsonNode> Bounded(Func<JsonObject> work, CancellationToken cancel)
+    internal static async Task<JsonNode> Bounded(Func<JsonObject> work, CancellationToken cancel, TimeProvider? time = null)
     {
-        try { return await Task.Run(work, CancellationToken.None).WaitAsync(CheckLimit, cancel).ConfigureAwait(false); }
+        try { return await Task.Run(work, CancellationToken.None).WaitAsync(CheckLimit, time ?? TimeProvider.System, cancel).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Unknown; }
     }
 

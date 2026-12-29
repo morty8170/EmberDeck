@@ -85,7 +85,7 @@ final class FakePc implements AutoCloseable {
     final Map<String, byte[]> files = new LinkedHashMap<>();
     /** What happens to the next requests, first in first out: a word for pieces ("503", "drop", "stored-drop", "write" …). */
     final List<String> pieceFaults = new ArrayList<>();
-    /** The same for commands, "files.end drop": "drop" (done, but no answer and the session ends), "429", "error", "wrong-proof", or a word of the contract. */
+    /** The same for commands, "files.end drop": "drop" (done, but no answer and the session ends), "429" and "409" (not even looked at), "error", "wrong-proof", or a word of the contract. */
     final List<String> commandFaults = new ArrayList<>();
     /** The same for a sign-in: "503" at /api/session; "4408", "4401", "4403", "4429", "bad-mac", "silent-stream" (the stream never answers) at /api/auth. */
     final List<String> signInFaults = new ArrayList<>();
@@ -396,8 +396,8 @@ final class FakePc implements AutoCloseable {
         synchronized (commands) {
             commands.add(method + (fault == null ? "" : " " + fault));
         }
-        if ("429".equals(fault)) {
-            answer(x, 429, "");
+        if ("429".equals(fault) || "409".equals(fault)) {
+            answer(x, Integer.parseInt(fault), "");
             return;
         }
         answer(x, 202, "");

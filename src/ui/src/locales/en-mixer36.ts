@@ -2,6 +2,8 @@
 // list of programs brings its own (en-mixer-apps.ts).
 export const enMixer36: Record<string, string> = {
   "Gerade spielt keine App.": "No app is playing right now.",
+  "Dein PC meldet seinen Ton noch nicht.": "Your PC has not reported its sound yet.",
+  "Noch nicht gemeldet": "Not reported yet",
   "nur {name}": "{name} only",
   "{name} öffnen, {n} weitere": "Open {name}, {n} more",
   "System\u00ADklänge": "System sounds",

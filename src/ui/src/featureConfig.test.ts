@@ -105,6 +105,8 @@ describe("new widget kinds", () => {
       ["clock", { notes: [] }],
       ["notes", { clockStyle: "analog" }],
       ["photos", { captureKeys: ["area"] }],
+      ["phone", { phoneShows: "both" as unknown as "files" }],
+      ["photos", { phoneShows: "files" }],
     ];
     for (const [kind, config] of bad) expect(validFeatureConfig(kind, config), `${kind} ${JSON.stringify(config).slice(0, 60)}`).toBe(false);
     const p = defaultProfile();

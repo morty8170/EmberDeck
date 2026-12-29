@@ -163,6 +163,7 @@ portrait changes and arranges the pages automatically again.
 | **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
 | **Notifications** | Recent notifications |
+| **From your phone** (**Vom Handy**) | What your phone sends: its notifications (EmberDeck app for Android) and photos and files. A tap on a notification shows its whole text, a tap on the photos opens their folder; nothing in it is ever opened for you. In its settings you choose which of the two it shows and the folder. Needs a [paired phone](phone-and-tablet.md) with the matching [right](phone-and-tablet.md#rights-and-privacy). It stays on the PC: no phone or tablet shows it, and while Windows is locked it shows only app names and numbers |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
 | **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
@@ -595,6 +596,9 @@ actions, optionally in groups. For safety:
   What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Buttons and long presses that lock the PC, sleep, hibernate, sign out, restart or shut down and were there before 0.36 go on
+  asking every time, as they always did. **Don't ask again** (**Nicht mehr fragen**) ends it for that button; new ones start at
+  once. A Discord button (mute, deafen) that came from a file before 0.36 counts as your own: EmberDeck cannot tell the two apart.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
   start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).

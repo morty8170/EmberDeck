@@ -134,6 +134,10 @@ export const enRemote: Record<string, string> = {
   "Im Browser fortfahren": "Continue in the browser",
   // Device sheet, keeping the screen on, standby
   "Dieses Gerät": "This device",
+  "An den PC senden": "Send to the PC",
+  "Fotos und Dateien": "Photos and files",
+  "Dateien senden geht zu Hause im WLAN.": "Sending files works at home on your Wi-Fi.",
+  "Geht, sobald der PC verbunden ist.": "Works as soon as the PC is connected.",
   "Ansicht": "View",
   "Gerät vergessen": "Forget device",
   "Die Kopplung wird auf diesem Gerät gelöscht. Am PC bleibt es in der Geräteliste, bis du es dort entfernst.": "The pairing is deleted on this device. On the PC it stays in the device list until you remove it there.",

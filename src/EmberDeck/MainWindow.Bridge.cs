@@ -118,6 +118,10 @@ public partial class MainWindow
         { "notifications.read", args => MarkNotifications(args) },
         // The list itself, for a phone's or tablet's notifications widget (reduced there per device: RemoteCommands.Data.cs).
         { "notifications.list", _ => _notifications.Read() },
+        // What came from a phone (MainWindow.Phone.cs): for the panel alone, in no device's table.
+        { "phone.delete", args => { _phoneInbox.Delete(Arg.OptStr(args, "id")); return true; } },
+        { "phone.read", _ => { _phoneInbox.MarkRead(); return true; } },
+        { "phone.folder", async args => await PhoneFolder(args) },
         { "notification.add", args => AddNotification(args) },
         { "ha.configure", async args => await ConfigureHaAsync(args) },
         { "ha.test", async _ => await _ha.TestAsync() },

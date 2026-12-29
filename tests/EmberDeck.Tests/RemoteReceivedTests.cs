@@ -19,7 +19,7 @@ public sealed class RemoteReceivedTests : IDisposable
     }
 
     /// <summary>A picture whose left half is red and right half blue.</summary>
-    private static byte[] Picture(int width, int height, BitmapEncoder encoder, ushort orientation = 0)
+    internal static byte[] Picture(int width, int height, BitmapEncoder encoder, ushort orientation = 0)
     {
         var pixels = new byte[width * height * 3];
         for (var y = 0; y < height; y++)
@@ -46,14 +46,14 @@ public sealed class RemoteReceivedTests : IDisposable
         return path;
     }
 
-    private static BitmapFrame Read(byte[] jpeg)
+    internal static BitmapFrame Read(byte[] jpeg)
     {
         var decoder = BitmapDecoder.Create(new MemoryStream(jpeg), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         Assert.IsType<JpegBitmapDecoder>(decoder);
         return decoder.Frames[0];
     }
 
-    private static (byte Red, byte Blue) At(BitmapSource picture, double x, double y)
+    internal static (byte Red, byte Blue) At(BitmapSource picture, double x, double y)
     {
         var pixel = new byte[4];
         new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0).CopyPixels(new System.Windows.Int32Rect((int)(picture.PixelWidth * x), (int)(picture.PixelHeight * y), 1, 1), pixel, 4, 0);
@@ -138,7 +138,7 @@ public sealed class RemoteReceivedTests : IDisposable
         return ~crc;
     }
 
-    private static byte[] Chunk(string type, byte[] content)
+    internal static byte[] Chunk(string type, byte[] content)
     {
         var chunk = new byte[12 + content.Length];
         BinaryPrimitives.WriteInt32BigEndian(chunk, content.Length);
@@ -205,7 +205,7 @@ public sealed class RemoteReceivedTests : IDisposable
     }
 
     /// <summary>A PNG that is really there, of one colour, so small on the drive and large in memory.</summary>
-    private static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
+    internal static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
     {
         var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.BlackWhite, null, new byte[(width + 7) / 8 * height], (width + 7) / 8);
         var encoder = new PngBitmapEncoder { Interlace = interlace };
@@ -226,7 +226,7 @@ public sealed class RemoteReceivedTests : IDisposable
 
     /// <summary>A progressive JPEG, grey, without any content: a few hundred kilobytes that describe a picture of any size.</summary>
     /// <param name="steps">Further scans that say "nothing more" for one band each.</param>
-    private static byte[] Progressive(int width, int height, int steps = 0)
+    internal static byte[] Progressive(int width, int height, int steps = 0)
     {
         var bytes = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0 };
         bytes.AddRange(Enumerable.Repeat((byte)1, 64));
@@ -324,7 +324,7 @@ public sealed class RemoteReceivedTests : IDisposable
         var made = 0;
         var received = new RemoteReceived { Make = _ => { made++; return [1]; } };
         await received.AddAsync(Write("a.jpg", [1]));
-        await received.RestoreAsync(_root);
+        received.Restore(_root);
         Assert.Equal((0, "a.jpg", false), (made, received.List().Single().Name, received.List().Single().Picture));
         await received.WantAsync(true);
         Assert.True(received.List().Single().Picture);
@@ -345,9 +345,9 @@ public sealed class RemoteReceivedTests : IDisposable
         for (var i = 0; i < 40; i++) await received.AddAsync(Write($"{i:00}.jpg", [1]));
         for (var i = 0; i < 5; i++) await received.AddAsync(Write($"{i}.pdf", [1]));
         await received.WantAsync(true);
-        // Five that are no pictures, then the twelve that are shown.
+        // Five that are no pictures, then the ones that are shown.
         Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
-        Assert.Equal(["4.pdf", "39.jpg", "28.jpg"], new[] { made[0], made[5], made[^1] });
+        Assert.Equal(["4.pdf", "39.jpg", $"{40 - RemoteReceived.Pictures:00}.jpg"], new[] { made[0], made[5], made[^1] });
         Assert.Equal(RemoteReceived.Pictures, received.List().Count(f => f.Picture));
         await received.WantAsync(true);
         Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
@@ -435,14 +435,63 @@ public sealed class RemoteReceivedTests : IDisposable
         Write(".emberdeck-AAAAAAAAAAAAAAAAAAAAAA.part", picture);
         var received = await Shown();
         await received.AddAsync(Write("new.png", picture));
-        await received.RestoreAsync(_root);
+        received.Restore(_root);
+        await received.WantAsync(true);
         var names = received.List().Select(f => f.Name).ToList();
         Assert.Equal("new.png", names[0]);
-        Assert.Equal("14.png", names[1]);
+        Assert.Equal($"{RemoteReceived.Pictures + 2:00}.png", names[1]);
         Assert.Equal(names.Count, names.Distinct().Count());
         Assert.DoesNotContain("mine.png", names);
         Assert.DoesNotContain(names, name => name.EndsWith(".part", StringComparison.Ordinal));
         Assert.Equal(RemoteReceived.Pictures, received.List().Count(f => f.Picture));
-        await new RemoteReceived().RestoreAsync(Path.Combine(_root, "gibt es nicht"));
+        // All of them count, not only the ones with a picture.
+        Assert.Equal(RemoteReceived.Pictures + 4, names.Count);
+        // Nothing new: nobody is told, for whoever looks because of that would look again and again.
+        var told = 0;
+        received.Changed += () => told++;
+        Assert.True(received.Restore(_root));
+        new RemoteReceived().Restore(Path.Combine(_root, "gibt es nicht"));
+        Assert.Equal(0, told);
+    }
+
+    /// <summary>The card shows what lies in the folder in use. The one from before keeps its files; they only leave the list.</summary>
+    [Fact]
+    public async Task Another_folder_takes_the_place_of_the_one_before()
+    {
+        var received = await Shown(_ => [1]);
+        await received.AddAsync(Write("a.jpg", [1]));
+        var other = Directory.CreateDirectory(Path.Combine(_root, "Fotos")).FullName;
+        File.WriteAllBytes(Path.Combine(other, "b.jpg"), [1]);
+        RemoteUploadDisk.Mark(Path.Combine(other, "b.jpg"));
+        received.Restore(other + "\\");
+        Assert.Equal(["b.jpg"], received.List().Select(f => f.Name));
+        Assert.True(File.Exists(Path.Combine(_root, "a.jpg")));
+        // The same folder by a link: what arrived is known by where it really lies, so nothing stands there twice.
+        var link = Path.Combine(_root, "link");
+        using (var run = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{other}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
+        {
+            run.WaitForExit();
+            Assert.Equal(0, run.ExitCode);
+        }
+        received.Restore(link);
+        Assert.Equal(["b.jpg"], received.List().Select(f => f.Name));
+    }
+
+    /// <summary>The page gets the small picture by its id, and nobody else gets anything.</summary>
+    [Fact]
+    public async Task Only_the_dashboard_gets_a_picture_and_only_by_its_id()
+    {
+        var received = await Shown(_ => [7, 8, 9]);
+        await received.AddAsync(Write("a.jpg", [1]));
+        var file = Assert.Single(received.List());
+        var pictures = new RemoteReceivedPictures(received);
+        static string At(string id) => $"https://{RemoteReceivedPictures.Host}/{id}";
+        const string deck = "https://emberdeck.local/";
+        Assert.Equal([7, 8, 9], pictures.Serve(At(file.Id), deck));
+        foreach (var referrer in new[] { null, "", "https://wallpaper.emberdeck.local/1/index.html", "https://emberdeck.local.example.com/", "http://emberdeck.local/" }) Assert.Null(pictures.Serve(At(file.Id), referrer));
+        foreach (var id in new[] { "", "a.jpg", "x/a.jpg", file.Id + "/", file.Id + "x", _root }) Assert.Null(pictures.Serve(At(id), deck));
+        Assert.Null(pictures.Serve($"https://cover.emberdeck.local/{file.Id}", deck));
+        // The page may load it: its policy names the host.
+        Assert.Contains($"https://{RemoteReceivedPictures.Host}", Repository.Read("src/ui/index.html"), StringComparison.Ordinal);
     }
 }

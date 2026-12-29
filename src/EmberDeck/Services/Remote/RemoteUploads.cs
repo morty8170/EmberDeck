@@ -5,13 +5,13 @@ using System.Security.Cryptography;
 namespace EmberDeck.Services.Remote;
 
 /// <summary>Whether a device has the right "Dateien an den PC senden". One place, so nothing else needs to know how the right
-/// is kept. It says no until <c>RemoteDevice.Files</c> exists (0.36 base lane); from then on it is that flag.</summary>
+/// is kept.</summary>
 internal static class RemoteFilesRight
 {
     public static bool Of(RemoteDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return false;
+        return device.Files;
     }
 }
 
@@ -83,6 +83,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<RemoteDevice, bool> Right { get; init; } = RemoteFilesRight.Of;
     /// <summary>Free bytes in a folder (tests: a drive of any size).</summary>
     public Func<string, long?> Free { get; init; } = RemoteUploadDisk.Free;
+    /// <summary>Everything written so far goes to the drive itself, not only to Windows.</summary>
+    public Action<FileStream> Flush { get; init; } = file => file.Flush(true);
     /// <summary>Marks a finished file as coming from outside, before it gets its name.</summary>
     public Action<string> Mark { get; init; } = RemoteUploadDisk.Mark;
     /// <summary>How long a complete file waits for another program that is in the way (of the file, or of the saved profile the
@@ -92,8 +94,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<long> Clock { get; init; } = () => Environment.TickCount64;
     /// <summary>Takes a line of the log: area and text, fixed words only.</summary>
     public Action<string, string> Write { get; init; } = Log.Info;
-    /// <summary>A file is complete under its final path (thread pool).</summary>
-    public Action<string> Saved { get; init; } = _ => { };
+    /// <summary>A file is complete (thread pool): its final path, and the id the PC's card knows it by (<see cref="Arriving"/>).</summary>
+    public Action<string, string> Saved { get; init; } = (_, _) => { };
     /// <summary>Something under way began, went on (at most twice a second) or ended. Any thread.</summary>
     public event Action? Changed;
 
@@ -120,6 +122,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         public long Size { get; } = size;
         public string Name { get; } = name;
         public RemoteFolderFacts Folder { get; } = folder;
+        /// <summary>What the PC's own card calls it, on its way and afterwards. The device never hears it.</summary>
+        public string Card { get; } = RemoteCrypto.B64Url(RemoteCrypto.Random(12));
         public string Unfinished { get; } = Path.Combine(folder.Path, RemoteUploadName.UnfinishedPrefix + id + UnfinishedEnding);
 
         /// <summary>One command or piece at a time; everything below changes only while it is held.</summary>
@@ -133,6 +137,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         /// <summary>The finished file's name and checksum.</summary>
         public string? SavedAs { get; set; }
         public string? Sha256 { get; set; }
+        /// <summary>Complete, and <see cref="RemoteUploads.Saved"/> knows it.</summary>
+        public bool Handed { get => _handed; set => _handed = value; }
+        private volatile bool _handed;
+        /// <summary>The card has it in its list (<see cref="Settle"/>).</summary>
+        public bool Settled { get => _settled; set => _settled = value; }
+        private volatile bool _settled;
 
         // Also read without the turn.
         public UploadState State { get => _state; set => _state = value; }
@@ -246,10 +256,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (ask.Size > RemoteUploadKey.MaxFileSize) return Refused(session, "size");
         await SweepAsync().ConfigureAwait(false);
         var device = session.Device.Id;
+        // Everything that takes time comes before the lock all devices share.
+        var name = RemoteUploadName.Clean(ask.Name, ask.Type);
         while (true)
         {
-            // Both before the lock all devices share: an upload that is just getting its name keeps its turn for a while, and
-            // the rules may take a moment to read.
+            // These two as well: an upload that is just getting its name keeps its turn for a while, and the rules may take a moment
+            // to read.
             if (Known() is { } known)
             {
                 if (known.Size != ask.Size) throw Arg.Invalid("size");
@@ -262,7 +274,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             try
             {
                 if (Known() != null) continue;
-                return await MakeAsync(session, ask, target).ConfigureAwait(false);
+                return await MakeAsync(session, ask, name, target).ConfigureAwait(false);
             }
             finally { _beginning.Release(); }
         }
@@ -284,7 +296,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     }
 
     /// <summary>A new upload with its unfinished file, or the word why not. One at a time.</summary>
-    private async Task<JsonObject> MakeAsync(RemoteSession session, Ask ask, RemoteFolderFacts target)
+    private async Task<JsonObject> MakeAsync(RemoteSession session, Ask ask, string name, RemoteFolderFacts target)
     {
         var device = session.Device.Id;
         if (_ended) return Word("folder");
@@ -292,7 +304,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (Room(device, ask.Size, target, free, out var leaving) is { } word) return Refused(session, word);
         foreach (var old in leaving) await DropAsync(old).ConfigureAwait(false);
 
-        var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, RemoteUploadName.Clean(ask.Name, ask.Type), target) { Heard = Clock() };
+        var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, name, target) { Heard = Clock() };
         try { upload.File = RemoteUploadDisk.Create(upload.Unfinished); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -381,10 +393,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (fresh)
         {
             Line(upload.Device, "file saved");
-            Tell();
             Trim(upload.Device);
-            try { Saved(Path.Combine(upload.Folder.Path, name)); }
+            try { Saved(Path.Combine(upload.Folder.Path, name), upload.Card); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn(Area, ex); }
+            // Until now it counts as on its way (Arriving).
+            upload.Handed = true;
+            Tell();
         }
         // Signed with the session that asks; null: it has ended, nobody hears this, and the device asks again.
         using var key = RemoteUploadKey.From(session.Sign, upload.Id);
@@ -408,7 +422,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     {
         if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return "sum";
         // On the drive before the device hears "done": people delete the photo from the phone then.
-        upload.File!.Flush(true);
+        Flush(upload.File!);
         var waited = Stopwatch.StartNew();
         for (var pause = 25; ; pause = Math.Min(2 * pause, 400))
         {
@@ -443,6 +457,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             if (Path.Exists(path)) continue;
             try { RemoteUploadDisk.Rename(upload.File!, path); }
             catch (IOException ex) when (!Held(ex) && Path.Exists(path)) { continue; }
+            // The name as well, before the device hears "done": after a power cut the file would still be called like an unfinished
+            // one, and the next start deletes those. It has its name now, so nothing here takes it back.
+            try { Flush(upload.File!); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow(Area, ex); }
             upload.File!.Dispose();
             upload.File = null;
             (upload.SavedAs, upload.Sha256, upload.State) = (name, sha256, UploadState.Finished);
@@ -698,6 +716,21 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     /// <summary>What is on its way right now.</summary>
     public IReadOnlyList<RemoteUploadProgress> Running() =>
         [.. All().Where(u => u.State == UploadState.Open).Select(u => new RemoteUploadProgress(u.Id, u.Name, u.Size, u.Next))];
+
+    /// <summary>The same for the PC's own card, by the id of the card: a complete file stays among them until the card has it in its
+    /// list (<see cref="Settle"/>), so there is no moment in which it is nowhere.</summary>
+    public IReadOnlyList<RemoteUploadProgress> Arriving() =>
+        [.. All().Where(u => u.State == UploadState.Open || (u.State == UploadState.Finished && !u.Settled)).Select(u => new RemoteUploadProgress(u.Card, u.SavedAs ?? u.Name, u.Size, u.Next))];
+
+    /// <summary>The complete ones <see cref="Saved"/> knows already; a list that is read after this names them, unless they are gone.</summary>
+    public IReadOnlyList<string> Handed() => [.. All().Where(u => u.Handed && !u.Settled).Select(u => u.Card)];
+
+    /// <summary>The card needs these no longer among the ones on their way.</summary>
+    public void Settle(IEnumerable<string> cards)
+    {
+        var known = cards.ToHashSet(StringComparer.Ordinal);
+        foreach (var upload in All()) if (upload.State == UploadState.Finished && known.Contains(upload.Card)) upload.Settled = true;
+    }
 
     private void Tell()
     {

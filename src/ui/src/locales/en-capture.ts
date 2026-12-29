@@ -11,7 +11,7 @@ export const enCapture: Record<string, string> = {
   "Gespeichert, nicht kopiert": "Saved, not copied", "Nicht kopiert": "Not copied",
   "Bildschirm fehlt": "Screen missing", "Weg": "Gone",
   "Bildschirm neu wählen": "Choose the screen again", "Neu wählen": "Choose again",
-  "Hat nicht geklappt": "That didn't work",
+  "Hat nicht geklappt": "That did not work",
   "Bild ist schwarz": "Picture is black", "Nur Schwarz": "All black",
   "Geht hier nicht": "Not possible here", "Nicht hier": "Not here", "Nein": "No",
   "Bereich": "Area", "oder ein Fenster": "or a window", "oder Fenster": "or window", "Im Spiel: ganzer Bildschirm": "In a game: whole screen",

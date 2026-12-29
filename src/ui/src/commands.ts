@@ -10,6 +10,7 @@ import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
 import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
+import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
@@ -194,8 +195,8 @@ export type Commands = {
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
   "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
-  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
-   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  /** The interface is done with the file of this number ("profile.import", "json.import", "theme.import"). What no saved profile holds
+   * of it does not count as foreign any more (host: ForeignSteps). Sent by `fileDone` (DeckContext), after a save. */
   "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
@@ -208,7 +209,7 @@ export type Commands = {
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
   "json.import": { args: { kind: "widget" }; result: ReadFile | null };
-  "theme.import": { args: None; result: unknown };
+  "theme.import": { args: None; result: ReadFile | null };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
   "power.action": { args: { action: PowerAction }; result: boolean };
@@ -274,6 +275,11 @@ export type Commands = {
   "notifications.read": { args: { closed?: boolean } | undefined; result: true };
   /** The notification list for a phone's or tablet's widget (data area "Meldungen"; reduced per device). */
   "notifications.list": { args: None; result: DeviceNotification[] };
+  /** The notifications of phones (state "phone"), on this PC only: one leaves the deck, or all; the phone keeps its own. */
+  "phone.delete": { args: { id?: string } | undefined; result: true };
+  "phone.read": { args: None; result: true };
+  /** Where files of phones go; without `action` only the answer. "choose" asks in a window of Windows. */
+  "phone.folder": { args: { action?: "choose" | "standard" | "open" }; result: PhoneFolder };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
