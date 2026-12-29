@@ -319,7 +319,8 @@ Alles hat seinen festen Platz:
 
 Es gibt keinen Bearbeiten-Modus und keinen Speichern-Knopf: Jede Änderung gilt sofort, und bei **Gestalten** nimmst du
 jeden Schritt einzeln zurück. Ansehen, Drehen und Blättern ändern nichts. Solange kein Gerät gekoppelt ist, zeigt das
-Fenster ein Handy und ein Tablet **Zum Ausprobieren**; was du dort machst, wird nicht aufgehoben.
+Fenster ein Handy und ein Tablet **Zum Ausprobieren**; was du dort machst, wird nicht aufgehoben. Knöpfe in eigenen
+Widgets, die mehr tun als die fertigen Aktionen, brauchen ein gekoppeltes Gerät.
 
 ### Karten und Seiten
 
@@ -485,7 +486,7 @@ Was jedes Widget direkt bedient:
 | **Mikro stumm** (Recht **Bedienen**), **Nicht stören** und **OLED-Schutz** (Recht **PC-Steuerung**) | Die ganze Karte ist der Schalter. |
 | **Audiogerät** (Recht **Bedienen**) | Jede Ausgabe ist eine Kachel, die aktive trägt ein Häkchen: eine andere antippen, und sie wird der Windows-Standard. Wo Platz ist, stehen auch die Mikrofone da. Die kleinste Karte wechselt mit einem Tipp zwischen zwei Ausgaben; bei mehr öffnet sie die Liste. Halten oder **+N** zeigt alle Ausgaben und Mikrofone. |
 | **Home-Schalter** (freiwillig Home Assistant; Recht **Bedienen** und Datenbereich **Smart Home**) | Jedes Gerät ist eine Kachel: antippen schaltet, hoch oder runter ziehen dimmt ein Licht, bewegt eine Abdeckung oder stellt die Stufe eines Ventilators bzw. die Lautstärke eines Players, lange drücken zeigt Details. Ein Skript oder eine Szene startet mit einem Tipp (mit **Home-Assistant-Skripte und Szenen**). **+N** öffnet alle Geräte. Thermostate nur zum Ansehen. |
-| **Aufnahme** (Recht **PC-Steuerung**) | Die Tasten der Karte: Ein Tipp macht am PC einen Screenshot dieses Bildschirms oder speichert die letzten Sekunden als Clip. Die Datei bleibt dort, die Taste sagt **Am PC gespeichert**, und die Zwischenablage des PCs bleibt, wie sie ist. Kein Bild, kein Name und kein Ordner kommt auf das Gerät. Ob die letzten Sekunden bereitgehalten werden, schaltest du nur am PC ein, und einen Bereich wählst du dort. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. |
+| **Aufnahme** (Recht **PC-Steuerung**) | Ein Tipp macht den Screenshot oder speichert die letzten Sekunden als Clip, am PC, und die Taste sagt **Am PC gespeichert**. Die Datei bleibt dort, die Zwischenablage des PCs, wie sie ist: Kein Bild, kein Name und kein Ordner geht an das Gerät. Die Taste sagt, ob gerade Sekunden bereitliegen (**Hebt 30 s auf**); ein- und ausschalten, einen Bereich wählen und Aufnahmen ansehen geht nur am PC, und nichts davon, solange Windows gesperrt ist. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. |
 | **HDR** (Recht **PC-Steuerung**) | Ein Schalter für jeden Bildschirm des PCs, der HDR kann, benannt danach, wo er steht (**Links**). Bei nur einem ist die ganze Karte der Schalter. **+N** öffnet die Bildschirme, die nicht passen. |
 | **PC-Steuerung** (Recht **PC-Steuerung**) | Gleich große Kacheln. Auf Helligkeit oder Lautstärke ziehen stellt sie ein, antippen öffnet alle Monitore oder den Mixer; **Nicht stören** oder OLED-Schutz antippen schaltet; den Energiesparplan antippen für den nächsten, lange drücken (oder **Alle Energiepläne**) für die Liste. Die Lautstärke-Kachel folgt **Bedienen**, und Sperren, Energiesparen, Neu starten und Herunterfahren brauchen **PC-Aktionen** und fragen weiter vorher. **+N** öffnet die Kacheln, die nicht passen. |
 | **Energieplan** (Recht **PC-Steuerung**) | Jeder Plan ist ein Knopf, der aktive trägt ein Häkchen. Eine Karte mit Platz für nur einen Knopf wechselt mit einem Tipp zum nächsten Plan; halten zeigt alle. |
@@ -626,8 +627,8 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
-  einem Gerät hinter seinem Recht oder Datenbereich; nur ein Teil, der zur Verwaltung von EmberDeck gehört, sagt
-  **Dieser Teil bleibt am PC.**
+  einem Gerät hinter seinem Recht oder Datenbereich, außer der Karte **Vom Handy**, die am PC bleibt; ein
+  Teil, der zur Verwaltung von EmberDeck gehört, sagt **Dieser Teil bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt
   (Heimnetz)** in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
@@ -954,6 +955,9 @@ links auf der Seite: **Mitteilungen am PC zeigen**.
 - **Ausschalten** geht auch ohne den PC: Ist er nicht erreichbar, führt **PC nicht erreichbar** zum selben Bildschirm.
   Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.
 
+Am PC stehen sie auf der Karte **Vom Handy**. Eine neue erscheint außerdem als ruhige Meldung von EmberDeck, ohne Ton, aber
+nicht, solange **Nicht stören** an ist oder ein Spiel läuft. Löschst du eine am PC, bleibt sie auf dem Handy.
+
 Der Bildschirm sagt, wie es steht, zum Beispiel, dass das Recht am PC noch aus ist. Ist der Schalter auf der Seite von
 Android grau, öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle **Eingeschränkte Einstellungen
 zulassen**; hat EmberDeck die App über das Kabel installiert, ist das nicht nötig. Android 10 erlaubt es auf Handys mit
@@ -1267,6 +1271,12 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
+- Das Koppeln von iPhone und iPad mit einem Foto des Codes, der Start vom Home-Bildschirm bei ausgeschaltetem PC, die
+  Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit automatischen Tests und in der Safari-Engine
+  (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
+- HDR am PC vom Gerät aus umzuschalten ist mit nachgestellten Bildschirmen geprüft, noch nicht mit einem echten.
+- Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) und das Senden von Fotos und Dateien sind im Emulator mit
+  Android 15 und mit der Technik der Browser am PC ausprobiert, noch nicht mit einem echten Handy oder Tablet.
 - Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
   mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
   fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie

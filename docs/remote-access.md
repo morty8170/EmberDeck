@@ -165,6 +165,8 @@ Common causes:
 
 - The PC must be on and awake, and EmberDeck must run. Remote access does not wake the PC.
 - On the road the page uses mobile data while it is open.
+- An iPhone or iPad cannot send photos and files to the PC on the road; that works at home. The EmberDeck app sends them on the
+  road, too.
 - The VPN app must stay connected on the phone. Phones allow only one VPN at a time.
 - The browser must have kept the page for the icon to open on the road. Browsers delete what they keep when space runs out
   or after a long time without use; then open EmberDeck once at home again.

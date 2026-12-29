@@ -106,10 +106,13 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * an import, importMarks.ts and actions/asking.ts, left the phone page for it, 3.5 kB; measured JS 2,218,157).
  * JS +2,000 (0.36: the shortcuts card gives a name the place it needs instead of cutting it, a card can show all on purpose, and what
  * belongs to one button goes with it; measured JS 2,221,139).
- * JS +21,000 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and
- * word of the PC's keys, captureKeys.ts and captureWords.ts, with their English texts, so both say the same; what only the PC shows
- * of captures stays out, notOnPhoneParts and en-capture-pc.ts; measured JS 2,233,793, CSS 727,959). */
-export const remoteBudget = { js: 2_235_500, css: 736_000 };
+ * JS +4,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
+ * about 2.3 kB, and the way back to the page and the view of before, and when it steps aside; measured JS 2,225,113,
+ * 2,221,502 without it; the panel's start 1,570,421 and 1,566,803, within its budget).
+ * JS +11,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and word of
+ * the PC's keys, captureKeys.ts and captureWords.ts, with their English texts, so both say the same. What only the PC shows of
+ * captures stays out, notOnPhoneParts, captureWhy.ts and en-capture-pc.ts; measured JS 2,235,631, CSS 728,426). */
+export const remoteBudget = { js: 2_237_500, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

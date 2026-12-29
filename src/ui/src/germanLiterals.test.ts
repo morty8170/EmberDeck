@@ -28,6 +28,8 @@ const allowed: [string, RegExp][] = [
   ["editor/custom/widgetDraft.ts", /^[a-zäöüß0-9 ]+$/],
   // And for what a shortcut can do (words): the names people see are msg() texts beside them.
   ["actions/catalogue.ts", /^[a-zäöüß0-9 ]+$/],
+  ["editor/shortcuts/deeds.ts", /^[a-zäöüß0-9 ]+$/],
+  ["editor/shortcuts/keys.ts", /^(Rück|Nächstes Lied)$/], // names of keys, the German and the English table side by side
   ["startCancelled.ts", /^Dieser Shortcut läuft gerade noch\.$/], // StartCancelledException, compared as it is
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
   ["hardware/SpeedTest.tsx", /^((Cloudflare|LibreSpeed) hat die Messung abgelehnt \(HTTP 403\)\. Wähle |Zu viele Anfragen\. Warte etwas oder)/], // SpeedTestService's errors, compared as they are
@@ -61,7 +63,7 @@ const textPropExpressions = /\b(aria-label|aria-description|aria-valuetext|title
 const joinedLiteral = /\+\s*(?:"([^"\n]*)"|'([^'\n]*)')|(?:"([^"\n]*)"|'([^'\n]*)')\s*\+/g;
 const neutral = new Set(["s", "ms", "min", "GB", "MB", "KB", "CPU", "GPU", "RAM", "VRAM", "Frametime", "GitHub", "Spotify",
   "Wallpaper", "Engine", "Theme", "Tour", "Download", "Upload"]);
-const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/, /^example\.com$/]; // the language picker is bilingual; a JSON example; a web address
+const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/, /^example\.com$/, /^https:\/\/\S+$/]; // the language picker is bilingual; a JSON example; web addresses
 /** The fixed text of a template literal: every ${…} (also with braces inside) becomes a space. */
 function fixedText(template: string): string {
   let out = "", depth = 0;

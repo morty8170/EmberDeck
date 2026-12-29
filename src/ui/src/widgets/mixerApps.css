@@ -25,6 +25,7 @@
 
 /* Nothing gets darker behind the panel: one sees the card change. */
 .mixer-apps-layer { position: fixed; inset: 0; z-index: var(--z-dialog); }
+.app:has(.tour) .mixer-apps-layer { z-index: calc(var(--z-tour) + 1); }
 .mixer-apps-panel { position: absolute; box-sizing: border-box; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; padding: 12px 16px 10px; border-radius: 22px; outline: none; background: color-mix(in srgb, var(--u-base), var(--u-ink) 5%);
   box-shadow: 0 18px 50px #000000a0, 0 0 0 1px color-mix(in srgb, var(--u-ink) 14%, transparent); }
 .mixer-apps-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 8px; color: var(--u-ink); }

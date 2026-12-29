@@ -3,8 +3,9 @@
 // control. Esc or "Pause" stops and remembers the place; "Beenden" ends the tour.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { TourAction, TourChapter } from "./tourChapters";
+import type { TourAction, TourChapter, TourStep } from "./tourChapters";
 import { t } from "../i18n";
+import { layerAbove } from "../overlayStack";
 // The chapters' English that does not load with the start.
 import "../locales/en-tour35";
 
@@ -21,7 +22,8 @@ const EDGE = 4, RING_CORNER = 18;
 /** How long (ms) the card waits for a step's control before it comes without one, and before a skippable step is skipped
  *  whose window may open slowly. */
 export const patience = 1000, skipAfter = 2000;
-/** How long (ms) the ring of the step before stays meanwhile: then what it stood around has usually gone. */
+/** How long (ms) the ring of the step before stays meanwhile: then what it stood around has usually gone. The longest the card
+ *  waits for a place that is there but still moves, too: placed on its way, it would jump a moment later. */
 const ringStays = 400;
 /** Targets name controls by their German accessible name; in English the name is the translated one. */
 export const localSelector = (selector: string) =>
@@ -34,6 +36,9 @@ function findTarget(selector?: string): HTMLElement | null {
   }
   return null;
 }
+/** Whether an element or something around it is still on its way into place, like a window that opens. What moves without an end
+ * (a decoration) does not count. */
+const settling = (el: Element | null): boolean => !!el && ((el.getAnimations?.() ?? []).some((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) || settling(el.parentElement));
 const isThere = (selector?: string) => !!selector && !!document.querySelector(localSelector(selector));
 
 /** A highlight only counts while at least part of it is on screen; a target scrolled away (for example a settings
@@ -93,17 +98,26 @@ export function ringAround(box: Rect, vw: number, vh: number): Rect {
 /** How round an element's corners are as drawn (the device on the stage is drawn smaller than it is). */
 const cornerOf = (el: HTMLElement) => (el.offsetWidth ? Math.round(Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) * el.getBoundingClientRect().width / el.offsetWidth) || 0 : 0);
 
-/** The least width (px) the card's buttons need, the one it reads well at, and how long (characters) a text may be that fits
- * into a narrower card without scrolling. */
-const leastWidth = 184, goodWidth = 300, shortText = 180;
+/** The least width (px) the card's buttons need, the one it reads well at, and how long (characters at the text size 1) a text
+ * may be that fits into a narrower card without scrolling. */
+const leastWidth = 184, goodWidth = 300, shortText = 203;
 /** The height (px) that a card of three lines needs above or below its control, with its distances (setup.css). */
 const usualRoom = (vh: number) => (vh < 560 ? 258 : 310);
 const roomAround = (rect: Rect, vh: number) => Math.max(rect.y, vh - rect.y - rect.h);
+/** What a step's words need at this text size (`--font-scale`): the least width, and about the height above or below the
+ * control, at the card's full width and with its distances. Reckoned from the words, never measured: a card that followed its
+ * own height would go to and fro. */
+export function cardNeeds(title: string, text: string, scale: number, vh: number): { least: number; room: number } {
+  const low = vh < 560, inner = low ? 532 : 404, size = (low ? 14.5 : 15) * scale, titleSize = (low ? 18 : 20) * scale;
+  const lines = Math.ceil(text.length * size * .55 / inner), titleLines = Math.ceil(title.length * titleSize * .56 / inner);
+  return { least: text.length * scale * scale > shortText ? goodWidth : leastWidth,
+    room: Math.max(usualRoom(vh), Math.round((low ? 158 : 193) + titleLines * titleSize * 1.2 + lines * size * 1.5)) };
+}
 /** The free strip left or right of `also`, where the card leaves that and the target in sight: near the target, and rather
  * further away than narrow. A tall target (a side column) takes its own part of a strip; above or below a flat one (a bar)
- * there is room for the card. */
-function stripBeside(rect: Rect, also: Rect, vw: number, vh: number, least: number): readonly [from: number, to: number] | null {
-  const tall = roomAround(rect, vh) < usualRoom(vh), right = rect.x + rect.w;
+ * there is room for the card (`room`, cardNeeds). */
+function stripBeside(rect: Rect, also: Rect, vw: number, vh: number, least: number, room: number): readonly [from: number, to: number] | null {
+  const tall = roomAround(rect, vh) < room, right = rect.x + rect.w;
   const strips = ([[16, also.x - 12], [also.x + also.w + 12, vw - 16]] as const)
     .flatMap(([from, to]) => (tall ? [[from, Math.min(to, rect.x - 12)], [Math.max(from, right + 12), to]] as const : [[from, to]] as const))
     .filter(([from, to]) => to - from >= least);
@@ -122,11 +136,12 @@ export const liesFlat = (rect: Rect, vw: number, vh: number) => vh <= 640 && vw 
  * target. Always kept fully inside the window, so "Weiter", "Fertig" and "Beenden" stay reachable. With `also` it stands
  * beside that, narrower where the window leaves less room, but not below `least`; the width never depends on the card's
  * height. */
-export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: number, cardH: number, also: Rect | null = null, least = leastWidth): { left: number; top: number; width: number } {
+export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: number, cardH: number, also: Rect | null = null, least = leastWidth, room = usualRoom(vh)): { left: number; top: number; width: number } {
   const clampLeft = (x: number) => Math.round(Math.min(Math.max(16, x), Math.max(16, vw - cardW - 16)));
   const clampTop = (y: number) => Math.round(Math.min(Math.max(16, y), Math.max(16, vh - cardH - 16)));
   if (!rect) return { left: clampLeft((vw - cardW) / 2), top: clampTop(vh / 2 - cardH / 2), width: cardW };
-  const strip = also && stripBeside(rect, also, vw, vh, least);
+  // (Rather over a corner of the control than over all of what stays in sight.)
+  const strip = also && (stripBeside(rect, also, vw, vh, least, room) ?? stripBeside(rect, also, vw, vh, least, usualRoom(vh)));
   if (strip) {
     const width = Math.min(cardW, strip[1] - strip[0]), left = Math.round(Math.min(Math.max(strip[0], rect.x + rect.w / 2 - width / 2), strip[1] - width));
     const shares = left < rect.x + rect.w && left + width > rect.x, above = rect.y - 12 - cardH, below = rect.y + rect.h + 12;
@@ -152,11 +167,13 @@ export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: numb
   return { left, top: inside, width: cardW };
 }
 
+const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** The shade's outline: the whole window without the ring's box and `side`, with their rounded corners. A missing or closed
- * one is a hole of no size in the other, so the cut-outs glide from step to step. */
+ * one is a hole of no size in the other, so the cut-outs glide from step to step. A control in `side` (a button on the card it
+ * is about) is free with it: where two holes overlap the shade would be whole again. */
 function shadeAround(vw: number, vh: number, rect: Rect | null, side: Shown["side"], closed = false): string {
   const near = rect ?? side ?? { x: 0, y: 0, w: vw, h: vh }, none = { x: Math.round(near.x + near.w / 2), y: Math.round(near.y + near.h / 2), w: 0, h: 0, corner: 0 };
-  const holes = [rect && !closed ? { ...rect, corner: RING_CORNER } : none, (!closed && side) || none].map(({ x, y, w, h, corner }) => {
+  const holes = [rect && !closed && !(side && meets(rect, side)) ? { ...rect, corner: RING_CORNER } : none, (!closed && side) || none].map(({ x, y, w, h, corner }) => {
     const r = Math.min(corner, Math.floor(w / 2), Math.floor(h / 2)), turn = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
     return `M${x + r} ${y}h${w - 2 * r}${turn(r, r)}v${h - 2 * r}${turn(-r, r)}h${2 * r - w}${turn(-r, -r)}v${2 * r - h}${turn(r, -r)}Z`;
   });
@@ -171,9 +188,13 @@ export function stepEntry(chapter: TourRun["chapters"][number] | undefined, step
   return chapter?.steps.slice(0, stepIndex).reverse().find((s) => s.enter)?.enter;
 }
 
-export function Tour({ run, onAction, onMove, onPause, onEnd }: {
+export function Tour({ run, aside: asked = false, onAction, onMove, onPause, onEnd }: {
   run: TourRun;
-  onAction: (action: TourAction) => void;
+  /** Somebody opened what a step is about and works in it (an editor, the library, the settings): the window and the keys are
+   *  theirs. The tour is back at the same step once it is closed. */
+  aside?: boolean;
+  /** `card`: the kind of card the step is about; a Start page with one comes into view (tourChapters.ts). */
+  onAction: (action: TourAction, card?: TourStep["card"]) => void;
   /** New position (for resuming later). */
   onMove: (run: TourRun) => void;
   /** Paused: where to continue, and the chapters already finished in this run. */
@@ -187,7 +208,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // until then the step before stays, instead of a card that jumps to the middle and back or changes its text.
   const [shown, setShown] = useState<Shown | null>(null);
   const showing = shown?.chapter === run.chapter && shown.step === run.step;
-  const card = useRef<HTMLDivElement>(null);
+  // Only out of a step that is there: on the way to it the window of the step before is still open.
+  const aside = asked && showing;
+  const root = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null);
   const done = useRef<string[]>([]);
   const entered = useRef("");
 
@@ -200,7 +223,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     entered.current = key;
     const action = stepEntry(chapter, run.step, !resumed.current);
     resumed.current = true;
-    if (action) onAction(action);
+    if (action) onAction(action, step?.card);
   }, [run.chapter, run.step, step, chapter, onAction]);
 
   const direction = useRef<1 | -1>(1);
@@ -231,9 +254,10 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // Follow the target (it may appear a moment later, e.g. after a dialog opened, or move on resize). Looked at before the
   // page is painted, and again with the step's own text in the card (`showing`): its height decides where the card goes.
   useLayoutEffect(() => {
-    let timer = 0, waited = 0, scrolledTo: HTMLElement | null = null;
+    if (aside) return;
+    let timer = 0, waited = 0, moved = 0, before = "", scrolledTo: HTMLElement | null = null;
     const tick = () => {
-      const own = isThere(target), el = findTarget(target) ?? findTarget(fallback);
+      const own = isThere(target), control = findTarget(target), el = control ?? findTarget(fallback);
       if (!showing && (target || fallback) && !(skippable ? el : own || isThere(fallback))) {
         if (waited < wait) {
           waited += 50;
@@ -244,6 +268,10 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
         // (Back past a missing first step: on again.)
         if (skippable) { goLatest.current(run.chapter || run.step ? direction.current : 1); return; }
       }
+      // It stands still: nothing moves it, and after an action it was in the same place a look before. The layout editor's bar is
+      // higher than the menu bar in large print, and closing it takes a busy PC some frames.
+      const place = el && !showing ? JSON.stringify(boxOf(el)) : "";
+      if (place && moved < ringStays && (settling(el) || (step?.enter && place !== before))) { before = place!; moved += 50; timer = window.setTimeout(tick, 50); return; }
       // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
       // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
       // A target taller than its scroll box starts at the box's top (scrollBlock), so its heading is in sight.
@@ -256,14 +284,25 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
       // Only the part of the target its scroll boxes show is highlighted; the card is placed against that part.
       const beside = el ? findTarget(also) : null, box = el && clips && shownBox(el, clips.boxes, hug), side = beside && shownBox(beside, clipBoxes(beside).boxes);
       const next: Shown = { chapter: run.chapter, step: run.step, rect: box && ringAround(box, window.innerWidth, window.innerHeight), side: side && { ...side, corner: cornerOf(beside!) },
-        // The fallback stands in for a missing target (a section only a paired device has).
-        standIn: !!fallback && !own, cardH: card.current?.offsetHeight || 260 };
+        // The fallback stands in for a missing target (a section only a paired device has) or a hidden one (the title row of
+        // a low card).
+        standIn: !!fallback && (el ? !control : !own), cardH: card.current?.offsetHeight || 260 };
       setShown((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
       timer = window.setTimeout(tick, 200);
     };
-    tick();
+    // A step that opens or closes something: measured before that, its place would still be the old one.
+    if (showing || !step?.enter) tick(); else timer = window.setTimeout(tick, 50);
     return () => window.clearTimeout(timer);
-  }, [run.chapter, run.step, showing, target, fallback, also, hug, skippable, wait]);
+  }, [run.chapter, run.step, showing, step, target, fallback, also, hug, skippable, wait, aside]);
+
+  // Its place decides how wide the card is, and that how high: measured again until both agree, before it is painted. A few
+  // times at most for each step.
+  const passes = useRef({ at: "", n: 0 });
+  useLayoutEffect(() => {
+    const height = card.current?.offsetHeight, at = `${shown?.chapter}:${shown?.step}`;
+    if (passes.current.at !== at) passes.current = { at, n: 0 };
+    if (shown && height && height !== shown.cardH && passes.current.n++ < 3) setShown({ ...shown, cardH: height });
+  }, [shown]);
 
   // Guided steps: tapping the highlighted control moves on (the tap itself still does its normal job).
   useEffect(() => {
@@ -276,7 +315,10 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   }, [step, shown?.rect, go]);
 
   useEffect(() => {
+    if (aside) return;
     const key = (e: KeyboardEvent) => {
+      // A small menu or list over the shade closes first.
+      if (layerAbove(root.current)) return;
       if (e.key === "Escape") { e.preventDefault(); onPause(run, done.current); }
       // From the card (it has the focus after each step), a window as a whole or nowhere. A card on the device, a choice or a
       // text field uses the arrow keys itself, and the tour asks to try them.
@@ -286,11 +328,11 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [run, step, go, onPause]);
+  }, [run, step, go, onPause, aside]);
 
-  useEffect(() => { card.current?.focus({ preventScroll: true }); }, [shown?.chapter, shown?.step]);
+  useEffect(() => { card.current?.focus({ preventScroll: true }); }, [shown?.chapter, shown?.step, aside]);
 
-  if (!chapter || !step) return null;
+  if (!chapter || !step || aside) return null;
   const vw = window.innerWidth, vh = window.innerHeight, on = shown && run.chapters[shown.chapter], here = on?.steps[shown!.step];
   // Before the first step's place is open there is only the shade.
   if (!shown || !on || !here) return <div className="tour" aria-live="polite"><i className="tour-shade" style={{ clipPath: shadeAround(vw, vh, null, null) }} /></div>;
@@ -300,10 +342,11 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // With the fallback the card says what the missing control is for, not what it would do.
   const text = standIn && here.fallbackText ? here.fallbackText : here.text;
   const low = vh < 560, flat = !!rect && !side && liesFlat(rect, vw, vh);
-  const style = placeCard(rect, vw, vh, Math.min(flat ? 900 : low ? 560 : 440, vw - 32), cardH, side, text.length > shortText ? goodWidth : leastWidth), narrow = style.width < 340;
+  const needs = cardNeeds(here.title, text, Number.parseFloat(getComputedStyle(document.querySelector(".app") ?? document.body).getPropertyValue("--font-scale")) || 1.06, vh);
+  const style = placeCard(rect, vw, vh, Math.min(flat ? 900 : low ? 560 : 440, vw - 32), cardH, side, needs.least, needs.room), narrow = style.width < 340;
   const total = run.chapters.reduce((n, c) => n + c.steps.length, 0);
   const position = run.chapters.slice(0, shown.chapter).reduce((n, c) => n + c.steps.length, 0) + shown.step + 1;
-  return <div className="tour" aria-live="polite" data-waiting={waiting || undefined}>
+  return <div ref={root} className="tour" aria-live="polite" data-waiting={waiting || undefined}>
     <i className="tour-shade" style={{ clipPath: shadeAround(vw, vh, rect, side, waiting) }} />
     {rect && <i className={`tour-ring ${here.waitFor ? "pulse" : ""}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} />}
     <div ref={card} className="tour-card" role="dialog" aria-modal="false" aria-label={`Tour: ${on.name}`} tabIndex={-1} data-compact={low || narrow || flat || undefined} data-narrow={narrow || undefined} data-flat={flat || undefined} style={style}>

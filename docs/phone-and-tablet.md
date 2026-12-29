@@ -331,7 +331,8 @@ Everything has its fixed place:
 
 There is no edit mode and no save button: every change counts at once, and in **Design** you can undo each step.
 Looking, turning and paging change nothing. As long as no device is paired, the window shows a phone and a tablet **To
-try things out** (**Zum Ausprobieren**); what you do there is not kept.
+try things out** (**Zum Ausprobieren**); what you do there is not kept. Buttons of your own widgets that do more than the
+ready-made actions need a paired device.
 
 ### Cards and pages
 
@@ -499,7 +500,7 @@ What each widget does with direct controls:
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
-| **Capture** (**Aufnahme**, right **PC controls**) | The keys of the card: a tap takes a screenshot of that screen or saves the last seconds as a clip, at the PC. The file stays there, the key says **Saved on the PC** (**Am PC gespeichert**), and the PC's clipboard stays as it is. No picture, name or folder comes to the device. Whether the last seconds are kept is switched on at the PC only, and an area is chosen there. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. |
+| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the last seconds as a clip, at the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). The file stays there and the PC's clipboard as it is: no picture, name or folder goes to the device. The key says whether seconds are being kept (**Keeping 30 s**, **Hebt 30 s auf**); switching that on or off, choosing an area and looking at captures stay on the PC, and nothing works while Windows is locked. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. |
 | **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, named by where it stands (**Left**, **Links**). One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
 | **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
@@ -641,8 +642,8 @@ update switches it on. It needs **Control**, and **View only** switches it off.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
-  works on a device behind its right or data area; only a part that belongs to managing EmberDeck says **This part stays
-  on the PC.** (**Dieser Teil bleibt am PC.**).
+  works on a device behind its right or data area, except the card **From your phone** (**Vom Handy**), which stays
+  on the PC; a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
   (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted
@@ -974,6 +975,9 @@ bottom left of the page and tap **Show notifications on the PC** (**Mitteilungen
 - **Switching it off** works without the PC too: while the PC cannot be reached, **PC not reachable** offers the same
   screen. What is already on the PC disappears as soon as the phone reaches it again, after 24 hours at the latest.
 
+On the PC they stand on the card **From your phone** (**Vom Handy**). A new one also appears as EmberDeck's own quiet
+message, without a sound, but not while **Do not disturb** is on or a game runs. Deleting one on the PC leaves it on the phone.
+
 The screen says how it stands, for example that the right is still off on the PC. If the switch on Android's page is
 grey, open EmberDeck's app info, tap the menu at the top right and choose **Allow restricted settings**; that is not
 needed when EmberDeck installed the app over the cable. Android 10 does not allow it on phones with little memory.
@@ -1287,6 +1291,12 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
+- The pairing of an iPhone or iPad with a photo of the code, the start from the Home Screen while the PC is off, the start
+  pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
+  the PC, not yet on a real iPhone or iPad.
+- Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
+- A phone's notifications on the PC (EmberDeck app only) and sending photos and files were tried in the Android 15 emulator and
+  with browser engines on the PC, not yet with a real phone or tablet.
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources

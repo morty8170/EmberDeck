@@ -8,6 +8,9 @@ import type { Onboarding, Profile, Usage } from "../types";
 /** The closing step several versions end with: one object, so an update across them shows it once, at the end. */
 const later: TourStep = { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") };
 
+/** Entries of the menu bar. */
+const dockSettings = '[data-tour="dock"] [aria-label="Einstellungen"]', dockMixer = '[data-tour="dock"] [aria-label="Mixer"]';
+
 /** The tours by version. A new version with something to find adds its steps here and its short name to `tourTitles`
  * (exported so the tests can add a tour of their own). */
 export const tours: Record<string, TourStep[]> = {
@@ -107,6 +110,27 @@ export const tours: Record<string, TourStep[]> = {
     { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("Android: einmal Kabel, dann WLAN"), text: msg("Hier koppelst du Geräte und öffnest „Handy & Tablet“ wieder. Android bekommt die App einmal per USB-Kabel und läuft danach auch über WLAN.") },
     later,
   ],
+  // 0.36: three widgets for the library, the way into the shortcuts' editor (a long press on the card), the mixer that shows
+  // what is heard, the section "Aufnahme", and what comes from a phone. The shortcuts and the mixer card can be on another
+  // page (`card` turns to it) or nowhere: then the menu bar shows the way. So it does for a shortcuts card whose long press does
+  // something of its own: the pencil in the layout editor is there for every card. Its mixer entry can be missing as well, the
+  // settings never are. A low mixer card has no title row, so no button there: the menu bar stands in, too, and the card
+  // stays in sight either way.
+  "0.36.0": [
+    { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Drei neue Widgets"), text: msg("„Aufnahme“, „HDR“ und „Vom Handy“ kommen erst auf dein Dashboard, wenn du sie hier hinzufügst. Hierher führt Einstellungen → Layout anpassen.") },
+    { enter: "start", card: "shortcuts", target: '[data-widget-kind="shortcuts"]:not([data-own-hold])', fallback: dockSettings, title: msg("Shortcuts auf dem Dashboard bauen"),
+      text: msg("Drück lange auf die Karte, tippe auf „Shortcuts bearbeiten“ und wähle, was ein Knopf tun soll. Deine eigenen Widgets bearbeitest du genauso."),
+      fallbackText: msg("Unter Einstellungen → Layout anpassen hat die Karte „Shortcuts“ einen Stift. Tippe darauf und wähle, was ein Knopf tun soll. Noch keine Karte? Füge sie dort hinzu.") },
+    { enter: "start", card: "mixer", target: '[data-widget-kind="mixer"] .widget-options', fallback: `${dockMixer}, [data-tour="dock"]:not(:has([aria-label="Mixer"])) [aria-label="Einstellungen"]`, also: '[data-widget-kind="mixer"] > .widget', title: msg("Der Mixer zeigt, was du hörst"),
+      text: msg("Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Mit diesem Knopf bestimmst du, welche immer da ist und welche nie."),
+      fallbackText: msg("Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Welche immer da ist und welche nie, bestimmst du oben rechts auf der Karte oder in ihren Einstellungen.") },
+    { enter: "settings-capture", target: '[data-tour="settings-tab-capture"]', title: msg("Aufnahme einstellen"), text: msg("Hier wählst du Ordner und Tastenkürzel. Auf Wunsch speichert ein Tipp auch die letzten Sekunden als Clip. Das ist aus, bis du es einschaltest.") },
+    { enter: "devices-rights", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', also: stageDevice, devicesOnly: true, title: msg("Fotos und Mitteilungen vom Handy"),
+      text: msg("Hier erlaubst du einem Gerät, Dateien zu senden, und einem Android-Handy, Mitteilungen zu zeigen. Am Handy steht „An den PC senden“ unten links im Menü."),
+      fallbackText: msg("Ist ein Handy gekoppelt, erlaubst du ihm hier, Fotos und Dateien an den PC zu senden. Ein Android-Handy kann auch seine Mitteilungen am PC zeigen.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("iPhone und iPad: Code fotografieren"), text: msg("Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den Code am PC. Abtippen geht weiter.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text", "fallbackText"]);
@@ -193,6 +217,7 @@ export const tourTitles: Record<string, string> = {
   "0.31.0": msg("Android-App"),
   "0.34.0": msg("Bibliothek, Hardware und unterwegs"),
   "0.35.0": msg("Designs, Karten und Geräte"),
+  "0.36.0": msg("Vom Handy, Aufnahme und Shortcuts"),
 };
 tourTitles["0.25.1"] = tourTitles["0.25.0"];
 tourTitles["0.26.1"] = tourTitles["0.26.0"];

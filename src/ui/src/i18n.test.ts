@@ -22,6 +22,7 @@ import "./locales/en-vpn34";
 import "./locales/en-tours34";
 import "./locales/en-whatsnew34";
 import "./locales/en-whatsnew35";
+import "./locales/en-whatsnew36";
 import "./locales/en-tour35";
 import "./locales/en-settings35";
 import "./locales/en-shortcut-editor";
@@ -122,8 +123,8 @@ describe("Catalogs that load with their part", () => {
   // Reviewed exceptions: the module only stores msg() texts that a module importing the catalog shows.
   const storesOnly = new Set([
     "dialogs/troubleshootRules.ts: en-troubleshoot.ts", // the rules' steps; RemoteTroubleshoot.tsx shows them
-    // The tours' steps and names: a tour starts only from NewsSpotlight.tsx and HelpPanel.tsx, which import all three.
-    "onboarding/newsTour.ts: en-tours34.ts", "onboarding/newsTour.ts: en-whatsnew34.ts", "onboarding/newsTour.ts: en-whatsnew35.ts",
+    // The tours' steps and names: a tour starts only from NewsSpotlight.tsx and HelpPanel.tsx, which import all four.
+    "onboarding/newsTour.ts: en-tours34.ts", "onboarding/newsTour.ts: en-whatsnew34.ts", "onboarding/newsTour.ts: en-whatsnew35.ts", "onboarding/newsTour.ts: en-whatsnew36.ts",
     // The chapters and the steps of older tours that lead to "Handy & Tablet"; Tour.tsx and HelpPanel.tsx show them.
     "onboarding/tourChapters.ts: en-tour35.ts", "onboarding/newsTour.ts: en-tour35.ts",
   ]);

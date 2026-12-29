@@ -5,13 +5,13 @@
 // features they do not use, and from the usage the PC reports (remote.json): with "Handy & Tablet" alone the window is
 // that area, so the panel's menu bar, views and grid are not explained there.
 import type { StudioPlace } from "../devices/studio/openAt";
-import type { Profile, Usage } from "../types";
+import type { Profile, Usage, WidgetKind } from "../types";
 import { capabilitiesFrom, type CapabilitySource } from "./presets";
 import { localize, msg } from "../i18n";
 
 /** `devices…`: a place in "Handy & Tablet" (studioPlaces), which is the main view with the usage "devices", else a dialog. */
 export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "settings-ha" | "settings-report" | "settings-integrations"
-  | "settings-automation" | "settings-layouts" | "settings-pages" | "settings-display" | "settings-remote" | "close-dialogs" | "views" | "mixer"
+  | "settings-automation" | "settings-layouts" | "settings-pages" | "settings-display" | "settings-remote" | "settings-capture" | "close-dialogs" | "views" | "mixer"
   | "mode-discord" | "mode-media" | "devices" | "devices-rights" | "devices-look" | "leave-devices";
 /** Where in "Handy & Tablet" an action leads (devices/studio/openAt.ts). `leave-devices` closes its dialog; as the main view it
  * is left as it opens. */
@@ -35,6 +35,9 @@ export interface TourStep {
   waitFor?: "click";
   /** State the app should be in before this step is shown. */
   enter?: TourAction;
+  /** With `enter: "start"`: the kind of card the step is about (one with a menu on a long press, where the kind has an editor).
+   *  When the page shown has none, the first Start page with one comes into view; the what's-new tour goes back to the person's page at its end (App.tsx). */
+  card?: WidgetKind;
   /** Only where phones or tablets are used (a what's-new step, forUsage in newsTour.ts). */
   devicesOnly?: true;
 }
