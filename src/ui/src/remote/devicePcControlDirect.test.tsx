@@ -26,7 +26,7 @@ import { setLanguage } from "../i18n";
 import { clearRefused, RefusalTextContext, WidgetFrame } from "../widgetContext";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 3, config });
-const displays = { monitors: [{ id: "hA", label: "Display 1", primary: true, panel: false }, { id: "hB", label: "Display 2", primary: false, panel: false }],
+const displays = { monitors: [{ id: "hA", label: "Monitor 1", primary: true, panel: false }, { id: "hB", label: "Monitor 2", primary: false, panel: false }],
   oledActive: false, oledTarget: "hB" };
 const plans = { active: "p1", plans: [{ id: "p1", name: "Ausbalanciert", builtIn: true }, { id: "p2", name: "Leise", builtIn: false }, { id: "p3", name: "Höchstleistung", builtIn: true }] };
 const link = (rights: Partial<LinkState>): RemoteLink => {
@@ -123,7 +123,7 @@ describe("the brightness with the direct controls on a phone", () => {
   it("is dragged on the tile: up raises the main monitor's brightness, sent on release", async () => {
     await show(controls);
     expect(card().dataset.controlStyle).toBe("direct");
-    const slider = getByRole("slider", "Helligkeit von Display 1");
+    const slider = getByRole("slider", "Helligkeit von Monitor 1");
     expect(slider.getAttribute("aria-valuenow")).toBe("40");
     const tile = document.querySelector<HTMLElement>(".direct-level")!;
     vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
@@ -140,13 +140,13 @@ describe("the brightness with the direct controls on a phone", () => {
     answers["display.brightness"] = (args) => (typeof args.value === "number" ? (real = args.value) : real);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(controls);
-    const slider = getByRole("slider", "Helligkeit von Display 1");
+    const slider = getByRole("slider", "Helligkeit von Monitor 1");
     expect(slider.getAttribute("aria-valuenow")).toBe("40");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
-    expect(getByRole("slider", "Helligkeit von Display 1").getAttribute("aria-valuenow")).toBe("45");
+    expect(getByRole("slider", "Helligkeit von Monitor 1").getAttribute("aria-valuenow")).toBe("45");
     real = 20; // changed on the PC meanwhile
     await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
-    expect(getByRole("slider", "Helligkeit von Display 1").getAttribute("aria-valuenow")).toBe("20");
+    expect(getByRole("slider", "Helligkeit von Monitor 1").getAttribute("aria-valuenow")).toBe("20");
   });
 
   it("says what it is set to in fewer letters where the tile is too narrow", async () => {
@@ -163,7 +163,7 @@ describe("the brightness with the direct controls on a phone", () => {
 
   it("keeps the keys of a real slider and opens every monitor with a tap", async () => {
     await show(controls);
-    const slider = getByRole("slider", "Helligkeit von Display 1");
+    const slider = getByRole("slider", "Helligkeit von Monitor 1");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(sets("display.brightness", "value")).toEqual([{ widget: "w-controls", id: "hA", value: 45 }]);
     await click(getByRole("button", /^Helligkeit .*für jeden Monitor einstellen/));
@@ -172,7 +172,7 @@ describe("the brightness with the direct controls on a phone", () => {
 
   it("says where to allow it instead of sending without “PC-Steuerung”", async () => {
     await show(controls, { rights: { pcControl: false } });
-    const slider = getByRole("slider", "Helligkeit von Display 1");
+    const slider = getByRole("slider", "Helligkeit von Monitor 1");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(sets("display.brightness", "value")).toEqual([]);
     expect(fakeDeck.actions.toast.mock.calls).toEqual([[refusal("display.brightness")]]);
@@ -207,7 +207,7 @@ describe("the brightness with the direct controls on a phone", () => {
 
   it("never sends from the device centre's preview", async () => {
     await show(controls, { role: "preview" });
-    const slider = getByRole("slider", "Helligkeit von Display 1");
+    const slider = getByRole("slider", "Helligkeit von Monitor 1");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(sets("display.brightness", "value")).toEqual([]);
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
@@ -466,12 +466,12 @@ describe("the PC controls card with the direct controls", () => {
   it("puts the direct tiles in the card and the rest behind \"+N\"", async () => {
     await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 150, height: 100 });
     expect(card().dataset.controlStyle).toBe("direct");
-    expect(getByRole("slider", "Helligkeit von Display 1")).toBeTruthy();
+    expect(getByRole("slider", "Helligkeit von Monitor 1")).toBeTruthy();
     expect(getByRole("button", /Zum nächsten wechseln/)).toBeTruthy();
     await click(getByRole("button", "3 weitere anzeigen"));
     const sheet = getByRole("dialog", "PC-Steuerung");
     // In the sheet a value goes sideways (the sheet scrolls up and down).
-    expect(getByRole("slider", "Helligkeit von Display 1", sheet).getAttribute("aria-orientation")).toBe("horizontal");
+    expect(getByRole("slider", "Helligkeit von Monitor 1", sheet).getAttribute("aria-orientation")).toBe("horizontal");
     expect(sheet.querySelector(".power-lock")).not.toBeNull();
   });
 

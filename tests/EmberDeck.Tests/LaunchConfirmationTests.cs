@@ -57,7 +57,7 @@ public sealed class LaunchConfirmationTests
     public void A_name_the_profile_brings_is_marked_and_a_channel_shows_its_number_on_the_pc_only()
     {
         // The same file can bring the step and the name: "Meine Freunde" may be a channel of a stranger.
-        static string? Names(string kind, string id) => kind switch { "discord" => "Meine Freunde (Mein Server)", "theme" => "Dunkel", "audio" => "Abend", "game" => "Lantern Woods", "brightness" => "Display 1", _ => null };
+        static string? Names(string kind, string id) => kind switch { "discord" => "Meine Freunde (Mein Server)", "theme" => "Dunkel", "audio" => "Abend", "game" => "Lantern Woods", "brightness" => "Monitor 1", _ => null };
         const string join = """{"type":"discord","target":"join","value":"123456789012345678"}""";
         IReadOnlyList<LaunchConfirmation.Row> Rows(string step, bool device = false, bool named = true) => LaunchConfirmation.Rows(JsonNode.Parse(step)!, named ? Names : null, device);
         string From(string german, string english) => L(german + " (vom Profil)", english + " (from the profile)");
@@ -73,7 +73,7 @@ public sealed class LaunchConfirmationTests
         // A game added by hand has its title from the profile, one of a launcher has not; a screen's name comes from Windows.
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"manual:1"}"""), From("Spiel", "Game")));
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"steam:1"}"""), L("Spiel", "Game")));
-        Assert.Equal("Display 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Bildschirm", "Screen")));
+        Assert.Equal("Monitor 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Bildschirm", "Screen")));
     }
 
     [Fact]
@@ -117,6 +117,8 @@ public sealed class LaunchConfirmationTests
     [InlineData("""{"type":"wait","target":"time","value":0.5}""", "Was: Kurz warten | Dauer: 0,5 Sekunden", "What: Wait a moment | Duration: 0.5 seconds")]
     [InlineData("""{"type":"wait","target":"time","value":1}""", "Was: Kurz warten | Dauer: 1 Sekunde", "What: Wait a moment | Duration: 1 second")]
     [InlineData("""{"type":"sleeptimer","target":"start","value":30}""", "Was: Musik später stoppen | Dauer: 30 Minuten", "What: Stop the music later | Duration: 30 minutes")]
+    [InlineData("""{"type":"capture","target":"replay"}""", "Was: Letzte Sekunden speichern", "What: Save the last seconds")]
+    [InlineData("""{"type":"capture","target":"replay","value":45}""", "Was: Letzte Sekunden speichern | Dauer: 45 Sekunden", "What: Save the last seconds | Duration: 45 seconds")]
     [InlineData("""{"type":"claude","target":"C:\\P","arguments":"Tests","value":"terminal"}""", "Was: Claude Code eine Aufgabe geben | Ordner: C:\\P | Wo: im Terminal | Aufgabe: Tests", "What: Give Claude Code a task | Folder: C:\\P | Where: in the terminal | Task: Tests")]
     public void The_rows_use_words_everybody_knows(string step, string german, string english) =>
         Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) switch { ("ha", "light.desk") => "Schreibtisch", ("ha", "light.bare") => id, _ => null }).Select(r => r.Label + ": " + r.Value)));
@@ -124,17 +126,17 @@ public sealed class LaunchConfirmationTests
     /// <summary>The state of the PC as captures give it: two screens beside each other, the deck on a third, and one that is unplugged.</summary>
     private static readonly JsonObject Screens = JsonNode.Parse("""
         { "monitors": [ { "id": "MON-L", "deviceName": "\\\\.\\DISPLAY1" } ],
-          "capture": { "screens": [ { "monitor": "MON-L", "place": "left", "number": 1, "key": "00000000000000aa", "main": true }, { "monitor": "MON-R", "place": "right", "number": 2, "key": "00000000000000bb", "main": false },
-            { "monitor": "MON-3", "place": "number", "number": 3, "key": "00000000000000cc", "main": false }, { "monitor": "MON-D", "place": "deck", "number": 4, "key": "00000000000000dd", "main": false } ], "missing": [ "00000000000000ee" ] } }
+          "capture": { "screens": [ { "monitor": "MON-L", "place": "left", "number": 1, "key": "00000000000000aa", "main": true, "primary": true }, { "monitor": "MON-R", "place": "right", "number": 2, "key": "00000000000000bb", "main": false },
+            { "monitor": "MON-3", "place": "number", "number": 3, "key": "00000000000000cc", "main": false }, { "monitor": "MON-D", "place": "number", "number": 4, "key": "00000000000000dd", "main": false, "deck": true } ], "missing": [ "00000000000000ee" ] } }
         """)!.AsObject();
 
     /// <summary>"Wert: screen:0123456789abcdef %" said to nobody which screen a stranger's step photographs.</summary>
     [Theory]
-    [InlineData("screen:main", "Links (Hauptbildschirm)", "Left (main screen)")]
-    [InlineData("screen:00000000000000aa", "Links", "Left")]
-    [InlineData("screen:00000000000000bb", "Rechts", "Right")]
-    [InlineData("screen:00000000000000cc", "Bildschirm 3", "Screen 3")]
-    [InlineData("screen:00000000000000dd", "EmberDeck-Bildschirm", "EmberDeck screen")]
+    [InlineData("screen:main", "Monitor 1 · Hauptmonitor", "Monitor 1 · Main monitor")]
+    [InlineData("screen:00000000000000aa", "Monitor 1 · Hauptmonitor", "Monitor 1 · Main monitor")]
+    [InlineData("screen:00000000000000bb", "Monitor 2", "Monitor 2")]
+    [InlineData("screen:00000000000000cc", "Monitor 3", "Monitor 3")]
+    [InlineData("screen:00000000000000dd", "Monitor 4 · EmberDeck", "Monitor 4 · EmberDeck")]
     [InlineData("screen:00000000000000ee", "Ein Bildschirm, der nicht angeschlossen ist", "A screen that is not connected")]
     [InlineData("screen:0123456789abcdef", "Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here")]
     public void The_question_names_the_screen_of_a_screenshot_in_words(string screen, string german, string english)
@@ -147,25 +149,33 @@ public sealed class LaunchConfirmationTests
         }
     }
 
-    /// <summary>With one screen, or before anything is known, it is the main one.</summary>
+    /// <summary>With one screen there is no number to tell it by; before anything is known it is the main one.</summary>
     [Fact]
-    public void The_only_screen_is_the_main_one()
+    public void The_only_screen_needs_no_number()
     {
-        foreach (var state in new[] { new JsonObject(), JsonNode.Parse("""{ "capture": { "screens": [ { "monitor": "M", "place": "only", "number": 1, "key": null, "main": true } ], "missing": [] } }""")!.AsObject() })
-            Assert.Equal(L("Hauptbildschirm", "Main screen"), EmberDeck.Services.Steps.StepNames.Of("capture", "screen:main", null, state));
+        string? Main(JsonObject state) => EmberDeck.Services.Steps.StepNames.Of("capture", "screen:main", null, state);
+        Assert.Equal(L("Hauptmonitor", "Main monitor"), Main([]));
+        Assert.Equal("Monitor", Main(JsonNode.Parse("""{ "capture": { "screens": [ { "monitor": "M", "place": "only", "number": 1, "key": null, "main": true, "primary": true } ], "missing": [] } }""")!.AsObject()));
+    }
+
+    /// <summary>The deck covers Windows' main screen, so "screen:main" takes the other one: the question names that one, and calls it nothing it is not.</summary>
+    [Fact]
+    public void The_question_names_the_screen_that_is_really_taken()
+    {
+        var state = JsonNode.Parse("""{ "capture": { "screens": [ { "monitor": "BIG", "place": "left", "number": 1, "key": null, "main": false, "primary": true, "deck": true }, { "monitor": "PANEL", "place": "right", "number": 2, "key": null, "main": true } ], "missing": [] } }""")!.AsObject();
+        Assert.Equal("Monitor 2", EmberDeck.Services.Steps.StepNames.Of("capture", "screen:main", null, state));
     }
 
     /// <summary>The words are those of the cards (src/ui/src/screens/screenNames.ts).</summary>
     [Fact]
     public void Screens_are_called_as_on_the_cards()
     {
-        var (names, english) = (Repository.Read("src/ui/src/screens/screenNames.ts"), Repository.Read("src/ui/src/locales/en-screens.ts"));
-        foreach (var (german, word) in new[] { ("Links", "Left"), ("Mitte", "Middle"), ("Rechts", "Right"), ("Oben", "Top"), ("Unten", "Bottom"), ("EmberDeck-Bildschirm", "EmberDeck screen") })
-        {
-            Assert.Contains($"t(\"{german}\")", names, StringComparison.Ordinal);
-            Assert.Contains($"\"{german}\": \"{word}\"", english, StringComparison.Ordinal);
-            Assert.Contains($"Loc.T(\"{german}\", \"{word}\")", Repository.Read("src/EmberDeck/Services/Steps/StepNames.cs"), StringComparison.Ordinal);
-        }
+        var names = Repository.Read("src/ui/src/screens/screenNames.ts");
+        Assert.Contains("`Monitor ${number}` : \"Monitor\"", Repository.Read("src/ui/src/screens/monitorName.ts"), StringComparison.Ordinal);
+        Assert.Equal(("Monitor 2", "Monitor"), (ScreenNumbers.Name(2), ScreenNumbers.Name(0)));
+        Assert.Contains("t(\"Hauptmonitor\")", names, StringComparison.Ordinal);
+        Assert.Contains("\"Hauptmonitor\": \"Main monitor\"", Repository.Read("src/ui/src/locales/en-pccontrol.ts"), StringComparison.Ordinal);
+        Assert.Contains("Loc.T(\"Hauptmonitor\", \"Main monitor\")", Repository.Read("src/EmberDeck/Services/Steps/StepNames.cs"), StringComparison.Ordinal);
     }
 
     [Theory]

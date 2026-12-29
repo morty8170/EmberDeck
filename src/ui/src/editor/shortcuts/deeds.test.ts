@@ -15,7 +15,7 @@ const known = (): Known => ({
     { id: "p3", name: "Editor", type: "app", target: "C:\\Apps\\A\\editor.exe", arguments: "--new", process: "editor", open: false }, { id: "p4", name: "Editor", type: "app", target: "C:\\Apps\\B\\editor.exe", process: "editor", open: false }],
   games: [{ id: "steam:1", title: "Skyline Drift", source: "steam", lastPlayed: null, manual: false }], ha: [{ id: "light.desk", domain: "light", state: "on", name: "Schreibtisch" }, { id: "scene.film", domain: "scene", state: "", name: "Filmabend" }, { id: "climate.flat", domain: "climate", state: "heat", name: "Heizung" }] as never,
   snapshot: { audio: { devices: [{ id: "d1", name: "Kopfhörer", flow: "Render", volume: 1, mute: false, active: true }, { id: "m1", name: "Mikro", flow: "Capture", volume: 1, mute: false, active: true }], sessions: [] },
-    monitors: [{ id: "s1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1920, height: 1080 }], powerPlan: { active: null, plans: [{ id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Ausbalanciert" }] } } as never,
+    monitors: [{ id: "s1", deviceName: "\\\\.\\DISPLAY4", number: 1, primary: true, x: 0, y: 0, width: 1920, height: 1080 }], powerPlan: { active: null, plans: [{ id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Ausbalanciert" }] } } as never,
   settings: { audioProfiles: [{ id: "a1", name: "Abend" }] as never, discordFavorites: [{ id: "123456789012345678", name: "Lounge", guildId: "1", guildName: "Demo" }] },
 });
 const all: Can = { discord: true, home: true, spotify: true, claude: true, codex: true }, none: Can = { discord: false, home: false, spotify: false, claude: false, codex: false };
@@ -101,7 +101,7 @@ describe("a step in words", () => {
   it.each<[StepFields, string, string | undefined]>([
     [{ type: "app", target: "C:\\Apps\\Browser\\browser.exe" }, "Browser", undefined], [{ type: "app", target: "D:\\Tools\\Ding.exe" }, "Ding", undefined], [{ type: "url", target: "https://www.example.com/a/" }, "Example", "example.com/a"], [{ type: "folder", target: "D:\\Demo\\Downloads" }, "Downloads", "Ordner"],
     [{ type: "hotkey", target: "CTRL+C" }, "Kopieren", "Strg + C"], [{ type: "hotkey", target: "CTRL+SHIFT+M" }, "Strg + Umschalt + M", undefined], [{ type: "volume", target: "output", value: 30 }, "Lautstärke", "30 %"], [{ type: "mic", target: "default", value: "off" }, "Mikro aus", "Aus"],
-    [{ type: "dnd", target: "deck", value: "on" }, "Nicht stören", "An"], [{ type: "brightness", target: "s1", value: 60 }, "Helligkeit", "60 % · Bildschirm 1"], [{ type: "game", target: "steam:1" }, "Skyline Drift", undefined], [{ type: "ha", target: "light.desk", value: 40 }, "Schreibtisch", "40 %"],
+    [{ type: "dnd", target: "deck", value: "on" }, "Nicht stören", "An"], [{ type: "brightness", target: "s1", value: 60 }, "Helligkeit", "60 % · Monitor 1"], [{ type: "game", target: "steam:1" }, "Skyline Drift", undefined], [{ type: "ha", target: "light.desk", value: 40 }, "Schreibtisch", "40 %"],
     [{ type: "wait", target: "time", value: 1.5 }, "Pause", "1,5 s"], [{ type: "discord", target: "join", value: "123456789012345678" }, "Discord: Kanal beitreten", "Lounge"], [{ type: "discord", target: "leave" }, "Auflegen", undefined],
   ])("%j", (step, name, line) => { const said = say(step, known()); expect([said.name, said.line?.replace(/[\u00a0\u202f]/g, " ")]).toEqual([name, line]); });
   it("says calmly what is not there now, or not known yet", () => {

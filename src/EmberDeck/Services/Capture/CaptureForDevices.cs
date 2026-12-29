@@ -24,10 +24,12 @@ internal static class CaptureForDevices
 
         var kept = state["replay"]!;
         var (word, reason) = ((string)kept["state"]!, (string?)kept["reason"]);
-        // Switched off, or off after a crash: nothing a device could change. Off although it is on: until the PC has counted the keys.
+        // Off although it is on: until the PC has counted the keys.
         var stands = (string)kept["mode"]! == "off" || reason == "crashed" ? "off" : word == "off" ? "starting" : word == "waiting" && !games ? "paused" : word;
         var replay = new JsonObject { ["state"] = stands, ["holds"] = kept["holds"]!.DeepClone() };
-        if (reason is "battery" or "noScreen") replay["reason"] = reason;
+        if (reason is "battery" or "noScreen" or "crashed") replay["reason"] = reason;
+        // Whether a device may switch them on again, or only ask at the PC.
+        if (stands == "off") replay["asked"] = kept["asked"]!.DeepClone();
         if (stands is "running" or "held")
             foreach (var field in new[] { "since", "held", "place", "number" }) if (kept[field] is { } value) replay[field] = value.DeepClone();
         return new JsonObject { ["now"] = now, ["screens"] = screens, ["shots"] = state["shots"]!.DeepClone(), ["clips"] = state["clips"]!.DeepClone(), ["replay"] = replay, ["locked"] = locked };
@@ -43,12 +45,22 @@ internal static class CaptureForDevices
         catch (TimeoutException) { return No("slow"); }
         if (result.Error is not { } error)
         {
-            var saved = new JsonObject { ["ok"] = true };
+            var saved = Yes();
             if (result.Seconds is { } seconds) saved["seconds"] = seconds;
             return saved;
         }
         return No(error switch { CaptureError.TooFast => "tooFast", CaptureError.NotReady => "notReady", CaptureError.Full or CaptureError.Gone or CaptureError.Refused => "unsaved", _ => "failed" });
     }
+    /// <summary>Switches the last seconds off, or on again as the person at the PC had them (<see cref="CaptureService.Resume"/>). "never": the
+    /// yes to that can only be given at the PC.</summary>
+    /// <param name="unkept">They are off, but that could not be written.</param>
+    public static JsonObject Switch(CaptureService service, bool on, Action? unkept = null)
+    {
+        if (on) return service.Resume() ? Yes() : No("never");
+        if (!service.SetMode(CaptureMode.Off)) unkept?.Invoke();
+        return Yes();
+    }
+    internal static JsonObject Yes() => new() { ["ok"] = true };
     internal static JsonObject No(string error) => new() { ["ok"] = false, ["error"] = error };
 }
 

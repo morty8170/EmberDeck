@@ -3,11 +3,11 @@
 //   screen:main            the main screen
 //   screen:<16 hex>        a screen chosen on this PC; which one it is stands only on this PC, never in the profile
 //   area                   an area or a window, chosen at the PC
-//   clip:15|30|60|120|300  the last seconds
+//   clip:<seconds>         the last seconds, any whole number from 5 to 300
 //
 // A key only a newer version knows costs nothing but itself: it is kept in the file and not shown. Pure, so the profile's
 // check and the card can both use it (captureGrammar.test.ts).
-const known = /^(?:screen:(?:main|[0-9a-f]{16})|area|clip:(?:15|30|60|120|300))$/;
+const known = /^(?:screen:(?:main|[0-9a-f]{16})|area|clip:(?:[5-9]|[1-9]\d|[12]\d\d|300))$/;
 
 /** A card has one to six keys. */
 export const captureKeyLimit = 6;
@@ -32,8 +32,9 @@ export function shownCaptureKeys(keys: readonly string[] | undefined): readonly 
 
 /** The seconds a clip key saves; null: another key. */
 export const clipSeconds = (key: string): number | null => isCaptureKey(key) && key.startsWith("clip:") ? Number(key.slice("clip:".length)) : null;
-/** The lengths a clip can have. */
-export const clipLengths = [15, 30, 60, 120, 300] as const;
+/** The shortest and the longest clip (CaptureNeeds.cs), and the lengths that are offered beside one's own. */
+export const clipShortest = 5, clipLongest = 300, clipLengths: readonly number[] = [15, 30, 60, 120, 300];
+export const isClipLength = (seconds: unknown) => Number.isInteger(seconds) && isCaptureKey(`clip:${seconds as number}`);
 
 /** Whether seconds lie in the PC's memory right now, as CaptureService.Tray says it for the icon in the notification area: also while a game
  * shares no picture. */

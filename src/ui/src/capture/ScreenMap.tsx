@@ -4,9 +4,8 @@ import { useRef, type CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
-import { t } from "../i18n";
 import "../locales/en-capture";
-import { screenName } from "../screens/screenNames";
+import { screenMarks, screenName } from "../screens/screenNames";
 import { px } from "./CaptureParts";
 import type { CaptureScreen } from "./captureTypes";
 import { deskMap } from "./deskMap";
@@ -20,11 +19,10 @@ export function ScreenMap({ screens, chosen, onPick, label }: { screens: readonl
   return <div ref={box} className="screen-map" role="group" aria-label={label} data-drawn={boxes ? "" : undefined} style={boxes ? { height: px(high + 1) } : undefined}>
     {screens.map((screen, i) => {
       const on = chosen?.(screen), m = placed[i], at = boxes?.[i], size = m ? `${m.width} × ${m.height}` : "", roomy = !at || (at.height >= 78 && at.width >= 124);
-      // One screen beside EmberDeck is called that already.
-      const main = screen.main && screenName(screen) !== t("Hauptbildschirm") && t("Hauptbildschirm");
-      return <button key={screen.monitor} type="button" className="screen-tile" aria-pressed={on} aria-label={[screenName(screen), size, main].filter(Boolean).join(", ")} onClick={() => onPick(screen)}
+      const marks = screenMarks(screen, screen.primary, screen.deck).join(" · ");
+      return <button key={screen.monitor} type="button" className="screen-tile" aria-pressed={on} aria-label={[screenName(screen), size, marks].filter(Boolean).join(", ")} onClick={() => onPick(screen)}
         style={at && { left: px(left + at.x), top: px(at.y), width: px(at.width), height: px(at.height) } as CSSProperties}>
-        <strong>{on && <Check aria-hidden="true" />}{screenName(screen)}</strong>{size && <small>{size}</small>}{main && roomy && screens.length > 1 && <em>{main}</em>}</button>;
+        <strong>{on && <Check aria-hidden="true" />}{screenName(screen)}</strong>{size && <small>{size}</small>}{marks && roomy && <em>{marks}</em>}</button>;
     })}
   </div>;
 }

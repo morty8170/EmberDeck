@@ -23,6 +23,7 @@ import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
 import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
+import { monitorName } from "./screens/monitorName";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 import { OWN_MAX_SECONDS, ownWords } from "./ownLength";
@@ -542,8 +543,8 @@ export function WindowsWidget() {
       <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
       <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
     </button>
-    {panel && other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
-      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
+    {panel && other && <button className="icon-button window-move" aria-label={t("{title} auf {monitor} maximieren", { title: w.title, monitor: monitorName(other.number) })}
+      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(t("{process} auf {monitor} verschoben.", { process: w.process, monitor: monitorName(other.number) })); }}><MonitorUp size={20} /></button>}
   </div>;
   const { shown, more } = panel ? { shown: windows, more: 0 } : overflowSplit(windows, capacity);
   return <div ref={setList} className="windows-widget" data-paged={more > 0 || undefined}>

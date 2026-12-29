@@ -225,9 +225,9 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
         if (screen) { screen.state = args?.on ? "on" : "off"; emit({ event: "patch", data: { hdr: structuredClone(demo.snapshot.hdr) } }); }
         return screen ? { id: screen.id, state: screen.state } : null;
       }
-      // A phone's or tablet's monitor list (RemoteCommands.PcControl.cs): handles and "Display 2", EmberDeck on the second.
-      case "display.list": if (args?.hdr) return { monitors: (demo.snapshot.hdr ?? []).map(({ state: hdr, ...s }: any) => ({ ...s, hdr, label: `Display ${s.number}`, primary: !!s.main, panel: s.place === "deck" })), oledActive: state.oled, oledTarget: null };
-        return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
+      // A phone's or tablet's monitor list (RemoteCommands.PcControl.cs): handles and "Monitor 2", EmberDeck on the second.
+      case "display.list": if (args?.hdr) return { monitors: (demo.snapshot.hdr ?? []).map(({ state: hdr, deck, ...s }: any) => ({ ...s, hdr, label: `Monitor ${s.number}`, primary: !!s.main, panel: !!deck })), oledActive: state.oled, oledTarget: null };
+        return { monitors: [{ id: "demo-1", label: "Monitor 1", primary: true, panel: false }, { id: "demo-2", label: "Monitor 2", primary: false, panel: true }],
         oledActive: state.oled, oledTarget: "demo-1" };
       case "wallpaper.list": return { available: false, items: [] };
       case "diagnostics.export": return { saved: null };
@@ -333,7 +333,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
           const found = all.screens.find((one: any) => k === "screen:main" ? one.main : `screen:${one.key}` === k);
           return [k, found ? { place: found.place, number: found.number } : { missing: true }];
         }));
-        return { now: Date.now(), screens, shots: all.shots, clips: all.clips, locked: false, replay: { state: off ? "off" : kept.state, holds: kept.holds, since: kept.since, held: kept.held, place: kept.place, number: kept.number } };
+        return { now: Date.now(), screens, shots: all.shots, clips: all.clips, locked: false, replay: { state: off ? "off" : kept.state, holds: kept.holds, since: kept.since, held: kept.held, place: kept.place, number: kept.number, ...(off ? { asked: kept.asked } : {}) } };
       }
       // Nobody chooses anything on this PC: the key only says that somebody could.
       case "capture.area": captureNow({ busy: { kind: "area", key: "area", at: Date.now() } }); return true;

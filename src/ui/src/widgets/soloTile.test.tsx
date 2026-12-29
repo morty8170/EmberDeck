@@ -18,8 +18,8 @@ const show = (kind: WidgetKind, config?: Widget["config"]) => {
   const w = widget(kind, config);
   return render(<div className="app"><div className="grid-stack-item-content"><WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame></div></div>);
 };
-const monitors = (count: number) => [{ id: "hA", label: "Display 1", primary: true, panel: true }, { id: "hB", label: "Display 2", primary: false, panel: false },
-  { id: "hC", label: "Display 3", primary: false, panel: false }].slice(0, count);
+const monitors = (count: number) => [{ id: "hA", label: "Monitor 1", primary: true, panel: true }, { id: "hB", label: "Monitor 2", primary: false, panel: false },
+  { id: "hC", label: "Monitor 3", primary: false, panel: false }].slice(0, count);
 let displays: unknown;
 /** What a card of its own says: its symbol is there, then name and state. */
 const says = () => {
@@ -48,15 +48,15 @@ describe("one switch as a card of its own on a device", () => {
       for (const text of says()) expect(nameOf(tile())).toContain(text);
       cleanup();
     }
-    expect(seen.slice(0, 3)).toEqual([["Mikrofon", "Offen"], ["Nicht stören", "Aus"], ["OLED-Schutz", "Aus · Display 2"]]);
+    expect(seen.slice(0, 3)).toEqual([["Mikrofon", "Offen"], ["Nicht stören", "Aus"], ["OLED-Schutz", "Aus · Monitor 2"]]);
   });
 
   it("shows on as pressed; the OLED switch keeps its name and says what a tap does to the screen reader only", async () => {
     displays = { monitors: monitors(2), oledActive: true, oledTarget: "hB" };
     await show("oled");
-    expect(says()).toEqual(["OLED-Schutz", "Läuft auf Display 2"]);
+    expect(says()).toEqual(["OLED-Schutz", "Läuft auf Monitor 2"]);
     expect(tile().getAttribute("aria-pressed")).toBe("true");
-    expect(nameOf(tile())).toBe("OLED-Schutz, Läuft auf Display 2. Ausschalten");
+    expect(nameOf(tile())).toBe("OLED-Schutz, Läuft auf Monitor 2. Ausschalten");
     cleanup();
     // With several other monitors the PC does not say which one it covers.
     displays = { monitors: monitors(3), oledActive: true, oledTarget: "hB" };
@@ -65,7 +65,7 @@ describe("one switch as a card of its own on a device", () => {
     cleanup();
     displays = { monitors: monitors(2), oledActive: false, oledTarget: "hB" };
     await show("oled");
-    expect([tile().getAttribute("aria-pressed"), nameOf(tile())]).toEqual(["false", "OLED-Schutz, Aus · Display 2. Einschalten"]);
+    expect([tile().getAttribute("aria-pressed"), nameOf(tile())]).toEqual(["false", "OLED-Schutz, Aus · Monitor 2. Einschalten"]);
   });
 
   it("says why it cannot switch, and is no button then", async () => {

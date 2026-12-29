@@ -313,12 +313,32 @@ describe("a button that is opened", () => {
     await click(part("Bild"));
     await click(getByRole("radio", "Immer derselbe"));
     expect(one("s").value).toBe("screen:main");
-    await press(/Rechts/);
+    await press(/Monitor 2/);
     await settle();
     expect(one("s").value).toBe(`screen:${right}`);
-    expect(document.querySelector(".we-chosen small")!.textContent).toBe("Rechts");
+    expect(document.querySelector(".we-chosen small")!.textContent).toBe("Monitor 2");
     await click(getByRole("radio", "Wo du gerade arbeitest"));
     expect(one("s")).toEqual({ id: "s", label: "Bild", type: "capture", target: "screenshot" });
+  });
+  it("the last seconds are everything that is kept, or a length of its own, which names the button", async () => {
+    await open([{ id: "s", label: "Letzte Sekunden", type: "capture", target: "replay" }]);
+    await act(async () => { fakeDeck.actions.setSnapshot({ ...snapshot, capture: { shots: "ok", clips: "ok", screens: [], missing: [], replay: { mode: "always", state: "running", holds: 60 } } } as unknown as Snapshot); });
+    await settle();
+    await click(part("Letzte Sekunden"));
+    const group = () => getByRole("group", "Wie viel"), chosen = () => allByRole("button", group()).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+    expect([chosen(), document.body.textContent!.includes("Speichert, was gerade bereitliegt, höchstens 1 Min.")]).toEqual([["Alles"], true]);
+    await click(getByRole("button", "15 s", group()));
+    expect(one("s")).toMatchObject({ label: "Letzte 15 s", value: 15 });
+    await click(getByRole("button", "Eigene …", group()));
+    await settle();
+    await type(getByRole("textbox", "Minuten") as HTMLInputElement, "1");
+    await type(getByRole("textbox", "Sekunden") as HTMLInputElement, "30");
+    await click(getByRole("button", "Übernehmen"));
+    expect([one("s").value, one("s").label, chosen()]).toEqual([90, "Letzte 1:30 Min", ["1:30 Min"]]);
+    expect(document.body.textContent).toContain("Speichert, was gerade bereitliegt, höchstens 1:30 Min.");
+    await click(getByRole("button", "Alles", group()));
+    expect(one("s")).not.toHaveProperty("value");
+    expect(one("s").label).toBe("Letzte Sekunden");
   });
   it("trying out says which step it leaves out, and what was said about one button is not said about the next", async () => {
     await open([{ id: "s", label: "Feierabend", type: "app", target: "", steps: [{ type: "volume", target: "output", value: 10 }, { type: "power", target: "shutdown" }] }, web("a", "Wetter")]);

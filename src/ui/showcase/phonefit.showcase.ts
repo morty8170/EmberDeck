@@ -455,7 +455,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "oled:on", kind: "oled", config: {}, state: cover(2, true, "demo-1") }, { label: "oled:missing", kind: "oled", config: {}, state: cover(1) },
   { label: "oled:choose", kind: "oled", config: {}, state: cover(3) },
   ...hdrStates().map(({ name, hdr }): Entry => ({ label: `hdr:${name}`, kind: "hdr", config: {}, state: answer("display.list", hdr && { oledActive: false, oledTarget: null,
-    monitors: hdr.map(({ state, ...screen }) => ({ ...screen, hdr: state, label: `Display ${screen.number}`, primary: !!screen.main, panel: screen.place === "deck" })) }) })),
+    monitors: hdr.map(({ state, deck, ...screen }) => ({ ...screen, hdr: state, label: `Monitor ${screen.number}`, primary: !!screen.main, panel: !!deck })) }) })),
   { label: "hdr:view", kind: "hdr", config: {}, state: viewer },
   ...deviceCaptures().map(({ name, keys, read }): Entry => ({ label: `capture:${name}`, kind: "capture", config: keys ? { captureKeys: keys } : {}, state: answer("capture.read", read) })),
   { label: "capture:view", kind: "capture", config: {}, state: viewer },

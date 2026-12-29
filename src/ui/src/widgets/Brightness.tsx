@@ -24,9 +24,9 @@ const STEP = 10;
 /** The monitors the tile works with: the panel's own list, a device's from the host (read while `active`). */
 function useMonitors(active = true): DisplayEntry[] | null {
   const device = useState(() => hostRole() !== "panel")[0];
-  const panel = useSnapshotOf("monitors", "dashboardDeviceName");
+  const panel = useSnapshotOf("monitors", "deckMonitor");
   const [list] = useDisplays(device && active);
-  return device ? list?.monitors ?? null : panelDisplays(panel.monitors ?? [], panel.dashboardDeviceName);
+  return device ? list?.monitors ?? null : panelDisplays(panel.monitors ?? [], panel.deckMonitor);
 }
 
 /** How often a shown tile or sheet reads the brightness again (a change on the PC or by the monitor's own buttons shows

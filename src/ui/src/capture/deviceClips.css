@@ -1,0 +1,12 @@
+/* What clips are and how to switch them on, on a phone or tablet (DeviceClips.tsx). */
+.clips-how {
+  display: grid; gap: 12px; font-size: max(15px, calc(15px * var(--font-scale, 1))); line-height: 1.45;
+  & :is(p, h3, ol) { margin: 0; }
+  & h3 { font-size: 1em; font-weight: 650; }
+  & ol { display: grid; gap: 8px; padding-left: 1.5em; }
+}
+.clips-foot {
+  display: grid; gap: 10px; font-size: max(15px, calc(15px * var(--font-scale, 1))); line-height: 1.4;
+  & p { margin: 0; font-weight: 600; &:empty { display: none; } }
+  .app & button { width: 100%; min-height: 48px; justify-content: center; border-radius: 16px; font-size: 1em; font-weight: 620; }
+}

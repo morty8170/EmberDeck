@@ -170,7 +170,7 @@ export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files"
 };
 /** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
 export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
-  { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
+  { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-2", state: "unsupported", place: "middle", number: 2, deck: true }, { id: "demo-3", state: "off", place: "right", number: 3 },
 ];
 
 export function demoSnapshot(gaming = false): Snapshot {
@@ -212,10 +212,10 @@ export function demoSnapshot(gaming = false): Snapshot {
     discordSpeaking: ["1002"],
     oledActive: false,
     monitors: [
-      { id: "\\\\.\\DISPLAY1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1.25 },
-      { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
+      { id: "\\\\.\\DISPLAY1", deviceName: "\\\\.\\DISPLAY1", number: 1, primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1.25 },
+      { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", number: 2, primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
     ],
-    dashboardDeviceName: "\\\\.\\DISPLAY2",
+    dashboardDeviceName: "\\\\.\\DISPLAY2", deckMonitor: "\\\\.\\DISPLAY2",
     ...demoPhone(),
     hdr: demoHdr(),
     haStatus: "Verbunden",
@@ -561,10 +561,10 @@ export function demoCaptures() {
   const t = now(), id = (n: number) => `${n}`.repeat(32).slice(0, 32);
   const items: CaptureItem[] = games.map((_, i) => ({ id: id(i + 1), kind: "shot", at: t - [4, 19, 33, 58, 95, 140][i] * 60_000, width: 2560, height: 1440, bytes: [3_420_000, 64_200_000, 2_760_000, 4_050_000, 128_000_000, 1_940_000][i], bin: true, ...(i === 1 ? { kind: "clip", seconds: 30 } : i === 4 ? { kind: "clip", seconds: 60 } : {}) }));
   const state: CaptureState = { shots: "ok", clips: "ok", missing: [], game: false, busy: null, result: null, waiting: null, last: items[0], since: t - 8 * 3_600_000, count: items.length,
-    screens: [{ monitor: "demo-1", place: "left", number: 1, key: "00000000000000a1", main: true }, { monitor: "demo-3", place: "right", number: 3, key: "00000000000000a3", main: false }, { monitor: "demo-2", place: "deck", number: 2, key: "00000000000000a2", main: false }],
+    screens: [{ monitor: "demo-1", place: "left", number: 1, key: "00000000000000a1", main: true, primary: true }, { monitor: "demo-2", place: "middle", number: 2, key: "00000000000000a2", main: false, deck: true }, { monitor: "demo-3", place: "right", number: 3, key: "00000000000000a3", main: false }],
     replay: { mode: "always", asked: true, state: "running", since: t - 20 * 60_000, holds: 30, place: "left", number: 1, memory: 200 } };
   const settings: CaptureSettings = { mode: "always", clipScreen: "auto", quality: "normal", used: "normal", sound: true, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
-    shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {} };
+    shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, clipLength: null };
   return { items, state, settings, art: Object.fromEntries(items.map((item, i) => [item.id, gameArt(games[i].colors[0], games[i].colors[1], games[i].colors[2], games[i].motif, 1600, 900, i + 5)])) };
 }
 

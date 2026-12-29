@@ -75,7 +75,7 @@ export const enShortcutEditor: Record<string, string> = {
   "Laut": "Not muted",
   "Speichert, was gerade bereitliegt, höchstens {length}.": "Saves what is being kept right now, {length} at most.", "Speichert, was gerade bereitliegt.": "Saves what is being kept right now.",
   "Das stellst du in den Einstellungen unter „Aufnahme“ ein.": "You set that in the settings under “Capture”.",
-  "Letzte Sekunden": "Last seconds",
+  "Wie viel": "How much", "Letzte Sekunden": "Last seconds",
   "Link aus Spotify": "Link from Spotify",
   "Links antippen fügt hinzu. Einen Knopf antippen ändert ihn.": "A tap on the left adds. A tap on a button changes it.",
   "Loszocken": "Game time",

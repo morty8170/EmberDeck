@@ -8,7 +8,7 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
-import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures } from "./capture/captureTypes";
+import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures, DeviceClips } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
@@ -330,7 +330,7 @@ export type Commands = {
   "display.viewBrightness": { args: { id: string; value: number | null }; result: number | null };
   /** Whether the black OLED cover is on afterwards. */
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
-  /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
+  /** The PC's monitors for the PC controls ("Monitor 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
   "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
   /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */
@@ -448,8 +448,9 @@ export type Commands = {
   "capture.read": { args: { keys?: string[]; games?: boolean }; result: DeviceCaptures };
   /** Saves the seconds until now as a clip; answers at once like a screenshot. `seconds`: 15, 30, 60, 120 or 300, else the longest kept. */
   "capture.clip": { args: { seconds?: number }; result: true | DeviceCaptured };
-  /** Whether the last seconds are kept: the person's answer, only here on the PC. "last": as it was before it was switched off. */
-  "capture.replay": { args: { mode: CaptureMode | "last" }; result: true };
+  /** Whether the last seconds are kept: the person's answer. "last": as it was before it was switched off. A phone or tablet may only say "off",
+   * "last" (once somebody at the PC has said yes) and "ask", which the PC's own page never says: the question comes up here. */
+  "capture.replay": { args: { mode: CaptureMode | "last" | "ask" }; result: true | DeviceClips };
   /** Saves what could not be saved; false: still not. */
   "capture.retry": { args: None; result: boolean };
   /** Throws away what could not be saved. */
@@ -470,8 +471,9 @@ export type Commands = {
   "capture.screen": { args: { monitorId: string }; result: { key: string } };
   /** What holds for every capture on this PC (capture.json, never the profile). */
   "capture.settings": { args: None; result: CaptureSettings };
-  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). */
-  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null } }; result: CaptureSettings };
+  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). `clipLength`: how many seconds the shortcut
+   * for clips saves, null: everything that is kept. */
+  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null }; clipLength?: number | null }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
@@ -722,6 +724,8 @@ export type Events = {
    * host read it, without marks; what came from a file among it is their own now. `off`: "Nicht mehr fragen" was ticked, so the
    * switch of the entry `id` goes off (shell/useAgreedSteps.ts). */
   "agreed": { id: string | null; steps: StepFields[]; off: boolean };
+  /** "Am PC fragen" on a phone or tablet: the question about the last seconds comes up on the dashboard (capture/ClipAsk.tsx). */
+  "capture.ask": { device: string };
   /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
    * for that (devices/deviceEntries.ts). */
   "device.entry": DeviceEntry;

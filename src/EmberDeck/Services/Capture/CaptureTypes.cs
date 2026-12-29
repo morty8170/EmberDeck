@@ -5,8 +5,8 @@ namespace EmberDeck.Services.Capture;
 // What the interface and the host say to each other about captures (src/ui/src/capture/captureTypes.ts is the other side).
 // Every enum travels as its name in camelCase ("noEncoder"); a word this version does not know is refused, never guessed.
 
-/// <summary>Where a screen stands, seen from the others; EmberDeck's own is <see cref="Deck"/>.</summary>
-[JsonConverter(typeof(CaptureWord<CapturePlace>))] internal enum CapturePlace { Only, Left, Middle, Right, Top, Bottom, Number, Deck }
+/// <summary>Where a screen stands, seen from the others: for the drawings. <see cref="Number"/>: four or more, or none beside another.</summary>
+[JsonConverter(typeof(CaptureWord<CapturePlace>))] internal enum CapturePlace { Only, Left, Middle, Right, Top, Bottom, Number }
 
 /// <summary>When the last seconds are kept ready.</summary>
 [JsonConverter(typeof(CaptureWord<CaptureMode>))] internal enum CaptureMode { Off, Games, Always }
@@ -65,7 +65,11 @@ internal sealed record CaptureItem(string Id, CaptureKind Kind, long At, int Wid
 /// <param name="Monitor"><see cref="MonitorInfo.Id"/>; never leaves the PC.</param>
 /// <param name="Key">16 hex, or null while no card has chosen this screen.</param>
 /// <param name="Main">What "screen:main" takes.</param>
-internal sealed record CaptureScreen(string Monitor, CapturePlace Place, int Number, string? Key, bool Main);
+/// <param name="Primary">Windows' main screen, always and only that one.</param>
+/// <param name="Deck">EmberDeck fills it right now.</param>
+internal sealed record CaptureScreen(string Monitor, CapturePlace Place, int Number, string? Key, bool Main,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Primary = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Deck = false);
 
 /// <param name="Since">Running: when the oldest kept second was recorded (ms since 1970).</param>
 /// <param name="Held">Held: how many seconds are still there.</param>
@@ -118,5 +122,6 @@ internal sealed record CaptureHotkeyStatus(
 /// <param name="Used">The quality after the memory limit.</param>
 /// <param name="Seconds">What is kept; 30 without a clip key.</param>
 /// <param name="Megabytes">A clip of 30 s per quality ("small", "normal", "full"), as shown.</param>
+/// <param name="ClipLength">How many seconds the keyboard shortcut for clips saves; null: everything that is kept.</param>
 internal sealed record CaptureSettings(CaptureMode Mode, string ClipScreen, CaptureQuality Quality, CaptureQuality Used, bool Sound, bool Copy,
-    int Seconds, IReadOnlyDictionary<string, int> Megabytes, int Memory, CaptureFolder ShotFolder, CaptureFolder ClipFolder, CaptureHotkeys Hotkeys, CaptureHotkeyStatus HotkeyStatus);
+    int Seconds, IReadOnlyDictionary<string, int> Megabytes, int Memory, CaptureFolder ShotFolder, CaptureFolder ClipFolder, CaptureHotkeys Hotkeys, CaptureHotkeyStatus HotkeyStatus, int? ClipLength);

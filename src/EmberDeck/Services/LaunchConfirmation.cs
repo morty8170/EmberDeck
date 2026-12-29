@@ -93,7 +93,7 @@ public static class LaunchConfirmation
         // come from the same file as the step, and an id nobody knows can be any sentence, so both are marked as such.
         (string Text, bool Exact, bool Named) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false, true) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false, false) : (id, true, false);
         // A screen without a name here is said in words: its id tells nobody anything, and a file could have any text there.
-        string OnScreen(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? Visible(Shorten(name)) : id == "screen:main" ? Loc.T("Hauptbildschirm", "Main screen") : Loc.T("Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here");
+        string OnScreen(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? Visible(Shorten(name)) : id == "screen:main" ? Loc.T("Hauptmonitor", "Main monitor") : Loc.T("Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here");
         string Label(string label, bool fromProfile) => fromProfile ? label + Loc.T(" (vom Profil)", " (from the profile)") : label;
         var known = Steps.StepTable.Find(type, target);
         yield return new Row(What, type switch
@@ -191,9 +191,9 @@ public static class LaunchConfirmation
     };
     private static string? Duration(Steps.StepValue kind, string value)
     {
-        if (kind is not (Steps.StepValue.Seconds or Steps.StepValue.TimerMinutes or Steps.StepValue.SleepMinutes) || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var time)) return null;
+        if (kind is not (Steps.StepValue.Seconds or Steps.StepValue.ClipSeconds or Steps.StepValue.TimerMinutes or Steps.StepValue.SleepMinutes) || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var time)) return null;
         var number = time.ToString("0.##", CultureInfo.InvariantCulture).Replace(".", Loc.T(",", "."), StringComparison.Ordinal);
-        return (kind == Steps.StepValue.Seconds, time == 1) switch
+        return (kind is Steps.StepValue.Seconds or Steps.StepValue.ClipSeconds, time == 1) switch
         {
             (true, true) => Loc.T("1 Sekunde", "1 second"),
             (true, false) => Loc.T($"{number} Sekunden", $"{number} seconds"),

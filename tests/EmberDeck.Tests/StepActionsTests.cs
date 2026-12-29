@@ -269,8 +269,8 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal([PortA], lane.Asked);
         Assert.Equal([$"hdr {PortA} on"], lane.Did);
         Assert.Null(actions.NameOf("hdr", PortA));
-        Assert.Equal("Display 1", actions.NameOf("hdr", PortB));
-        Assert.Equal("Display 1", actions.NameOf("brightness", PortA));
+        Assert.Equal("Monitor 1", actions.NameOf("hdr", PortB));
+        Assert.Equal("Monitor 1", actions.NameOf("brightness", PortA));
     }
 
     [Fact]
@@ -349,8 +349,8 @@ public sealed class StepActionsTests : IDisposable
         _state["audio"] = _audio.DeepClone();
         _state["powerPlan"] = JsonNode.Parse("""{"active":"b","plans":[{"id":"381b4222-f694-41f0-9685-ff5bb260df2e","name":"Ausbalanciert"}]}""");
         _profile["settings"]!["discordFavorites"] = JsonNode.Parse("""[{"id":"123456789012345678","name":"Lounge","guildName":"Demo-Server"}]""");
-        Assert.Equal("Display 1", actions.NameOf("brightness", "MON-A"));
-        Assert.Equal("Display 1", actions.NameOf("hdr", "MON-A"));
+        Assert.Equal("Monitor 1", actions.NameOf("brightness", "MON-A"));
+        Assert.Equal("Monitor 1", actions.NameOf("hdr", "MON-A"));
         Assert.Equal(Loc.T("Alle Bildschirme", "All screens"), actions.NameOf("hdr", "all"));
         Assert.Equal(Loc.T("Automatisch gewählt", "Chosen automatically"), actions.NameOf("oled", "auto"));
         Assert.Equal("Headset (Example USB)", actions.NameOf("audiodevice", "out-2"));
@@ -435,7 +435,7 @@ public sealed class StepActionsTests : IDisposable
         public string? Unavailable(string target, StepOrigin origin) => null;
         public Task CheckAsync(string monitor, string value) { Asked.Add(monitor); return monitor == "MON-X" ? throw new InvalidOperationException(StepHdr.NotThere) : Task.CompletedTask; }
         public Task SetAsync(string monitor, string value, Action still, CancellationToken cancel) { still(); Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
-        public Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {screen ?? "-"} {origin}"); return Task.CompletedTask; }
+        public Task CaptureAsync(string what, string? screen, int? seconds, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {screen ?? "-"} {seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"} {origin}"); return Task.CompletedTask; }
     }
 
     [Fact]
@@ -446,7 +446,8 @@ public sealed class StepActionsTests : IDisposable
         var lane = new Lane();
         await Actions(lane).RunAsync(S("""{"type":"capture","target":"replay"}"""), StepOrigin.Device, CancellationToken.None);
         await Actions(lane).RunAsync(S("""{"type":"capture","target":"screenshot","value":"screen:0123456789abcdef"}"""), StepOrigin.Panel, CancellationToken.None);
-        Assert.Equal(["capture replay - Device", "capture screenshot screen:0123456789abcdef Panel"], lane.Did);
+        await Actions(lane).RunAsync(S("""{"type":"capture","target":"replay","value":45}"""), StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal(["capture replay - - Device", "capture screenshot screen:0123456789abcdef - Panel", "capture replay - 45 Panel"], lane.Did);
     }
 
     [Fact]

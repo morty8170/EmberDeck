@@ -750,6 +750,8 @@ export interface AgentState {
 export interface Monitor {
   id: string;
   deviceName: string;
+  /** As Windows' own settings count (the host's ScreenNumbers.cs): its name is made of it (screens/monitorName.ts). Never saved. */
+  number?: number;
   primary: boolean;
   x: number;
   y: number;
@@ -795,7 +797,9 @@ export interface Snapshot {
   discord?: DiscordState;
   /** User ids speaking right now in the selected voice channel (pushed live from Discord events). */
   discordSpeaking?: string[];
+  /** The monitor EmberDeck's window is on, also a small one; `deckMonitor`: the one it fills (its id), null while it fills none. */
   dashboardDeviceName?: string;
+  deckMonitor?: string | null;
   cpuTemperatureIssue?: string | null;
   /** Model names read locally once (host HardwareNames): processor from the registry, memory type and speed from WMI
    * (e.g. "DDR5-6000"). The graphics card's name comes with its sensors. */

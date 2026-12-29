@@ -7,15 +7,16 @@ import type { ScreenAt } from "../screens/screenNames";
 const words = ["on", "off", "unsupported", "blocked", "mirrored", "unknown"] as const;
 export type HdrWord = (typeof words)[number];
 /** `id`: as in `monitors` on the PC, a handle on a device. `reason`: only with "blocked"; "windows" is switched on, but held
- * back for now. `busy`: a switch runs, `state` is still the one before. `main`: the main screen. */
-export interface HdrScreenState extends ScreenAt { id: string; state: HdrWord; reason?: "policy" | "windows"; busy?: boolean; main?: boolean }
+ * back for now. `busy`: a switch runs, `state` is still the one before. `main`: Windows' main screen. `deck`: EmberDeck fills it. */
+export interface HdrScreenState extends ScreenAt { id: string; state: HdrWord; reason?: "policy" | "windows"; busy?: boolean; main?: boolean; deck?: boolean }
 
 /** A screen of the host's answer, or null. A word only a newer host knows is "unknown", never "off". */
 export function hdrScreen(id: unknown, state: unknown, value: object): HdrScreenState | null {
-  const { place, number, reason, busy, main } = value as Partial<Record<keyof HdrScreenState, unknown>>;
+  // (A device is told "panel": as in every other list of monitors it gets.)
+  const { place, number, reason, busy, main, deck, panel } = value as Partial<Record<keyof HdrScreenState | "panel", unknown>>;
   if (typeof id !== "string" || typeof state !== "string") return null;
   return { id, state: (words as readonly string[]).includes(state) ? state as HdrWord : "unknown", place: (typeof place === "string" ? place : "number") as HdrScreenState["place"],
-    number: typeof number === "number" ? number : 0, ...(reason === "policy" || reason === "windows" ? { reason } : {}), ...(busy === true ? { busy } : {}), ...(main === true ? { main } : {}) };
+    number: typeof number === "number" ? number : 0, ...(reason === "policy" || reason === "windows" ? { reason } : {}), ...(busy === true ? { busy } : {}), ...(main === true ? { main } : {}), ...(deck === true || panel === true ? { deck: true } : {}) };
 }
 
 /** Switched on, but Windows does not show it for now. */

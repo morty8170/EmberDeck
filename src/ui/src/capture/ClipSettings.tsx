@@ -31,13 +31,13 @@ function stands({ replay }: CaptureState): string {
 export function ClipSettings({ state, settings, set }: { state: CaptureState; settings: CaptureSettings | null; set: (answer: Promise<CaptureSettings | null | undefined>) => unknown }) {
   const { run } = useDeckActions(), { clips, replay } = state;
   if (clips !== "ok" && clips !== "unchecked") { const { title, text } = whyWords(clips); return <><h3>{t("Clips")}</h3><p className="muted">{title} {text}</p></>; }
-  const own = state.screens.filter(({ place }) => place !== "deck"), change = (what: { clipScreen?: string; quality?: CaptureQuality; sound?: boolean }) => void set(Promise.resolve(run("capture.configure", what)));
+  const own = state.screens.filter(({ deck }) => !deck), change = (what: { clipScreen?: string; quality?: CaptureQuality; sound?: boolean }) => void set(Promise.resolve(run("capture.configure", what)));
   const pick = async (monitor: string) => {
     if (monitor === "auto") return change({ clipScreen: "auto" });
     const key = own.find((screen) => screen.monitor === monitor)?.key ?? (await run("capture.screen", { monitorId: monitor }))?.key;
     if (key) change({ clipScreen: key });
   };
-  const from = settings?.clipScreen ?? "auto", chosen = own.find(({ key }) => key === from), now = stands(state);
+  const from = settings?.clipScreen ?? "auto", chosen = own.find(({ key }) => key === from), usual = own.find(({ main }) => main), now = stands(state);
   return <>
     <h3>{t("Clips")}</h3>
     <ChoiceChips<CaptureMode> label={t("Letzte Sekunden bereithalten")} value={replay.mode} options={[["off", t("Aus")], ["games", t("Nur in Spielen")], ["always", t("Immer")]]} onChange={(mode) => void run("capture.replay", { mode })} />
@@ -46,7 +46,7 @@ export function ClipSettings({ state, settings, set }: { state: CaptureState; se
     {own.length > 1 && <>
       <ChoiceChips label={t("Bildschirm für Clips")} value={from === "auto" ? "auto" : chosen?.monitor ?? "gone"} columns={own.length > 3 ? 3 : undefined}
         options={[["auto", t("Automatisch")], ...own.map((screen): [string, string] => [screen.monitor, screenName(screen)])]} onChange={(monitor) => void pick(monitor)} />
-      <p className="muted">{from !== "auto" && !chosen ? t("Der gewählte Bildschirm ist nicht angeschlossen.") : t("Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm.")}</p></>}
+      <p className="muted">{from !== "auto" && !chosen ? t("Der gewählte Bildschirm ist nicht angeschlossen.") : t("Automatisch: der Bildschirm mit dem Spiel, sonst {name}.", { name: usual ? screenName(usual) : t("Hauptmonitor") })}</p></>}
     {settings && <>
       <ChoiceChips<CaptureQuality> label={t("Qualität der Clips")} value={settings.quality} options={qualities()} onChange={(quality) => change({ quality })} />
       <p className="muted">{t("30 s sind etwa {a} MB, mit „Klein“ etwa {b} MB.", { a: settings.megabytes[settings.quality], b: settings.megabytes.small })}

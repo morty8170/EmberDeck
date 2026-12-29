@@ -42,27 +42,19 @@ internal static class StepNames
         _ => null,
     };
 
-    /// <summary>The screen of a screenshot ("screen:main", "screen:" and 16 hex) as its card and a sentence call it
-    /// (src/ui/src/screens/screenNames.ts); null: this PC has never had one with that key.</summary>
+    /// <summary>The screen of a screenshot ("screen:main", "screen:" and 16 hex) by its number and what else is true of it (screenInFull in
+    /// src/ui/src/screens/screenNames.ts); null: this PC has never had one with that key.</summary>
     private static string? Screen(JsonNode? capture, string key)
     {
         var main = key == "screen:main";
-        var one = (Field(capture, "screens") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(s => main ? s["main"] is JsonValue m && m.TryGetValue<bool>(out var on) && on : "screen:" + Step.Text(s["key"]) == key);
+        static bool Is(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var on) && on;
+        var one = (Field(capture, "screens") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(s => main ? Is(s["main"]) : "screen:" + Step.Text(s["key"]) == key);
         if (one == null)
-            return main ? Loc.T("Hauptbildschirm", "Main screen")
+            return main ? Loc.T("Hauptmonitor", "Main monitor")
                 : (Field(capture, "missing") as JsonArray ?? []).Any(k => "screen:" + Step.Text(k) == key) ? Loc.T("Ein Bildschirm, der nicht angeschlossen ist", "A screen that is not connected") : null;
-        var name = Step.Text(one["place"]) switch
-        {
-            "only" => Loc.T("Hauptbildschirm", "Main screen"),
-            "left" => Loc.T("Links", "Left"),
-            "middle" => Loc.T("Mitte", "Middle"),
-            "right" => Loc.T("Rechts", "Right"),
-            "top" => Loc.T("Oben", "Top"),
-            "bottom" => Loc.T("Unten", "Bottom"),
-            "deck" => Loc.T("EmberDeck-Bildschirm", "EmberDeck screen"),
-            _ => Loc.T("Bildschirm", "Screen") + " " + (one["number"] is JsonValue n && n.TryGetValue<int>(out var number) ? number : 0).ToString(System.Globalization.CultureInfo.InvariantCulture),
-        };
-        return main && Step.Text(one["place"]) != "only" ? name + Loc.T(" (Hauptbildschirm)", " (main screen)") : name;
+        if (Step.Text(one["place"]) == "only") return ScreenNumbers.Name(0);
+        var name = ScreenNumbers.Name(one["number"] is JsonValue n && n.TryGetValue<int>(out var number) ? number : 0);
+        return string.Join(" · ", new[] { name, Is(one["primary"]) ? Loc.T("Hauptmonitor", "Main monitor") : null, Is(one["deck"]) ? "EmberDeck" : null }.OfType<string>());
     }
 
     /// <summary>The connected screen a saved id means now: Windows changes part of the id when the screen moves to another port

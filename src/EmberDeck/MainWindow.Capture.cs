@@ -50,9 +50,10 @@ public partial class MainWindow
     private string? FrontMonitor() => CaptureMonitor(_focus?.LastForeign ?? 0);
     private string? CaptureMonitor(nint window) => WinUser.ScreenOf(window) is { } name ? _captureWorld.Monitors.FirstOrDefault(m => m.DeviceName == name)?.Id : null;
 
-    /// <summary>The screen the deck has for itself right now (UI thread).</summary>
-    private void TellCaptureDeck() =>
-        _captureWorld.Deck(DeckScope.TakesScreen(DeckHidden, PanelFullscreen, _panelMissing) ? CaptureMonitor(new WindowInteropHelper(this).Handle) : null);
+    /// <summary>The screen the deck has for itself right now (<see cref="MonitorInfo.Id"/>), or null (UI thread). Everybody who has to know it asks
+    /// here: captures and HDR once had two answers, and HDR called the panel the main screen because the deck stood in a window on that one.</summary>
+    private string? DeckScreenId() => DeckScope.TakenScreen(DeckHidden, PanelFullscreen, _panelMissing, CaptureMonitor(new WindowInteropHelper(this).Handle));
+    private void TellCaptureDeck() => _captureWorld.Deck(DeckScreenId());
 
     /// <summary>The running game, and whether the window in front is one of its (UI thread). The deck itself never counts as in
     /// front: a tap on it takes nothing away from the game.</summary>
@@ -75,6 +76,17 @@ public partial class MainWindow
     }).Forget("capture-tray");
     /// <summary>They are off, but capture.json could not be written.</summary>
     private void TellClipsOff() => Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
+
+    /// <summary>A phone or tablet switches the last seconds, or asks for the first yes ("ask"): that brings up the question of the card on the
+    /// dashboard, which only somebody at the PC can answer. "hidden": nobody would see it there; the deck never comes to the front for it.</summary>
+    private Task<JsonObject> ClipsForDeviceAsync(string mode, string device) => mode != "ask"
+        ? Task.Run(() => CaptureForDevices.Switch(_capture, mode == "last", TellClipsOff))
+        : Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed || DeckHidden) return CaptureForDevices.No("hidden");
+            Emit("capture.ask", new { device });
+            return CaptureForDevices.Yes();
+        }).Task;
 
     private string? PickCaptureFolder()
     {

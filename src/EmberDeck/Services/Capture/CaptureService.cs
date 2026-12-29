@@ -35,7 +35,6 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>A second tap on the same clip key within this time is a finger that bounced.</summary>
     internal static readonly TimeSpan Bounce = TimeSpan.FromSeconds(1);
-    internal static readonly IReadOnlyList<int> Lengths = [15, 30, 60, 120, 300];
 
     private readonly ICaptureEngine _engine;
     private readonly CaptureConfig _config;
@@ -256,11 +255,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>Saves the last seconds, as many as there are. The state follows every step; the task ends when the file exists, or with
     /// the reason why not. It never fails. The seconds end now: call it at the tap, on any thread.</summary>
-    /// <param name="seconds">One of <see cref="Lengths"/>; null: the longest that is kept.</param>
+    /// <param name="seconds"><see cref="CaptureNeeds.IsLength"/>; null: the longest that is kept, or what the person has chosen for the
+    /// keyboard shortcut.</param>
     /// <exception cref="ArgumentException">Another length.</exception>
     public Task<CaptureResult> ClipAsync(int? seconds, CaptureOrigin origin)
     {
-        if (seconds is { } asked && !Lengths.Contains(asked)) throw new ArgumentException("No length of a clip.", nameof(seconds));
+        if (origin == CaptureOrigin.Key) seconds ??= _config.Current.ClipLength;
+        if (seconds is { } asked && !CaptureNeeds.IsLength(asked)) throw new ArgumentException("No length of a clip.", nameof(seconds));
         var (tap, now, breaks) = (Interop.SynchApi.Now, _clock.GetUtcNow(), _world.Breaks);
         int holds; lock (_gate) holds = _holds;
         var length = seconds ?? (holds > 0 ? holds : CaptureNeeds.Usual);
@@ -333,6 +334,19 @@ internal sealed class CaptureService : IAsyncDisposable
         if (_config.Current.Mode != CaptureMode.Off) _keeper.Retry(); else { _keeper.Look(); Drop(null, clips: true); }
         Touch();
         return written;
+    }
+
+    /// <summary>On again as the person at the PC had it, for somebody who may not give the first yes (a device). Whether they have said yes, and
+    /// that no crash stands against it, is looked at in the same step as the change.</summary>
+    /// <returns>False: only the person at the PC can, and nothing changed.</returns>
+    public bool Resume()
+    {
+        // Asked for first: with a file that cannot be read right now the change would wait and come later by itself.
+        if (_config.Current is not { Asked: true, Crashed: false }) return false;
+        var may = false;
+        _config.Update(c => (may = c is { Asked: true, Crashed: false }) ? c.With(c.LastMode) : c);
+        if (may) { _keeper.Retry(); Touch(); }
+        return may;
     }
 
     /// <summary>What there is of the last seconds right now.</summary>
@@ -592,7 +606,7 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.
     /// <para>A yes belongs to what the person had then. Left on with nothing of theirs that saves clips, it would begin to record with
     /// the first card or button out of somebody else's file; so that yes ends here, before anything starts, and the next key asks
-    /// again. Clips in use stay on.</para></summary>
+    /// again. The same while they are off: a device, or one tap here, would switch them on by that yes. Clips in use stay on.</para></summary>
     /// <param name="fromFile">The profile may hold something out of a file that saves clips (<see cref="Steps.ForeignSteps.BringsClips"/>).</param>
     /// <returns>False: that end counts until EmberDeck ends, but could not be written.</returns>
     public bool ProfileChanged(JsonNode? profile, bool fromFile = false)
@@ -601,10 +615,11 @@ internal sealed class CaptureService : IAsyncDisposable
         int seconds;
         try
         {
-            seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip);
+            var choices = _config.Current;
+            seconds = CaptureNeeds.Seconds(profile, choices.Hotkeys.Clip, choices.ClipLength);
             int before; lock (_gate) before = _holds;
             // Also what is not in use yet, a template or a hidden page: it can be tomorrow, when the file is long forgotten.
-            if (fromFile && before == 0 && _config.Current.Mode != CaptureMode.Off && CaptureNeeds.Anywhere(profile))
+            if (fromFile && before == 0 && _config.Current.Asked && CaptureNeeds.Anywhere(profile))
                 written = _config.Update(c => c with { Mode = CaptureMode.Off, Asked = false });
         }
         // The same field twice in a file somebody edited: what counted before still counts, and EmberDeck starts.
@@ -699,7 +714,7 @@ internal sealed class CaptureService : IAsyncDisposable
         var memory = screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory)), seconds);
         // Where the seconds come from; before anything runs, where they would.
         var from = kept.MonitorId ?? screen?.Id;
-        var place = CaptureScreens.Places(monitors, deck).FirstOrDefault(p => p.Monitor.Id == from);
+        var place = CaptureScreens.Places(monitors).FirstOrDefault(p => p.Monitor.Id == from);
         return new CaptureReplay(choices.Mode, choices.Asked, kept.State, kept.State == ReplayState.Off ? choices.Crashed ? ReplayReason.Crashed : null : kept.Reason, kept.Since, kept.Held, _holds, place?.Place, place?.Number, memory);
     }
 
@@ -717,7 +732,7 @@ internal sealed class CaptureService : IAsyncDisposable
         int Clip(CaptureQuality quality) => screen == null ? 0 : CaptureSizes.ShownMegabytes(CaptureSizes.ClipBytes(CaptureSizes.For(screen.Width, screen.Height, quality), CaptureNeeds.Usual));
         return new CaptureSettings(choices.Mode, choices.ClipScreen, choices.Quality, used, choices.Sound, choices.Copy, seconds,
             Enum.GetValues<CaptureQuality>().ToDictionary(CaptureWords.Word, Clip), screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, used), seconds),
-            _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status);
+            _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status, choices.ClipLength);
     }
 
     /// <summary>For the problem report (Report.CategoryChecks.CaptureCheck): states, counts and codes. No name, folder, title or screen. Looks at the

@@ -47,6 +47,7 @@ import "./locales/en-hdr";
 import "./locales/en-screens";
 import "./locales/en-capture";
 import "./locales/en-capture-pc";
+import "./locales/en-device-clips";
 import "./locales/en-phone";
 import "./locales/en-send";
 

@@ -8,19 +8,23 @@ namespace EmberDeck.Services;
 
 /// <param name="Scale">Windows display scaling of that monitor (1 = 100 %).</param>
 /// <param name="Touch">Windows maps a touch digitizer to this monitor (Tablet PC settings → Setup).</param>
-public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false, bool Touch = false);
+/// <param name="Number">As Windows' settings count (<see cref="ScreenNumbers"/>); left out: the one of the device name.</param>
+public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false, bool Touch = false, int Number = 0)
+{
+    public int Number { get; init; } = Number > 0 ? Number : ScreenNumbers.Of(DeviceName);
+}
 public static class MonitorService
 {
     public static MonitorInfo[] Read()
     {
         var touch = TouchMonitors();
-        return Screen.AllScreens.Select(screen =>
+        return ScreenNumbers.With([.. Screen.AllScreens.Select(screen =>
         {
             var id = IdOf(screen.DeviceName);
             var b = screen.Bounds;
             var monitor = MonitorFromPoint(new PointNative { X = b.X + b.Width / 2, Y = b.Y + b.Height / 2 }, 2);
             return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width, touch.Contains(monitor));
-        }).ToArray();
+        })]);
     }
 
     /// <summary>The <see cref="MonitorInfo.Id"/> of the screen with this name (<c>\\.\DISPLAY1</c>): the device path of its

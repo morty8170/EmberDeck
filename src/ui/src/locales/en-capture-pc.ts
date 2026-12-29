@@ -8,6 +8,7 @@ export const enCapturePc: Record<string, string> = {
   "Alle zeigen: {count} Tasten, {more} weitere": "Show all: {count} keys, {more} more",
   "Letzte Aufnahme ansehen: {what}": "Look at the last capture: {what}", "Aufnahme ansehen: {what}": "Look at the capture: {what}", "Aufnahme zeigen: {what}": "Show the capture: {what}",
   "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“": "The last seconds are being kept ready. To the settings “Capture”",
+  "„{device}“ hat danach gefragt.": "“{device}” asked for this.",
   "Letzte Sekunden bereithalten: ein- oder ausschalten": "Keep the last seconds ready: switch on or off", "Gedrückt halten: ein- oder ausschalten": "Hold: switch on or off",
   // ---- how a capture ended, for a screen reader (captureSaid.ts) ----
   "Screenshot gespeichert und kopiert": "Screenshot saved and copied",
@@ -37,7 +38,7 @@ export const enCapturePc: Record<string, string> = {
   "Am Netzteil geht es von selbst weiter.": "It continues by itself on mains power.", "Der Bildschirm für Clips fehlt.": "The screen for clips is missing.",
   "Schließ ihn an, oder nimm in den Einstellungen einen anderen.": "Connect it, or choose another one in the settings.", "Das Spiel gibt kein Bild her.": "This game cannot be captured.",
   "Stell es auf „Randloses Fenster“, dann klappt es meistens.": "Set it to “Borderless window”, that usually helps.", "Die Grafikkarte ist belegt.": "The graphics card is busy.",
-  "Ein anderes Programm nutzt sie gerade. EmberDeck versucht es weiter.": "Another program is using it. EmberDeck keeps trying.", "Clips sind aus.": "Clips are off.",
+  "Ein anderes Programm nutzt sie gerade. EmberDeck versucht es weiter.": "Another program is using it. EmberDeck keeps trying.",
   "Beim letzten Einschalten ist EmberDeck abgestürzt.": "EmberDeck crashed the last time it switched them on.", "Nochmal versuchen": "Try again",
   "Clips laufen gerade nicht.": "Clips are not running.", "Es ist mehrmals abgebrochen.": "It stopped several times.",
   "Clips brauchen Windows 11.": "Clips need Windows 11.", "Screenshots gehen auch hier.": "Screenshots work here too.",
@@ -65,6 +66,9 @@ export const enCapturePc: Record<string, string> = {
   "Screenshot von": "Screenshot of", "Jede Auswahl wird eine eigene Taste, höchstens sechs.": "Every choice becomes a key of its own, six at most.",
   "Höchstens sechs Tasten. Nimm erst eine weg.": "Six keys at most. Remove one first.", "Die Karte braucht mindestens eine Taste.": "The card needs at least one key.",
   "Ein Bildschirm, der nicht angeschlossen ist": "A screen that is not connected", "Ordner, Ton und Qualität einstellen": "Set folder, sound and quality",
+  // ---- how long a clip is (ClipLengths.tsx) ----
+  "Alles": "Everything", "Eigene …": "Own …", "Eigene Länge": "Own length", "Von 5 Sekunden bis 5 Minuten.": "From 5 seconds to 5 minutes.", "Mindestens 5 Sekunden.": "At least 5 seconds.", "Höchstens 5 Minuten.": "At most 5 minutes.",
+  "So viel speichert das Kürzel": "How much the shortcut saves", "„Alles“ nimmt, was gerade bereitliegt.": "“Everything” takes what is being kept right now.",
   "Clip der letzten Sekunden": "Clip of the last seconds", "Bereich oder Fenster": "Area or window", "Du wählst mit der Maus am PC.": "You choose with the mouse on the PC.",
   // ---- the section "Aufnahme" of the settings (CaptureSettings.tsx, CaptureHotkey.tsx) ----
   "Danach mit Strg + V einfügen.": "Then paste with Ctrl + V.", "Screenshots": "Screenshots",
@@ -74,7 +78,7 @@ export const enCapturePc: Record<string, string> = {
   // ---- the part about clips (ClipSettings.tsx) ----
   "Clips": "Clips", "Clip": "Clip", "Noch braucht sie niemand: Leg eine Taste dafür auf die Karte „Aufnahme“ oder nimm unten ein Tastenkürzel.": "Nothing needs them yet: put a key for them on the “Capture” card or choose a shortcut below.",
   "Läuft gerade.": "Running.", "Bis du tippst, bleibt alles im Arbeitsspeicher, etwa {n} MB. EmberDeck lädt nichts hoch.": "Until you tap, everything stays in memory, about {n} MB. EmberDeck uploads nothing.",
-  "Bildschirm für Clips": "Screen for clips", "Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm.": "Automatic: the screen with the game, otherwise the main screen.",
+  "Bildschirm für Clips": "Screen for clips", "Automatisch: der Bildschirm mit dem Spiel, sonst {name}.": "Automatic: the screen with the game, otherwise {name}.",
   "Auch Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.": "Voices from calls too: let the others know. Your microphone is not recorded.",
   "30 s sind etwa {a} MB, mit „Klein“ etwa {b} MB.": "30 s are about {a} MB, with “Small” about {b} MB.", "Volle Größe": "Full size",
   "Für {length} nimmt EmberDeck „{quality}“, sonst reicht der Speicher nicht.": "For {length} EmberDeck uses “{quality}”, otherwise memory runs short.",

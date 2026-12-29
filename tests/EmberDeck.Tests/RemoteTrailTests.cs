@@ -122,6 +122,8 @@ public sealed class RemoteTrailTests : IDisposable
             SessionLocked = () => _locked, Session = () => SessionPresence.Unlocked,
             LaunchGame = _ => Task.CompletedTask, RunSaved = (_, _, _) => _runFails ? Task.FromException(new InvalidOperationException("Fehler")) : Task.CompletedTask, Question = _ => null, SwitchHdr = (_, _, _) => Task.FromResult<JsonNode?>(null),
             Capture = _ => _runFails ? Task.FromException<JsonObject>(new InvalidOperationException("Fehler")) : Task.FromResult(new JsonObject { ["ok"] = true }),
+            Captures = () => new JsonObject { ["replay"] = new JsonObject { ["mode"] = "always" } },
+            Clips = (_, _) => _runFails ? Task.FromException<JsonObject>(new InvalidOperationException("Fehler")) : Task.FromResult(new JsonObject { ["ok"] = true }),
             Launched = real.Launched, PcAction = real.PcAction, PcControl = real.PcControl, DiscordAction = real.DiscordAction, Entry = real.Entry,
         });
         // One capture a second and device: here a second passes with every look at the clock.
@@ -164,6 +166,9 @@ public sealed class RemoteTrailTests : IDisposable
         yield return ("display.hdr", $$"""{"widget":"w-hdr","id":"{{Id("monitor", "MON-B")}}","on":false}""", "remote-pc-control", "hdr off");
         yield return ("capture.shot", """{"widget":"w-capture","key":"screen:main"}""", "remote-pc-control", "screenshot");
         yield return ("capture.clip", """{"widget":"w-capture","seconds":30}""", "remote-pc-control", "clip");
+        yield return ("capture.replay", """{"widget":"w-capture","mode":"last"}""", "remote-pc-control", "clips on");
+        yield return ("capture.replay", """{"widget":"w-capture","mode":"off"}""", "remote-pc-control", "clips off");
+        yield return ("capture.replay", """{"widget":"w-capture","mode":"ask"}""", "remote-pc-control", "clips ask");
         yield return ("power.setPlan", $$"""{"widget":"w-controls","id":"{{Id(RemoteHandles.PowerPlan, "plan-1")}}"}""", "remote-pc-control", "power plan");
         yield return ("windows.focus", $$"""{"widget":"w-windows","id":"{{Id("window", "4711")}}"}""", "remote-pc-control", "window to front");
         foreach (var timer in new[] { "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss" })

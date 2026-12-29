@@ -27,6 +27,8 @@ describe("the fields of an own length", () => {
     expect(ownProblem(1, OWN_MAX_SECONDS)).toBeNull();
     expect(ownProblem(OWN_MAX_SECONDS, OWN_MAX_SECONDS)).toBeNull();
     expect(ownProblem(OWN_MAX_SECONDS + 1, OWN_MAX_SECONDS)).toBe("toolong");
+    // A clip begins at five seconds.
+    expect([ownProblem(4, 300, 5), ownProblem(5, 300, 5), ownProblem(300, 300, 5), ownProblem(301, 300, 5)]).toEqual(["zero", null, null, "toolong"]);
   });
 
   it("steps by an hour, a minute or five seconds, carries, and stays between 0 and the maximum", () => {

@@ -15,7 +15,7 @@ export type FromFile = "quiet" | "asks";
 /** What a phone or tablet needs besides "Programme und Shortcuts starten"; "pcOnly": never from a device. */
 export type Need = "pcOnly" | "media" | "system" | "windows" | "homeAssistant" | "games" | "pcControl" | "pcActions" | "discord";
 /** Which control sets the step's value. */
-export type ValueKind = "none" | "screen" | "switch" | "percent" | "change" | "seconds" | "timerMinutes" | "sleepMinutes" | "channel" | "deviceName" | "home" | "terminal";
+export type ValueKind = "none" | "screen" | "switch" | "percent" | "change" | "seconds" | "timerMinutes" | "sleepMinutes" | "clipSeconds" | "channel" | "deviceName" | "home" | "terminal";
 export type GroupId = "open" | "windows" | "keys" | "capture" | "sound" | "screen" | "pc" | "deck" | "discord" | "home" | "ai" | "wait";
 export interface Entry {
   /** The kind, or "kind:target" for one of a kind's fixed targets. */
@@ -91,7 +91,7 @@ export const catalogue: readonly Entry[] = [
   entry("hotkey", undefined, "keys", [], "asks", "none", msg("Tastenkürzel senden"), Keyboard, "tasten kürzel tastenkürzel tastenkombination hotkey strg kopieren einfügen neuer tab keys shortcut hotkey copy paste ctrl"),
   entry("text", undefined, "keys", [], "asks", "none", msg("Text eintippen"), Type, "textbaustein vorlage gruß signatur adresse schreiben snippet template signature write"),
   entry("capture", "screenshot", "capture", ["pcControl"], "asks", "screen", msg("Screenshot machen"), Camera, "bildschirmfoto bild aufnehmen foto print screen snip picture"),
-  entry("capture", "replay", "capture", ["pcControl"], "asks", "none", msg("Letzte Sekunden speichern"), History, "clip video aufnahme rückblick highlight letzte 30 sekunden replay record instant"),
+  entry("capture", "replay", "capture", ["pcControl"], "asks", "clipSeconds", msg("Letzte Sekunden speichern"), History, "clip video aufnahme rückblick highlight letzte 30 sekunden replay record instant"),
   entry("media", "toggle", "sound", ["media"], "quiet", "none", msg("Wiedergabe / Pause"), Play, "musik pausieren abspielen anhalten stopp music resume stop"),
   entry("media", "next", "sound", ["media"], "quiet", "none", msg("Nächster Titel"), SkipForward, "nächstes lied song musik weiter überspringen skip music"),
   entry("media", "previous", "sound", ["media"], "quiet", "none", msg("Vorheriger Titel"), SkipBack, "voriges letztes lied song musik zurück back music"),

@@ -8,11 +8,15 @@ internal static partial class CaptureNeeds
 {
     /// <summary>What a card has before anybody set it up, and what everything without a length of its own saves.</summary>
     public const int Usual = 30;
+    /// <summary>The shortest and the longest clip, in seconds; clipShortest and clipLongest in captureGrammar.ts.</summary>
+    public const int Shortest = 5, Longest = 300;
+    /// <summary>Whether a clip can have this length: every whole number of seconds between the two.</summary>
+    public static bool IsLength(int seconds) => seconds is >= Shortest and <= Longest;
     // As validCaptureKeys and shownCaptureKeys in src/ui/src/capture/captureGrammar.ts.
     private const int MostKeys = 6, LongestKey = 40;
     private static readonly string[] UsualKeys = ["screen:main", "clip:30"];
 
-    [GeneratedRegex(@"\A(?:screen:(?:main|[0-9a-f]{16})|area|clip:(?:15|30|60|120|300))\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:screen:(?:main|[0-9a-f]{16})|area|clip:(?:[5-9]|[1-9][0-9]|[12][0-9]{2}|300))\z", RegexOptions.CultureInvariant)]
     private static partial Regex KnownKey();
     /// <summary>Whether this version knows the key of a capture card.</summary>
     public static bool IsKey(string? key) => key != null && KnownKey().IsMatch(key);
@@ -29,9 +33,10 @@ internal static partial class CaptureNeeds
     }
 
     /// <param name="clipHotkey">The keyboard shortcut of capture.json that saves the last seconds.</param>
-    public static int Seconds(JsonNode? profile, string? clipHotkey)
+    /// <param name="hotkeyLength">Its own length there; null: it takes everything that is kept.</param>
+    public static int Seconds(JsonNode? profile, string? clipHotkey, int? hotkeyLength = null)
     {
-        var most = string.IsNullOrEmpty(clipHotkey) ? 0 : Usual;
+        var most = string.IsNullOrEmpty(clipHotkey) ? 0 : hotkeyLength ?? Usual;
         if (profile is not JsonObject saved) return most;
         // Every mode of the PC, and the own pages of phones and tablets. A layout that follows the PC shows the PC's pages;
         // pages left over in it are not in use.
@@ -41,15 +46,15 @@ internal static partial class CaptureNeeds
             if (Text(widget["kind"]) == "capture")
                 foreach (var key in Keys(widget["config"]))
                     if (key.StartsWith("clip:", StringComparison.Ordinal)) most = Math.Max(most, int.Parse(key.AsSpan(5), System.Globalization.CultureInfo.InvariantCulture));
-            if (SavesClip(widget["config"])) most = Math.Max(most, Usual);
+            most = Math.Max(most, Asked(widget["config"]));
         }
-        return SavesClip(saved["shortcuts"]) ? Math.Max(most, Usual) : most;
+        return Math.Max(most, Asked(saved["shortcuts"]));
     }
 
     /// <summary>Whether anything in there could ask for clips one day, wherever it stands and whether it is in use or not: a file somebody
     /// else made, or what a saved profile holds of one.</summary>
     /// <exception cref="ArgumentException">A field stands there twice.</exception>
-    public static bool Anywhere(JsonNode? node) => SavesClip(node) || Cards(node).Any(card => Keys(card["config"]).Any(key => key.StartsWith("clip:", StringComparison.Ordinal)));
+    public static bool Anywhere(JsonNode? node) => Asked(node) > 0 || Cards(node).Any(card => Keys(card["config"]).Any(key => key.StartsWith("clip:", StringComparison.Ordinal)));
     private static IEnumerable<JsonObject> Cards(JsonNode? node) => node switch
     {
         JsonObject o => (Text(o["kind"]) == "capture" ? [o] : Enumerable.Empty<JsonObject>()).Concat(o.SelectMany(field => Cards(field.Value))),
@@ -57,12 +62,14 @@ internal static partial class CaptureNeeds
         _ => [],
     };
 
-    /// <summary>A button or a long press with the deck's action, or a shortcut or step that saves the last seconds, at any depth.</summary>
-    private static bool SavesClip(JsonNode? node) => node switch
+    /// <summary>The longest clip that a button or a long press with the deck's action, a shortcut or a step in there saves, at any depth;
+    /// 0: none.</summary>
+    private static int Asked(JsonNode? node) => node switch
     {
-        JsonObject o => (Text(o["kind"]) == "deck" && Text(o["action"]) == "captureClip") || (Text(o["type"]) == "capture" && Text(o["target"]) == "replay") || o.Any(field => SavesClip(field.Value)),
-        JsonArray a => a.Any(SavesClip),
-        _ => false,
+        JsonObject o => o.Select(field => Asked(field.Value)).Append(Text(o["kind"]) == "deck" && Text(o["action"]) == "captureClip" ? Usual
+            : Text(o["type"]) == "capture" && Text(o["target"]) == "replay" ? o["value"] is JsonValue value && value.TryGetValue<int>(out var own) && IsLength(own) ? own : Usual : 0).Max(),
+        JsonArray a => a.Select(Asked).Append(0).Max(),
+        _ => 0,
     };
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

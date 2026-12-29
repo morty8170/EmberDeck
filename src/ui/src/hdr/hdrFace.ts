@@ -68,7 +68,7 @@ function drawn(look: HdrFace["look"], names: readonly (readonly string[])[], wor
 
 /** The size of the letters that decides between two looks: the one that does not suit the shape of the place only where that
  * brings something, all in a line in a tall place for example. */
-const letters = ({ look, name }: Cell, w: number, h: number) => look === (w >= h * 1.9 ? "row" : "stack") ? name : name - .5;
+const letters = ({ look, name }: Cell, w: number, h: number) => look === (w >= h * 1.9 ? "row" : "stack") ? name : name - .4;
 
 /** What a place of this size shows: the switch, whole names, the symbol, then the largest letters. */
 function cell(names: readonly (readonly string[])[], words: readonly string[], w: number, h: number, room: HdrRoom, toggles: readonly boolean[] = [true, false]): Cell {
@@ -92,9 +92,8 @@ export function hdrFace(names: readonly (readonly string[])[], words: readonly s
       const places = cols * rows, shown = chip === "cell" ? places - 1 : Math.min(count, places);
       if (chip ? shown < 1 || shown >= count : places < count || (rows - 1) * cols >= count) continue;
       const cw = (width - (cols - 1) * gap) / cols, ch = (height - (rows - 1) * gap) / rows, face = cell(names, words, cw, ch, room);
-      // Three stand in one line, as their names say. At last, where the letters are alike: no empty place, rather below each other
-      // than side by side, not too flat.
-      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), count === 3 && !chip ? shown - places : 0, Math.round(letters(face, cw, ch) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
+      // At last, where the letters are alike: no empty place, rather below each other than side by side, not too flat.
+      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), Math.round(letters(face, cw, ch) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
       if (best && (other < 0 || next[other] < rank[other])) continue;
       best = { ...face, cols, rows, shown, chip, chipSize: chip && chip !== "cell" ? FINGER : 0, width: cw, height: ch };
       rank = next;

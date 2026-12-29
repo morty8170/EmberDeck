@@ -1,7 +1,7 @@
 // "HDR": one switch per screen that can do it, on the PC and – with the right "PC-Steuerung" – on a phone or tablet. Loaded with
 // the first such card (widgets.tsx).
 //
-// - The whole place of a screen is its switch: symbol, name by where it stands (screens/screenNames.ts), one word below, and
+// - The whole place of a screen is its switch: symbol, name by Windows' number (screens/screenNames.ts), one word below, and
 //   the switch itself where it fits. One screen has the whole card. hdrFace.ts divides the room; every place is equally large.
 // - What does not fit is behind "+N" with the main screen first; its sheet lists every screen, also those without HDR.
 // - A screen that cannot do HDR is never a switch: a quiet line at the end where that costs nothing, else in the card's tooltip
@@ -15,7 +15,7 @@ import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs/Dialog";
 import { t } from "../i18n";
 import "../locales/en-hdr";
-import { screenInText, screenNames } from "../screens/screenNames";
+import { screenMarks, screenName, screenNames } from "../screens/screenNames";
 import { hostRole } from "../transport";
 import { PlusChip } from "../widgets/direct/PlusChip";
 import { ruler, useRoom } from "../widgets/direct/room";
@@ -30,7 +30,9 @@ type Shown = HdrScreenState & { on: boolean };
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 /** Letters of the quiet line (px at the normal text size), and its height with the space above it. */
 const LINE_FONT = 12, LINE_HIGH = 1.35, LINE_ABOVE = 5;
-/** What is spoken: the place first, then what is true of it. What stands there belongs to it (WCAG 2.5.3), a shorter wording
+/** Its name with what else is true of it, for the list, where there is room. */
+const inFull = (screen: HdrScreenState) => [screenName(screen), ...screenMarks(screen, screen.main, screen.deck)].join(" · ");
+/** What is spoken: the name first, then what is true of it. What stands there belongs to it (WCAG 2.5.3), a shorter wording
  * that is no part of the whole one goes before that. */
 const spoken = (...pairs: [shown: string, whole: string][]) => pairs.flatMap(([shown, whole]) => whole.toLowerCase().includes(shown.toLowerCase()) ? [whole] : [shown, whole]).join(", ");
 
@@ -40,7 +42,7 @@ export function HdrCard() {
   if (!screens.length) return <Nothing icon={Sun} title={t("Kein Bildschirm gefunden")} />;
   const without = screens.filter((s) => s.state === "unsupported"), able = screens.filter((s) => s.state !== "unsupported");
   if (!able.length) return <NoneCan title={without.length > 1 ? t("Kein Bildschirm kann HDR") : t("Dein Bildschirm kann kein HDR")}
-    detail={t("Geprüft: {names}. Bei manchen Bildschirmen musst du HDR zuerst im Menü des Bildschirms einschalten.", { names: without.map(screenInText).join(", ") })} />;
+    detail={t("Geprüft: {names}. Bei manchen Bildschirmen musst du HDR zuerst im Menü des Bildschirms einschalten.", { names: without.map(screenName).join(", ") })} />;
   return <Screens able={able} without={without} tap={tap} />;
 }
 
@@ -74,8 +76,8 @@ function Screens({ able, without, tap }: { able: Shown[]; without: Shown[]; tap:
   const room = { ...measured, ...(measured.width && measured.height ? {} : { width: 280, height: 110 }), gap: measured.gap || 7, em: ruler(measured.font, 12) };
   const names = able.map(screenNames), words = shortWords(), one = able.length === 1;
   // Which ones cannot: the whole sentence, and a shorter one for less room.
-  const lost = without.map(screenInText).join(", ");
-  const quiet = !lost ? [] : [without.every(({ place }) => place === "deck") ? t("Der EmberDeck-Bildschirm kann kein HDR") : t("{names}: kann kein HDR", { names: lost }), t("{names}: kein HDR", { names: lost })];
+  const lost = without.map(screenName).join(", ");
+  const quiet = !lost ? [] : [t("{names}: kann kein HDR", { names: lost }), t("{names}: kein HDR", { names: lost })];
   // It gives way last: first its letters get smaller, then it gets shorter. (One screen fills the card up to its edge: the line
   // keeps off that.)
   const lined = quiet.flatMap((text) => [LINE_FONT * Math.min(Math.max(room.scale, 1), 1.2), LINE_FONT].flatMap((most) => {
@@ -83,7 +85,7 @@ function Screens({ able, without, tap }: { able: Shown[]; without: Shown[]; tap:
     const face = font < LINE_FONT ? null : withLine(names, words, room, high);
     return face ? [{ text, font, high, face }] : [];
   }))[0], face = lined?.face ?? hdrFace(names, words, room);
-  // The order they stand in. Where not all fit, the main screen comes first.
+  // The order of their numbers. Where not all fit, the main screen comes first.
   const order = face.chip ? [...able.keys()].sort((a, b) => Number(!!able[b].main) - Number(!!able[a].main)) : [...able.keys()];
   const line = lined && <span className="hdr-quiet" style={{ fontSize: px(lined.font) }}>{lined.text}</span>;
   // The last row stands in the middle: every place is two columns wide, so half a place can stay free on both sides.
@@ -91,7 +93,7 @@ function Screens({ able, without, tap }: { able: Shown[]; without: Shown[]; tap:
   const hidden = able.length - face.shown, close = () => setOpen(false), fitting = (says: string[], wide: number) => says.find((some) => room.em(some) * face.small <= wide) ?? says[says.length - 1];
   const all = wordsOfAll(able), show = t("Alle zeigen"), summary = all ? fitting(all, face.text) : show;
   const list = () => <div className="hdr-list">
-    {[...order.map((i) => able[i]), ...without].map((screen) => <Place key={screen.id} screen={screen} names={[screenInText(screen)]} word={hdrWords(screen)[0]} look="row" tap={tap} />)}
+    {[...order.map((i) => able[i]), ...without].map((screen) => <Place key={screen.id} screen={screen} names={[inFull(screen)]} word={hdrWords(screen)[0]} look="row" tap={tap} />)}
   </div>;
   const place = (i: number, starts: boolean) => {
     const screen = able[i];

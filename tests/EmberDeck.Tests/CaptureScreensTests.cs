@@ -3,38 +3,36 @@ using EmberDeck.Services.Capture;
 
 namespace EmberDeck.Tests;
 
-/// <summary>Which screen is which: names by place, the main screen, keys that find their screen again.</summary>
+/// <summary>Which screen is which: its number and where it stands, the main screen, keys that find their screen again.</summary>
 public sealed class CaptureScreensTests
 {
     private static readonly Dictionary<string, SavedScreen> None = [];
     private static MonitorInfo Screen(int number, int x, int y, int width = 1920, int height = 1080, bool primary = false, string? model = null) =>
         new($@"\\?\DISPLAY#{model ?? $"M{number:00}"}#5&{number}#{{x}}", $@"\\.\DISPLAY{number}", primary, x, y, width, height);
-    private static string Said(IReadOnlyList<MonitorInfo> monitors, MonitorInfo? deck = null) =>
-        string.Join(" ", CaptureScreens.Places(monitors, deck?.Id).Select(p => $"{p.Number}:{CaptureWords.Word(p.Place)}"));
+    private static string Said(params MonitorInfo[] monitors) => string.Join(" ", CaptureScreens.Places(monitors).Select(p => $"{p.Number}:{CaptureWords.Word(p.Place)}"));
 
     [Fact]
-    public void One_screen_is_the_only_one_also_when_the_deck_is_on_it()
+    public void Only_a_screen_without_another_one_is_the_only_one()
     {
-        var one = Screen(1, 0, 0, primary: true);
-        Assert.Equal("1:only", Said([one]));
-        Assert.Equal("1:only", Said([one], one));
-        Assert.Equal("", Said([]));
+        Assert.Equal("1:only", Said(Screen(1, 0, 0, primary: true)));
+        Assert.Equal("", Said());
+        Assert.Equal("1:left 2:right", Said(Screen(2, 3440, 0, 1540, 720), Screen(1, 0, 0, 3440, 1440, true)));
     }
 
+    /// <summary>The order is the one of the numbers, so nothing changes its place when the deck goes from a window to full screen; where a screen
+    /// stands is said beside it, for the drawing.</summary>
     [Fact]
-    public void The_decks_screen_has_a_name_of_its_own_and_stands_last()
+    public void The_order_is_the_one_of_the_numbers()
     {
-        MonitorInfo deck = Screen(1, -1540, 0, 1540, 720), main = Screen(2, 0, 0, 3440, 1440, true), side = Screen(3, 3440, 0);
-        Assert.Equal("2:only 1:deck", Said([deck, main], deck));
-        Assert.Equal("2:left 3:right 1:deck", Said([deck, side, main], deck));
-        Assert.Equal("1:left 2:middle 3:right", Said([deck, side, main]));
+        MonitorInfo panel = Screen(3, -1540, 0, 1540, 720), main = Screen(1, 0, 0, 3440, 1440, true), side = Screen(2, 3440, 0);
+        Assert.Equal("1:middle 2:right 3:left", Said(panel, side, main));
     }
 
     [Fact]
     public void Two_screens_side_by_side_or_above_each_other()
     {
-        Assert.Equal("2:left 1:right", Said([Screen(1, 0, 0), Screen(2, -1920, 0)]));
-        Assert.Equal("2:top 1:bottom", Said([Screen(1, 0, 0), Screen(2, 0, -1080)]));
+        Assert.Equal("1:right 2:left", Said([Screen(1, 0, 0), Screen(2, -1920, 0)]));
+        Assert.Equal("1:bottom 2:top", Said([Screen(1, 0, 0), Screen(2, 0, -1080)]));
         // Measured in widths and heights: 1000 px to the right are less than half an ultrawide, 1000 px down nearly a whole one.
         Assert.Equal("1:top 2:bottom", Said([Screen(1, 0, 0, 3440, 1440), Screen(2, 760, 1440, 1920, 1080)]));
         // Exactly diagonal: side by side wins.
@@ -44,7 +42,7 @@ public sealed class CaptureScreensTests
     [Fact]
     public void Three_screens_in_a_row_or_a_column()
     {
-        Assert.Equal("3:left 1:middle 2:right", Said([Screen(1, 0, 0), Screen(2, 1920, 200), Screen(3, -1080, -300, 1080, 1920)]));
+        Assert.Equal("1:middle 2:right 3:left", Said([Screen(1, 0, 0), Screen(2, 1920, 200), Screen(3, -1080, -300, 1080, 1920)]));
         Assert.Equal("1:top 2:middle 3:bottom", Said([Screen(1, 0, 0), Screen(2, 0, 1080), Screen(3, 0, 2160)]));
     }
 
@@ -55,12 +53,20 @@ public sealed class CaptureScreensTests
     }
 
     [Fact]
-    public void Four_and_five_screens_are_numbered_as_Windows_does_with_the_deck_last()
+    public void Four_and_five_screens_have_no_place()
     {
         var row = Enumerable.Range(1, 5).Select(i => Screen(i, i * 1920, 0)).ToArray();
         Assert.Equal("1:number 2:number 3:number 4:number 5:number", Said([row[4], row[2], row[0], row[1], row[3]]));
-        Assert.Equal("1:number 3:number 4:number 5:number 2:deck", Said(row, row[1]));
         Assert.Equal("10:number", Said([Screen(10, 0, 0), .. row[..3]]).Split(' ')[^1]);
+    }
+
+    /// <summary>The number is Windows' own (ScreenNumbers), not the one in the device's name.</summary>
+    [Fact]
+    public void The_number_is_the_one_Windows_shows()
+    {
+        MonitorInfo big = Screen(4, 0, 0, 3440, 1440, true) with { Number = 1 }, panel = Screen(2, 3440, 0, 1540, 720);
+        Assert.Equal("1:left 2:right", Said(panel, big));
+        Assert.Equal([1, 2], CaptureScreens.View([panel, big], null, None).Select(s => s.Number));
     }
 
     [Fact]
@@ -120,10 +126,35 @@ public sealed class CaptureScreensTests
         var saved = new Dictionary<string, SavedScreen> { ["00000000000000aa"] = new(right.Id, default), ["00000000000000bb"] = new("gone", default) };
         Assert.Equal(
         [
-            new CaptureScreen(left.Id, CapturePlace.Left, 2, null, false),
+            new CaptureScreen(deck.Id, CapturePlace.Left, 1, null, false, Primary: true, Deck: true),
+            new CaptureScreen(left.Id, CapturePlace.Middle, 2, null, false),
             new CaptureScreen(right.Id, CapturePlace.Right, 3, "00000000000000aa", true),
-            new CaptureScreen(deck.Id, CapturePlace.Deck, 1, null, false),
         ], CaptureScreens.View([deck, right, left], deck.Id, saved));
+        // Nobody covers anything: the main one is Windows' main one.
+        Assert.Equal([(true, true, false), (false, false, false), (false, false, false)], CaptureScreens.View([deck, right, left], null, saved).Select(s => (s.Main, s.Primary, s.Deck)));
+        // One screen alone is not "EmberDeck's": there is nothing to tell it from.
+        Assert.False(Assert.Single(CaptureScreens.View([deck], deck.Id, saved)).Deck);
+    }
+
+    /// <summary>Every situation of a desk with a large main screen and a small panel: what "screen:main" takes is the screen whose number stands on
+    /// the key, whatever the deck does, and Windows' main screen is always and only that one.</summary>
+    [Theory]
+    [InlineData(null, 1)] // the deck in a window on either, or hidden, or on a phone only
+    [InlineData(2, 1)] // full screen on the panel, as the installed EmberDeck
+    [InlineData(1, 2)] // full screen on the main screen: a picture of the deck itself is none anybody wants
+    public void The_number_on_the_key_is_the_screen_that_is_taken(int? deck, int taken)
+    {
+        MonitorInfo big = Screen(4, 0, 0, 3440, 1440, true) with { Number = 1 }, panel = Screen(2, 3440, 0, 1540, 720);
+        MonitorInfo[] all = [panel, big];
+        var (on, saved) = (all.FirstOrDefault(m => m.Number == deck)?.Id, new Dictionary<string, SavedScreen> { ["00000000000000aa"] = new(panel.Id, default), ["00000000000000bb"] = new(big.Id, default) });
+        var view = CaptureScreens.View(all, on, saved);
+        Assert.Equal(taken, Assert.Single(view, s => s.Main).Number);
+        Assert.Equal(taken, CaptureScreens.Of("screen:main", all, on, saved)!.Number);
+        foreach (var shown in view)
+        {
+            Assert.Equal(shown.Monitor, CaptureScreens.Of("screen:" + shown.Key, all, on, saved)!.Id);
+            Assert.Equal((shown.Number == 1, shown.Number == deck), (shown.Primary, shown.Deck));
+        }
     }
 
     [Fact]
