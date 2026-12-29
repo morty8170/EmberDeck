@@ -19,6 +19,20 @@ export function firewallHint(s: RemoteStatus, android = false): string {
   return s.isolated ? `${t("Diese Testkopie braucht eine eigene Freigabe für ihre Programmdatei und Port {port}.", { port: s.port })} ${scope}` : scope;
 }
 
+const portReason = (reason: string | null | undefined) => reason === "portInUse" || reason === "portReserved" ? reason : null;
+
+/** Why a way that is switched on cannot have the port: the home network, the cable or the way on the road. They use one port, so one
+ * free port helps all of them. Null: none waits for it. */
+export const portTaken = (s: RemoteStatus): string | null =>
+  switchedOff(s) ? null : portReason(s.reason) ?? (s.usb?.enabled ? portReason(s.usb.reason) : null) ?? (s.vpn?.enabled ? portReason(s.vpn.reason) : null);
+
+/** Who has the port, if Windows says so. It refuses a port somebody holds in two ways, so a holder counts before the reason. */
+function portHeld(s: RemoteStatus): string | null {
+  if (!s.portHolder) return null;
+  if (s.portHolder.emberDeck) return t("Port {port} benutzt gerade ein anderes EmberDeck auf diesem PC.", { port: s.port });
+  return s.portHolder.name ? t("Port {port} benutzt gerade „{name}“.", { port: s.port, name: s.portHolder.name }) : t("Port {port} benutzt schon ein anderes Programm.", { port: s.port });
+}
+
 /** Why the server does not listen although it is switched on (RemoteStatus.reason), as one clause; null when none is known. */
 export function notListeningReason(s: RemoteStatus): string | null {
   switch (s.reason) {
@@ -27,8 +41,8 @@ export function notListeningReason(s: RemoteStatus): string | null {
       : s.category === "public" ? t("Das Netzwerk ist in Windows „Öffentlich“.") : t("Windows nennt für das Netzwerk kein Profil.");
     case "addressChanged": return t("Die Adresse des PCs hat sich geändert.");
     case "noFirewallRule": return t("Die Firewall-Freigabe fehlt.");
-    case "portInUse": return t("Port {port} benutzt schon ein anderes Programm.", { port: s.port });
-    case "portReserved": return t("Windows hat Port {port} reserviert.", { port: s.port });
+    case "portInUse": return portHeld(s) ?? t("Port {port} benutzt schon ein anderes Programm.", { port: s.port });
+    case "portReserved": return portHeld(s) ?? t("Windows hat Port {port} reserviert.", { port: s.port });
     case "noAddress": return t("Kein WLAN oder LAN gefunden.");
     case "notAvailable": return t("Der lokale Server ist nicht verfügbar.");
     default: return null;

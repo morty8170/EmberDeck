@@ -29,7 +29,8 @@ function whyText(why: Why, name: string | null, count: number): string {
   switch (why) {
     case "refused": return t("Dieses Gerät darf keine Dateien senden. Am PC unter „Handy & Tablet“ einschalten.");
     case "space": return t("Am PC ist nicht genug Platz frei.");
-    case "folder": return t("Der Ordner am PC nimmt gerade keine Dateien an.");
+    // "Ordner für Empfangenes" is open there by then and says why (dialogs/RemoteSettings.tsx).
+    case "folder": return t("Am PC unter Einstellungen → Handy & Tablet einen anderen Ordner wählen.");
   }
   if (name === null) return t("{n} Dateien wurden nicht gesendet.", { n: count });
   const names = { name: shortName(name) };

@@ -79,7 +79,7 @@
     <string name="share_refused">Dieses Gerät darf keine Dateien senden. Am PC unter „Handy &amp; Tablet“ einschalten.</string>
     <string name="share_size">„%1$s“ ist größer als 4 GB.</string>
     <string name="share_space">Am PC ist nicht genug Platz frei.</string>
-    <string name="share_folder">Der Ordner am PC nimmt gerade keine Dateien an.</string>
+    <string name="share_folder">Am PC unter Einstellungen → Handy &amp; Tablet einen anderen Ordner wählen.</string>
     <string name="share_read">„%1$s“ lässt sich auf dem Handy nicht lesen.</string>
     <string name="share_failed">„%1$s“ wurde nicht gesendet.</string>
     <string name="share_not_paired">Nicht mit diesem PC gekoppelt. Am PC neu koppeln: Einstellungen → Handy &amp; Tablet → Gerät koppeln.</string>

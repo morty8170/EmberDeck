@@ -37,6 +37,7 @@ export const enHost: Record<string, string> = {
   // The one-time raise of the device rights is still pending (RemoteController.Defaults.cs, lane L5a).
   "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.": "The devices' rights are being updated right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
+  "Gerade ist kein Port frei. Starte den PC neu und versuche es noch einmal.": "No port is free right now. Restart the PC and try again.",
   "Nur am PC möglich.": "Only possible on the PC.",
   // A kind or value a later version saved (NewerValues.cs; the interface says the same, newer.ts)
   "Braucht ein neueres EmberDeck.": "Needs a newer EmberDeck.",

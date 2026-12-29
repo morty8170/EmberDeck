@@ -82,7 +82,7 @@
     <string name="share_refused">This device may not send files. Turn it on at the PC under “Phone &amp; tablet”.</string>
     <string name="share_size">“%1$s” is larger than 4 GB.</string>
     <string name="share_space">There is not enough free space on the PC.</string>
-    <string name="share_folder">The folder on the PC cannot take files right now.</string>
+    <string name="share_folder">On the PC, choose another folder under Settings → Phone &amp; tablet.</string>
     <string name="share_read">“%1$s” cannot be read on the phone.</string>
     <string name="share_failed">“%1$s” was not sent.</string>
     <string name="share_not_paired">Not paired with this PC. Pair again on the PC: Settings → Phone &amp; tablet → Pair a device.</string>

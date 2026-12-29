@@ -27,7 +27,7 @@ public sealed partial class RemoteController
     {
         Save(Config with { VpnEnabled = enabled });
         _halted = false;
-        await ReconcileVpn().ConfigureAwait(false);
+        await VpnAlone().ConfigureAwait(false);
     });
 
     /// <summary>"remote.vpn" <c>name</c>: the PC's MagicDNS name the VPN listener's Host check accepts beside the tailnet
@@ -43,7 +43,7 @@ public sealed partial class RemoteController
             if (Config.VpnName == normalized) { Raise(); return; }
             Save(Config with { VpnName = normalized });
             if (_server?.VpnBinding != null) await StopVpn("stopped", null).ConfigureAwait(false);
-            await ReconcileVpn().ConfigureAwait(false);
+            await VpnAlone().ConfigureAwait(false);
         });
     }
 
@@ -57,7 +57,7 @@ public sealed partial class RemoteController
         await Turn(async () =>
         {
             lock (_gate) _vpnRule = _firewall.CheckVpn(Config.Port, _exe);
-            if (added) await ReconcileVpn().ConfigureAwait(false);
+            if (added) await VpnAlone().ConfigureAwait(false);
             else Raise();
         });
     }
@@ -82,6 +82,14 @@ public sealed partial class RemoteController
     private void SayVpnWanted()
     {
         if (_server != null) _server.VpnWanted = Config.VpnEnabled;
+    }
+
+    /// <summary>The VPN listener without the others; all of them when the port is taken there (they use one port). Inside a
+    /// turn.</summary>
+    private async Task VpnAlone()
+    {
+        await ReconcileVpn().ConfigureAwait(false);
+        if (PortBlocked) await Reconcile().ConfigureAwait(false);
     }
 
     /// <summary>Starts or stops the VPN listener so it runs exactly when it should: one that runs keeps running while its
@@ -130,6 +138,7 @@ public sealed partial class RemoteController
         var category = _network.CategoryFor(chosen.Address);
         var rule = _firewall.CheckVpn(config.Port, _exe);
         lock (_gate) { _vpnRule = rule; _vpnCategory = category; }
+        if (PortTaken(chosen.Address, config.Port) is { } taken) { SetVpnReason(taken); return; }
         if (rule != true) { SetVpnReason(RemoteReasons.NoFirewallRule); return; }
         RemoteStartResult result;
         try { result = await _server!.StartVpnAsync(new RemoteBinding(chosen.Address, config.Port, false) { Vpn = true, DnsName = config.VpnName }).ConfigureAwait(false); }
@@ -183,7 +192,7 @@ public sealed partial class RemoteController
         var binding = _server?.VpnBinding;
         var tailnet = _network.Tailnet();
         var address = binding?.Address ?? (tailnet.Addresses.Count > 0 ? tailnet.Addresses[0].Address : null);
-        return new RemoteVpnInfo(config.VpnEnabled, binding != null, address?.ToString(), binding != null ? null : reason, RemoteStatusView.FirewallText(rule),
+        return new RemoteVpnInfo(config.VpnEnabled, binding != null, address?.ToString(), binding != null ? null : Said(reason), RemoteStatusView.FirewallText(rule),
             RemoteStatusView.CategoryText(category), tailnet.AdapterFound, tailnet.AdapterUp, config.VpnName);
     }
 

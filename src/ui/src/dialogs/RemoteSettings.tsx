@@ -13,22 +13,22 @@ import "../locales/en-pair35";
 import "../locales/en-remote-pc";
 import "../locales/en-settings35";
 import "../locales/en-vpn34";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { BrickWallShield, Cable, ChevronDown, Earth, EyeOff, LockOpen, Network, QrCode, ShieldCheck, ShieldOff, TabletSmartphone, Wifi, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { BrickWallShield, Cable, ChevronDown, Earth, EyeOff, FolderDown, LockOpen, Network, QrCode, ShieldCheck, ShieldOff, TabletSmartphone, Wifi, type LucideIcon } from "lucide-react";
 import { RemoteAccessSettings } from "./RemoteAccessSettings";
 import { useDeckActions } from "../DeckContext";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
 import { RightsChoice, rightsSummary, type RightsChange } from "../devices/RightsPart";
-import { canPair, firewallHint, notListeningReason, remoteStatusLine, switchedOff } from "../devices/statusLine";
+import { canPair, firewallHint, notListeningReason, portTaken, remoteStatusLine, switchedOff } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { evenRow } from "../evenRow";
 import { msg, t } from "../i18n";
+import { ReceivedFolder, useReceivedFolder } from "../phone/ReceivedFolder";
 import { ChoiceList, Toggle } from "./controls";
 import { OpenRights, RemoteDeviceCards } from "./RemoteDeviceCards";
 import { RemoteUsb } from "./RemoteUsb";
-import { openAround } from "./searchHit";
 import { TroubleshootButton } from "./TroubleshootButton";
 
 type Remote = ReturnType<typeof useRemoteStatus>;
@@ -71,6 +71,12 @@ function useRemoteActions(take: Remote["take"]) {
     },
     configure: async (change: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }) =>
       take(await run("remote.configure", change)),
+    freePort: async (before: RemoteStatus) => {
+      const next = await run("remote.port.free");
+      if (!take(next)) return;
+      if (next.port === before.port) { if (!portTaken(next)) toast(t("Port {port} ist wieder frei.", { port: next.port })); }
+      else toast([t("EmberDeck benutzt jetzt Port {port}.", { port: next.port }), next.devices.length > 0 && t("Kopple deine Geräte neu.")].filter(Boolean).join(" "));
+    },
     remove: async (id: string) => take(await run("remote.device.remove", { id })),
     removeAll: async () => take(await run("remote.device.removeAll")),
     openNetwork: () => void run("system.open", { name: "network" }),
@@ -121,8 +127,22 @@ function UacDeclinedHint({ status, actions, button }: { status: RemoteStatus; ac
   </div>;
 }
 
+/** The port is taken and EmberDeck may not change it by itself: a device knows it, or somebody typed it. One button for a free one, and
+ * what that costs. `said`: the status line above names who has it already. */
+function PortHint({ status, actions, said }: { status: RemoteStatus; actions: Actions; said: boolean }) {
+  const [busy, setBusy] = useState(false), reason = portTaken(status);
+  if (!reason) return null;
+  const take = async () => { setBusy(true); await actions.freePort(status); setBusy(false); };
+  return <div className="info-box remote-hint" role="note">
+    <strong>{t("Port {port} ist nicht frei", { port: status.port })}</strong>
+    <p>{[!said && notListeningReason({ ...status, reason }), t("Wird er frei, geht es von selbst weiter."),
+      status.devices.length ? t("Nimmst du einen anderen, musst du deine Geräte neu koppeln.") : t("Du kannst auch einen anderen nehmen.")].filter(Boolean).join(" ")}</p>
+    <button className="secondary-button" disabled={busy} onClick={() => void take()}><Network size={16} aria-hidden="true" />{t("Freien Port nehmen")}</button>
+  </div>;
+}
+
 /** What stands in the way, each with what helps: a public or company network, a profile Windows does not name, a
- * missing firewall rule or a declined prompt for it, a changed address. `alone`: on a page without its own "Freigeben" and
+ * missing firewall rule or a declined prompt for it, a port that is taken, a changed address. `alone`: on a page without its own "Freigeben" and
  * "Gerät koppeln" (Anzeige & Geräte) the hints bring them. Nothing while EmberDeck shows on the panel only. */
 function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus; actions: Actions; alone?: boolean }) {
   if (status.usage === "panel") return null;
@@ -133,6 +153,7 @@ function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus;
   const declined = alone && uacDeclined(status, actions);
   return <>
     {alone && <UacDeclinedHint status={status} actions={actions} button />}
+    <PortHint status={status} actions={actions} said={!alone && !status.listening && portTaken(status) === status.reason} />
     {unknownProfile && <div className="info-box remote-hint" role="note">
       <strong>{t("Windows nennt kein Netzwerkprofil")}</strong>
       <p>{t("EmberDeck öffnet einen Zugang nur in einem Netzwerk, das Windows als „Privat“ führt. Windows hat für dieses Netzwerk noch kein Profil genannt, etwa weil es das Netzwerk noch erkennt. Kurz warten oder das Profil in Windows unter „Eigenschaften“ des Netzwerks auf „Privat“ stellen.")}</p>
@@ -227,6 +248,15 @@ function DefaultsGroup({ paired }: { paired: boolean }) {
   </Group>;
 }
 
+/** "Ordner für Empfangenes": the phone sends people here when the folder takes nothing, so it is open then and says why. */
+function ReceivedGroup() {
+  const place = useReceivedFolder(), { folder } = place, trouble = !!folder && folder.state !== "fine" && folder.state !== "unknown";
+  return <Group icon={FolderDown} title={t("Ordner für Empfangenes")} about={t("Hierhin kommen Fotos und Dateien vom Handy.")} when={trouble}
+    state={trouble ? t("Nimmt nichts an") : folder?.path.split("\\").filter(Boolean).at(-1) ?? ""}>
+    <ReceivedFolder place={place} titled />
+  </Group>;
+}
+
 /** Port and network adapter (folded away: rarely needed). Opens by itself when the port is the reason. */
 function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions }) {
   const { toast } = useDeckActions();
@@ -246,7 +276,7 @@ function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions 
   const inUse = status.listening ? interfaces.find((i) => i.address === status.address) : undefined;
   const choose = async (interfaceId: string | null) => { if (await actions.configure({ interfaceId })) toast(t("Netzwerkadapter übernommen.")); };
   return <Group icon={Network} title={t("Erweitert: Port und Netzwerkadapter")} className="remote-advanced" about={t("Nur nötig, wenn der Port belegt ist oder der PC mehrere Netze hat.")}
-    state={t("Port {port}", { port: status.port })} when={status.reason === "portInUse" || status.reason === "portReserved"}>
+    state={t("Port {port}", { port: status.port })} when={!!portTaken(status)}>
     <div className="remote-port">
       <label className="field">{t("Port")}
         <input type="text" inputMode="numeric" autoComplete="off" maxLength={5} value={port} aria-invalid={invalid || undefined} aria-describedby={noteId}
@@ -255,7 +285,7 @@ function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions 
       <button className="secondary-button" onClick={() => void apply()}>{t("Port übernehmen")}</button>
     </div>
     <p id={noteId} className={invalid ? "remote-error" : "muted"} role={invalid ? "alert" : undefined}>
-      {invalid ? t("Eine Zahl von 1024 bis 65535 eingeben.") : t("Standard: 47823. Geräte erreichen den PC danach unter der neuen Adresse; am einfachsten neu koppeln.")}</p>
+      {invalid ? t("Eine Zahl von 1024 bis 65535 eingeben.") : t("Standard: 47823. Mit einem anderen Port musst du deine Geräte neu koppeln.")}</p>
     <div className="field" role="group" aria-label={t("Netzwerkadapter")}>
       <span className="field-label">{t("Netzwerkadapter")}</span>
       <p className="muted">{inUse ? t("Zurzeit: {name} ({address}).", { name: inUse.name, address: inUse.address })
@@ -282,21 +312,11 @@ function usbState({ usb, devices }: RemoteStatus, paused: boolean): { state: str
   return { state: ready ? t("An") : t("Noch nicht bereit"), waits: false };
 }
 
-/** Brings a folded part of the page into view: open, with the focus on its head. */
-function showPart(root: HTMLElement | null, selector: string) {
-  const part = root?.querySelector<HTMLElement>(selector);
-  if (!part) return;
-  openAround(part);
-  part.scrollIntoView?.({ block: "start" });
-  part.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
-}
-
 /** Einstellungen → Handy & Tablet. */
 export function RemoteSettings() {
   const remote = useRemoteStatus();
   const actions = useRemoteActions(remote.take);
   const [removing, setRemoving] = useState<RemoteDeviceInfo | "all" | null>(null);
-  const root = useRef<HTMLDivElement>(null);
   const status = remote.status;
   if (!status) return <ReadFailed remote={remote} />;
   const { devices, usb, vpn } = status;
@@ -304,11 +324,9 @@ export function RemoteSettings() {
   const line = remoteStatusLine(status);
   // The rule is all that is missing: the way to it stands at the top, not only in its own part below.
   const needsRule = !paused && !status.listening && status.reason === "noFirewallRule";
-  // The port is: its part is open further down (Advanced), the way there stands here.
-  const needsPort = !paused && (status.reason === "portInUse" || status.reason === "portReserved");
   const cable = usb && usbState(status, paused);
   const address = status.listening && status.address ? `${status.address}:${status.port}` : null;
-  return <div ref={root} className="remote-settings">
+  return <div className="remote-settings">
     {panel ? <>
       <p className="muted">{t("Gerade zeigt EmberDeck nur auf dem zweiten Bildschirm. Für Handy und Tablet hier umstellen:")}</p>
       <UsageChoice status={status} actions={actions} />
@@ -320,8 +338,6 @@ export function RemoteSettings() {
         {/* The firewall part below has its own "Freigeben": this one names what it allows, so the two differ for a screen reader. */}
         {needsRule && <button className="secondary-button" aria-label={t("Firewall freigeben")} onClick={() => void actions.firewall("add")}>
           <ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
-        {needsPort && <button className="secondary-button" onClick={() => showPart(root.current, ".remote-advanced")}>
-          <Network size={16} aria-hidden="true" />{t("Port ändern")}</button>}
       </div>
       {status.isolated && status.reason === "noFirewallRule" && status.firewall === "missing" && <p className="muted">{firewallHint(status, true)}</p>}
       {needsRule && <UacDeclinedHint status={status} actions={actions} button={false} />}
@@ -337,6 +353,7 @@ export function RemoteSettings() {
     <h3>{t("Weitere Einstellungen")}</h3>
     <div className="remote-groups">
       <DefaultsGroup paired={devices.length > 0} />
+      {!panel && <ReceivedGroup />}
       {cable && <Group icon={Cable} title={t("Per USB (Android)")} about={t("Richtet Android-Handys per Kabel ein und verbindet sie.")} state={cable.state} when={cable.waits}>
         <RemoteUsb status={status} take={remote.take} />
       </Group>}

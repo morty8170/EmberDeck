@@ -117,6 +117,9 @@ public sealed record RemoteStatus(
     /// <summary>"App automatisch aktualisieren" (<see cref="RemoteConfig.AppAutoUpdate"/>).</summary>
     public bool AppAutoUpdate { get; init; } = true;
 
+    /// <summary>Who has the port while a listener cannot have it ("portInUse", "portReserved"); null: nobody Windows can name.</summary>
+    public RemotePortHolder? PortHolder { get; init; }
+
     /// <summary>What became of the device that used the last pairing window (<see cref="RemotePairStates"/>); null while none
     /// did, once it is stored, and as soon as another window is opened or this one is ended.</summary>
     public string? PairingState { get; init; }

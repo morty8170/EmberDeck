@@ -304,8 +304,8 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     found.push(...await everywhere(page, "reloaded"));
     pc.go(Infinity);
 
-    // What had arrived before is left out; the PC takes nothing more of the others.
-    pc.refuse = "space";
+    // What had arrived before is left out; the PC takes nothing more of the others, for the reason with the longest sentence.
+    pc.refuse = "folder";
     await pick(page, 3);
     await expect(page.locator(".send-row[data-state=failed]")).toHaveCount(2);
     await expect(page.locator(".send-row[data-state=saved] .send-word")).toHaveText(word("Schon am PC", "Already on the PC"));

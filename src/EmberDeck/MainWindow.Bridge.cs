@@ -27,6 +27,7 @@ public partial class MainWindow
         { "remote.status", _ => RemoteStatusNow() },
         { "remote.usage", async args => await RemoteUsageSet(args) },
         { "remote.configure", async args => await RemoteConfigure(args) },
+        { "remote.port.free", async _ => await RemotePortFree() },
         { "remote.firewall", async args => await RemoteFirewall(args) },
         { "remote.pair.start", _ => RemotePairStart() },
         { "remote.pair.cancel", _ => RemotePairCancel() },

@@ -68,8 +68,9 @@
   .remote-fold.pref-service[open] .pref-service-inner summary {min-height:46px;margin:0;padding:8px 4px;border-radius:12px;background:none}
   .usb-vendor > summary::before,.rights-areas > summary::after {content:none}
   .rights-areas > summary {border:0}
-  /* The adapters are one choice: each button fills its equal column (a part's other buttons are as wide as their name). */
-  .remote-adapters > button {justify-self:stretch}
+  /* The adapters are one choice, and what can be done with the folder stands in one row: each button fills its equal column (a
+     part's other buttons are as wide as their name). */
+  :is(.remote-adapters,.phone-folder-buttons) > button {justify-self:stretch}
   .remote-fold :is(.remote-usb,.remote-access) > h3 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .remote-settings .remote-plain {margin:0 0 12px;padding:0;background:none;color:var(--p-ink);font-size:var(--pref-label);line-height:1.45}
   .remote-address-box {

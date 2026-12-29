@@ -101,8 +101,8 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
 /// that listener holds the port, the adb side (<see cref="IUsbBridge"/>: adb reverse for each Android device on the
 /// cable). It stops with the switch, the usage, an update or the end of EmberDeck – the devices get bye over the cable
 /// first, then the rule goes – and restarts with a new port or adb folder. A network change never touches it.</para>
-/// No WPF. Split by topic: the Android app over the cable (RemoteController.App.cs) and the rights of new devices
-/// (RemoteController.Defaults.cs) are parts of their own.
+/// No WPF. Split by topic: the Android app over the cable (RemoteController.App.cs), the rights of new devices
+/// (RemoteController.Defaults.cs) and a port that is taken (RemoteController.Port.cs) are parts of their own.
 /// </summary>
 public sealed partial class RemoteController : IDisposable
 {
@@ -206,11 +206,13 @@ public sealed partial class RemoteController : IDisposable
     /// download. Only ever started by the person (the button, or switching the USB mode on by hand with adb missing).</param>
     /// <param name="delay">Waits (tests: a fake clock); default Task.Delay.</param>
     /// <param name="checks">The diagnosis's checks; default <see cref="RemoteChecks.Standard"/>.</param>
+    /// <param name="ports">The PC's TCP ports; null: a taken port is only found by the start that fails.</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
         string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null,
         Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IEnumerable<IRemoteCheck>? checks = null)
+        IEnumerable<IRemoteCheck>? checks = null, IRemotePorts? ports = null)
     {
+        _ports = ports;
         _usbFactory = usb;
         _download = download;
         _delay = delay ?? ((span, token) => Task.Delay(span, token));
@@ -298,28 +300,28 @@ public sealed partial class RemoteController : IDisposable
     });
 
     /// <summary>"remote.configure": port, adapter (<paramref name="interfaceGiven"/>; null id = choose automatically),
-    /// "Mit Windows starten (unsichtbar im Infobereich)" and the switch. A new port or adapter restarts a running server.</summary>
+    /// "Mit Windows starten (unsichtbar im Infobereich)" and the switch. A new port or adapter restarts a running server. A port
+    /// given here was typed by the person: EmberDeck never replaces it by itself.</summary>
     public Task Configure(int? port, bool interfaceGiven, string? interfaceId, bool? startHidden, bool? enabled) => Turn(async () =>
     {
         var before = Config;
+        var typed = port is { } wish && wish != before.Port;
         var next = before with
         {
             Port = port ?? before.Port,
+            PortChosen = typed || before.PortChosen,
             InterfaceId = interfaceGiven ? interfaceId : before.InterfaceId,
             StartHidden = startHidden ?? before.StartHidden,
             Enabled = enabled ?? before.Enabled,
         };
         Save(next);
-        var moved = next.Port != before.Port || next.InterfaceId != before.InterfaceId;
-        if (next.Port != before.Port) lock (_gate) { _rule = null; _vpnRule = null; } // the rules name the port: read again
-        if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
-        // The USB mode and the remote access listen on the same port (adb forwards exactly that one).
-        if (next.Port != before.Port)
+        var moved = typed || next.InterfaceId != before.InterfaceId;
+        if (typed)
         {
-            await StopUsb("stopped").ConfigureAwait(false);
-            DropBridge();
-            await StopVpn("stopped", null).ConfigureAwait(false);
+            await LeavePort().ConfigureAwait(false);
+            _portSaid = true; // the person waits for the answer
         }
+        else if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
         if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile().ConfigureAwait(false); }
         else Raise();
     });
@@ -341,10 +343,22 @@ public sealed partial class RemoteController : IDisposable
         Raise();
     });
 
-    /// <summary>Starts or stops so every listener (LAN, USB, the remote access's VPN) runs exactly when it should. Inside a
-    /// turn.</summary>
+    /// <summary>Starts or stops so every listener (LAN, USB, the remote access's VPN) runs exactly when it should, on another port
+    /// if this one is taken and nobody knows it yet. Inside a turn.</summary>
     private async Task Reconcile()
     {
+        await StartWays().ConfigureAwait(false);
+        if (PortBlocked && PortMayMove && FreePort() is { } free)
+        {
+            await MoveTo(free).ConfigureAwait(false);
+            await StartWays().ConfigureAwait(false);
+        }
+        PortChecked();
+    }
+
+    private async Task StartWays()
+    {
+        _portTakenAt.Clear();
         SayVpnWanted();
         await ReconcileLan().ConfigureAwait(false);
         // Before the USB mode, whose adb may take its time: switched off, a page at home would change to the VPN meanwhile.
@@ -372,28 +386,29 @@ public sealed partial class RemoteController : IDisposable
         await StartServer(null).ConfigureAwait(false);
     }
 
-    /// <summary>Chooses the address, checks the profile and the firewall rule, then starts. <paramref name="noAddress"/>:
+    /// <summary>The LAN address the server takes, and what Windows calls its network; no address: none.</summary>
+    private ((string Id, string Name, System.Net.IPAddress Address) Lan, NetworkCategory Category) PickLan(RemoteConfig config)
+    {
+        var lan = _network.LanAddresses();
+        if (config.InterfaceId is { } id)
+        {
+            var chosen = lan.FirstOrDefault(a => a.Id == id);
+            return (chosen, chosen.Address is null ? NetworkCategory.Unknown : _network.CategoryFor(chosen.Address));
+        }
+        // Chosen automatically: the first address on a private network (a public one beside it is never used), else
+        // the first, to say why.
+        var rated = lan.Select(a => (Lan: a, Category: _network.CategoryFor(a.Address))).ToList();
+        var pick = rated.FindIndex(a => a.Category == NetworkCategory.Private);
+        if (pick < 0 && rated.Count > 0) pick = 0;
+        return pick >= 0 ? rated[pick] : (default, NetworkCategory.Unknown);
+    }
+
+    /// <summary>Chooses the address, checks the profile, the port and the firewall rule, then starts. <paramref name="noAddress"/>:
     /// the reason when there is no address (after an address change it stays "addressChanged").</summary>
     private async Task StartServer(string? noAddress)
     {
         var config = Config;
-        var lan = _network.LanAddresses();
-        (string Id, string Name, System.Net.IPAddress Address) chosen;
-        NetworkCategory category;
-        if (config.InterfaceId is { } id)
-        {
-            chosen = lan.FirstOrDefault(a => a.Id == id);
-            category = chosen.Address is null ? NetworkCategory.Unknown : _network.CategoryFor(chosen.Address);
-        }
-        else
-        {
-            // Chosen automatically: the first address on a private network (a public one beside it is never used), else
-            // the first, to say why.
-            var rated = lan.Select(a => (Lan: a, Category: _network.CategoryFor(a.Address))).ToList();
-            var pick = rated.FindIndex(a => a.Category == NetworkCategory.Private);
-            if (pick < 0 && rated.Count > 0) pick = 0;
-            (chosen, category) = pick >= 0 ? rated[pick] : (default, NetworkCategory.Unknown);
-        }
+        var (chosen, category) = PickLan(config);
         if (chosen.Address is null)
         {
             Set(noAddress ?? RemoteReasons.NoAddress, NetworkCategory.Unknown);
@@ -406,6 +421,11 @@ public sealed partial class RemoteController : IDisposable
         }
         var rule = _firewall.Check(config.Port, _exe);
         lock (_gate) _rule = rule;
+        if (PortTaken(chosen.Address, config.Port) is { } taken)
+        {
+            Set(taken, category);
+            return;
+        }
         if (rule != true)
         {
             Set(RemoteReasons.NoFirewallRule, category);
@@ -813,8 +833,8 @@ public sealed partial class RemoteController : IDisposable
         }
         if (_server!.LoopbackBinding == null)
         {
-            string? reason;
-            try
+            var reason = PortTaken(System.Net.IPAddress.Loopback, config.Port);
+            if (reason == null) try
             {
                 var result = await _server.StartLoopbackAsync(config.Port).ConfigureAwait(false);
                 reason = result switch
@@ -922,7 +942,7 @@ public sealed partial class RemoteController : IDisposable
         var config = Config;
         if (_halted || _server == null || !UsageMode.ServerWanted(config.Usage, config.Enabled)) return;
         await LanNetworkChanged().ConfigureAwait(false);
-        await ReconcileVpn().ConfigureAwait(false);
+        await VpnAlone().ConfigureAwait(false);
     });
 
     /// <summary>The LAN listener's part of <see cref="NetworkChanged"/>. Inside a turn.</summary>
@@ -1289,14 +1309,15 @@ public sealed partial class RemoteController : IDisposable
         }).ToArray();
         var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
-            config.InterfaceId, binding != null ? null : reason, RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
+            config.InterfaceId, binding != null ? null : Said(reason), RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
             config.StartHidden, pairing, devices, interfaces, addressChangedAt,
-            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened))
+            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : Said(usbReason), usb?.Status ?? UsbStatus.Unknown, download, opened))
         {
             AppAutoUpdate = config.AppAutoUpdate,
             PairingState = pairingState,
             PairingStep = pairing != null ? pairingStep : null,
             GrantsRaised = RaisedNotice(config),
+            PortHolder = _portHolder,
             Vpn = VpnStatus(config),
         };
     }
@@ -1384,6 +1405,7 @@ public sealed partial class RemoteController : IDisposable
         if (bridge != null) bridge.Changed -= Raise;
         // A download that still runs ends with EmberDeck (it leaves nothing behind).
         CancelDownload();
+        _portWatch?.Cancel();
         _network.Watch(false);
     }
 }
