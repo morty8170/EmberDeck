@@ -169,6 +169,11 @@ portrait changes and arranges the pages automatically again.
 | **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
 | **Custom widget** | See [your own widgets](#your-own-widgets) |
 
+<p align="center">
+  <img src="media/widget-hdr.webp" width="49%" alt="The HDR widget with one switch for each screen: Left with HDR on, Right with HDR off, and the note that the EmberDeck screen has no HDR (demo values)">
+  <img src="media/widget-phone.webp" width="49%" alt="The widget From your phone: a message from Family, one from a parcel service, and three photos that are on the PC (demo values)">
+</p>
+
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
 that need an optional integration show a large **Guide and setup** (**Anleitung und Einrichtung**) button that opens
 its [guide page](integrations.md).
@@ -193,6 +198,8 @@ the choice of the mixer widget on the current page. If Windows sends calls to an
 sets it up, the first fader says which one it moves, for example "Gaming only". On low cards the level moves with your
 finger instead of jumping to it, so a tap by accident changes nothing. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
+
+<p align="center"><img src="media/widget-mixer.webp" width="60%" alt="The Audio mixer widget during a game: the output Speakers, the game Skyline Drift, Chat, Music and the microphone, each with a fader and a mute button (demo values)"></p>
 
 ### Clock designs
 
@@ -413,6 +420,8 @@ drag onto the device, see [cards and pages](phone-and-tablet.md#cards-and-pages)
 **Custom widget** (**Eigenes Widget**) shows what you choose and does what you choose, without code. You edit it on the
 PC's dashboard, or for one device in the window **Phone & tablet**; a phone or tablet itself never edits.
 
+<p align="center"><img src="media/widget-editor.webp" width="80%" alt="The editor of a custom widget: at the left the shelf with the PC's values, at the right the real widget My PC with three rings, the download as a history and the button Mute mic"></p>
+
 **Ways in.** In everyday use the dashboard has no edit buttons:
 
 - Hold the widget, right-click it or press the menu key, then tap **Edit widget** (**Widget bearbeiten**). If the card or
@@ -567,6 +576,8 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 
 ## Shortcuts, PC actions and hotkeys
 
+<p align="center"><img src="media/shortcut-editor.webp" width="80%" alt="The editor of the shortcuts card: at the left the shelf with the search, the areas Apps, Open, Keys, Capture, PC and Several and the open programs, games and apps, at the right the real card with nine buttons"></p>
+
 **Settings → Shortcuts** manages buttons for programs, folders, websites, key combinations, scripts and multi-step
 actions, optionally in groups. For safety:
 
@@ -645,6 +656,8 @@ file in full size and copied, so you can paste it right away. The key says what 
 last picture with **Copy** (**Kopieren**), **Open** (**Öffnen**), **Show in folder** (**Im Ordner zeigen**) and **Delete**
 (**Löschen**). A tap on it leads to the last 24 captures. Locking Windows clears the card: earlier captures are then only
 behind **Recent captures** (**Letzte Aufnahmen**).
+
+<p align="center"><img src="media/widget-capture.webp" width="60%" alt="The Capture card with a key for the left and one for the right screen, below them the last screenshot with its time and size and the one before it (demo pictures)"></p>
 
 If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes. Tap the
 key to try again or to choose another folder; without a capture card on the page EmberDeck shows a message with the same way

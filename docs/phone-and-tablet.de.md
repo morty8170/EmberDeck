@@ -248,6 +248,8 @@ Du brauchst kein Kabel; PC und Gerät müssen im selben WLAN sein.
    fotografieren** und mache ein Bild davon (oder wähle eines aus). Das Bild wird auf dem Gerät gelesen und verlässt es
    nie. Oder tippe den **kurzen Code** daneben ein.
 
+<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck auf einem iPhone, zum ersten Mal vom Home-Bildschirm geöffnet, in einem allgemein gezeichneten Handy-Rahmen: „Mit dem PC koppeln“ mit dem Knopf „Code fotografieren“, darunter das Feld für den kurzen Code und der Name des Geräts (englische Oberfläche)"></p>
+
 Beide Codes gelten **10 Minuten** und funktionieren einmal; **Neuen Code zeigen** erzeugt neue. Solange der Dialog offen
 ist, blättert er zu der Seite, bei der das Gerät gerade ist.
 
@@ -512,7 +514,7 @@ Jedes Handy und Tablet hat eigene Rechte und Datenbereiche. Sie werden **nur am 
 später unter **Handy & Tablet → Gerät → Einstellungen → Rechte** und für neue Geräte unter **Einstellungen → Handy &
 Tablet → Standardrechte für neue Geräte**. Ein Gerät kann seine eigenen Rechte und den Standard nie ändern.
 
-<p align="center"><img src="media/device-rights.webp" width="80%" alt="Das Fenster „Handy & Tablet“ am PC, Einstellungen des Demo-Handys mit offener Gruppe „Rechte“: „Was darf dieses Gerät?“ mit den Antworten „Alles erlauben“, „Nur ansehen“ und „Selbst wählen“ (Demowerte, englische Oberfläche)"></p>
+<p align="center"><img src="media/device-rights.webp" width="60%" alt="Die Gruppe „Rechte“ in den Einstellungen eines Demo-Handys, in ihren zwei Teilen nebeneinander: „Was darf dieses Gerät?“ mit den Antworten „Alles erlauben“, „Nur ansehen“ und „Selbst wählen“ und den Schaltern für das, was es tun darf, zuletzt „Dateien an den PC senden“; daneben die Datenbereiche, die es zeigen darf, und „Mitteilungen dieses Handys zeigen“ (Demowerte, englische Oberfläche)"></p>
 
 **Was darf dieses Gerät?** Darauf gibt es drei Antworten:
 
@@ -718,6 +720,8 @@ auf Englisch).
 Fotos und Dateien gehen vom Handy oder Tablet direkt an deinen PC, ohne Kabel, Cloud oder Konto. Öffne unten links das
 Menü und tippe auf **An den PC senden**. **Fotos** und **Dateien** öffnen die Auswahl des Geräts, auf iPhone und iPad die
 von Apple; du kannst mehrere auf einmal wählen. EmberDeck liest nur, was du auswählst.
+
+<p align="center"><img src="media/phone-send.webp" width="30%" alt="Das Blatt „An den PC senden“ auf einem Handy in einem allgemein gezeichneten Handy-Rahmen: 2 von 4 gesendet, zwei Fotos sind angekommen, ein Video ist mit Fortschrittsbalken unterwegs, eine Datei wartet (Demodateien, englische Oberfläche)"></p>
 
 - Jede Datei hat eine Zeile mit Name, Größe, Fortschritt und **Abbrechen**. Sie gehen nacheinander.
 - Du kannst das Blatt schließen, während Dateien unterwegs sind. Ein kleiner Ring unten rechts zeigt den Fortschritt und
@@ -936,6 +940,8 @@ Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du 
 **Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
 Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf. Zum Bildschirm der App kommst du über das Menü unten
 links auf der Seite: **Mitteilungen am PC zeigen**.
+
+<p align="center"><img src="media/widget-phone.webp" width="70%" alt="Das Widget „Vom Handy“ am PC: eine Nachricht von der Familie, eine von einem Paketdienst und drei Fotos, die am PC sind (Demowerte, englische Oberfläche)"></p>
 
 - **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
   wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
