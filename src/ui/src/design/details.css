@@ -111,7 +111,7 @@
 @media (max-width:930px){
  :root[data-ultra] .app{--mascot-w:56px}
  :root[data-ultra] .app:not(.is-editing,[data-role=device]):has(>.theme-front>.mascot) .deck-dock{
-  padding-inline:3px;
+  padding-inline:3px var(--sign-place,3px);
   & .touch-action{font-size:clamp(13px,calc(13.2px * var(--font-scale)),16px);padding-inline:3px;gap:6px}
  }
 }
