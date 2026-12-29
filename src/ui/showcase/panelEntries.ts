@@ -68,6 +68,8 @@ function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry,
     // The last of five, which small cards show only behind "+2" or their door: that tile answers for it.
     ...([["five-saved", { result: { key: fifth, at: later, id, copied: true } }], ["five-not-copied", { result: { key: fifth, at: later, id, copied: false } }], ["five-failed", { result: { key: fifth, at: 1, error: "failed" } }]] as [string, Partial<CaptureState>][])
       .map(([name, more]) => entry(name, ["number", "number", "number", "number", "number"], 5, more)),
+    ...([["area", {}], ["area-choosing", { busy: { kind: "area", key: "area", at: 1 } }], ["area-game", { game: true }]] as [string, Partial<CaptureState>][])
+      .map(([name, more]): Omit<Entry, "extra"> => ({ ...entry(name, ["left", "right"], 1, more), config: { captureKeys: ["screen:main", "area", "clip:30"] } })),
     ...clipEntries(state, items, two, later), on("game", { game: true }), { label: "capture:loading", kind: "capture", config: {}, state: () => ({ patch: { capture: null } }) },
   ];
 }

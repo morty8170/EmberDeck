@@ -1,14 +1,14 @@
 // The card's own settings, two questions: which screens stand on it as keys (the person's desk as a drawing) and how many of the last
 // seconds a clip has, several to choose in each. Where files go, sound, quality and the shortcuts are the PC's settings, one tap further
 // (CaptureSettings.tsx).
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useDeckActions, useSnapshot } from "../DeckContext";
 import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import "../locales/en-capture";
 import { hasKey, isChosen, lostKeys, withKey, withoutKey } from "./captureChoice";
-import { clipLengths } from "./captureGrammar";
+import { AREA, clipLengths } from "./captureGrammar";
 import type { WhyTopic } from "./captureKeys";
 import "./captureSettings.css";
 import { captureState, type CaptureScreen } from "./captureTypes";
@@ -31,6 +31,7 @@ export function CaptureCardSettings({ keys, onChange }: { keys: readonly string[
   return <div className="field cap-choice">
     <span className="field-label">{t("Screenshot von")}</span>
     <ScreenMap screens={state.screens} chosen={(screen) => isChosen(keys, screen)} onPick={(screen) => void pick(screen)} label={t("Screenshot von")} />
+    <button type="button" className="screen-tile screen-area" aria-label={`${t("Bereich oder Fenster")}, ${t("Du wählst mit der Maus am PC.")}`} aria-pressed={hasKey(keys, AREA)} onClick={() => hasKey(keys, AREA) ? off(AREA) : on(AREA)}><strong>{hasKey(keys, AREA) && <Check aria-hidden="true" />}{t("Bereich oder Fenster")}</strong><small>{t("Du wählst mit der Maus am PC.")}</small></button>
     {lost.map((key) => <button key={key} type="button" className="screen-lost" onClick={() => off(key)}><span>{t("Ein Bildschirm, der nicht angeschlossen ist")}</span><strong>{t("Entfernen")}</strong></button>)}
     <span className="field-label">{t("Clip der letzten Sekunden")}</span>
     <div className="choice-chips even-row cap-lengths" role="group" aria-label={t("Clip der letzten Sekunden")} style={evenRow(clipLengths.map(lengthText))}>

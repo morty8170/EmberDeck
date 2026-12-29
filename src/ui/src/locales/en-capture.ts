@@ -13,6 +13,8 @@ export const enCapture: Record<string, string> = {
   "Hat nicht geklappt": "That didn't work",
   "Bild ist schwarz": "Picture is black", "Nur Schwarz": "All black",
   "Geht hier nicht": "Not possible here", "Nicht hier": "Not here", "Nein": "No",
+  "Bereich": "Area", "oder ein Fenster": "or a window", "oder Fenster": "or window", "Im Spiel: ganzer Bildschirm": "In a game: whole screen",
+  "Tippen bricht ab": "Tap to cancel", "Stopp": "Stop", "Ende": "End", "Bereich oder Fenster am PC auswählen": "Choose an area or a window on the PC",
   "Letzte Minute": "Last minute", "Letzte {length}": "Last {length}", "{length} gespeichert": "{length} saved",
   "Bereit · {place}": "Ready · {place}", "Aus · Einschalten": "Off · Switch on", "Aus nach Absturz": "Off after a crash", "Erst {n} s": "Only {n} s yet",
   "Wartet auf ein Spiel": "Waiting for a game", "Wartet auf Spiel": "Waiting for game", "Kein Spiel": "No game", "Ruht": "Waits",
@@ -72,7 +74,7 @@ export const enCapture: Record<string, string> = {
   "Screenshot von": "Screenshot of", "Jede Auswahl wird eine eigene Taste, höchstens sechs.": "Every choice becomes a key of its own, six at most.",
   "Höchstens sechs Tasten. Nimm erst eine weg.": "Six keys at most. Remove one first.", "Eine Taste braucht die Karte.": "The card needs one key.",
   "Ein Bildschirm, der nicht angeschlossen ist": "A screen that is not connected", "Ordner, Ton und Qualität einstellen": "Set folder, sound and quality",
-  "Clip der letzten Sekunden": "Clip of the last seconds",
+  "Clip der letzten Sekunden": "Clip of the last seconds", "Bereich oder Fenster": "Area or window", "Du wählst mit der Maus am PC.": "You choose with the mouse on the PC.",
   // ---- the section "Aufnahme" of the settings (CaptureSettings.tsx, CaptureHotkey.tsx) ----
   "Danach mit Strg + V einfügen.": "Then paste with Ctrl + V.", "Screenshots": "Screenshots",
   "Dieser Ordner ist gerade nicht erreichbar.": "This folder is not available right now.", "Ein Ordner wird mit OneDrive abgeglichen.": "One folder syncs with OneDrive.",

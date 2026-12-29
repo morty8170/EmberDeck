@@ -1,15 +1,17 @@
 // What a screen reader hears of the capture card: whole names, whatever wording fits the tile.
 import { t } from "../i18n";
 import "../locales/en-capture";
+import { AREA } from "./captureGrammar";
 import type { CaptureKey } from "./captureKeys";
 import type { CaptureScreen, CaptureState } from "./captureTypes";
 
 /** "30 Sekunden", "eine Minute", "2 Minuten". */
 export const spokenLength = (seconds: number) => seconds === 60 ? t("eine Minute") : seconds > 60 && seconds % 60 === 0 ? t("{n} Minuten", { n: seconds / 60 }) : t("{n} Sekunden", { n: Math.round(seconds) });
 
-function whole({ screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
+function whole({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
   if (seconds) return seconds === 60 ? t("Letzte Minute speichern") : seconds > 60 ? t("Letzte {n} Minuten speichern", { n: seconds / 60 }) : t("Letzte {n} Sekunden speichern", { n: seconds });
-  const several = all.filter((key) => !key.seconds).length > 1 || screens.filter(({ place }) => place !== "deck").length > 1;
+  if (key === AREA) return t("Bereich oder Fenster am PC auswählen");
+  const several = all.filter((one) => !one.seconds && one.key !== AREA).length > 1 || screens.filter(({ place }) => place !== "deck").length > 1;
   switch (screen?.place) {
     case "deck": return t("Screenshot von EmberDeck");
     case "left": return t("Screenshot vom linken Bildschirm");

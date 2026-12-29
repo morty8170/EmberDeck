@@ -52,10 +52,22 @@ describe("the keys", () => {
     expect(document.querySelector(".quiet-layer, [role=dialog]")).toBeNull();
   });
 
-  it("are a screenshot and the last 30 seconds before anybody has chosen; what EmberDeck cannot take yet is left out", async () => {
+  it("are a screenshot and the last 30 seconds before anybody has chosen; what a newer version brought is left out", async () => {
     start({ screens: [{ ...base().screens[0], place: "only" }] });
-    await render(<><CaptureCard widget={card()} /><CaptureCard widget={card(["screen:main", "area"], "two")} /></>);
+    await render(<><CaptureCard widget={card()} /><CaptureCard widget={card(["screen:main", "later:1"], "two")} /></>);
     expect(names()).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm", "Letzte 30 s, Letzte 30 Sekunden speichern, Aus · Einschalten", "Screenshot aufnehmen, Ganzer Bildschirm"]);
+  });
+
+  it("let choose an area at the PC, and end that with a second tap", async () => {
+    start();
+    await render(<CaptureCard widget={card(["screen:main", "area"])} />);
+    const area = () => allByRole("button").find((b) => nameOf(b).includes("Bereich oder Fenster"))!;
+    await click(area());
+    await tell({ busy: { kind: "area", key: "area", at: NOW } });
+    expect(nameOf(area())).toContain("Tippen bricht ab");
+    expect(pictures()).toEqual([]);
+    await click(area());
+    expect([asked("capture.area"), asked("capture.cancel"), asked("capture.shot")]).toEqual([[undefined], [undefined], []]);
   });
 
   it("say what became of the capture, once more for a screen reader, and are quiet again after a moment", async () => {

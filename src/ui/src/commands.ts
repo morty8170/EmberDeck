@@ -414,6 +414,10 @@ export type Commands = {
   /** Takes a screenshot; answers at once, the state key "capture" says the rest. `key`: "screen:…" of a card, else the screen of
    * the window in front. */
   "capture.shot": { args: { key?: string }; result: true };
+  /** Lets the person choose an area or a window with the mouse, on the PC's other screens; the state says the rest. With a game in front it
+   * is the whole screen of the game. "capture.cancel" ends the choosing. */
+  "capture.area": { args: None; result: true };
+  "capture.cancel": { args: None; result: true };
   /** Saves the seconds until now as a clip; answers at once like a screenshot. `seconds`: 15, 30, 60, 120 or 300, else the longest kept. */
   "capture.clip": { args: { seconds?: number }; result: true };
   /** Whether the last seconds are kept: the person's answer, only here on the PC. "last": as it was before it was switched off. */

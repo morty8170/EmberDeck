@@ -88,6 +88,8 @@ function Card({ chosen, state }: { chosen?: readonly string[]; state: CaptureSta
       case "ask": return setLayer({ about: "ask" });
       case "start": return void run("capture.replay", { mode: "last" });
       case "save": return void run("capture.clip", { seconds: seconds! });
+      case "area": return void run("capture.area");
+      case "cancel": return void run("capture.cancel");
       case "shoot": return void run("capture.shot", { key });
     }
   };

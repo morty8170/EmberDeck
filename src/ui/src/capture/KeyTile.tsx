@@ -2,7 +2,7 @@
 // place for it.
 import { useState, type CSSProperties } from "react";
 import { useProfile } from "../DeckContext";
-import { Camera, Check, History, LayoutGrid, Monitor, TriangleAlert } from "lucide-react";
+import { Camera, Check, History, LayoutGrid, Monitor, SquareDashedMousePointer, TriangleAlert } from "lucide-react";
 import { FitLabel } from "../FitLabel";
 import { t } from "../i18n";
 import "../locales/en-capture";
@@ -39,7 +39,7 @@ export function KeyTile({ shown: { at: { screen }, name, face, spoken }, state, 
   const label = spoken(short, text), { reducedMotion } = useProfile().settings, fills = face.level !== undefined;
   return <button type="button" className={`deck-tile cap-key${face.tone === "on" ? " on" : ""}`} style={fills ? { "--level": step(face.level!, reducedMotion !== false) } as CSSProperties : undefined} data-fills={fills || undefined} data-tone={face.tone === "calm" || face.tone === "on" ? undefined : face.tone} data-picture={picture ? "" : undefined} aria-label={label} title={label} onClick={onTap}>
     {picture ? <Taken id={picture} face={face} onShown={setText} /> : <>
-      {face.tone === "wrong" || face.flaw ? <TriangleAlert aria-hidden="true" /> : name.symbol === "screens" && screen ? <ScreensGlyph screens={state.screens} screen={screen} /> : name.symbol === "clip" ? <History aria-hidden="true" /> : name.symbol === "camera" ? <Camera aria-hidden="true" /> : <Monitor aria-hidden="true" />}
+      {face.tone === "wrong" || face.flaw ? <TriangleAlert aria-hidden="true" /> : name.symbol === "screens" && screen ? <ScreensGlyph screens={state.screens} screen={screen} /> : name.symbol === "area" ? <SquareDashedMousePointer aria-hidden="true" /> : name.symbol === "clip" ? <History aria-hidden="true" /> : name.symbol === "camera" ? <Camera aria-hidden="true" /> : <Monitor aria-hidden="true" />}
       <span>{short}</span><small><FitLabel options={line} onShown={setText} /></small></>}
   </button>;
 }

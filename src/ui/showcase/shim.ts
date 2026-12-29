@@ -296,6 +296,9 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       }
       case "capture.delete": captures.items = captures.items.filter((item) => item.id !== args?.id); captureNow({ last: captures.state.last?.id === args?.id ? null : captures.state.last }); return true;
       case "capture.copy": case "capture.open": return true;
+      // Nobody chooses anything on this PC: the key only says that somebody could.
+      case "capture.area": captureNow({ busy: { kind: "area", key: "area", at: Date.now() } }); return true;
+      case "capture.cancel": captureNow({ busy: null }); return true;
       // The last seconds switched off and on again: nothing is kept, only the state says so.
       case "capture.replay": {
         const mode = args?.mode === "last" ? "always" : args?.mode, { since: _, ...before } = captures.state.replay;

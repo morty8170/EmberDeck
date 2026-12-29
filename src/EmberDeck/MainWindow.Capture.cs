@@ -32,7 +32,7 @@ public partial class MainWindow
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
         var files = new CaptureFiles();
-        _capture = new CaptureService(new CaptureEngine(_captureConfig, marker), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System);
+        _capture = new CaptureService(new CaptureEngine(_captureConfig, marker), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System, new AreaOverlay());
         _captureCommands = new CaptureCommands(_capture, _captures, _captureConfig, files, _captureWorld, shell, PickCaptureFolder,
             keys => { var (shot, clip) = _hotkeys.SetCapture(keys.Shot, keys.Clip); return new CaptureHotkeyStatus(shot, clip); }, () => _capture.ProfileChanged(_profile));
         _capture.ProfileChanged(_profile);

@@ -34,7 +34,7 @@ afterEach(() => { cleanup(); setLanguage("de"); vi.restoreAllMocks(); });
 
 describe("the screens of a card", () => {
   const show = async (keys: string[] | undefined) => { const change = vi.fn(); await render(<CaptureCardSettings keys={keys} onChange={change} />); return change; };
-  const screens = () => allByRole("button").filter((b) => b.classList.contains("screen-tile")).map((b) => [nameOf(b), b.getAttribute("aria-pressed")]);
+  const screens = () => allByRole("button").filter((b) => b.matches(".screen-tile:not(.screen-area)")).map((b) => [nameOf(b), b.getAttribute("aria-pressed")]);
 
   it("stand there by place and size, the main one chosen to begin with", async () => {
     await show(undefined);
@@ -89,6 +89,15 @@ it("another screen takes the place of one that is gone, straight from the card",
   expect(fakeDeck.profile.layouts.standard[0].widgets[0].config.captureKeys).toEqual([`screen:${hex(3)}`, "clip:30"]);
   expect(asked("capture.shot")).toEqual([]);
   expect(queryByRole("region")).toBeNull();
+});
+
+it("an area or a window is a key like every other one, chosen below the screens", async () => {
+  const change = vi.fn();
+  await render(<CaptureCardSettings keys={["screen:main"]} onChange={change} />);
+  const area = getByRole("button", /^Bereich oder Fenster/);
+  expect(area.getAttribute("aria-pressed")).toBe("false");
+  await click(area);
+  expect(change).toHaveBeenCalledWith(["screen:main", "area"]);
 });
 
 describe("the length of clips on a card", () => {

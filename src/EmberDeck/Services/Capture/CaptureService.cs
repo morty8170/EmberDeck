@@ -45,6 +45,10 @@ internal sealed class CaptureService : IAsyncDisposable
     private readonly ICaptureWorld _world;
     private readonly TimeProvider _clock;
     private readonly ReplayKeeper _keeper;
+    private readonly IAreaPicker? _area;
+    /// <summary>Somebody is choosing an area: since when, on which screens, and how to end it.</summary>
+    private sealed record Choosing(long At, long Breaks, IReadOnlyList<MonitorInfo> Screens, CancellationTokenSource Stop);
+    private Choosing? _choosing;
     /// <summary>One clip is written at a time; the next one waits with its seconds already cut out.</summary>
     private readonly SemaphoreSlim _writing = new(1);
     private readonly CancellationTokenSource _ending = new();
@@ -66,8 +70,10 @@ internal sealed class CaptureService : IAsyncDisposable
     private long _looks, _sentLook;
     private long _version;
 
-    public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock)
+    /// <param name="area">Lets the person choose a part of a screen; null: not possible here.</param>
+    public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock, IAreaPicker? area = null)
     {
+        _area = area;
         (_engine, _config, _files, _library, _shell, _world, _clock) = (engine, config, files, library, shell, world, clock);
         (_breaks, _since) = (world.Breaks, Now());
         _keeper = new ReplayKeeper(engine, config, world, clock);
@@ -100,6 +106,12 @@ internal sealed class CaptureService : IAsyncDisposable
         key ??= screen == null || screen == main ? "screen:main" : CaptureScreens.Connected(saved, monitors).FirstOrDefault(s => s.Value == screen).Key is { } known ? "screen:" + known : NoKey;
         if (screen == null) return Task.FromResult(Say(new CaptureResult(key, now.ToUnixTimeMilliseconds(), Error: CaptureError.NoScreen), breaks));
 
+        return Shoot(key, screen, origin, now, breaks, cancel => _engine.TakeAsync(screen, cancel));
+    }
+
+    /// <param name="take">The picture; what happens with it afterwards is always the same.</param>
+    private Task<CaptureResult> Shoot(string key, MonitorInfo screen, CaptureOrigin origin, DateTimeOffset now, long breaks, Func<CancellationToken, Task<CapturedPicture>> take)
+    {
         var game = _world.Game is { } playing && playing.MonitorId == screen.Id ? playing.Title : null;
         var one = new Running(CaptureLibrary.NewId(), CaptureKind.Shot, key, now.ToUnixTimeMilliseconds(), breaks, origin == CaptureOrigin.Device);
         Task<CaptureResult> task;
@@ -108,7 +120,7 @@ internal sealed class CaptureService : IAsyncDisposable
             if (_closed) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.Failed));
             if (_running.Count >= MostAtOnce || (one.ByDevice && _running.Count(r => r.ByDevice) >= MostByDevices)) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.TooFast));
             Begin(one);
-            task = Task.Run(() => ShootAsync(one, screen, game, now));
+            task = Task.Run(() => ShootAsync(one, take, game, now));
             Track(task);
         }
         Touch();
@@ -122,14 +134,14 @@ internal sealed class CaptureService : IAsyncDisposable
         if (_result is { Error: not null } said && said.Key == one.Key) _result = null;
     }
 
-    private async Task<CaptureResult> ShootAsync(Running one, MonitorInfo screen, string? game, DateTimeOffset at)
+    private async Task<CaptureResult> ShootAsync(Running one, Func<CancellationToken, Task<CapturedPicture>> take, string? game, DateTimeOffset at)
     {
         CaptureResult result;
         var (kept, saved) = (false, false);
         CapturedPicture? picture = null;
         try
         {
-            picture = await _engine.TakeAsync(screen, _ending.Token).ConfigureAwait(false);
+            picture = await take(_ending.Token).ConfigureAwait(false);
             var small = CaptureImages.Smaller(picture, CaptureLibrary.SmallEdge);
             var preview = CaptureImages.Jpeg(small, CaptureLibrary.SmallEdge, CaptureLibrary.SmallQuality);
             _library.Show(one.Id, preview);
@@ -155,6 +167,80 @@ internal sealed class CaptureService : IAsyncDisposable
         Say(result, one.Breaks);
         if (saved && picture != null) Large(one.Id, picture);
         return result;
+    }
+
+    /* ---------------- an area or a window ---------------- */
+
+    /// <summary>The key of a card for it.</summary>
+    public const string AreaKey = "area";
+    /// <summary>Longer than this nobody chooses; and how often the line that explains it is shown.</summary>
+    internal static readonly TimeSpan ChooseWithin = TimeSpan.FromSeconds(60);
+    private const int Hints = 5;
+
+    /// <summary>Lets the person choose at the PC, on the screens as they are now, and saves that like a screenshot. With a game in front
+    /// nothing may lie over it: then it is the whole screen of the game, and the key says so before. The state says the rest; the task
+    /// ends when nothing is on its way any more. It never fails.</summary>
+    /// <returns>Null: nothing was taken.</returns>
+    public Task<CaptureResult?> AreaAsync()
+    {
+        var (now, breaks) = (_clock.GetUtcNow(), _world.Breaks);
+        CaptureResult No(CaptureError error) => new(AreaKey, now.ToUnixTimeMilliseconds(), Error: error);
+        if (_area == null || Refusal() != null) return Task.FromResult<CaptureResult?>(null);
+        var (monitors, deck) = (_world.Monitors, _world.DeckMonitorId);
+        async Task<CaptureResult?> Whole(MonitorInfo screen) => await Shoot(AreaKey, screen, CaptureOrigin.Card, now, breaks, cancel => _engine.TakeAsync(screen, cancel)).ConfigureAwait(false);
+        if (_world.Game is { InFront: true } game && monitors.FirstOrDefault(m => m.Id == game.MonitorId) is { } playing) return Whole(playing);
+        // Not over the deck, or its own key could not cancel it any more; unless it is the only screen.
+        IReadOnlyList<MonitorInfo> screens = monitors.Count > 1 ? [.. monitors.Where(m => m.Id != deck)] : monitors;
+        if (screens.Count == 0) return Task.FromResult<CaptureResult?>(Say(No(CaptureError.NoScreen), breaks));
+
+        Task<CaptureResult?> task;
+        lock (_gate)
+        {
+            if (_closed || _choosing != null) return Task.FromResult<CaptureResult?>(null);
+            if (_result is { Error: not null, Key: AreaKey }) _result = null;
+            var choosing = _choosing = new Choosing(now.ToUnixTimeMilliseconds(), breaks, monitors, CancellationTokenSource.CreateLinkedTokenSource(_ending.Token));
+            task = Task.Run(() => ChooseAsync(choosing, screens, now));
+            Track(task);
+        }
+        Touch();
+        return task;
+    }
+
+    /// <summary>Ends the choosing: the key was tapped again.</summary>
+    public void Cancel() { Choosing? choosing; lock (_gate) choosing = _choosing; choosing?.Stop.Cancel(); }
+
+    private async Task<CaptureResult?> ChooseAsync(Choosing choosing, IReadOnlyList<MonitorInfo> screens, DateTimeOffset at)
+    {
+        AreaPick? pick = null;
+        CaptureError? error = null;
+        try
+        {
+            using var late = _clock.CreateTimer(_ => choosing.Stop.Cancel(), null, ChooseWithin, Timeout.InfiniteTimeSpan);
+            // The windows in the same moment as the pictures: what is seen is what a click takes.
+            var windows = _area!.Windows();
+            var taken = await Task.WhenAll(screens.Select(async screen =>
+            {
+                try { return new AreaStill(screen, await _engine.TakeAsync(screen, choosing.Stop.Token).ConfigureAwait(false)); }
+                catch (CaptureException ex) { Log.Swallow("capture-area", ex); return null; } // the others can still be chosen from
+            })).ConfigureAwait(false);
+            var stills = taken.OfType<AreaStill>().ToArray();
+            if (stills.Length == 0) error = CaptureError.Failed;
+            else
+            {
+                var hint = _config.Current.AreaHints < Hints;
+                if (hint) _config.Update(c => c with { AreaHints = c.AreaHints + 1 });
+                pick = await _area.PickAsync(stills, windows, hint, choosing.Stop.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { /* cancelled before anything was shown: nothing was taken */ }
+        catch (Exception ex) { Log.Error("capture-area", ex); error = CaptureError.Failed; }
+        lock (_gate) _choosing = null;
+        choosing.Stop.Dispose();
+        Report.Breadcrumbs.Add("capture", "area", pick != null ? "chosen" : error is { } wrong ? CaptureWords.Word(wrong) : "cancelled");
+        if (error is { } said) return Say(new CaptureResult(AreaKey, Now(), Error: said), choosing.Breaks);
+        // Locked in the last moment: the still is from before that.
+        if (pick == null || _world.Breaks != choosing.Breaks) { Touch(); return null; }
+        return await Shoot(AreaKey, pick.From.Screen, CaptureOrigin.Card, at, choosing.Breaks, _ => Task.FromResult(pick.Cut())).ConfigureAwait(false);
     }
 
     /* ---------------- the last seconds as a clip ---------------- */
@@ -429,9 +515,11 @@ internal sealed class CaptureService : IAsyncDisposable
 
     private void WorldChanged()
     {
-        var (unlocked, breaks) = (_world.Unlocked, _world.Breaks);
+        var (unlocked, breaks, monitors) = (_world.Unlocked, _world.Breaks, _world.Monitors);
         lock (_gate)
         {
+            // Nobody is there any more, or the pictures lie on screens that stand elsewhere now.
+            if (_choosing is { } choosing && (!unlocked || breaks != choosing.Breaks || _world.Asleep || !monitors.SequenceEqual(choosing.Screens))) Task.Run(choosing.Stop.Cancel).Forget("capture-area");
             // A picture of a chat must not lie open on the deck after the break, however late the news of it comes.
             var another = breaks > _breaks;
             if (!unlocked || another) (_last, _result) = (null, null);
@@ -520,7 +608,7 @@ internal sealed class CaptureService : IAsyncDisposable
             var newest = _running.Count > 0 ? _running[^1] : null;
             state = new CaptureState(ability, ability == CaptureAbility.Ok ? kept.Clips : ability,
                 CaptureScreens.View(monitors, deck, choices.Screens), CaptureScreens.Missing(monitors, choices.Screens), Replay(kept, choices, monitors, deck, game?.MonitorId), game?.InFront == true,
-                newest == null ? null : new CaptureBusy(newest.Kind, newest.Key, newest.At, newest.Seen && unlocked && newest.Breaks == breaks ? newest.Id : null), _result,
+                newest == null ? _choosing is { } choosing && unlocked ? new CaptureBusy(CaptureKind.Area, AreaKey, choosing.At) : null : new CaptureBusy(newest.Kind, newest.Key, newest.At, newest.Seen && unlocked && newest.Breaks == breaks ? newest.Id : null), _result,
                 _waiting is { } w && unlocked ? new CaptureWaiting(w.Capture.Kind, w.Capture.Key, w.Until.ToUnixTimeMilliseconds(), w.Error) : null, _last, _since, count);
         }
         return JsonSerializer.SerializeToNode(state, JsonOptions.Default)!.AsObject();

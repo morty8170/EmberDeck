@@ -2,7 +2,6 @@
 // 6.3): the whole table, first match wins. Invented screens.
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
-import { cardCaptureKeys } from "./captureGrammar";
 import { captureFace, cardKeys, keyName, MOMENT, nextChange, SAID, SLOW } from "./captureKeys";
 import { said, spokenKey } from "./captureSpoken";
 import type { CapturePlace, CaptureScreen, CaptureState } from "./captureTypes";
@@ -27,16 +26,11 @@ const names = (keys: string[] | undefined, now: CaptureState) => { const all = k
 afterEach(() => setLanguage("de"));
 
 describe("the keys that stand on a card", () => {
-  it("are whole screens and the last seconds; the area waits in the profile", () => {
-    expect(cardCaptureKeys(undefined)).toEqual(["screen:main", "clip:30"]);
-    expect(cardCaptureKeys(["clip:60", "area"])).toEqual(["clip:60"]);
-    expect(cardCaptureKeys(["area"])).toEqual(["screen:main", "clip:30"]);
-    expect(cardCaptureKeys(["area", `screen:${hex(2)}`, "clip:30", "later:1"])).toEqual([`screen:${hex(2)}`, "clip:30"]);
-  });
-
-  it("have the clips behind the screens, the shortest first", () => {
+  it("have the area behind the screens and the clips behind that, the shortest first; what only a newer version knows is left out", () => {
     const now = state({ screens: screens("left", "right"), missing: [hex(9)] });
-    expect(keysOf(["clip:300", "clip:15", `screen:${hex(9)}`, "screen:main", "clip:60"], now).map((k) => k.key)).toEqual(["screen:main", `screen:${hex(9)}`, "clip:15", "clip:60", "clip:300"]);
+    expect(keysOf(["clip:300", "later:1", "clip:15", "area", `screen:${hex(9)}`, "screen:main", "clip:60"], now).map((k) => k.key)).toEqual(["screen:main", `screen:${hex(9)}`, "area", "clip:15", "clip:60", "clip:300"]);
+    expect(keysOf(["area"], now).map((k) => k.key)).toEqual(["area"]);
+    expect(keysOf(undefined, now).map((k) => k.key)).toEqual(["screen:main", "clip:30"]);
   });
 
   it("stand in the order of the desk, EmberDeck's own last, whatever was chosen first", () => {
@@ -140,6 +134,18 @@ describe("what a key says", () => {
   });
 
   it("10: else what it is", () => expect(face({})).toEqual(calm));
+
+  it("8 to 10, the area: that somebody is choosing, and a tap ends it; that a game keeps its whole screen; else what it is", () => {
+    const area = (more: Partial<CaptureState>) => face(more, { keys: ["area"] });
+    expect(area({})).toEqual({ ...calm, tap: "area" });
+    expect(area({ game: true })).toEqual({ ...calm, says: "Im Spiel: ganzer Bildschirm", tap: "area" });
+    expect(area({ busy: { kind: "area", key: "area", at: NOW - 5000 }, game: true })).toEqual({ ...calm, says: "Tippen bricht ab", tap: "cancel", answer: true });
+    // Chosen: from here on it is a screenshot like every other one.
+    expect(area({ busy: { kind: "shot", key: "area", at: NOW - 900, id: id(2) } })).toEqual({ ...calm, says: "Speichert …", picture: id(2), tap: "area", answer: true });
+    expect(area({ result: saved({ key: "area" }) })).toEqual({ ...calm, says: "Gespeichert · Kopiert", picture: id(1), done: true, tap: "area", answer: true });
+    expect(area({ shots: "remoteSession" }).tap).toBe("why");
+    expect(names(["area", "screen:main"], state())).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"], ["Bereich", "oder ein Fenster", "area"]]);
+  });
 
   it("answers for a capture no key stands for only where it is asked to", () => {
     const more = { result: saved({ key: "shot" }) };
@@ -257,7 +263,7 @@ describe("what a screen reader hears", () => {
   });
 
   it("is always the whole name, with the words that stand on the key", () => {
-    expect(spoken(["only"], ["screen:main"])).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm"]);
+    expect(spoken(["only"], ["screen:main", "area"])).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm", "Bereich oder Fenster am PC auswählen, oder ein Fenster"]);
     expect(spoken(["left", "right", "deck"], ["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`])).toEqual(["Links, Screenshot vom linken Bildschirm", "Rechts, Screenshot vom rechten Bildschirm", "Screenshot von EmberDeck"]);
     expect(spoken(["left", "middle", "right"], [`screen:${hex(2)}`])).toEqual(["Screenshot vom mittleren Bildschirm, Mitte"]);
     expect(spoken(["top", "bottom"], ["screen:main", `screen:${hex(2)}`])).toEqual(["Oben, Screenshot vom oberen Bildschirm", "Unten, Screenshot vom unteren Bildschirm"]);

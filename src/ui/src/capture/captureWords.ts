@@ -13,7 +13,11 @@ export const captureWords = {
   shot: () => [t("Screenshot"), tIn("capture", "Bild")],
   whole: () => [t("Ganzer Bildschirm"), tIn("capture", "Vollbild"), ""],
   clip: (seconds: number) => seconds === 60 ? [t("Letzte Minute"), lengthText(60)] : [t("Letzte {length}", { length: lengthText(seconds) }), lengthText(seconds)],
+  area: () => [t("Bereich")],
+  orWindow: () => [t("oder ein Fenster"), t("oder Fenster"), ""],
   // ---- how it stands ----
+  game: () => [t("Im Spiel: ganzer Bildschirm"), t("Ganzer Bildschirm"), tIn("capture", "Vollbild"), ""],
+  choosing: () => [t("Tippen bricht ab"), t("Abbrechen"), t("Stopp"), t("Ende")],
   saving: () => [t("Speichert …"), "…"],
   savedCopied: () => [t("Gespeichert · Kopiert"), t("Gespeichert"), t("Fertig"), ""],
   savedNotCopied: () => [t("Gespeichert, nicht kopiert"), t("Nicht kopiert"), t("Fertig"), ""],

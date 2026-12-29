@@ -650,6 +650,10 @@ out. If you quit EmberDeck in the meantime, it saves the picture to its own fold
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
 of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
 
+**Area** (**Bereich**), another key you can add in the card's settings, takes a part of a screen: the PC's screens freeze and
+darken, then you drag an area with the mouse or click a window. <kbd>Esc</kbd>, the right mouse button or a second tap on the key
+cancels. While a game is in front nothing lies over it: the key then takes the whole screen of the game and says so.
+
 #### The last seconds as a clip
 
 A key such as **Last 30 s** (**Letzte 30 s**) saves what has just happened as a video with the PC's sound. In the card's

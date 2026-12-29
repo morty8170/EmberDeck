@@ -21,6 +21,11 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
         service.ShotAsync(key, CaptureOrigin.Card).Forget("capture");
         return true;
     }
+    /// <summary>"capture.area": lets the person choose an area or a window at the PC. Answers at once, the state says the rest.</summary>
+    public object Area(JsonNode args) { Only(args); service.AreaAsync().Forget("capture"); return true; }
+    /// <summary>"capture.cancel": ends that.</summary>
+    public object Cancel(JsonNode args) { Only(args); service.Cancel(); return true; }
+
     /// <summary>"capture.clip": the seconds until now, by default the longest that are kept. Answers at once, the state says the rest.</summary>
     public object Clip(JsonNode args)
     {

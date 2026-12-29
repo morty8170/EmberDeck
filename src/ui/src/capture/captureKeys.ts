@@ -4,7 +4,7 @@
 // A key does what it says. The exceptions stand on it as a word: it cannot work here, its screen is not there, the last seconds are off
 // or wait for a game, a capture is not saved yet.
 import { screenNames } from "../screens/screenNames";
-import { cardCaptureKeys, clipSeconds } from "./captureGrammar";
+import { AREA, clipSeconds, shownCaptureKeys } from "./captureGrammar";
 import type { CaptureAbility, CaptureScreen, CaptureState } from "./captureTypes";
 import { captureWords as words, lengthText } from "./captureWords";
 
@@ -15,14 +15,15 @@ export const SAID = 4000, SLOW = 300, MOMENT = 2000;
  * it. */
 export interface CaptureKey { key: string; screen: CaptureScreen | null; lost?: "missing" | "unknown"; seconds?: number }
 
-/** The keys of a card: screens in the order of the desk, EmberDeck's own last and what is missing behind it, then the clips, the
- * shortest first. Two that mean the same screen now show once. */
+/** The keys of a card: screens in the order of the desk, EmberDeck's own last and what is missing behind it, then the area, then the
+ * clips, the shortest first. Two that mean the same screen now show once. */
 export function cardKeys(keys: readonly string[] | undefined, { screens, missing }: CaptureState): CaptureKey[] {
   const shown = new Set<string>();
-  const place = ({ screen, seconds }: CaptureKey) => seconds ? screens.length + seconds : screen ? screens.indexOf(screen) : screens.length;
-  return cardCaptureKeys(keys).map((key): CaptureKey => {
+  const place = ({ key, screen, seconds }: CaptureKey) => seconds ? screens.length + seconds : key === AREA ? screens.length + 1 : screen ? screens.indexOf(screen) : screens.length;
+  return shownCaptureKeys(keys).map((key): CaptureKey => {
     const seconds = clipSeconds(key);
     if (seconds) return { key, screen: null, seconds };
+    if (key === AREA) return { key, screen: null };
     const own = key.slice("screen:".length), main = own === "main", screen = screens.find((s) => main ? s.main : s.key === own) ?? null;
     return screen ? { key, screen } : { key, screen, lost: main || missing.includes(own) ? "missing" : "unknown" };
   }).filter(({ screen }) => !screen || (!shown.has(screen.monitor) && !!shown.add(screen.monitor))).sort((a, b) => place(a) - place(b));
@@ -30,18 +31,21 @@ export function cardKeys(keys: readonly string[] | undefined, { screens, missing
 
 /** `names`, `line`: the name and the quiet line under it, each with shorter wordings. "screens": the drawing of the desk with this
  * screen filled (ScreensGlyph.tsx). */
-export interface KeyName { names: string[]; line: string[]; symbol: "camera" | "screens" | "monitor" | "clip" }
+export interface KeyName { names: string[]; line: string[]; symbol: "camera" | "screens" | "monitor" | "area" | "clip" }
+/** Whether it is the key of a whole screen. */
+const isScreen = ({ key, seconds }: CaptureKey) => !seconds && key !== AREA;
 
 /** How many screens there are to choose from, besides the one EmberDeck is on. */
 const toChoose = (screens: readonly CaptureScreen[]) => screens.filter(({ place }) => place !== "deck").length;
 
 /** One key says what it does, and where if there are several screens; several say where each one looks. */
-export function keyName({ screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): KeyName {
+export function keyName({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): KeyName {
   if (seconds) return { names: words.clip(seconds), line: words.ready(), symbol: "clip" };
+  if (key === AREA) return { names: words.area(), line: words.orWindow(), symbol: "area" };
   const count = toChoose(screens), placed = !!screen && screen.place !== "deck" && screen.place !== "number";
   const symbol = placed && count > 1 ? "screens" : "monitor";
   if (!screen) return { names: words.shot(), line: words.shot(), symbol };
-  if (screen.place === "deck" || all.filter((key) => !key.seconds).length > 1) return { names: screenNames(screen), line: words.shot(), symbol };
+  if (screen.place === "deck" || all.filter(isScreen).length > 1) return { names: screenNames(screen), line: words.shot(), symbol };
   return count > 1 ? { names: words.shot(), line: [...screenNames(screen), ""], symbol } : { names: words.shot(), line: words.whole(), symbol: "camera" };
 }
 
@@ -54,7 +58,7 @@ export type WhyTopic = Exclude<CaptureAbility, "ok" | "unchecked"> | "waiting" |
  * not. `tap`: what a tap does ("ask": the one question about the last seconds, "start": as the person had them before). */
 export interface KeyFace {
   tone: "calm" | "rest" | "on" | "wrong"; words: string[] | null; picture: string | null; done: boolean; flaw: boolean; answer: boolean; level?: number;
-  tap: "shoot" | "save" | "ask" | "start" | "why" | "screen" | "unsaved" | "none"; why?: WhyTopic;
+  tap: "shoot" | "area" | "cancel" | "save" | "ask" | "start" | "why" | "screen" | "unsaved" | "none"; why?: WhyTopic;
 }
 const calm: KeyFace = { tone: "calm", words: null, picture: null, done: false, flaw: false, answer: false, tap: "shoot" }, answer: KeyFace = { ...calm, answer: true };
 
@@ -93,7 +97,7 @@ function clipStands(seconds: number, state: CaptureState, now: number): KeyFace 
 /** `answers`: whether the key speaks for a capture that was asked for as `key` (its own; the first one on the page also for one
  * no key stands for, captureStage.ts). */
 export function captureFace({ key, lost, seconds }: CaptureKey, state: CaptureState, now: number, answers: (key: string) => boolean = (asked) => asked === key): KeyFace {
-  const { shots, clips, waiting, result, busy } = state, tap = seconds ? "save" : "shoot", able: CaptureAbility = seconds ? clips : shots;
+  const { shots, clips, waiting, result, busy } = state, area = key === AREA, tap = seconds ? "save" : area ? "area" : "shoot", able: CaptureAbility = seconds ? clips : shots;
   if (able !== "ok" && able !== "unchecked") return { ...calm, tone: "rest", words: words.impossible(), tap: "why", why: able };
   if (lost) return { ...calm, tone: "rest", words: lost === "unknown" ? words.unknownScreen() : words.noScreen(), tap: "screen" };
   if (waiting && answers(waiting.key)) return { ...answer, tone: "wrong", words: words.unsaved(), tap: "unsaved" };
@@ -102,8 +106,10 @@ export function captureFace({ key, lost, seconds }: CaptureKey, state: CaptureSt
   if (ended?.error === "notReady") { if (age < MOMENT) return { ...answer, words: words.wait(), tap }; }
   // A screen's key says it until the next tap; one for clips has to say again how it stands.
   else if (ended?.error && (!seconds || age < SAID)) return { ...answer, tone: "wrong", words: words.failed(), tap };
-  const stands = seconds ? clipStands(seconds, state, now) : calm;
+  // With a game in front nothing may lie over it: the key says before that it takes the whole screen of the game.
+  const stands = seconds ? clipStands(seconds, state, now) : area ? { ...calm, words: state.game ? words.game() : null, tap } as KeyFace : calm;
   if (!busy || !answers(busy.key)) return stands;
+  if (busy.kind === "area") return { ...answer, words: words.choosing(), tap: "cancel" };
   const slow = now - busy.at > SLOW;
   return { ...answer, tone: seconds ? "on" : "calm", words: slow ? words.saving() : stands.words, picture: busy.id ?? null, tap: seconds && slow ? "none" : tap };
 }
