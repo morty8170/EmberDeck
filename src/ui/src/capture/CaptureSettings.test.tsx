@@ -168,6 +168,23 @@ describe("the section Aufnahme", () => {
     const dialog = getByRole("dialog", "Letzte Aufnahmen");
     expect(dialog.querySelector("img")!.getAttribute("src")).toContain("1".repeat(32));
     expect(allByRole("button", dialog).map(nameOf)).toEqual(["Schließen", "Neuere Aufnahme", "Ältere Aufnahme", "Kopieren", "Öffnen", "Im Ordner zeigen", "Löschen"]);
+    // Windows was locked: no picture stays open.
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: { ...state, since: 5 } }); });
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("say that a picture is not saved yet, and offer the same two ways as the card", async () => {
+    host({ "capture.retry": () => false, "capture.folder": () => settings() });
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, waiting: { kind: "shot", key: "shot", until: Date.now() + 5 * 60_000 - 1000, error: "full" } } });
+    await render(<CaptureSettings />);
+    const note = document.querySelector(".cap-unsaved")!;
+    expect(note.textContent).toContain("Noch nicht gespeichertDas Laufwerk ist voll. Dein Bild ist noch da, 5 Minuten lang.");
+    await click(getByRole("button", "Nochmal"));
+    expect(note.textContent).toContain("Es hat wieder nicht geklappt.");
+    await click(getByRole("button", "Anderer Ordner"));
+    expect([asked("capture.retry").length, asked("capture.folder")]).toEqual([1, [{ kind: "shot" }]]);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: state }); });
+    expect(document.querySelector(".cap-unsaved")).toBeNull();
   });
 });
 

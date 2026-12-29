@@ -1,7 +1,7 @@
 // Settings, section "Aufnahme": what holds for every capture on this PC. It stands only in capture.json here, never in the profile, so an
 // imported, shared or restored one can neither change where files go nor take a key. No path is shown or typed: the folder comes from
 // Windows' own dialog.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FolderOpen, Images } from "lucide-react";
 import { useDeckActions, useSnapshot } from "../DeckContext";
 import { Toggle } from "../dialogs/controls";
@@ -11,15 +11,29 @@ import "../locales/en-capture";
 import "../locales/en-settings35";
 import { CaptureHotkeyField, useCaptureSettings } from "./CaptureHotkey";
 import "./captureSettings.css";
-import { captureState } from "./captureTypes";
+import { captureState, type CaptureState } from "./captureTypes";
 import { CaptureBrowser } from "./CaptureView";
 import { captureWords } from "./captureWords";
+import { useUnsaved } from "./useUnsaved";
+
+/** A capture that could not be saved is still there: here too, for whoever took it with a key and has no card on the page. */
+function Unsaved({ state }: { state: CaptureState }) {
+  const { cause, left, working, retry, elsewhere } = useUnsaved(state);
+  return <div className="cap-folder cap-unsaved">
+    <span role="status"><strong>{t("Noch nicht gespeichert")}</strong><small>{cause} {left}</small></span>
+    <button type="button" className="secondary-button" disabled={working} onClick={retry}>{t("Nochmal")}</button>
+    <button type="button" className="secondary-button" disabled={working} onClick={elsewhere}>{t("Anderer Ordner")}</button>
+  </div>;
+}
 
 export function CaptureSettings() {
   const { run } = useDeckActions(), { settings, set } = useCaptureSettings(), state = captureState(useSnapshot((s) => s.capture)), [viewing, setViewing] = useState(false), [choosing, setChoosing] = useState(false);
-  const folder = settings?.shotFolder;
+  const folder = settings?.shotFolder, since = state?.since;
+  // Windows was locked meanwhile: no picture lies open afterwards.
+  useEffect(() => setViewing(false), [since]);
   const choose = async (reset?: true) => { setChoosing(true); await set(Promise.resolve(run("capture.folder", reset ? { kind: "shot", reset } : { kind: "shot" }))); setChoosing(false); };
   return <div className="cap-settings">
+    {state?.waiting && <Unsaved state={state} />}
     <Toggle label={t("Gleich kopieren")} detail={t("Danach mit Strg + V einfügen.")} checked={settings?.copy ?? true} disabled={!settings} onChange={(copy) => void set(Promise.resolve(run("capture.configure", { copy })))} />
     <h3>{t("Speicherort")}</h3>
     <div className="cap-folder">

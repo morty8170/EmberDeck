@@ -25,7 +25,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
   const captures = structuredClone(demo.captures);
   /** Captures change as the host tells it: the state as a patch. */
-  const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
+  const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
   const pendingInit = new Set<string>();
   const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },

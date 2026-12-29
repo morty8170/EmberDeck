@@ -10,7 +10,7 @@
 // - What needs a word more opens a quiet layer (CaptureLayers.tsx, shell/QuietLayer.tsx), never a dialog: that would take a game
 //   out of the foreground.
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Camera, Image, Images, LayoutGrid } from "lucide-react";
+import { Camera, Image, Images } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { cardTextScale, useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
@@ -23,7 +23,7 @@ import { emWidth } from "../textWidth";
 import type { Widget } from "../types";
 import { StillPreviewContext } from "../widgetContext";
 import { Nothing } from "../widgets/Nothing";
-import { captureFace, cardKeys, keyName, nextChange } from "./captureKeys";
+import { captureFace, cardKeys, keyName, nextChange, SLOW } from "./captureKeys";
 import { CaptureActions, CapturePicture, captureSize, captureTitle, gridStyle, px, useCaptureList, useCaptureTime } from "./CaptureParts";
 import type { CaptureLayer } from "./CaptureLayers";
 import { capturePlan, type Box } from "./capturePlan";
@@ -32,7 +32,7 @@ import { useCaptureStage } from "./captureStage";
 import { pageFace, viewFace } from "./capturePlaces";
 import { captureState, type CaptureItem, type CaptureState } from "./captureTypes";
 import { captureWords } from "./captureWords";
-import { KeyTile, type ShownKey } from "./KeyTile";
+import { KeyTile, MoreTile, type ShownKey } from "./KeyTile";
 
 const CaptureLayers = lazyPart(notOnPhone("capture/CaptureLayers.tsx", () => import("./CaptureLayers").then((m) => m.CaptureLayers)), inCard);
 
@@ -89,13 +89,12 @@ function Card({ chosen, state }: { chosen?: readonly string[]; state: CaptureSta
   const mine = state.result && keys.some(({ at: { key } }) => answers(key)(state.result!.key)) ? state.result.at : 0, [first] = useState(mine);
   const last = state.last && !hidden.has(state.last.id) ? state.last : null, count = state.count - (state.last && !last ? 1 : 0);
   const busy = state.busy?.kind === "shot" && state.busy.id && state.busy.id !== last?.id && (!last || state.busy.at >= last.at) ? { id: state.busy.id, at: state.busy.at } : null;
-  const place = { last, busy, count, scale, open };
+  const place = { last, busy, soon: !!busy && now - busy.at <= SLOW, count, scale, open };
   return <div className="cap-card">
     <div ref={room} className="cap-room" data-shape={plan.shape}>
       <div className="cap-keys cap-tiles" style={{ ...placed(plan.keys), ...gridStyle(g) }} data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} data-slim={g.slim > 0 || undefined}>
         {keys.slice(0, g.shown).map((key, i) => <KeyTile key={key.at.key} shown={key} state={state} wording={g.wording[i]} inside={!view} onTap={() => tap(key)} />)}
-        {g.hidden > 0 && <button type="button" className="deck-tile cap-key cap-more" aria-label={g.shown ? t("Alle zeigen: {count} Tasten, {more} weitere", { count: keys.length, more: g.hidden }) : `${t("Aufnahme")} · ${t("Alle zeigen")}`}
-          onClick={() => { if (!still) setLayer({ about: "keys" }); }}>{g.shown ? <LayoutGrid aria-hidden="true" /> : <Camera aria-hidden="true" />}<span>{g.shown ? `+${g.hidden}` : t("Aufnahme")}</span><small><FitLabel options={[t("Alle zeigen"), t("Alle"), ""]} /></small></button>}
+        {g.hidden > 0 && <MoreTile keys={keys} hidden={keys.slice(g.shown)} narrow={g.slim > 0} onTap={() => { if (!still) setLayer({ about: "keys" }); }} />}
       </div>
       {view && (plan.shape === "page" ? <PagePlace box={view} state={state} {...place} /> : <LastPlace box={view} {...place} />)}
       {view && plan.older > 0 && <OlderPlaces from={view.x + view.width + gap} box={view} width={width} gap={gap} count={plan.older} state={state} last={last} open={open} />}
@@ -105,7 +104,8 @@ function Card({ chosen, state }: { chosen?: readonly string[]; state: CaptureSta
   </div>;
 }
 
-interface Place { box: Box; last: CaptureItem | null; busy: { id: string; at: number } | null; count: number; scale: number; open: (id?: string, ask?: boolean) => void }
+/** `soon`: the one on its way will be there in a moment, nothing has to look as if it rested. */
+interface Place { box: Box; last: CaptureItem | null; busy: { id: string; at: number } | null; soon: boolean; count: number; scale: number; open: (id?: string, ask?: boolean) => void }
 /** The longest line there can be: its room is kept, so nothing moves when the size is known. */
 const roomFor = (time: string) => [`${time} · ${captureSize(88_800_000)}`, time];
 
@@ -139,7 +139,7 @@ function OlderPlaces({ from, box, width, gap, count, state, last, open }: { from
 }
 
 /** A page of its own for the last picture: large, with what one does with it, and earlier ones to choose from below. */
-function PagePlace({ box, state, last, busy, count, scale, open }: Place & { state: CaptureState }) {
+function PagePlace({ box, state, last, busy, soon, count, scale, open }: Place & { state: CaptureState }) {
   const f = pageFace(box.width, box.height, scale), time = useCaptureTime(), [picked, pick] = useState<{ id: string; newest?: string } | null>(null);
   const items = (useCaptureList(f.count > 0, state) ?? []).filter((item) => item.at >= state.since), newest = busy?.id ?? last?.id;
   const strip = f.count ? [...(last && !items.some(({ id }) => id === last.id) ? [last] : []), ...items].slice(0, f.count) : [];
@@ -151,7 +151,7 @@ function PagePlace({ box, state, last, busy, count, scale, open }: Place & { sta
       : count > 0 ? <button type="button" className="cap-shot cap-older" style={placed(f.slot)} onClick={() => open()}><Images aria-hidden="true" /><span>{captureWords.older()[0]}</span></button>
         : <div className="cap-shot cap-older" data-empty="" style={placed(f.slot)}><Image aria-hidden="true" /><span>{captureWords.nothing()[0]}</span></div>}
     <p className="cap-info" style={placed(f.info)}>{id && <><strong>{captureTitle()}</strong><span>{item?.away ? t("Ordner nicht erreichbar") : item ? `${when} · ${captureSize(item.bytes)}` : when}</span>{black && <em><FitLabel options={black} /></em>}</>}</p>
-    <div className="cap-acts" style={placed(f.actions)}><CaptureActions item={item} game={state.game} scale={scale} onAsk={(one) => open(one.id, true)} /></div>
+    <div className="cap-acts" style={placed(f.actions)}><CaptureActions item={item} soon={soon} game={state.game} scale={scale} onAsk={(one) => open(one.id, true)} /></div>
     {f.strip && <div className="cap-strip-row" style={{ ...placed(f.strip), gridTemplateColumns: `repeat(${f.count},minmax(0,1fr))` }}>
       {Array.from({ length: f.count }, (_, i) => strip[i] ? <button key={strip[i].id} type="button" className="deck-tile cap-old" aria-pressed={strip[i].id === id} data-tone={strip[i].id === id ? "chosen" : undefined} aria-label={t("Aufnahme zeigen: {what}", { what: `${captureTitle()}, ${time(strip[i].at)}` })}
         onClick={() => pick({ id: strip[i].id, newest })}><CapturePicture id={strip[i].id} /></button> : <div key={i} className="deck-tile cap-old" aria-hidden="true" />)}</div>}

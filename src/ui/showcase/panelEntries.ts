@@ -41,7 +41,7 @@ export interface Entry {
 function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry, "extra">[] {
   const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i }));
   const keys = (count: number) => ["screen:main", ...Array.from({ length: count - 1 }, (_, i) => `screen:${`${i + 2}`.padStart(16, "0")}`)];
-  const none: Partial<CaptureState> = { last: null, count: 0 }, two = screens("left", "right"), id = items[0].id, later = Date.now() + 3_600_000; // stays "just now" while the bench looks
+  const fifth = keys(5)[4], none: Partial<CaptureState> = { last: null, count: 0 }, two = screens("left", "right"), id = items[0].id, later = Date.now() + 3_600_000; // stays "just now" while the bench looks
   const entry = (name: string, places: CapturePlace[], count: number, more: Partial<CaptureState> = {}, list = more.count === 0 ? [] : items): Omit<Entry, "extra"> => ({ label: `capture:${name}`, kind: "capture", config: { captureKeys: keys(count) },
     state: () => ({ patch: { capture: { ...state, screens: screens(...places), ...more } }, answers: { "capture.list": { items: list } } }) });
   const on = (name: string, more: Partial<CaptureState>, list?: typeof items) => entry(name, ["left", "right"], 2, more, list);
@@ -52,6 +52,9 @@ function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry,
     on("saved", { result: { key: "screen:main", at: later, id, copied: true } }), on("not-copied", { result: { key: "screen:main", at: later, id, copied: false } }), on("black", { result: { key: "screen:main", at: later, id, copied: true }, last: { ...items[0], black: true } }),
     on("failed", { result: { key: "screen:main", at: 1, error: "failed" } }), on("unsaved", { result: { key: "screen:main", at: 1, error: "refused" }, waiting: { kind: "shot", key: "screen:main", until: later, error: "refused" } }),
     on("missing", { screens: [two[0]], missing: [two[1].key!] }), on("unknown", { screens: [two[0]] }), on("impossible", { shots: "remoteSession", ...none }), on("away", { last: { ...items[0], away: true } }, items.map((item) => ({ ...item, away: true as const }))),
+    // The last of five, which small cards show only behind "+2" or their door: that tile answers for it.
+    ...([["five-saved", { result: { key: fifth, at: later, id, copied: true } }], ["five-not-copied", { result: { key: fifth, at: later, id, copied: false } }], ["five-failed", { result: { key: fifth, at: 1, error: "failed" } }]] as [string, Partial<CaptureState>][])
+      .map(([name, more]) => entry(name, ["number", "number", "number", "number", "number"], 5, more)),
     on("game", { game: true }), { label: "capture:loading", kind: "capture", config: {}, state: () => ({ patch: { capture: null } }) },
   ];
 }

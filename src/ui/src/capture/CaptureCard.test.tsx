@@ -94,6 +94,27 @@ describe("the keys", () => {
     expect(pictures()).toEqual([]);
   });
 
+  it("never let a check mark alone stand for a picture with a flaw", async () => {
+    room(118, 84);
+    start();
+    await render(<CaptureCard widget={card(two)} />);
+    const symbols = () => [...allByRole("button")[0].querySelectorAll(".cap-strip svg")].map((svg) => /lucide-(check|triangle-alert)/.exec(svg.getAttribute("class")!)![1]);
+    await tell({ result: { key: "screen:main", at: NOW, id: id(1), copied: false }, last: item(1), count: 1 });
+    expect(symbols()).toEqual(["triangle-alert"]);
+    await tell({ result: { key: "screen:main", at: NOW, id: id(1), copied: true }, last: item(1, { black: true }), count: 1 });
+    expect(symbols()).toEqual(["triangle-alert"]);
+    await tell({ result: { key: "screen:main", at: NOW, id: id(1), copied: true }, last: item(1), count: 1 });
+    expect(symbols()).toEqual(["check"]);
+    cleanup();
+    // Where the picture has a place of its own the key has only its line, whose shortest word is "Fertig".
+    room(494, 196);
+    await render(<CaptureCard widget={card(two)} />);
+    const warns = () => allByRole("button")[0].querySelector(".lucide-triangle-alert") !== null;
+    expect(warns()).toBe(false);
+    await tell({ result: { key: "screen:main", at: NOW, id: id(1), copied: false }, last: item(1), count: 1 });
+    expect(warns()).toBe(true);
+  });
+
   it("answer for a shortcut's capture only where no key on the page is the right one", async () => {
     start();
     await render(<><CaptureCard widget={card(["screen:main"], "one")} /><CaptureCard widget={card([`screen:${hex(2)}`], "two")} /></>);
@@ -123,6 +144,40 @@ describe("the keys", () => {
     await click(getByRole("button", "Screenshot von Bildschirm 4", layer));
     expect(asked("capture.shot")).toEqual([{ key: `screen:${hex(4)}` }]);
     expect(queryByRole("region", "Aufnahme")).toBeNull();
+  });
+
+  describe("that stand behind another tile", () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ monitor: `m${i}`, place: "number" as const, number: i + 1, key: hex(i + 1), main: !i })), fifth = `screen:${hex(5)}`;
+    const more = () => allByRole("button").at(-1)!;
+    const show = async (width: number, height: number) => { room(width, height); start({ screens: many }); await render(<CaptureCard widget={card(many.map(({ key }, i) => (i ? `screen:${key}` : "screen:main")))} />); };
+
+    it("let the tile that hides them answer: the picture, its words, what went wrong", async () => {
+      await show(118, 118);
+      expect(nameOf(more())).toMatch(/^Alle zeigen: 5 Tasten/);
+      await tell({ screens: many, busy: { kind: "shot", key: fifth, at: NOW, id: id(1) } });
+      expect(pictures()).toEqual([url(1)]);
+      expect(more().querySelector("img")).not.toBeNull();
+      await tell({ screens: many, result: { key: fifth, at: NOW, id: id(1), copied: true }, last: item(1), count: 1 });
+      expect(nameOf(more())).toContain("Bildschirm 5, Gespeichert · Kopiert");
+      expect(more().querySelector(".cap-strip .lucide-check")).not.toBeNull();
+      await later(SAID + 50);
+      expect(more().querySelector("img")).toBeNull();
+      await tell({ screens: many, result: { key: fifth, at: NOW + 5000, error: "failed" } });
+      expect([more().dataset.tone, more().querySelector(".lucide-triangle-alert") !== null]).toEqual(["wrong", true]);
+      expect(nameOf(more())).toContain("Bildschirm 5, Hat nicht geklappt");
+      // What only is so (a screen that is not there) is no answer.
+      await tell({ screens: many.slice(0, 4), missing: [hex(5)] });
+      expect([more().dataset.tone, nameOf(more())]).toEqual([undefined, "Alle zeigen: 5 Tasten, 2 weitere"]);
+    });
+
+    it("also where the whole card is a door to them", async () => {
+      await show(86, 61);
+      expect(allByRole("button").map(nameOf)).toEqual(["Aufnahme · Alle zeigen"]);
+      await click(more());
+      await click(getByRole("button", "Screenshot von Bildschirm 1", getByRole("region", "Aufnahme")));
+      await tell({ screens: many, result: { key: "screen:main", at: NOW, error: "failed" } });
+      expect([more().dataset.tone, nameOf(more())]).toEqual(["wrong", "Aufnahme · Alle zeigen, Bildschirm 1, Hat nicht geklappt"]);
+    });
   });
 
   it("do nothing in a still picture of the card (the widget library)", async () => {
@@ -177,6 +232,28 @@ describe("the place of the last picture", () => {
     // A new capture is shown at once.
     await tell({ last: item(0, { at: NOW }), count: 3 });
     expect(pictures()[0]).toBe(url(0, "/large"));
+  });
+
+  it("a page shows no earlier ones from before a lock either", async () => {
+    room(1507, 612);
+    start({ last: item(1), count: 3, since: NOW - 3 * 60_000 + 1 }, { "capture.list": { items: [item(1), item(2), item(3)] } });
+    await render(<CaptureCard widget={card(two)} />);
+    await settle();
+    expect(pictures()).toEqual([url(1, "/large"), url(1), url(2)]);
+    await tell({ since: NOW, count: 3 });
+    expect(pictures()).toEqual([]);
+  });
+
+  it("keeps the look of its actions while a picture is on its way, unless it takes long", async () => {
+    room(1507, 612);
+    start({ last: item(1), count: 1 }, { "capture.list": { items: [item(1)] } });
+    await render(<CaptureCard widget={card(two)} />);
+    const actions = () => document.querySelector<HTMLElement>(".cap-actions")!, copy = () => getByRole("button", "Kopieren") as HTMLButtonElement;
+    await tell({ last: item(1), count: 1, busy: { kind: "shot", key: "screen:main", at: NOW, id: id(0) } });
+    // They belong to no picture right now and do nothing, but nothing blinks.
+    expect([copy().disabled, actions().dataset.soon]).toEqual([true, ""]);
+    await later(400);
+    expect([copy().disabled, actions().dataset.soon]).toEqual([true, undefined]);
   });
 
   it("rests when its drive is gone, and says so", async () => {
@@ -296,6 +373,13 @@ describe("a picture that is not saved yet", () => {
     expect(asked("capture.shot")).toEqual([]);
     await tell({ result: { key: "screen:main", at: NOW, id: id(1), copied: true }, last: item(1), count: 1 });
     expect(queryByRole("region")).toBeNull();
+  });
+
+  it("says that another folder leaves the game, and nothing else does", async () => {
+    start({ waiting, game: true });
+    await render(<CaptureCard widget={card(two)} />);
+    await click(getByRole("button", /Nicht gespeichert/));
+    expect(allByRole("button", getByRole("region", "Noch nicht gespeichert")).map((b) => b.textContent)).toEqual(["", "Nochmal", "Anderer Ordnerverlässt das Spiel"]);
   });
 });
 

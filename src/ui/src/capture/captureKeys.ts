@@ -42,13 +42,16 @@ export function keyName({ screen }: CaptureKey, all: readonly CaptureKey[], scre
 }
 
 /** `words`: what stands under the name instead of its quiet line, or null. `picture`: of which capture, `done`: its file exists.
- * `tap`: what a tap does. */
-export interface KeyFace { tone: "calm" | "rest" | "wrong"; words: string[] | null; picture: string | null; done: boolean; tap: "shoot" | "why" | "screen" | "unsaved" }
-const calm: KeyFace = { tone: "calm", words: null, picture: null, done: false, tap: "shoot" };
+ * `flaw`: it is there, but black or not copied: a check mark alone would say too much. `answer`: it says how a capture goes, not only
+ * how the key stands; the tile that hides the key says that instead of it. `tap`: what a tap does. */
+export interface KeyFace { tone: "calm" | "rest" | "wrong"; words: string[] | null; picture: string | null; done: boolean; flaw: boolean; answer: boolean; tap: "shoot" | "why" | "screen" | "unsaved" }
+const calm: KeyFace = { tone: "calm", words: null, picture: null, done: false, flaw: false, answer: false, tap: "shoot" }, answer: KeyFace = { ...calm, answer: true };
 
+const isBlack = ({ last, result }: CaptureState) => !!last?.black && last.id === result?.id;
 /** The words for a finished capture. */
-function savedWords({ last, result }: CaptureState): string[] {
-  if (last?.black && last.id === result?.id) return words.black();
+function savedWords(state: CaptureState): string[] {
+  const { result } = state;
+  if (isBlack(state)) return words.black();
   return result?.copied ? words.savedCopied() : result?.copied === false ? words.savedNotCopied() : words.saved();
 }
 
@@ -58,11 +61,11 @@ export function captureFace({ key, lost }: CaptureKey, state: CaptureState, now:
   const { shots, waiting, result, busy } = state;
   if (shots !== "ok") return { ...calm, tone: "rest", words: words.impossible(), tap: "why" };
   if (lost) return { ...calm, tone: "rest", words: lost === "unknown" ? words.unknownScreen() : words.noScreen(), tap: "screen" };
-  if (waiting?.kind === "shot" && answers(waiting.key)) return { ...calm, tone: "wrong", words: words.unsaved(), tap: "unsaved" };
+  if (waiting?.kind === "shot" && answers(waiting.key)) return { ...answer, tone: "wrong", words: words.unsaved(), tap: "unsaved" };
   const ended = result && answers(result.key) ? result : null;
-  if (ended?.id && now - ended.at < SAID) return { ...calm, words: savedWords(state), picture: ended.id, done: true };
-  if (ended?.error) return { ...calm, tone: "wrong", words: words.failed() };
-  if (busy?.kind === "shot" && answers(busy.key)) return { ...calm, words: now - busy.at > SLOW ? words.saving() : null, picture: busy.id ?? null };
+  if (ended?.id && now - ended.at < SAID) return { ...answer, words: savedWords(state), picture: ended.id, done: true, flaw: isBlack(state) || ended.copied === false };
+  if (ended?.error) return { ...answer, tone: "wrong", words: words.failed() };
+  if (busy?.kind === "shot" && answers(busy.key)) return { ...answer, words: now - busy.at > SLOW ? words.saving() : null, picture: busy.id ?? null };
   return calm;
 }
 

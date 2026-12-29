@@ -158,6 +158,11 @@ export function lookAtCards(): CardLook[] {
         if (wide(both) > 3 && tall(both) > Math.max(4, tall(line.seen) * .3)) problem("symbol on text", `${name(symbol)} on "${line.text.slice(0, 28)}" by ${Math.round(wide(both))}x${Math.round(tall(both))} px`);
       }
     }
+    // ---- A state is always a word: a symbol alone where the shortest one would fit beside it ----
+    for (const said of card.querySelectorAll<HTMLElement>(".cap-strip")) {
+      const width = said.getBoundingClientRect().width;
+      if (visible(said) && width >= 72 && said.querySelector("svg") && !said.textContent?.trim()) problem("state without a word", `${name(said)} ${Math.round(width)} px wide`);
+    }
     // ---- Shortened names and lists ----
     for (const el of card.querySelectorAll<HTMLElement>(".widget-title-bar *, .widget-body, .widget-body *")) {
       if (!(el instanceof HTMLElement) || !visible(el)) continue;

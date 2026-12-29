@@ -5,7 +5,7 @@
   & .widget-body:has(> .cap-card) {padding:0}
   & .cap-card {box-sizing:border-box;width:100%;height:100%;padding:clamp(8px,8.3cqh,14px);--cap-gap:8px;--cap-card-round:var(--card-radius)}
   & .cap-room {position:relative;width:100%;height:100%;column-gap:var(--cap-gap);& > * {position:absolute;box-sizing:border-box}}
-  & .cap-card .deck-tile, & .quiet-layer .deck-tile {
+  & :is(.cap-card,.quiet-layer,.cap-browser) .deck-tile {
     box-sizing:border-box;min-width:0;min-height:0;padding:0;border:1px solid var(--u-edge);box-shadow:none;background:var(--u-tile,var(--u-well));color:var(--u-ink);
     &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
   }
@@ -27,6 +27,7 @@
       & .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:clip}
       &:disabled {opacity:.5}
     }
+    &[data-soon] > .deck-tile:disabled {opacity:1}
     /* Two lines, broken between words only; the symbols stand on one line. */
     &[data-lines="2"] > .deck-tile > span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin:0;padding:0;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal}
     &[data-lines="2"][data-look=stack] > .deck-tile {align-content:start;padding-top:var(--tile-top)}
@@ -45,7 +46,10 @@
     & > .cap-strip {
       grid-area:2/1;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;height:22px;margin:0;padding:0 6px;box-sizing:border-box;background:var(--u-base);color:var(--u-ink);font-size:12px;line-height:22px;
       & > svg {flex:none;width:14px;height:14px;stroke-width:2.6;color:var(--accent)}
-      & > .fit-label {flex:0 1 auto;margin:0;padding:0}
+      white-space:nowrap;
+      /* The words measure the strip, not themselves; the room of the symbol is its padding, so both stand in the middle together. */
+      &:has(> svg) {padding-inline-start:25px;& > svg {margin-inline-start:-19px}}
+      &[data-flaw] > svg {color:var(--danger)}
     }
   }
 
@@ -86,8 +90,9 @@
   /* ---- The view in its quiet layer ---- */
   & .cap-view-stage {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px);& > .cap-picture {justify-self:center;max-height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px)}}
   & .cap-view-go {display:grid;place-items:center;width:44px;height:64px;min-width:0;min-height:0;padding:0;border:0;border-radius:14px;background:var(--u-tile,var(--u-well));color:var(--u-ink);&:disabled {opacity:.35} & > svg {width:22px;height:22px}}
-  & .quiet-layer .cap-view-info {display:flex;justify-content:space-between;gap:12px;margin:12px 0 0;color:var(--u-ink);& > :nth-child(2) {color:var(--u-dim)}}
-  & .quiet-layer .cap-view-note {margin:6px 0 0;color:var(--u-dim)}
+  & :is(.quiet-layer,.cap-browser) .cap-view-info {display:flex;justify-content:space-between;gap:12px;margin:12px 0 0;color:var(--u-ink);& > :nth-child(2) {color:var(--u-dim)}}
+  & :is(.quiet-layer,.cap-browser) .cap-view-note {margin:6px 0 0;color:var(--u-dim)}
+  & .cap-browser > .quiet-actions {margin-top:14px}
   & .cap-view-acts {height:max(60px,calc(58px*var(--font-scale)));margin-top:12px}
   & .cap-view-none {display:grid;justify-items:center;gap:10px;padding:24px 0;text-align:center;& > svg {width:40px;height:40px;color:var(--u-dim)}}
   & .cap-all {
@@ -99,6 +104,8 @@
 :root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack [data-widget-kind=capture] .widget:not([data-card]) .cap-card {
   padding:0;--cap-gap:var(--card-gap);--cap-page:var(--u-base);
   & .deck-tile:not([data-tone=wrong],[data-empty],[aria-pressed=true]) {border-color:transparent}
+  /* It lies on the wallpaper: its words need something below them. */
+  & .cap-last[data-empty] {background:color-mix(in srgb,var(--u-base) 80%,transparent)}
 }
 @media (prefers-reduced-motion:no-preference) {
   .app:not(.reduce-motion,[data-gaming]) :is(.cap-slot,.cap-key,.cap-shot) > img.cap-picture {animation:cap-in .16s ease-out}
@@ -106,7 +113,7 @@
 }
 /* A Windows contrast theme takes the colours: edges say where a tile is, the words how it stands. */
 @media (forced-colors:active) {
-  :root[data-ultra] .app :is(.cap-card .deck-tile,.quiet-layer .deck-tile,.cap-shot,.cap-view-go) {border:1px solid ButtonText;&:disabled {border-color:GrayText}}
+  :root[data-ultra] .app :is(.cap-card .deck-tile,.quiet-layer .deck-tile,.cap-browser .deck-tile,.cap-shot,.cap-view-go) {border:1px solid ButtonText;&:disabled {border-color:GrayText}}
   :root[data-ultra] .app .cap-card .cap-key[data-tone=wrong] {border:2px solid Highlight}
   :root[data-ultra] .app .cap-strip-row > [aria-pressed=true] {border:2px solid Highlight}
 }

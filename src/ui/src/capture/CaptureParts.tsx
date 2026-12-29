@@ -69,8 +69,8 @@ export function gridStyle(g: EvenGrid): CSSProperties {
     "--tile-spare": px(g.spare), "--tile-top": px(g.top), "--tile-corner": px(g.round) } as CSSProperties;
 }
 
-/** Copy, open, find, delete. `item` null: nothing to do anything with, they rest. */
-export function CaptureActions({ item, game, scale, onAsk }: { item: CaptureItem | null; game: boolean; scale: number; onAsk: (item: CaptureItem) => void }) {
+/** Copy, open, find, delete. `item` null: nothing to do anything with, they rest; `soon`: only for a moment, so they do not look like it. */
+export function CaptureActions({ item, soon = false, game, scale, onAsk }: { item: CaptureItem | null; soon?: boolean; game: boolean; scale: number; onAsk: (item: CaptureItem) => void }) {
   const { run } = useDeckActions(), box = useRef<HTMLDivElement>(null), { width, height } = useElementSize(box), remove = useRemoveCapture(onAsk);
   const [copied, setCopied] = useState<{ id: string; well: boolean } | null>(null), timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -94,7 +94,7 @@ export function CaptureActions({ item, game, scale, onAsk }: { item: CaptureItem
   // Side by side each one stands in the middle of its button; what copying says has the room to its right.
   const inside = (width - 8 * (g.cols - 1)) / g.cols - 2 - 2 * g.side - g.icon - g.space;
   const middle = (name: string) => { if (game || g.rows > 1 || g.look !== "row") return undefined; const text = Math.min(g.text, em(name) * g.font + 1); return { "--tile-template": `"i n"/auto minmax(0,${px(text + 1)})`, "--tile-spare": px(Math.max(0, inside - text) / 2) } as CSSProperties; };
-  return <div ref={box} className="cap-actions cap-tiles" data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} style={gridStyle(g)}>
+  return <div ref={box} className="cap-actions cap-tiles" data-soon={!item && soon ? "" : undefined} data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} style={gridStyle(g)}>
     {actions.map(({ id, names, icon, act, line }, i) => <button key={id} type="button" className="deck-tile cap-act" style={middle(names[g.wording[i] ?? 0])} disabled={!item || item.away} aria-label={line ? `${names[0]}, ${line[0]}` : names[0]} onClick={() => item && act(item)}>
       {icon}<span>{!i && said ? <FitLabel options={said.well ? [t("Kopiert")] : [t("Nicht kopiert"), t("Fehler")]} /> : names[g.wording[i] ?? 0]}</span><small>{line && <FitLabel options={line} />}</small></button>)}
     <span className="sr-only" role="status">{said ? said.well ? t("Kopiert") : t("Nicht kopiert") : ""}</span>

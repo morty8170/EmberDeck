@@ -25,6 +25,8 @@
     }
   }
 }
+/* What the deck says stands above a layer in the middle (or the last captures from the settings), not on its buttons. */
+.app:has(:is(.quiet-layer,.cap-browser)) .toast-stack:not(.timer-alarm-banner) {top:6px;bottom:auto}
 @media (prefers-reduced-motion:no-preference) {
   .app:not(.reduce-motion) :is(.quiet-backdrop,.quiet-layer) {animation:quiet-in .16s ease-out}
   @keyframes quiet-in {from {opacity:0}}

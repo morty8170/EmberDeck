@@ -643,7 +643,8 @@ last picture with **Copy** (**Kopieren**), **Open** (**Öffnen**), **Show in fol
 behind **Recent captures** (**Letzte Aufnahmen**).
 
 If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes. Tap the
-key to try again or to choose another folder.
+key to try again or to choose another folder; without a capture card on the page EmberDeck shows a message with the same way
+out. If you quit EmberDeck in the meantime, it saves the picture to its own folder in your pictures if it can.
 
 **Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part

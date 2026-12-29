@@ -20,6 +20,20 @@ describe("the place of the last picture", () => {
     expect(face(150, 52, 1.4).title).toBeNull();
   });
 
+  it("never loses the name again on a wider tile, not for the last digit of a number either", () => {
+    const wrong: string[] = [];
+    // Several fonts: with one the numbers may happen to come out even.
+    for (const wide of [4.77, 5.123, 5.3017, 6.01]) for (const beside of [false, true]) for (let height = 60; height <= 260; height += 13.7) {
+      let had = false;
+      for (let width = beside ? height * 2.5 : 60; width < (beside ? 640 : height * 2.5); width += .37) {
+        const { title } = viewFace(width, height, 1.4, (text) => wide * text.length / 10, titles, lines);
+        if (had && title === null) wrong.push(`${width}x${height} ${wide}`);
+        had ||= title !== null;
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
   it("holds at every size: picture and words inside, not on each other, letters of 12 px and more", () => {
     const wrong: string[] = [];
     let seen = 0;

@@ -82,7 +82,7 @@ describe("what a key says", () => {
     const all = state(more), key = keysOf(keys, all)[at], { words, ...rest } = captureFace(key, all, now, answers);
     return { ...rest, says: words?.[0] ?? null };
   };
-  const calm = { tone: "calm", picture: null, done: false, tap: "shoot", says: null };
+  const calm = { tone: "calm", picture: null, done: false, flaw: false, answer: false, tap: "shoot", says: null };
   const saved = (more: object = {}) => ({ key: "screen:main", at: NOW - 100, id: id(1), copied: true, ...more });
   const item = { id: id(1), kind: "shot" as const, at: NOW - 300, width: 1920, height: 1080, bytes: 3_400_000, bin: true };
 
@@ -97,30 +97,34 @@ describe("what a key says", () => {
 
   it("4: that its picture is not saved yet, before everything that came later", () => {
     const waiting = { kind: "shot" as const, key: "screen:main", until: NOW + 60_000, error: "refused" as const };
-    expect(face({ waiting, result: { key: "screen:main", at: NOW - 50, error: "refused" } })).toEqual({ ...calm, tone: "wrong", says: "Nicht gespeichert", tap: "unsaved" });
+    expect(face({ waiting, result: { key: "screen:main", at: NOW - 50, error: "refused" } })).toEqual({ ...calm, tone: "wrong", says: "Nicht gespeichert", tap: "unsaved", answer: true });
     // It belongs to its own key only.
     expect(face({ waiting, screens: screens("left", "right") }, { keys: ["screen:main", `screen:${hex(2)}`], at: 1 })).toEqual(calm);
   });
 
   it("5: what became of it, for four seconds, with the picture", () => {
-    expect(face({ result: saved(), last: item })).toEqual({ ...calm, says: "Gespeichert · Kopiert", picture: id(1), done: true });
-    expect(face({ result: saved({ copied: false }) })).toEqual({ ...calm, says: "Gespeichert, nicht kopiert", picture: id(1), done: true });
-    expect(face({ result: saved({ copied: undefined }) })).toEqual({ ...calm, says: "Gespeichert", picture: id(1), done: true });
-    expect(face({ result: saved(), last: { ...item, black: true } })).toEqual({ ...calm, says: "Bild ist schwarz", picture: id(1), done: true });
+    expect(face({ result: saved(), last: item })).toEqual({ ...calm, says: "Gespeichert · Kopiert", picture: id(1), done: true, answer: true });
+    // Saved, but not all of it went well: never the check mark alone, whatever words fit.
+    expect(face({ result: saved({ copied: false }) })).toEqual({ ...calm, says: "Gespeichert, nicht kopiert", picture: id(1), done: true, flaw: true, answer: true });
+    expect(face({ result: saved({ copied: undefined }) })).toEqual({ ...calm, says: "Gespeichert", picture: id(1), done: true, answer: true });
+    expect(face({ result: saved(), last: { ...item, black: true } })).toEqual({ ...calm, says: "Bild ist schwarz", picture: id(1), done: true, flaw: true, answer: true });
+    // Another picture that was black says nothing about this one.
+    expect(face({ result: saved(), last: { ...item, id: id(2), black: true } })).toEqual({ ...calm, says: "Gespeichert · Kopiert", picture: id(1), done: true, answer: true });
     expect(face({ result: saved({ at: NOW - SAID + 1 }) }).done).toBe(true);
     expect(face({ result: saved({ at: NOW - SAID }) })).toEqual(calm);
   });
 
   it("6: that it did not work, until the next tap", () => {
-    expect(face({ result: { key: "screen:main", at: NOW - 3_600_000, error: "failed" } })).toEqual({ ...calm, tone: "wrong", says: "Hat nicht geklappt" });
+    expect(face({ result: { key: "screen:main", at: NOW - 3_600_000, error: "failed" } })).toEqual({ ...calm, tone: "wrong", says: "Hat nicht geklappt", answer: true });
   });
 
   it("7: that it is at it, only when it takes long; the picture shows as soon as there is one, without a check mark", () => {
     const busy = (ms: number, more: object = {}) => ({ busy: { kind: "shot" as const, key: "screen:main", at: NOW - ms, ...more } });
-    expect(face(busy(SLOW))).toEqual(calm);
-    expect(face(busy(SLOW + 1))).toEqual({ ...calm, says: "Speichert …" });
-    expect(face(busy(120, { id: id(2) }))).toEqual({ ...calm, picture: id(2) });
-    expect(face(busy(900, { id: id(2) }))).toEqual({ ...calm, says: "Speichert …", picture: id(2) });
+    const at = { ...calm, answer: true };
+    expect(face(busy(SLOW))).toEqual(at);
+    expect(face(busy(SLOW + 1))).toEqual({ ...at, says: "Speichert …" });
+    expect(face(busy(120, { id: id(2) }))).toEqual({ ...at, picture: id(2) });
+    expect(face(busy(900, { id: id(2) }))).toEqual({ ...at, says: "Speichert …", picture: id(2) });
   });
 
   it("10: else what it is", () => expect(face({})).toEqual(calm));

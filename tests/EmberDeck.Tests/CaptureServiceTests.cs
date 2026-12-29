@@ -272,6 +272,45 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_waits_when_EmberDeck_ends_goes_where_the_person_wants_it_or_else_into_the_usual_folder()
+    {
+        await _service.RescueAsync(TimeSpan.FromSeconds(5)); // nothing waits
+        var gone = Path.Combine(_folders.Root, "gone");
+        _config.Update(c => c with { ShotFolder = gone });
+        Assert.Equal(CaptureError.Gone, (await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+        Assert.True(_service.HasUnsaved);
+        // Nobody is asked any more, also while Windows is locked.
+        _session = SessionPresence.LockedHere; _world.Session();
+        await _service.RescueAsync(TimeSpan.FromSeconds(5));
+        Assert.False(_service.HasUnsaved);
+        Assert.Equal(["Screenshot 2026-12-28 20-14-05.png"], Files());
+        Assert.Single(_library.List());
+
+        // The folder is back meanwhile: then there.
+        _session = SessionPresence.Unlocked; _world.Session();
+        _clock.Forward(TimeSpan.FromSeconds(5));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Directory.CreateDirectory(gone);
+        await _service.RescueAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(Directory.GetFiles(gone));
+        Assert.Single(Files());
+    }
+
+    [Fact]
+    public async Task A_drive_that_hangs_does_not_hold_the_end_of_EmberDeck()
+    {
+        _free = 5;
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        using var never = new ManualResetEventSlim();
+        _drive = () => never.Wait(5000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await _service.RescueAsync(TimeSpan.FromMilliseconds(100));
+        Assert.True(watch.ElapsedMilliseconds < 2500);
+        _drive = null;
+        never.Set();
+    }
+
+    [Fact]
     public async Task The_next_tap_takes_the_old_error_off_its_key()
     {
         _engine.Take = _ => throw new CaptureException(CaptureError.Failed);

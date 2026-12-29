@@ -65,8 +65,13 @@ public partial class MainWindow
         return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
     }
 
-    /// <summary>Closing: a picture that is being saved gets five seconds.</summary>
-    private Task CaptureStoppedAsync() => _capture.IdleAsync(TimeSpan.FromSeconds(5));
+    /// <summary>Closing, also for an update: a picture that is being saved gets five seconds, and one that could not be saved before is
+    /// saved now, if need be in EmberDeck's own folder.</summary>
+    private async Task CaptureStoppedAsync()
+    {
+        await _capture.IdleAsync(TimeSpan.FromSeconds(5));
+        await _capture.RescueAsync(TimeSpan.FromSeconds(3));
+    }
 
     /// <summary>The window is closed; nothing here waits.</summary>
     private void EndCapture()

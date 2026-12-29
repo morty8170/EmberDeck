@@ -27,7 +27,8 @@ export function viewFace(width: number, height: number, scale: number, em: Em, t
   // Letters give way before a name does.
   const font = Math.max(LETTERS, Math.min(want, most, room / em(titles[0]))), small = Math.max(LETTERS, font * QUIET);
   const words = rows ? font * LINE + (rows > 1 ? small * LINE : 0) : 0, slot = { width: picture, height: beside ? h : h - (rows ? words + gap : 0) };
-  const fits = (options: readonly string[], size: number) => { const at = options.findIndex((text) => em(text) * size <= room); return at < 0 ? null : at; };
+  // The letters were sized so that the name fills its line exactly: the last digit of that number must not cost the name.
+  const fits = (options: readonly string[], size: number) => { const at = options.findIndex((text) => em(text) * size <= room + 1e-6); return at < 0 ? null : at; };
   const title = rows ? fits(titles, font) : null, line = rows > 1 && title !== null ? fits(lines, small) : null;
   if (title === null) return { beside, pad, gap: 0, slot: { width: Math.min(w, h * WIDE), height: h }, font, small, text: 0, title, line };
   const text = Math.min(room, Math.ceil(Math.max(em(titles[title]) * font, line === null ? 0 : em(lines[line]) * small)) + 1);

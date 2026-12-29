@@ -117,7 +117,7 @@ internal sealed class CaptureService : IAsyncDisposable
             one.Seen = true;
             Touch();
             var finished = new Finished(one.Id, one.Key, at, CaptureImages.Png(picture), picture.Width, picture.Height, CaptureImages.IsBlack(small), preview, game, one.ByDevice);
-            var (item, error) = Save(finished, one.ByDevice);
+            var (item, error) = Save(finished, one.ByDevice, _config.Current.ShotFolder);
             kept = saved = item != null;
             if (item == null) { kept = Wait(finished, error); result = Result(finished, error: error); }
             else result = Done(finished, item, picture, one.Breaks);
@@ -139,12 +139,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /// <summary>Writes the file and takes it into the list.</summary>
     /// <param name="byDevice">A device is waiting for it, not the person.</param>
-    private (CaptureItem? Item, CaptureError Error) Save(Finished one, bool byDevice)
+    /// <param name="own">The person's own folder; null: the usual one.</param>
+    private (CaptureItem? Item, CaptureError Error) Save(Finished one, bool byDevice, string? own)
     {
         CaptureTarget? target = null;
         try
         {
-            target = _files.Reserve(CaptureKind.Shot, _config.Current.ShotFolder, one.Game, TimeZoneInfo.ConvertTime(one.At, _clock.LocalTimeZone).DateTime, one.Png.Length, byDevice);
+            target = _files.Reserve(CaptureKind.Shot, own, one.Game, TimeZoneInfo.ConvertTime(one.At, _clock.LocalTimeZone).DateTime, one.Png.Length, byDevice);
             File.WriteAllBytes(target.PartPath, one.Png);
             var path = _files.Finish(target);
             return (_library.Add(one.Id, CaptureKind.Shot, path, one.At, one.Width, one.Height, null, one.Black, one.Preview, one.ByDevice), default);
@@ -251,7 +252,7 @@ internal sealed class CaptureService : IAsyncDisposable
         try
         {
             picture = CaptureImages.Read(waiting.Picture.Png);
-            var (item, error) = Save(waiting.Picture, byDevice: false); // now the person at the PC wants it
+            var (item, error) = Save(waiting.Picture, byDevice: false, _config.Current.ShotFolder); // now the person at the PC wants it
             if (item != null)
             {
                 result = Done(waiting.Picture, item, picture, one.Breaks);
@@ -270,6 +271,29 @@ internal sealed class CaptureService : IAsyncDisposable
         Say(result, one.Breaks);
         if (result.Error == null && picture != null) Large(waiting.Picture.Id, picture);
         return result.Error == null;
+    }
+
+    /// <summary>Something could not be saved and is still there.</summary>
+    public bool HasUnsaved { get { lock (_gate) return _waiting != null; } }
+
+    /// <summary>EmberDeck ends, and with it what waits. So it is saved now: where the person wants it, or else in EmberDeck's own folder.
+    /// Nobody is asked any more, so it does not matter whether Windows is locked.</summary>
+    /// <param name="limit">For each of the two: a drive that hangs must not hold the end.</param>
+    public async Task RescueAsync(TimeSpan limit)
+    {
+        Unsaved? waiting;
+        lock (_gate) waiting = _waiting;
+        if (waiting == null) return;
+        foreach (var own in _config.Current.ShotFolder is { } chosen ? new[] { chosen, null } : [null])
+        {
+            try { if ((await Task.Run(() => Save(waiting.Picture, byDevice: false, own)).WaitAsync(limit).ConfigureAwait(false)).Item == null) continue; }
+            catch (TimeoutException ex) { Log.Swallow("capture-rescue", ex); continue; }
+            ITimer? timer = null;
+            lock (_gate) if (_waiting?.Picture.Id == waiting.Picture.Id) (_waiting, timer, _over) = (null, _over, null);
+            timer?.Dispose();
+            Touch();
+            return;
+        }
     }
 
     /* ---------------- the world ---------------- */

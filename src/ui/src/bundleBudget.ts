@@ -91,8 +91,10 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
  * states; measured JS 2,171,786, CSS 727,476). Not raised for the capture card: it is the PC's
- * (notOnPhoneParts), a phone loads only its texts of the host and one action's name; measured JS 2,163,619, CSS 720,198. */
-export const remoteBudget = { js: 2_175_000, css: 729_000 };
+ * (notOnPhoneParts), a phone loads only its texts of the host and one action's name; measured JS 2,163,619, CSS 720,198.
+ * JS +1,000 (0.36: the deck's message about a capture that went wrong hangs in App.tsx, 400 bytes a phone never uses, on top of the
+ * reworked mixer; measured 2,175,266). */
+export const remoteBudget = { js: 2_176_000, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

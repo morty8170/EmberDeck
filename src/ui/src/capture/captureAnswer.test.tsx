@@ -6,10 +6,10 @@ import { keyInProfile } from "../hotkeys";
 import { createSnapshotStore, emptySnapshot, type SnapshotStore } from "../snapshotStore";
 import { cleanup, render } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
-import { answerCapture } from "./captureAnswer";
+import { answerCapture, sayTrouble } from "./captureAnswer";
 import { CaptureCard } from "./CaptureCard";
 import type { CaptureState } from "./captureTypes";
-import { useShotAnswer } from "./shotAnswer";
+import { useCaptureTrouble, useShotAnswer } from "./shotAnswer";
 
 const NOW = 1_800_000_000_000, id = "1".repeat(32);
 const state = (more: Partial<CaptureState> = {}): CaptureState => ({ shots: "ok", clips: "unchecked", screens: [{ monitor: "a", place: "only", number: 1, key: null, main: true }], missing: [], game: false, busy: null, result: null, waiting: null,
@@ -30,14 +30,13 @@ describe("the answer for a button without a capture card", () => {
     expect(toast.mock.calls).toEqual([["Screenshot gespeichert und kopiert"]]);
   });
 
-  it("says what went wrong, and why it is not saved", () => {
+  it("says that it cannot work here; what went wrong is said for every capture alike (below)", () => {
     answerCapture(store, NOW, toast);
-    tell({ result: { key: "shot", at: NOW + 300, error: "full" }, waiting: { kind: "shot", key: "shot", until: NOW + 600_000, error: "full" } });
-    answerCapture(store, NOW + 400, toast);
     tell({ result: { key: "shot", at: NOW + 500, error: "failed" } });
+    expect(toast).not.toHaveBeenCalled();
     answerCapture(store, NOW + 600, toast);
     tell({ shots: "remoteSession" });
-    expect(toast.mock.calls.map(([text]) => text)).toEqual(["Der Screenshot ist noch nicht gespeichert. Das Laufwerk ist voll.", "Der Screenshot hat nicht geklappt", "Geht hier nicht"]);
+    expect(toast.mock.calls.map(([text]) => text)).toEqual(["Geht hier nicht"]);
   });
 
   it("is left to a capture card on the page, and nobody waits for ever", async () => {
@@ -50,6 +49,52 @@ describe("the answer for a button without a capture card", () => {
     answerCapture(store, NOW + 400, toast);
     vi.advanceTimersByTime(20_000);
     tell({ result: { key: "shot", at: NOW + 21_000, id } });
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("a capture that went wrong while no capture card is on the page", () => {
+  const waiting = { kind: "shot" as const, key: "shot", until: NOW + 600_000, error: "full" as const };
+  const deck = (answers: Record<string, unknown> = {}) => { fakeDeck.reset({ snapshot: { ...emptySnapshot, capture: state() } }); fakeDeck.actions.run.mockImplementation(async (method) => answers[method]); return fakeDeck.actions.toast as unknown as ReturnType<typeof vi.fn<(text: string, action?: { label: string; run: () => void }) => void>>; };
+  const Watch = () => { useCaptureTrouble(); return null; };
+  const tell = (more: Partial<CaptureState>) => fakeDeck.actions.patchSnapshot({ capture: state(more) });
+
+  it("is said once, whoever asked for it, with the reason and the way to another folder", async () => {
+    vi.useRealTimers();
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const toast = deck({ "capture.folder": {} });
+    await render(<Watch />);
+    tell({ result: { key: "shot", at: NOW, error: "full" }, waiting });
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [text, action] = toast.mock.calls[0];
+    expect([text, action!.label]).toEqual(["Der Screenshot ist noch nicht gespeichert. Das Laufwerk ist voll.", "Anderer Ordner"]);
+    tell({ result: { key: "shot", at: NOW, error: "full" }, waiting, game: true }); // something else has changed
+    action!.run();
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("capture.folder", { kind: "shot" });
+    // Saved there: the same message as for a button.
+    await vi.waitFor(() => { tell({ result: { key: "shot", at: NOW + 60_000, id } }); expect(toast.mock.calls.map(([said]) => said)).toEqual(["Der Screenshot ist noch nicht gespeichert. Das Laufwerk ist voll.", "Screenshot gespeichert"]); });
+  });
+
+  it("names what leaves a game, and has no button where nothing can be done", () => {
+    const toast = deck(), own = createSnapshotStore({ ...emptySnapshot, capture: state({ result: { key: "shot", at: NOW, error: "full" }, waiting, game: true }) });
+    sayTrouble(own, fakeDeck.actions);
+    own.set({ ...own.get(), capture: state({ result: { key: "shot", at: NOW + 1, error: "failed" } }) });
+    sayTrouble(own, fakeDeck.actions);
+    expect(toast.mock.calls.map(([text, action]) => [text, action?.label])).toEqual([["Der Screenshot ist noch nicht gespeichert. Das Laufwerk ist voll.", "Anderer Ordner (verlässt das Spiel)"], ["Der Screenshot hat nicht geklappt", undefined]]);
+  });
+
+  it("is left to a card on the page, and nothing old is said when the deck starts", async () => {
+    vi.useRealTimers();
+    const now = vi.spyOn(Date, "now").mockReturnValue(NOW + 60_000);
+    const toast = deck();
+    tell({ result: { key: "shot", at: NOW, error: "failed" } });
+    await render(<Watch />);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    now.mockReturnValue(NOW + 100_000);
+    cleanup();
+    await render(<><Watch /><CaptureCard widget={{ id: "w", kind: "capture", x: 0, y: 0, w: 4, h: 3, config: {} }} /></>);
+    tell({ result: { key: "shot", at: NOW + 100_000, error: "failed" } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
     expect(toast).not.toHaveBeenCalled();
   });
 });
