@@ -274,7 +274,7 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
       <Charts group="gpu" charts={[
         { key: `${chosen}|load`, title: t("Auslastung"), format: pct, range: [0, 100] },
         { key: `${chosen}|temp`, title: t("Temperatur"), format: celsius },
-        { key: `${chosen}|vram`, title: t("Grafikspeicher belegt"), format: mb, range: [0, inUse ? inUse.total * 1024 : null] },
+        { key: `${chosen}|vram`, title: t("Grafikspeicher belegt"), format: mb, range: [0, inUse ? inUse.mb : null] },
         { key: `${chosen}|clock`, title: t("Takt"), format: (v) => `${num(v, 0)} MHz` },
         { key: `${chosen}|power`, title: t("Leistungsaufnahme"), format: watts },
         { key: `${chosen}|fan`, title: t("Lüfter"), format: rpm },

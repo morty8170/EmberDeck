@@ -50,11 +50,11 @@ function sizes(used: number | null | undefined, total: number, unit: string, own
   return `${used == null ? "—" : num(own ? Math.min(used, all) : used, unit === "MB" ? 0 : 1)} / ${withUnit(num(all, all % 1 ? 1 : 0), unit)}`;
 }
 /** What stands beside the load of the PC's memory ("windows/ram/load") or of a graphics card's (vramLoad): in use and all of it, and
- * how wide that can get; null for every other sensor and without both values. */
+ * how wide that can get, and all of it in MB as the history has it; null for every other sensor and without both values. */
 export function memoryInUse(sensors: Sensor[], load: string) {
   const own = isVramLoad(load), at = (what: string) => sensors.find((s) => s.id === load.replace(/load(\/vram)?$/, own ? "vram/" : "") + what);
   const used = at("used")?.value ?? null, { value: total = null, unit = "" } = at("total") ?? {};
-  return used === null || total === null ? null : { used, total, text: sizes(used, total, unit, own), widest: sizes(total, total, unit, own) };
+  return used === null || total === null ? null : { used, total, mb: unit === "MB" ? total : total * 1024, text: sizes(used, total, unit, own), widest: sizes(total, total, unit, own) };
 }
 /** The widest a text gets while its numbers change. */
 export const zeros = (text: string) => text.replace(/\d/g, "0");

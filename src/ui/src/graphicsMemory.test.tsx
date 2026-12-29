@@ -197,6 +197,9 @@ describe("the graphics memory in the graphics card's part", () => {
     // What the driver keeps for itself does not make a card of 16 GB one of 15,9.
     expect(said(15.98, 2.42)).toBe("2,4 / 16 GB");
     expect(memoryInUse(base, "windows/ram/load")!.text).toBe("14,9 / 32 GB");
+    // The top of the chart in the detail view, whose history is in MB.
+    const top = (total: number) => memoryInUse(card("/gpu-amd/0", "Demo", total, .1), "/gpu-amd/0/load/vram")!.mb;
+    expect([top(.5), top(12)]).toEqual([512, 12288]);
   });
 });
 
