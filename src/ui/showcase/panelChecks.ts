@@ -163,6 +163,16 @@ export function lookAtCards(): CardLook[] {
       const width = said.getBoundingClientRect().width;
       if (visible(said) && width >= 72 && said.querySelector("svg") && !said.textContent?.trim()) problem("state without a word", `${name(said)} ${Math.round(width)} px wide`);
     }
+    // ---- A key of the capture card never ends in "…": every word there has a shorter one. To the hundredth of a px, a browser
+    // draws "…" for less than one ----
+    for (const said of card.querySelectorAll<HTMLElement>(".cap-key > span, .cap-key > small > .fit-label, .cap-words > strong")) {
+      if (!visible(said) || getComputedStyle(said).whiteSpace !== "nowrap") continue;
+      const own = said.style.cssText, room = said.getBoundingClientRect().width;
+      said.style.cssText = `${own};overflow:visible;max-width:none;width:max-content`;
+      const whole = said.getBoundingClientRect().width;
+      said.style.cssText = own;
+      if (room > 2 && whole > room + .05) problem("word cut", `"${said.textContent}" needs ${whole.toFixed(2)} of ${room.toFixed(2)} px, ${name(said)}`);
+    }
     // ---- Shortened names and lists ----
     for (const el of card.querySelectorAll<HTMLElement>(".widget-title-bar *, .widget-body, .widget-body *")) {
       if (!(el instanceof HTMLElement) || !visible(el)) continue;
