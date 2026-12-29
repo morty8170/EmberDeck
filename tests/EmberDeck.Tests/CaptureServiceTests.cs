@@ -272,6 +272,45 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_waits_when_EmberDeck_ends_goes_where_the_person_wants_it_or_else_into_the_usual_folder()
+    {
+        await _service.RescueAsync(TimeSpan.FromSeconds(5)); // nothing waits
+        var gone = Path.Combine(_folders.Root, "gone");
+        _config.Update(c => c with { ShotFolder = gone });
+        Assert.Equal(CaptureError.Gone, (await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+        Assert.True(_service.HasUnsaved);
+        // Nobody is asked any more, also while Windows is locked.
+        _session = SessionPresence.LockedHere; _world.Session();
+        await _service.RescueAsync(TimeSpan.FromSeconds(5));
+        Assert.False(_service.HasUnsaved);
+        Assert.Equal(["Screenshot 2026-12-28 20-14-05.png"], Files());
+        Assert.Single(_library.List());
+
+        // The folder is back meanwhile: then there.
+        _session = SessionPresence.Unlocked; _world.Session();
+        _clock.Forward(TimeSpan.FromSeconds(5));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Directory.CreateDirectory(gone);
+        await _service.RescueAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(Directory.GetFiles(gone));
+        Assert.Single(Files());
+    }
+
+    [Fact]
+    public async Task A_drive_that_hangs_does_not_hold_the_end_of_EmberDeck()
+    {
+        _free = 5;
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        using var never = new ManualResetEventSlim();
+        _drive = () => never.Wait(5000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await _service.RescueAsync(TimeSpan.FromMilliseconds(100));
+        Assert.True(watch.ElapsedMilliseconds < 2500);
+        _drive = null;
+        never.Set();
+    }
+
+    [Fact]
     public async Task The_next_tap_takes_the_old_error_off_its_key()
     {
         _engine.Take = _ => throw new CaptureException(CaptureError.Failed);
@@ -493,6 +532,28 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_state_says_since_when_a_picture_may_lie_open()
+    {
+        // A card also has places for earlier captures: it leaves out what is older than the last break.
+        long Since() => (long)At(_service.State(), "since")!;
+        var start = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+        Assert.Equal(start, Since());
+        _clock.Forward(TimeSpan.FromMinutes(5));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.Equal(start, Since()); // a capture changes nothing
+        Session(SessionPresence.LockedHere);
+        Assert.Equal(start + 300_000, Since());
+        _clock.Forward(TimeSpan.FromHours(9));
+        Session(SessionPresence.Unlocked);
+        Assert.Equal(start + 300_000 + 9 * 3_600_000, Since());
+        Assert.True((long)_library.List()[0].At < Since());
+        // Sleep and other news of Windows are no break of their own.
+        _clock.Forward(TimeSpan.FromMinutes(1));
+        _world.Battery(true); _world.Lights(false); _world.Lights(true);
+        Assert.Equal(start + 300_000 + 9 * 3_600_000, Since());
+    }
+
+    [Fact]
     public async Task A_picture_finished_after_locking_is_saved_but_not_shown()
     {
         var taken = new TaskCompletionSource<CapturedPicture>();
@@ -592,6 +653,33 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         go.Set();
         await end.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(shot.IsCompletedSuccessfully);
+        // Nobody would make the large preview again later: it belongs to what the end waits for.
+        Assert.True(File.Exists(Path.Combine(_folders.Data, "captures", (await shot).Id + ".large.jpg")));
+    }
+
+    [Fact]
+    public async Task Waiting_covers_what_a_picture_starts_at_its_very_end()
+    {
+        using var drawing = new ManualResetEventSlim(); using var drawn = new ManualResetEventSlim();
+        var library = new CaptureLibrary(_shell, _folders.Data, _ => true, draw: (path, jpeg) =>
+        {
+            if (path.EndsWith(".large.jpg", StringComparison.Ordinal)) { drawing.Set(); drawn.Wait(10_000); }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, jpeg);
+        });
+        await using var service = new CaptureService(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), library, _shell, World(false, false), _clock);
+        using var copying = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        _shell.BeforeCopy = () => { copying.Set(); go.Wait(10_000); };
+        var shot = service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.True(copying.Wait(10_000));
+        var idle = service.IdleAsync(TimeSpan.FromSeconds(10));
+        go.Set();
+        Assert.True(drawing.Wait(10_000)); // the picture is saved, its large preview is still being written
+        await Task.WhenAny(idle, Task.Delay(100));
+        Assert.False(idle.IsCompleted);
+        Assert.False(await service.IdleAsync(TimeSpan.FromMilliseconds(30))); // the limit counts for all of it
+        drawn.Set();
+        Assert.True(await idle);
+        Assert.True(File.Exists(Path.Combine(_folders.Data, "captures", (await shot).Id + ".large.jpg")));
     }
 
     [Fact]

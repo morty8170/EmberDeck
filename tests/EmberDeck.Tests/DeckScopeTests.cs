@@ -209,7 +209,7 @@ public sealed class DeckScopeTests
         });
         // Every name EmberDeck serves something under is covered.
         string[] hosts = [new Uri("https://emberdeck.local/index.html").Host, BackgroundService.MediaHost, BackgroundService.SlidesHost, BackgroundService.WallpaperHost,
-            BackgroundService.ProjectsHost, PhotoService.Host, CoverStore.Host, GameArtStore.Host, IconStore.Host];
+            BackgroundService.ProjectsHost, PhotoService.Host, CoverStore.Host, GameArtStore.Host, IconStore.Host, EmberDeck.Services.Capture.CaptureLibrary.Host];
         Assert.All(hosts, host => Assert.Contains(rules, rule => rule[1] == host || (rule[1].StartsWith("*.", StringComparison.Ordinal) && host.EndsWith(rule[1][1..], StringComparison.Ordinal))));
     }
 

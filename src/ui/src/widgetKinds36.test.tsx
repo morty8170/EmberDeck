@@ -65,7 +65,7 @@ describe("HDR, capture and the phone's card in the tables", () => {
 });
 
 describe("the simple cards on the panel", () => {
-  it.each([["capture", "Noch nichts aufgenommen", "Nothing captured yet"], ["phone", "Noch nichts vom Handy", "Nothing from your phone yet"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
+  it.each([["phone", "Noch nichts vom Handy", "Nothing from your phone yet"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
     for (const [language, text] of [["de", german], ["en", english]] as const) {
       setLanguage(language);
       await render(<WidgetContent widget={newWidget(kind)} />);
@@ -113,10 +113,10 @@ describe("a profile with them", () => {
     const { profile, repairs } = loadRepairedProfile(file(p));
     expect(repairs).toEqual([]);
     expect(cards(profile)).toEqual(cards(p));
-    // 0.36 base: the capture lane decides here what a shared profile makes of a chosen screen ("screen:<16 hex>" means
-    // something on this PC only), so this says nothing about it.
-    const shared = { captureKeys: ["window:front", "clip:30"] };
-    expect(cards(shareableProfile(withCards(shared)))).toEqual([["h", {}], ["c", shared], ["p", {}]]);
+    // A chosen screen means something on this PC only: in a shared profile it is the main one, once.
+    const shared = { captureKeys: ["screen:0123456789abcdef", "window:front", "screen:main", "screen:fedcba9876543210", "clip:30"] };
+    expect(cards(shareableProfile(withCards(shared)))).toEqual([["h", {}], ["c", { captureKeys: ["screen:main", "window:front", "clip:30"] }], ["p", {}]]);
+    expect(() => validateProfile(file(shareableProfile(withCards(shared))))).not.toThrow();
   });
 
   it("refuses broken capture keys, and keys on any other card", () => {
@@ -135,7 +135,7 @@ describe("the state of the three", () => {
     expect([wrong.hdr, wrong.capture, wrong.phone]).toEqual([undefined, undefined, undefined]);
     expect(warned).toEqual(["hdr", "capture", "phone"]);
     const hdr = [{ id: "demo-1", state: "off", place: "only", number: 1 }] as const satisfies Snapshot["hdr"] & object;
-    const right = normalizeSnapshot({ hdr: [...hdr], capture: {}, phone: {} });
+    const right = normalizeSnapshot({ hdr: [...hdr], capture: {} as Snapshot["capture"], phone: {} });
     expect([right.hdr, right.capture, right.phone]).toEqual([hdr, {}, {}]);
   });
 });

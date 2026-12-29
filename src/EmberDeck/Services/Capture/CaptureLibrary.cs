@@ -12,11 +12,14 @@ internal sealed partial class CaptureLibrary
     public const string Host = "captures.emberdeck.local";
     /// <summary>The list. It exists as soon as something was captured once.</summary>
     public const string FileName = "captures.json";
+    /// <summary>The folder of the previews, beside the list.</summary>
+    public const string PreviewFolder = "captures";
     public const int Keep = 24, SmallEdge = 640, SmallQuality = 85, LargeEdge = 1920, LargeQuality = 88;
     private const int LongestPath = 259;
 
     /// <param name="Written">Ticks (UTC) of the last change of the file, to notice that somebody edited it.</param>
-    private sealed record Entry(string Id, CaptureKind Kind, string Path, long At, int Width, int Height, double? Seconds, long Bytes, long Written, bool Black);
+    /// <param name="ByDevice">A phone or tablet asked for it.</param>
+    private sealed record Entry(string Id, CaptureKind Kind, string Path, long At, int Width, int Height, double? Seconds, long Bytes, long Written, bool Black, bool ByDevice);
 
     private readonly ICaptureShell _shell;
     private readonly string _file, _previews;
@@ -52,7 +55,7 @@ internal sealed partial class CaptureLibrary
         _shell = shell;
         root ??= AppPaths.Root;
         _file = Path.Combine(root, FileName);
-        _previews = Path.Combine(root, "captures");
+        _previews = Path.Combine(root, PreviewFolder);
         _ready = ready ?? DriveReady;
         _write = write ?? ((path, text) => AtomicFile.WriteAllText(path, text));
         _draw = draw ?? ((path, jpeg) => AtomicFile.WriteAllBytes(path, jpeg));
@@ -66,15 +69,16 @@ internal sealed partial class CaptureLibrary
 
     /* ---------------- into the list, and out of it ---------------- */
 
-    /// <summary>A finished file. The oldest other entry leaves the list for it, its file stays.</summary>
+    /// <summary>A finished file. The oldest other entry leaves the list for it, its file stays. One a device asked for takes the
+    /// place of a device's first: a phone that takes one after the other must not empty the person's list.</summary>
     /// <param name="preview">JPEG, <see cref="SmallEdge"/>.</param>
-    public CaptureItem Add(string id, CaptureKind kind, string path, DateTimeOffset at, int width, int height, double? seconds, bool black, byte[] preview)
+    public CaptureItem Add(string id, CaptureKind kind, string path, DateTimeOffset at, int width, int height, double? seconds, bool black, byte[] preview, bool byDevice = false)
     {
         (long, long)? look = null;
         try { look = Look(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("capture-look", ex); } // saved is saved; the next look asks again
         var (bytes, written) = look ?? (0, 0);
-        var entry = new Entry(id, kind, path, at.ToUnixTimeMilliseconds(), width, height, seconds, bytes, written, black);
+        var entry = new Entry(id, kind, path, at.ToUnixTimeMilliseconds(), width, height, seconds, bytes, written, black, byDevice);
         WritePreview(id, false, preview);
         var gone = new List<Entry>();
         Load();
@@ -86,7 +90,8 @@ internal sealed partial class CaptureLibrary
             _entries.Insert(place < 0 ? _entries.Count : place, entry);
             while (_entries.Count > Keep)
             {
-                var oldest = _entries.FindLastIndex(e => e.Id != id);
+                var oldest = byDevice ? _entries.FindLastIndex(e => e.ByDevice && e.Id != id) : -1;
+                if (oldest < 0) oldest = _entries.FindLastIndex(e => e.Id != id);
                 gone.Add(_entries[oldest]);
                 _entries.RemoveAt(oldest);
             }
@@ -394,11 +399,12 @@ internal sealed partial class CaptureLibrary
         if (node is not JsonObject o) return null;
         string? Text(string name) => o[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
         long Whole(string name) => o[name] is JsonValue v && v.TryGetValue<long>(out var number) && number >= 0 ? number : 0;
+        bool Yes(string name) => o[name] is JsonValue v && v.TryGetValue<bool>(out var yes) && yes;
         if (Text("id") is not { } id || !Id().IsMatch(id) || CaptureWords.Read<CaptureKind>(Text("kind")) is not { } kind || Text("path") is not { } path) return null;
         var ending = kind switch { CaptureKind.Shot => ".png", CaptureKind.Clip => ".mp4", _ => null };
         if (ending == null || !path.EndsWith(ending, StringComparison.OrdinalIgnoreCase) || !OnDrive(path)) return null;
         double? seconds = o["seconds"] is JsonValue s && s.TryGetValue<double>(out var length) && length > 0 ? length : null;
-        return new Entry(id, kind, path, Whole("at"), (int)Math.Min(Whole("width"), 1 << 16), (int)Math.Min(Whole("height"), 1 << 16), seconds, Whole("bytes"), Whole("written"), o["black"] is JsonValue b && b.TryGetValue<bool>(out var black) && black);
+        return new Entry(id, kind, path, Whole("at"), (int)Math.Min(Whole("width"), 1 << 16), (int)Math.Min(Whole("height"), 1 << 16), seconds, Whole("bytes"), Whole("written"), Yes("black"), Yes("device"));
     }
     [GeneratedRegex(@"\A[0-9a-f]{32}\z", RegexOptions.CultureInvariant)] private static partial Regex Id();
     private static bool OnDrive(string path) => path.Length is > 3 and <= LongestPath && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
@@ -417,7 +423,7 @@ internal sealed partial class CaptureLibrary
                 items.Add((JsonNode)new JsonObject
                 {
                     ["id"] = e.Id, ["kind"] = CaptureWords.Word(e.Kind), ["path"] = e.Path, ["at"] = e.At, ["width"] = e.Width, ["height"] = e.Height, ["seconds"] = e.Seconds,
-                    ["bytes"] = e.Bytes, ["written"] = e.Written, ["black"] = e.Black,
+                    ["bytes"] = e.Bytes, ["written"] = e.Written, ["black"] = e.Black, ["device"] = e.ByDevice,
                 });
             try { _write(_file, new JsonObject { ["version"] = 1, ["items"] = items }.ToJsonString(JsonOptions.Pretty)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("captures", ex); } // the list holds for this run

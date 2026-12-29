@@ -396,6 +396,8 @@ internal sealed class OledOverlay : Window
         };
         _stage.Children.Add(_hint);
         Content = _stage;
+        // A screenshot of the protected screen shows what lies below, not this black window (Windows 10 2004 and later).
+        SourceInitialized += (_, _) => SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, ExcludeFromCapture);
         Loaded += (_, _) => Place();
         MouseMove += (_, e) =>
         {
@@ -479,6 +481,8 @@ internal sealed class OledOverlay : Window
     private static uint LastInputTime() { var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); return input.Time; }
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+    internal const uint ExcludeFromCapture = 0x11; // WDA_EXCLUDEFROMCAPTURE
+    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);

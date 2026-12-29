@@ -87,7 +87,7 @@ describe("settings sections", () => {
     expect(order).toEqual([
       "# Aussehen", "themes", "appearance", "background",
       "# Dashboard", "layouts", "pages", "navigation", "shortcuts",
-      "# System", "display", "remote", "hotkeys", "automation",
+      "# System", "display", "remote", "hotkeys", "capture", "automation",
       "# Verbindungen", "integrations", "agents", "ha", "weather", "notifications",
       "# Hilfe & Sicherheit", "security", "report", "help",
     ]);

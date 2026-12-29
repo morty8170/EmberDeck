@@ -21,6 +21,8 @@ internal interface ICaptureShell
     void Open(string path);
     /// <summary>In Explorer, selected.</summary>
     void Reveal(string path);
+    /// <summary>A folder in Explorer.</summary>
+    void OpenFolder(string path);
 }
 
 /// <summary>The clipboard, the recycle bin and Explorer. Failures are <see cref="CaptureException"/>.</summary>
@@ -48,7 +50,9 @@ internal sealed class WindowsCaptureShell(Func<IReadOnlyList<(string Format, byt
     }
 
     public void Open(string path) => Start(new ProcessStartInfo(path) { UseShellExecute = true });
-    public void Reveal(string path) => Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + path + "\"") { UseShellExecute = false });
+    public void Reveal(string path) => Explorer("/select,\"" + path + "\"");
+    public void OpenFolder(string path) => Explorer("\"" + path + "\"");
+    private static void Explorer(string what) => Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), what) { UseShellExecute = false });
     private static void Start(ProcessStartInfo what)
     {
         try { Process.Start(what)?.Dispose(); }

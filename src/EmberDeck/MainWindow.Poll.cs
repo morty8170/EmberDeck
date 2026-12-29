@@ -112,6 +112,8 @@ public partial class MainWindow
             }
             // Top programs while a hardware detail view is open, and the speed test's state (MainWindow.Hardware.cs).
             await CollectHardwareDetailsAsync(state, Part);
+            // Captures push their changes themselves (MainWindow.Capture.cs); built again only after one.
+            Part("capture", "capture", _capture.Version, false, _capture.State);
             // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
             if (!_discordProbe && (HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted()) || DiscordStarted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);

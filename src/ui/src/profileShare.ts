@@ -2,6 +2,7 @@
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
+import { isCaptureKey } from "./capture/captureGrammar";
 import { storedPages } from "./deviceLayouts";
 import { sourceNames, type Action, type Block, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { msg, t } from "./i18n";
@@ -127,7 +128,7 @@ const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
  * never shows, notes, checklists, picture folders (picture frame and the
  * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
- * and id; name, view, volumes and apps of a profile stay), the battery devices chosen for a widget, Home Assistant
+ * and id; name, view, volumes and apps of a profile stay), the battery devices and the screens (for screenshots) chosen for a widget, Home Assistant
  * entities (also in built widgets, their templates and long-press actions, whose web links keep only scheme, host and
  * path), the game library settings and an own background picture or video (its file is not part of the export anyway), also in own themes and in the look from
  * before the Christmas theme.
@@ -164,6 +165,8 @@ export function shareableProfile(profile: Profile): Profile {
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
       delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
       delete c.mixerPinned; delete c.mixerHidden;
+      // A screen chosen for screenshots is one of this PC: elsewhere the card begins with the main one.
+      if (c.captureKeys) c.captureKeys = [...new Set(c.captureKeys.map((key) => key.startsWith("screen:") && isCaptureKey(key) ? "screen:main" : key))];
       clearCustom(c.custom);
       const long = shareableAction(c.longPress);
       if (long) c.longPress = long; else delete c.longPress;

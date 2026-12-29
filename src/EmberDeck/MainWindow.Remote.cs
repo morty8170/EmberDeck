@@ -366,6 +366,7 @@ public partial class MainWindow
     /// <see cref="UpdateTakeover"/>, the update did not happen and the server comes back.</summary>
     private async Task<object> InstallUpdateAsync(bool automatic, string? version)
     {
+        await _capture.IdleAsync(TimeSpan.FromSeconds(10)); // a picture that is being saved right now is saved first
         var state = await _updates.InstallAsync(automatic, () => _publisher.Snapshot["game"] != null, version);
         // Once per update: a second start of it (another tap, the countdown) finds the server stopped for it already.
         if (state["status"]?.GetValue<string>() == "installing" && !_remoteWaitsForUpdate)

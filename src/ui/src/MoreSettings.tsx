@@ -5,7 +5,8 @@ import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Toggle } from "./dialogs";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, isHotkeyAction, typedCharacter, type HotkeyAction } from "./hotkeys";
+import { CaptureHotkeyRow } from "./capture/CaptureHotkey";
+import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, keyInProfile, typedCharacter, type HotkeyAction } from "./hotkeys";
 import { needsNewer } from "./newer";
 import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
 import { displaySlotName } from "./slotNames";
@@ -61,7 +62,7 @@ export function HotkeySettings() {
     <Toggle label={t("Tastenkürzel aktiv")} detail={t("Aus: EmberDeck belegt keine einzige Taste.")}
       checked={settings.enabled} onChange={(enabled) => change({ ...settings, enabled })} />
     <div className="hotkey-list">
-      {(Object.keys(hotkeyActions) as HotkeyAction[]).map((action) => {
+      {Object.keys(hotkeyActions).filter(keyInProfile).map((action) => {
         const combo = settings.bindings[action];
         const state = settings.enabled && combo ? status[action] : undefined;
         return <div key={action} className={`hotkey-row ${state && state !== "ok" ? "problem" : ""}`}>
@@ -78,8 +79,10 @@ export function HotkeySettings() {
             onClick={() => remove(action)}><X size={16} /></button>}
         </div>;
       })}
+      {/* This PC's own key for a screenshot: also while the others are off, and never a part of the profile. */}
+      <CaptureHotkeyRow />
       {/* Keys of an action a later version brought: kept, not registered (shell/useHotkeys.ts). */}
-      {Object.entries(settings.bindings).filter(([action]) => !isHotkeyAction(action)).map(([action, combo]) => <div key={action} className="hotkey-row">
+      {Object.entries(settings.bindings).filter(([action]) => !keyInProfile(action)).map(([action, combo]) => <div key={action} className="hotkey-row">
         <span className="hotkey-name">{t(needsNewer)}</span><button className="hotkey-combo" disabled>{comboLabel(combo)}</button>
         <button className="icon-button small" aria-label={t("{action} entfernen", { action: comboLabel(combo) })} onClick={() => remove(action)}><X size={16} /></button>
       </div>)}

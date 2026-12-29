@@ -25,6 +25,26 @@ public sealed class OledTests
         heartbeat.Beat(); Assert.False(heartbeat.Lost);
     }
 
+    /// <summary>A screenshot of a protected screen is not a black picture (0.36). The window is only created, never shown.</summary>
+    [Fact]
+    public void The_black_window_stays_out_of_captures()
+    {
+        uint affinity = 0;
+        var asked = false;
+        var thread = new Thread(() =>
+        {
+            var overlay = new OledOverlay("none", 'O', false, new OledHeartbeat(() => 0));
+            var window = new System.Windows.Interop.WindowInteropHelper(overlay).EnsureHandle();
+            asked = GetWindowDisplayAffinity(window, out affinity);
+            overlay.Close();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Equal((true, OledOverlay.ExcludeFromCapture), (asked, affinity));
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(nint window, out uint affinity);
+
     /// <summary>The hint on the black screen starts in the middle, keeps moving and never leaves the screen.</summary>
     [Fact]
     public void HintDriftsAndStaysOnScreen()

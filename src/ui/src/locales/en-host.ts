@@ -206,7 +206,17 @@ export const enHost: Record<string, string> = {
   "Videos dürfen höchstens 600 MB groß sein.": "Videos may be at most 600 MB.",
   "Bilder dürfen höchstens 40 MB groß sein.": "Pictures may be at most 40 MB.",
   "In diesem Ordner liegen keine Bilder.": "There are no pictures in this folder.",
-  "In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.": "There are only screenshots in this folder. To show them, choose exactly their folder.",
+  // Captures (CaptureCommands, CommandErrors)
+  "Windows lässt EmberDeck hier nicht speichern. Nimm einen anderen Ordner oder erlaube EmberDeck in der Windows-Sicherheit.": "Windows does not let EmberDeck save here. Choose another folder or allow EmberDeck in Windows Security.",
+  "Dieser Ordner ist nicht erreichbar. Nimm einen anderen.": "This folder is not available. Choose another one.",
+  "In diesem Ordner hat das Speichern nicht geklappt. Nimm einen anderen.": "Saving in this folder did not work. Choose another one.",
+  "Das gilt nur bis zum nächsten Start: EmberDeck konnte die Einstellung nicht speichern.": "This holds only until the next start: EmberDeck could not save the setting.",
+  "Die Aufnahme ist gerade nicht erreichbar.": "The capture is not available right now.",
+  "Über Remotedesktop gibt es keine Screenshots.": "There are no screenshots over Remote Desktop.",
+  "Windows lässt das gerade nicht zu.": "Windows does not allow that right now.",
+  "Das Laufwerk ist voll.": "The drive is full.",
+  "Das hat nicht geklappt.": "That did not work.",
+  "In diesem Ordner liegen nur Screenshots. Wähle dafür genau ihren Ordner.": "There are only screenshots in this folder. To show them, choose exactly their folder.",
   // Sensors, FPS, games
   "Der CPU-Sensordienst liefert noch keinen Messwert.": "The CPU sensor service has no reading yet.",
   "Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder.": "The CPU sensor service is stopped. “Start service” starts it again.",

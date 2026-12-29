@@ -175,6 +175,7 @@
     { "action": { "kind": "deck", "action": "displayOff" }, "step": { "type": "power", "target": "displayoff" } },
     { "action": { "kind": "deck", "action": "sleepTimer" }, "step": { "type": "sleeptimer", "target": "toggle", "value": 30 } },
     { "action": { "kind": "deck", "action": "powerPlanNext" }, "step": { "type": "powerplan", "target": "next" } },
+    { "action": { "kind": "deck", "action": "captureShot" }, "step": { "type": "capture", "target": "screenshot" } },
     { "action": { "kind": "power", "action": "shutdown" }, "step": { "type": "power", "target": "shutdown" } },
     { "action": { "kind": "power", "action": "lock", "confirm": true }, "step": { "type": "power", "target": "lock", "confirm": true } },
     { "action": { "kind": "audio", "profile": "p1" }, "step": { "type": "audio", "target": "p1" } },

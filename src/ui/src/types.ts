@@ -855,9 +855,8 @@ export interface Snapshot {
   /** HDR of each screen while a card shows it (demand "hdr", host HdrScreens): left to right, EmberDeck's own last; `id` as in
    * `monitors`. Missing: not read yet. Never sent to a phone or tablet, which asks "display.list". */
   hdr?: import("./hdr/hdrStates").HdrScreenState[];
-  /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
-   * tablet. */
-  capture?: object;
+  /** Captures ("Aufnahme"): the screens, what is being taken, how the last one ended. Never sent to a phone or tablet. */
+  capture?: import("./capture/captureTypes").CaptureState;
   /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
    * and never go to any device. */
   phone?: object;

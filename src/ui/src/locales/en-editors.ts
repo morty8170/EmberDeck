@@ -82,7 +82,6 @@ export const enEditors: Record<string, string> = {
   "Knopf oder Schalter": "Button or switch",
   "Kopfhörer aus": "Headphones off",
   "Kopfhörer": "Headphones",
-  "Kopiert": "Copied",
   "Kreispfeil": "Circular arrow",
   "Lampe": "Lamp",
   "Lang drücken auf „{name}“": "Long press on “{name}”",
