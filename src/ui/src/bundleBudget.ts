@@ -149,7 +149,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
-  { module: "capture/ClipSign.tsx", why: "the sign for the last seconds in the PC's menu bar (shell/Dock.tsx): a device has no such bar, its card says it" },
+  { module: "capture/ClipSign.tsx", why: "the sign for the last seconds in the PC's menu bar and in the window \"Handy & Tablet\" (capture/clips.ts): a device has neither, its card says it" },
   { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },

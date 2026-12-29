@@ -12,6 +12,7 @@ import { captureState } from "../../capture/captureTypes";
 import type { HaControl } from "../../haControls";
 import { msg, t } from "../../i18n";
 import { unitText } from "../../numberFormat";
+import { bareName as bare, fileName, longestName } from "../../pathNames";
 import { screenInText } from "../../screens/screenNames";
 import { findTheme } from "../../themes";
 import type { Profile, Shortcut, ShortcutStep, Snapshot } from "../../types";
@@ -37,8 +38,6 @@ const short: Record<string, string> = {
 /** Ready-made keys by the symbol everybody knows for them. */
 const keySigns: Record<string, string> = { "CTRL+C": "copy", "CTRL+V": "paste", "CTRL+X": "cut", "CTRL+Z": "undo", "CTRL+Y": "redo", "CTRL+A": "text", "CTRL+S": "save", "CTRL+F": "search", "CTRL+T": "add", "CTRL+W": "cross", "CTRL+SHIFT+T": "history", "CTRL+TAB": "arrow", F5: "refresh", "ALT+TAB": "swap", "ALT+F4": "cross",
   "WIN+D": "monitor", "WIN+TAB": "grid", "WIN+LEFT": "arrowLeft", "WIN+RIGHT": "arrow", F11: "full" };
-const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
-const bare = (path: string) => fileName(path).replace(/\.(exe|lnk|bat|cmd|ps1|vbs|ahk)$/i, "");
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const screenName = (known: Known, id: string): string | undefined => { const one = known.snapshot.monitors?.find((m) => m.id === id); return one && one.deviceName.replace(/^.*DISPLAY/i, `${t("Bildschirm")} `); };
 
@@ -124,8 +123,8 @@ export function withSteps(shortcut: Shortcut, steps: readonly StepFields[]): Sho
 
 /** What a button of several steps is called by and looks like: its first step, so one more never changes it. */
 export const main = (steps: readonly StepFields[]) => steps.find(({ type }) => type !== "wait") ?? steps[0]!;
-/** What a button is called by itself. */
-export const labelOf = (steps: readonly StepFields[], known: Known) => say(main(steps), known).name.slice(0, 60);
+/** What a button is called by itself. One that names something of this PC leaves a copy for sharing (profileShare.ts). */
+export const labelOf = (steps: readonly StepFields[], known: Known) => say(main(steps), known).name.slice(0, longestName);
 /** The width of a PNG, as it says itself; 0: it is none. */
 function pngWidth(picture: string): number {
   const data = /^data:image\/png;base64,(.{32})/.exec(picture)?.[1];

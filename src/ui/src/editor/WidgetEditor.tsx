@@ -360,7 +360,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     setNotice({ text: t("„{name}“ ist jetzt eine Vorlage.", { name }) });
   };
   const saveFile = async () => {
-    const name = title.trim() || "Widget", file = fileOf(name, latest.current, profile.shortcuts);
+    const name = title.trim() || "Widget", file = fileOf(name, latest.current, profile.shortcuts, new Map(shop.ha.map((one) => [one.id, one.name])));
     if ("error" in file) { setNotice({ text: t(file.error) }); return; }
     if (!await run("json.export", { kind: "widget", name, data: file.data })) return;
     const said = [file.emptied && t("Programme, Ordner und Adressen deiner Knöpfe fehlen in der Datei: Sie gehören zu deinem PC."), file.shortened > 0 && t("Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened })].filter(Boolean);

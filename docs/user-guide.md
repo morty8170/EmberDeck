@@ -741,11 +741,13 @@ and a graphics card that can encode H.264; if yours cannot, the card says so.
   longer. After a game you have a minute to save its end.
 - **Until you tap, everything stays in memory.** Locking Windows, sleep and switching users throw it away. The clip is an ordinary
   MP4 file in the folder you chose (by default `Videos\EmberDeck`). EmberDeck uploads nothing.
-- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes, up to three captures together. Tap the
-  key to try again, to choose another folder or to throw them away; that tap saves the new moment as well.
+- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes, up to three captures together, also when
+  Windows is locked meanwhile, because you asked for it. Tap the key to try again, to choose another folder or to throw them away; that
+  tap saves the new moment as well. Switching clips off throws waiting clips away too.
 
-**You always see when seconds are being kept:** a sign stands at the end of the menu bar on every page, and the icon in the
-notification area says **Clips ready** (**Clips bereit**). There are several ways to switch it off:
+**You always see when seconds are being kept:** a sign stands at the end of the menu bar on every page (with the usage **Phone &
+tablet**, **Handy & Tablet**, alone at the top of the window), and the icon in the notification area says **Clips ready** (**Clips bereit**).
+There are several ways to switch it off:
 
 - tap that sign: it opens **Settings → Capture** (**Einstellungen → Aufnahme**) with the choice **Keep the last seconds ready**
   (**Letzte Sekunden bereithalten**);
@@ -754,7 +756,8 @@ notification area says **Clips ready** (**Clips bereit**). There are several way
 - **Keep clips ready** (**Clips bereithalten**) in the menu of the icon in the notification area.
 
 The settings also have the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
-of it belongs to this PC: an imported profile can never switch it on. While clips are off or wait for a game, the shortcut says so
+of it belongs to this PC: an imported profile or widget can never switch it on. If one brings a clip key while you use none of your own, clips
+go off, and the next tap asks you again. While clips are off or wait for a game, the shortcut says so
 instead of saving. The shortcut editor offers the last seconds as a button as well (**Capture**, **Aufnahme**).
 
 ## Game library
@@ -921,7 +924,8 @@ screen** or **Both**.
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
   favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
-  off, the export is a complete backup for yourself. [Audio profiles](#audio-profiles) stay in the shared file with
+  off, the export is a complete backup for yourself. A button EmberDeck named after a folder, a file, a script or a device gets a general name in
+  the shared file; names you typed stay. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.
   An import keeps
   this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.

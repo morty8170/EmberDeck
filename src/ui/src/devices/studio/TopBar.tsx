@@ -7,6 +7,7 @@ import "../../locales/en-studio";
 import "../../locales/en-studio-bars";
 import { useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, Ellipsis, Loader, Monitor, Plus, Redo2, RotateCcw, ScanEye, Settings, SlidersHorizontal, TriangleAlert, Undo2, WandSparkles } from "lucide-react";
+import { ClipSign, useClips } from "../../capture/clips";
 import { useDeckActions, useSaving } from "../../DeckContext";
 import { language, t } from "../../i18n";
 import { deviceSizeIds, deviceSizeLabel, deviceSizes, oriented, type DeviceSizeId } from "../../preview/deviceSizes";
@@ -132,11 +133,13 @@ function More() {
 }
 
 export function TopBar() {
-  const { undo, redo, canUndo, canRedo, half, onSettings } = useStudioRoomContext();
+  const { undo, redo, canUndo, canRedo, half, onSettings } = useStudioRoomContext(), clips = useClips();
   return <header className="st-top">
     <Devices />
     <Halves />
     <div className="st-top-end">
+      {/* As the main view there is no menu bar that says it. The place is there as long as clips are switched on. */}
+      {onSettings && clips && <span className="st-clips"><ClipSign kept={clips === "kept"} /></span>}
       <Saved />
       <button type="button" className="st-icon" aria-label={t("Rückgängig")} title={t("Rückgängig")} disabled={half !== "design" || !canUndo} onClick={undo}><Undo2 size={20} aria-hidden="true" /></button>
       <button type="button" className="st-icon" aria-label={t("Wiederholen")} title={t("Wiederholen")} disabled={half !== "design" || !canRedo} onClick={redo}><Redo2 size={20} aria-hidden="true" /></button>

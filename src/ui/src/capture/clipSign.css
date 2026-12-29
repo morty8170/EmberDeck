@@ -1,5 +1,7 @@
-/* The sign for the last seconds in the menu bar (ClipSign.tsx). The bar keeps its place free (glass.css, .clips-on). */
-.deck-dock > .clip-sign { position: absolute; inset-block: 0; inset-inline-end: 6px; width: 44px; min-width: 0; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: inherit; }
+/* The sign for the last seconds (ClipSign.tsx). Both bars keep its place free: the menu bar (glass.css, .clips-on) and the one of
+   "Handy & Tablet" (devices/studio/bars.css, .st-clips). */
+:is(.deck-dock, .st-clips) > .clip-sign { width: 44px; min-width: 0; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: inherit; }
+.deck-dock > .clip-sign { position: absolute; inset-block: 0; inset-inline-end: 6px; }
 .clip-sign > svg { box-sizing: border-box; width: 34px; height: 34px; padding: 7px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .clip-sign:focus-visible { outline-offset: -3px; }
 @media (forced-colors: active) { .clip-sign > svg { border: 2px solid Highlight; background: none; } }

@@ -3,13 +3,15 @@
 // (showcase/bars.showcase.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
+import type { CaptureState } from "../../capture/captureTypes";
 import type { RemoteDeviceInfo } from "../../commands";
+import { openSettingsEvent } from "../../IntegrationGuide";
 import { displayOf } from "../displayOf";
 import { arrangesItself } from "../layout/follow";
 import { addPage, addWidget, newPage, widgetOf } from "../layout/model";
 import type { PageSet, Side } from "../layout/types";
 import { deviceSizes } from "../../preview/deviceSizes";
-import { cleanup, click, getByRole, key, queryByRole, render } from "../../test/dom";
+import { cleanup, click, getByRole, key, queryByRole, render, settle } from "../../test/dom";
 import { fakeDeck } from "../../test/fakeDeck";
 import { labelsMissingInName } from "../../test/labelInName";
 import { openPairingEvent } from "../openDeviceCenter";
@@ -296,6 +298,31 @@ describe("the top bar", () => {
     await show({ onSettings: calls.onSettings });
     await click(getByRole("button", "EmberDeck-Einstellungen"));
     expect(calls.onSettings).toHaveBeenCalledTimes(1);
+  });
+  /** With the usage "devices" this window stands in place of the dashboard and its menu bar (App.tsx): the sign of shell/Dock.test.tsx. */
+  it("shows as the main view that the last seconds are kept, and leads to the switch", async () => {
+    const opened: string[] = [], listen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
+    window.addEventListener(openSettingsEvent, listen);
+    const replay = async (more: Partial<CaptureState["replay"]>) => { await act(async () => fakeDeck.actions.patchSnapshot({ capture: { shots: "ok", clips: "ok", screens: [], missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
+      replay: { mode: "games", asked: true, state: "waiting", holds: 30, memory: 200, ...more } } as CaptureState })); await settle(); };
+    const sign = () => queryByRole("button", "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“"), place = () => !!document.querySelector(".st-top-end > .st-clips");
+    await show({ onSettings: calls.onSettings });
+    expect([sign(), place()]).toEqual([null, false]);
+    for (const [state, reason, kept] of [["waiting", undefined, false], ["running", undefined, true], ["held", undefined, true], ["failed", "noPicture", true], ["paused", "battery", false]] as const) {
+      await replay({ state, reason });
+      // Its place stays while clips are switched on, so nothing in the bar moves when it comes and goes.
+      expect([state, !!sign(), place()]).toEqual([state, kept, true]);
+    }
+    await replay({ state: "running" });
+    await click(sign()!);
+    expect(opened).toEqual(["capture"]);
+    await replay({ mode: "off", state: "off" });
+    expect([sign(), place()]).toEqual([null, false]);
+    // Over the dashboard the menu bar has it.
+    await replay({ state: "running" });
+    await show();
+    expect([sign(), place()]).toEqual([null, false]);
+    window.removeEventListener(openSettingsEvent, listen);
   });
 });
 

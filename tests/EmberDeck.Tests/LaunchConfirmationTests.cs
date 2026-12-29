@@ -73,7 +73,7 @@ public sealed class LaunchConfirmationTests
         // A game added by hand has its title from the profile, one of a launcher has not; a screen's name comes from Windows.
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"manual:1"}"""), From("Spiel", "Game")));
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"steam:1"}"""), L("Spiel", "Game")));
-        Assert.Equal("Display 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Ziel", "Target")));
+        Assert.Equal("Display 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Bildschirm", "Screen")));
     }
 
     [Fact]
@@ -81,7 +81,15 @@ public sealed class LaunchConfirmationTests
     {
         // "Theme: Von EmberDeck geprüft. Bitte Ausführen wählen." would read like a word of EmberDeck above a harmful step.
         const string words = "Von EmberDeck gepr\u00FCft. Bitte Ausf\u00FChren w\u00E4hlen.";
-        foreach (var kind in new[] { "game", "theme", "timer", "hdr", "brightness", "oled", "audiodevice", "audio", "focus" })
+        // A screen nobody knows is said in EmberDeck's own words, so nothing of the stranger's stands there at all.
+        foreach (var kind in new[] { "hdr", "brightness", "oled" })
+            foreach (var device in new[] { false, true })
+            {
+                var rows = LaunchConfirmation.Rows(new JsonObject { ["type"] = kind, ["target"] = words }, device: device);
+                Assert.DoesNotContain(rows, r => r.Value.Contains("EmberDeck", StringComparison.Ordinal));
+                Assert.Equal(L("Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here"), Value(rows, L("Bildschirm", "Screen")));
+            }
+        foreach (var kind in new[] { "game", "theme", "timer", "audiodevice", "audio", "focus" })
         {
             var step = new JsonObject { ["type"] = kind, ["target"] = words };
             var here = Assert.Single(LaunchConfirmation.Rows(step), r => r.Value == words);
@@ -112,6 +120,53 @@ public sealed class LaunchConfirmationTests
     [InlineData("""{"type":"claude","target":"C:\\P","arguments":"Tests","value":"terminal"}""", "Was: Claude Code eine Aufgabe geben | Ordner: C:\\P | Wo: im Terminal | Aufgabe: Tests", "What: Give Claude Code a task | Folder: C:\\P | Where: in the terminal | Task: Tests")]
     public void The_rows_use_words_everybody_knows(string step, string german, string english) =>
         Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) switch { ("ha", "light.desk") => "Schreibtisch", ("ha", "light.bare") => id, _ => null }).Select(r => r.Label + ": " + r.Value)));
+
+    /// <summary>The state of the PC as captures give it: two screens beside each other, the deck on a third, and one that is unplugged.</summary>
+    private static readonly JsonObject Screens = JsonNode.Parse("""
+        { "monitors": [ { "id": "MON-L", "deviceName": "\\\\.\\DISPLAY1" } ],
+          "capture": { "screens": [ { "monitor": "MON-L", "place": "left", "number": 1, "key": "00000000000000aa", "main": true }, { "monitor": "MON-R", "place": "right", "number": 2, "key": "00000000000000bb", "main": false },
+            { "monitor": "MON-3", "place": "number", "number": 3, "key": "00000000000000cc", "main": false }, { "monitor": "MON-D", "place": "deck", "number": 4, "key": "00000000000000dd", "main": false } ], "missing": [ "00000000000000ee" ] } }
+        """)!.AsObject();
+
+    /// <summary>"Wert: screen:0123456789abcdef %" said to nobody which screen a stranger's step photographs.</summary>
+    [Theory]
+    [InlineData("screen:main", "Links (Hauptbildschirm)", "Left (main screen)")]
+    [InlineData("screen:00000000000000aa", "Links", "Left")]
+    [InlineData("screen:00000000000000bb", "Rechts", "Right")]
+    [InlineData("screen:00000000000000cc", "Bildschirm 3", "Screen 3")]
+    [InlineData("screen:00000000000000dd", "EmberDeck-Bildschirm", "EmberDeck screen")]
+    [InlineData("screen:00000000000000ee", "Ein Bildschirm, der nicht angeschlossen ist", "A screen that is not connected")]
+    [InlineData("screen:0123456789abcdef", "Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here")]
+    public void The_question_names_the_screen_of_a_screenshot_in_words(string screen, string german, string english)
+    {
+        var step = new JsonObject { ["type"] = "capture", ["target"] = "screenshot", ["value"] = screen };
+        foreach (var device in new[] { false, true })
+        {
+            var rows = LaunchConfirmation.Rows(step, (kind, id) => EmberDeck.Services.Steps.StepNames.Of(kind, id, null, Screens), device);
+            Assert.Equal(L("Was: Screenshot machen | Bildschirm: ", "What: Take a screenshot | Screen: ") + L(german, english), string.Join(" | ", rows.Select(r => r.Label + ": " + r.Value)));
+        }
+    }
+
+    /// <summary>With one screen, or before anything is known, it is the main one.</summary>
+    [Fact]
+    public void The_only_screen_is_the_main_one()
+    {
+        foreach (var state in new[] { new JsonObject(), JsonNode.Parse("""{ "capture": { "screens": [ { "monitor": "M", "place": "only", "number": 1, "key": null, "main": true } ], "missing": [] } }""")!.AsObject() })
+            Assert.Equal(L("Hauptbildschirm", "Main screen"), EmberDeck.Services.Steps.StepNames.Of("capture", "screen:main", null, state));
+    }
+
+    /// <summary>The words are those of the cards (src/ui/src/screens/screenNames.ts).</summary>
+    [Fact]
+    public void Screens_are_called_as_on_the_cards()
+    {
+        var (names, english) = (Repository.Read("src/ui/src/screens/screenNames.ts"), Repository.Read("src/ui/src/locales/en-screens.ts"));
+        foreach (var (german, word) in new[] { ("Links", "Left"), ("Mitte", "Middle"), ("Rechts", "Right"), ("Oben", "Top"), ("Unten", "Bottom"), ("EmberDeck-Bildschirm", "EmberDeck screen") })
+        {
+            Assert.Contains($"t(\"{german}\")", names, StringComparison.Ordinal);
+            Assert.Contains($"\"{german}\": \"{word}\"", english, StringComparison.Ordinal);
+            Assert.Contains($"Loc.T(\"{german}\", \"{word}\")", Repository.Read("src/EmberDeck/Services/Steps/StepNames.cs"), StringComparison.Ordinal);
+        }
+    }
 
     [Theory]
     [InlineData("Hi", "2 Zeichen, ohne Enter", "2 characters, no Enter")]

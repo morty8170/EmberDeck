@@ -92,6 +92,8 @@ public static class LaunchConfirmation
         // What an id is shown as: its name, else on the PC the id itself (Exact: letter by letter). A name out of the profile can
         // come from the same file as the step, and an id nobody knows can be any sentence, so both are marked as such.
         (string Text, bool Exact, bool Named) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false, true) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false, false) : (id, true, false);
+        // A screen without a name here is said in words: its id tells nobody anything, and a file could have any text there.
+        string OnScreen(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? Visible(Shorten(name)) : id == "screen:main" ? Loc.T("Hauptbildschirm", "Main screen") : Loc.T("Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here");
         string Label(string label, bool fromProfile) => fromProfile ? label + Loc.T(" (vom Profil)", " (from the profile)") : label;
         var known = Steps.StepTable.Find(type, target);
         yield return new Row(What, type switch
@@ -127,6 +129,7 @@ public static class LaunchConfirmation
                 // Its own widgets name it to the device, too.
                 "ha" => nameOf?.Invoke(type, target) is { } name && name != target ? ($"{Visible(Shorten(name))} ({Visible(target)})", false, false) : (Visible(target), true, false),
                 _ when Steps.StepNames.Readable(type) => (Visible(target), true, Steps.StepNames.FreeWords(type)),
+                _ when Steps.StepNames.IsScreen(type) => (OnScreen(type, target), false, false),
                 _ => Id(type, target) is var id ? (Visible(id.Text), id.Exact, id.Named ? Steps.StepNames.FromProfile(type, target) : id.Exact && Steps.StepNames.FreeWords(type)) : default,
             };
             yield return new Row(Label(type switch
@@ -139,6 +142,7 @@ public static class LaunchConfirmation
                 "ha" => target.StartsWith("script.", StringComparison.Ordinal) ? Loc.T("Skript", "Script") : target.StartsWith("scene.", StringComparison.Ordinal) ? Loc.T("Szene", "Scene") : Loc.T("Gerät", "Device"),
                 "app" or "script" or "package" or "focus" => Loc.T("Programm", "Program"),
                 "theme" => "Theme",
+                "hdr" or "brightness" or "oled" => Loc.T("Bildschirm", "Screen"),
                 "game" => Loc.T("Spiel", "Game"),
                 _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
             }, chosen), shown, exact, Words: type == "text");
@@ -152,6 +156,7 @@ public static class LaunchConfirmation
                 // Only the number says for sure which channel it is; it stays on the PC (threat model T22).
                 if (!device) yield return new Row(Loc.T("Kanalnummer", "Channel number"), Visible(value));
             }
+            else if (known.Value == Steps.StepValue.Screen) yield return new Row(Loc.T("Bildschirm", "Screen"), OnScreen(type, value), Exact: false);
             else if (known.Value == Steps.StepValue.DeviceName) yield return new Row(Label(Loc.T("Gerätename", "Device name"), true), Visible(Shorten(value)), Exact: false);
             else if (Words(target, value) is { } happens) yield return new Row(value == "terminal" ? Loc.T("Wo", "Where") : Loc.T("Was passiert", "What happens"), happens, Exact: false);
             else if (Duration(known.Value, value) is { } time) yield return new Row(Loc.T("Dauer", "Duration"), time, Exact: false);

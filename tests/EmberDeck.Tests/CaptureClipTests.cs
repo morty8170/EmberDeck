@@ -200,6 +200,35 @@ public sealed class CaptureClipTests : IAsyncLifetime
         Assert.Empty(Files());
     }
 
+    /// <summary>A lock takes the seconds nobody asked for, not the clip somebody tapped for. Switching clips off takes both, and leaves a
+    /// screenshot that waits.</summary>
+    [Fact]
+    public async Task Switching_clips_off_throws_away_the_clip_that_waits_and_no_screenshot()
+    {
+        await Keep("clip:30", "clip:15");
+        _free = 0;
+        await _service.ClipAsync(30, CaptureOrigin.Card);
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        await _service.ClipAsync(15, CaptureOrigin.Card);
+        Assert.Equal(2, (int)At("waiting.more")!);
+        Session(SessionPresence.LockedHere);
+        Session(SessionPresence.Unlocked);
+        Assert.Equal((2, false), ((int)At("waiting.more")!, _engine.Replays[0].Cuts.Exists(cut => cut.Gone)));
+        _service.SetMode(CaptureMode.Off);
+        Assert.Equal(("shot", null), ((string?)At("waiting.kind"), At("waiting.more")));
+        Assert.All(_engine.Replays[0].Cuts, cut => Assert.True(cut.Gone));
+        _free = 1L << 40;
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal(["Screenshot 2026-12-28 20-14-05.png"], Files());
+        // With nothing but clips nothing waits any more, and no key says that something went wrong.
+        await Keep("clip:30");
+        _free = 0;
+        _clock.Forward(TimeSpan.FromSeconds(2));
+        await _service.ClipAsync(30, CaptureOrigin.Card);
+        _service.SetMode(CaptureMode.Off);
+        Assert.Equal((null, null), (At("waiting"), At("result")));
+    }
+
     /// <summary>Five minutes in the largest quality are nearly a gigabyte: several of them must not fill the memory.</summary>
     [Fact]
     public async Task Clips_that_wait_never_take_more_memory_than_one_of_the_largest()

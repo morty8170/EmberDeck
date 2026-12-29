@@ -7,16 +7,17 @@ import type { CustomWidget } from "../custom";
 import type { DeckActions, Run } from "../DeckContext";
 import { newId } from "../ids";
 import { markImportedCustom } from "../importMarks";
-import { shareableShortcuts } from "../profileShare";
+import { followNames, shareableShortcuts, type Homes } from "../profileShare";
 import type { Shortcut } from "../types";
 import { shareableTemplate, type WidgetImport } from "../widgetShare";
 
 const does = (custom: CustomWidget) => new Set(custom.blocks.flatMap(({ action, longAction }) => [action, longAction].flatMap((one) => (one?.kind === "shortcut" ? [one.id] : []))));
-/** What "Als Datei sichern" writes: the widget, and the shortcuts its buttons start. */
-export function fileOf(name: string, custom: CustomWidget, shortcuts: readonly Shortcut[]): { data: object; shortened: number; emptied: boolean } | { error: string } {
+/** What "Als Datei sichern" writes: the widget, and the shortcuts its buttons start. `homes`: what the devices in Home Assistant are called. */
+export function fileOf(name: string, custom: CustomWidget, shortcuts: readonly Shortcut[], homes?: Homes): { data: object; shortened: number; emptied: boolean } | { error: string } {
   const file = shareableTemplate(name, custom);
   if ("error" in file) return file;
-  const ids = does(custom), along = shareableShortcuts(shortcuts.filter(({ id }) => ids.has(id)));
+  const ids = does(custom), used = shortcuts.filter(({ id }) => ids.has(id)), along = shareableShortcuts(used, homes);
+  followNames(file.data.custom, used, along.shortcuts);
   return { ...file, data: { ...file.data, ...(along.shortcuts.length ? { shortcuts: along.shortcuts } : {}) }, emptied: along.emptied };
 }
 /** A widget of a file as it is taken over: everything in it has the marks of a file unless the person has the same already (`own`), and

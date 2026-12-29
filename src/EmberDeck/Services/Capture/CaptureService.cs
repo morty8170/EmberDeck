@@ -329,7 +329,8 @@ internal sealed class CaptureService : IAsyncDisposable
     public bool SetMode(CaptureMode? mode)
     {
         var written = _config.Update(c => c.With(mode ?? c.LastMode));
-        if (_config.Current.Mode != CaptureMode.Off) _keeper.Retry(); else _keeper.Look();
+        // Off means nothing of them is left, also no clip that waits because it could not be saved.
+        if (_config.Current.Mode != CaptureMode.Off) _keeper.Retry(); else { _keeper.Look(); Drop(null, clips: true); }
         Touch();
         return written;
     }
@@ -438,18 +439,20 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>The person does not want what waits.</summary>
     public void Discard() => Drop(null);
     /// <param name="turn">The time of these is over; null: the person said so.</param>
-    private void Drop(int? turn)
+    /// <param name="clips">Only clips; a screenshot goes on waiting.</param>
+    private void Drop(int? turn, bool clips = false)
     {
         List<Finished> gone;
-        ITimer? timer;
+        ITimer? timer = null;
         lock (_gate)
         {
-            if (_waiting.Count == 0 || (turn != null && turn != _turn)) return;
-            gone = [.. _waiting.Select(w => w.Capture)];
+            if (turn != null && turn != _turn) return;
+            gone = [.. _waiting.Select(w => w.Capture).Where(one => !clips || one.Kind == CaptureKind.Clip)];
+            if (gone.Count == 0) return;
             // "Did not work" on the key belonged to it.
             if (_result is { Error: not null } said && gone.Exists(w => w.Key == said.Key)) _result = null;
-            _waiting.Clear();
-            (timer, _over) = (_over, null);
+            _waiting.RemoveAll(w => gone.Contains(w.Capture));
+            if (_waiting.Count == 0) (timer, _over) = (_over, null);
         }
         timer?.Dispose();
         foreach (var one in gone) Forget(one);
@@ -586,16 +589,30 @@ internal sealed class CaptureService : IAsyncDisposable
         Touch();
     }
 
-    /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.</summary>
-    public void ProfileChanged(JsonNode? profile)
+    /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.
+    /// <para>A yes belongs to what the person had then. Left on with nothing of theirs that saves clips, it would begin to record with
+    /// the first card or button out of somebody else's file; so that yes ends here, before anything starts, and the next key asks
+    /// again. Clips in use stay on.</para></summary>
+    /// <param name="fromFile">The profile may hold something out of a file that saves clips (<see cref="Steps.ForeignSteps.BringsClips"/>).</param>
+    /// <returns>False: that end counts until EmberDeck ends, but could not be written.</returns>
+    public bool ProfileChanged(JsonNode? profile, bool fromFile = false)
     {
+        var written = true;
         int seconds;
-        try { seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip); }
+        try
+        {
+            seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip);
+            int before; lock (_gate) before = _holds;
+            // Also what is not in use yet, a template or a hidden page: it can be tomorrow, when the file is long forgotten.
+            if (fromFile && before == 0 && _config.Current.Mode != CaptureMode.Off && CaptureNeeds.Anywhere(profile))
+                written = _config.Update(c => c with { Mode = CaptureMode.Off, Asked = false });
+        }
         // The same field twice in a file somebody edited: what counted before still counts, and EmberDeck starts.
-        catch (ArgumentException ex) { Log.Error("capture-needs", ex); return; }
+        catch (ArgumentException ex) { Log.Error("capture-needs", ex); return true; }
         lock (_gate) _holds = seconds;
         _keeper.Needs(seconds);
         Touch();
+        return written;
     }
 
     /// <summary>Once after the start: half files and previews of a run that ended in between, and captures that are gone.</summary>

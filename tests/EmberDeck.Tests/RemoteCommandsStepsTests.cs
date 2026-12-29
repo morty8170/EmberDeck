@@ -249,7 +249,8 @@ public sealed class RemoteCommandsStepsTests
         var unknown = Loc.T("Name nicht bekannt", "Name not known");
         Assert.Contains(S(2, "Kanal", "Channel", unknown), rows);
         Assert.Contains(S(10, "Spiel", "Game", unknown), rows);
-        foreach (var n in new[] { 3, 5, 6, 7, 8, 11 }) Assert.Contains(S(n, "Ziel", "Target", unknown), rows);
+        foreach (var n in new[] { 3, 8, 11 }) Assert.Contains(S(n, "Ziel", "Target", unknown), rows);
+        foreach (var n in new[] { 5, 6, 7 }) Assert.Contains(S(n, "Bildschirm", "Screen", Loc.T("Ein Bildschirm, den es hier nicht gibt", "A screen that does not exist here")), rows);
         // Words about it, not the thing itself: only a path, keys or an address stand there letter by letter (monospace).
         Assert.DoesNotContain(question["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());
         Assert.Contains((await Start("""{"type":"hotkey","target":"CTRL+T","confirm":true}"""))!["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());

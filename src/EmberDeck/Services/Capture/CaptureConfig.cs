@@ -42,7 +42,8 @@ internal sealed record CaptureChoices
 }
 
 /// <summary>capture.json in the data folder. Only this file decides whether seconds are kept, with which sound and where files go,
-/// never the profile: an imported, shared or restored one starts nothing. Whatever is damaged or unknown in it becomes the
+/// never the profile: an imported or shared one starts nothing, and one that would where a yes was only left over ends that yes
+/// (<see cref="CaptureService.ProfileChanged"/>). Whatever is damaged or unknown in it becomes the
 /// default, and then nothing is kept until the person switches it on again. Safe on every thread.</summary>
 internal sealed class CaptureConfig
 {
