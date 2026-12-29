@@ -107,7 +107,7 @@ try {
         $bytes = [IO.File]::ReadAllBytes($program)
         $code = [Text.Encoding]::Unicode.GetString($bytes) + "`n" + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
         # --usage-preview / --stats-url=: the anonymous usage numbers' local test server (UsageStats.ForArgs, Debug only).
-        foreach ($switch in '--inspect-ui=', '--fps-service', '--hdr-switch', '--remote-loopback-test', '--usage-preview', '--stats-url=') { if ($code.Contains($switch)) { $problems.Add("Debug-Schalter im Release-Programm: $switch") } }
+        foreach ($switch in '--inspect-ui=', '--fps-service', '--hdr-switch', '--pc-actions', '--remote-loopback-test', '--usage-preview', '--stats-url=') { if ($code.Contains($switch)) { $problems.Add("Debug-Schalter im Release-Programm: $switch") } }
     } else { $problems.Add('EmberDeck.dll fehlt im Programmordner') }
     foreach ($f in $files | Where-Object { $_ -match '\.(pdb|map|xml|config|log|env|bak|tmp)$' }) { $problems.Add("Debug-/Nebendatei im Release: $f") }
     $js = Get-ChildItem (Join-Path $pub 'wwwroot/assets') -Filter *.js

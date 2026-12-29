@@ -268,9 +268,10 @@ public static class Engine
     /// or delete it while it is open (others may only read and run it). Its SHA-256 must match the value Build.ps1
     /// recorded, so the process Windows elevates is exactly the engine that was built.
     /// </summary>
-    internal static FileStream ExtractEngine(PayloadInfo payload, Stream? source = null)
+    /// <param name="temp">Tests: a folder of their own instead of the temp folder, which other programs use as well.</param>
+    internal static FileStream ExtractEngine(PayloadInfo payload, Stream? source = null, string? temp = null)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "EmberDeckSetup-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(temp ?? Path.GetTempPath(), "EmberDeckSetup-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, "engine.exe");
         source ??= Assembly.GetExecutingAssembly().GetManifestResourceStream("engine.exe") ?? throw new InvalidOperationException(L.T("Dieses Setup enthält keine Installationsdateien.", "This setup contains no installation files."));

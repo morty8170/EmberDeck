@@ -38,6 +38,7 @@ public sealed class RemoteDiagnosisRunner : IDisposable
     private readonly IReadOnlyList<IRemoteCheck> _checks;
     private readonly Func<DateTimeOffset> _now;
     private readonly TimeSpan _checkTimeout;
+    private readonly TimeProvider _time;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _stop = new();
     private RemoteDiagnosticCheck[] _results = [];
@@ -47,8 +48,9 @@ public sealed class RemoteDiagnosisRunner : IDisposable
     private readonly HashSet<string> _stuck = new(StringComparer.Ordinal);
 
     /// <param name="checkTimeout">The time limit of one check (default <see cref="CheckTimeout"/>; tests: shorter).</param>
+    /// <param name="time">The timer of that limit (tests bring their own).</param>
     /// <exception cref="ArgumentException">A check with an id outside the contract, or two with the same id.</exception>
-    public RemoteDiagnosisRunner(IEnumerable<IRemoteCheck> checks, Func<DateTimeOffset>? now = null, TimeSpan? checkTimeout = null)
+    public RemoteDiagnosisRunner(IEnumerable<IRemoteCheck> checks, Func<DateTimeOffset>? now = null, TimeSpan? checkTimeout = null, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(checks);
         var list = checks.ToList();
@@ -58,6 +60,7 @@ public sealed class RemoteDiagnosisRunner : IDisposable
         _checks = [.. list.OrderBy(c => RemoteCheckIds.All.ToList().IndexOf(c.Id))];
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _checkTimeout = checkTimeout ?? CheckTimeout;
+        _time = time ?? TimeProvider.System;
         if (_checkTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(checkTimeout));
     }
 
@@ -127,8 +130,8 @@ public sealed class RemoteDiagnosisRunner : IDisposable
                 return RemoteDiagnosticCheck.Of(check.Id, RemoteCheckStates.Unknown, RemoteCheckCodes.CheckFailed);
             }
         }
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-        timeout.CancelAfter(_checkTimeout);
+        using var limit = new CancellationTokenSource(_checkTimeout, _time);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, limit.Token);
         try
         {
             // On the thread pool: a check that blocks before its first await (a COM or WMI call that hangs) would

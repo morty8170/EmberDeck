@@ -394,7 +394,7 @@ public sealed class ProblemRulesTests
             hangs = new HangFacts(0, 0, null),
             perf = new PerfFacts(12.5, 300, 200, 900, 400, 300, 5, 600, 45, "shown"),
         });
-        facts["checks"] = await CategoryChecks.RunAsync(null, facts, CancellationToken.None);
+        facts["checks"] = await CategoryChecks.RunAsync(null, facts, CancellationToken.None, null, new SteppedTime()); // no check runs out of time on a busy PC
         facts["user"] = new JsonObject { ["category"] = null, ["frequency"] = "always", ["source"] = "panel", ["errorKey"] = null };
         var rules = ProblemRules.Evaluate(facts, null).Select(f => f.Rule).ToArray();
         Assert.Superset(new HashSet<string> { "SYS-SAC", "HA-TOKEN", "SENS-PAWNIO", "GPU-CRASH", "DSP-SCALE", "SPOT-PAUSE", "DC-APP", "PERF-MOTION" }, rules.ToHashSet());

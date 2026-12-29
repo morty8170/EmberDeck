@@ -83,7 +83,7 @@ public sealed partial class DiscordConnection : IDisposable
         await _gate.WaitAsync();
         try
         {
-            if (_pipe == null && DateTimeOffset.UtcNow < _retry) return _state.DeepClone();
+            if (_pipe == null && Clock() < _retry) return _state.DeepClone();
             try { await EnsureConnectedAsync(); }
             // Discord refused the access token kept since an earlier connection (it revokes one, for example, when a
             // newer one was issued for the application): connect once more with a fresh one. Only when that one is
@@ -106,7 +106,7 @@ public sealed partial class DiscordConnection : IDisposable
             if (TokenRefused(ex)) _token = null;
             // Discord closed or busy: again in 30 s (looking for the pipe asks nobody). A refusal waits longer each time.
             if (ex is InvalidDataException) _refusals++;
-            _retry = DateTimeOffset.UtcNow + RetryDelay(ex is InvalidDataException ? _refusals : 0, Random.Shared.NextDouble());
+            _retry = Clock() + RetryDelay(ex is InvalidDataException ? _refusals : 0, Random.Shared.NextDouble());
             _state = JsonOptions.Node(new { ready = false, message = ex is InvalidDataException ? ex.Message : "Die lokale Discord-Verbindung ist momentan nicht erreichbar." });
         }
         finally { _gate.Release(); }

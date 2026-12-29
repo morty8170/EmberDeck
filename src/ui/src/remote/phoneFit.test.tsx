@@ -18,6 +18,7 @@ import { bodyLevels, clearCutEntries, controlCut, entryPages, fitLists, hideCutE
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
+import { soon } from "../test/soon";
 
 const line = (start: number, end: number, i: number): EntryLine => ({ first: i, last: i, start, end });
 
@@ -217,11 +218,11 @@ describe("a widget whose own small variants are not enough", () => {
     const photos: Widget = { id: "w-photos", kind: "photos", x: 0, y: 0, w: 2, h: 2, config: { photoSource: { id: "p1", name: "Urlaub", kind: "folder" } } };
     await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
       <div className="widget-body"><WidgetFrame widget={photos}><WidgetContent widget={photos} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
-    await vi.waitFor(async () => {
+    await soon(async () => {
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
       expect(document.querySelector(".photo-frame.show")).not.toBeNull();
       expect(document.querySelector("[data-fit-pending]")).toBeNull();
-    }, { timeout: 4000 });
+    });
     expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("full");
   });
 });

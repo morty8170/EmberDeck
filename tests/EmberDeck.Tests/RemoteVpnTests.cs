@@ -17,7 +17,6 @@ public sealed class RemoteVpnTests : IDisposable
     private const string Exe = @"C:\Program Files\EmberDeck\EmberDeck.exe";
     private const string Name = "pc.example-tailnet.ts.net";
     private static readonly DateTimeOffset T0 = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan Within = TimeSpan.FromSeconds(5);
     private static readonly IPAddress Tailnet = IPAddress.Parse("100.101.102.103");
     private static readonly IPAddress TailnetNew = IPAddress.Parse("100.101.102.104");
     private static readonly IPAddress TailnetV6 = IPAddress.Parse("fd7a:115c:a1e0:ab12:4843:cd96:6265:6667");
@@ -320,15 +319,7 @@ public sealed class RemoteVpnTests : IDisposable
 
     /* ---------------- the controller: lifecycle of the VPN listener ---------------- */
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        var watch = Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (watch.Elapsed > Within) Assert.Fail("Timed out waiting for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    private static Task Eventually(Func<bool> condition, string what) => Hang.Until(condition, what);
 
     [Fact]
     public async Task Off_by_default_nothing_listens_on_the_vpn()

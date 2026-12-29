@@ -43,13 +43,16 @@ public sealed class PeripheralBatteryService : IDisposable
     // A provider that hangs in a driver call (synchronous Win32/WinRT) must not hold the whole battery read: each one
     // runs on its own task within one shared time limit; one that is still busy from an earlier read is skipped.
     private readonly TimeSpan _providerTimeout;
+    private readonly TimeProvider _time;
     private readonly Dictionary<IBatteryProvider, Task> _running = [];
 
-    public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null, TimeSpan? providerTimeout = null)
+    /// <param name="time">The timer of that limit (tests bring their own).</param>
+    public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null, TimeSpan? providerTimeout = null, TimeProvider? time = null)
     {
         _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new SystemBatteryProvider(), new OtherWirelessProvider(),
             new LogitechHidppProvider(), new ReceiverBatteryProvider(gamepad: false), new ReceiverBatteryProvider(gamepad: true), new RazerBatteryProvider()];
         _providerTimeout = providerTimeout ?? TimeSpan.FromSeconds(12);
+        _time = time ?? TimeProvider.System;
     }
 
     public object Last => _last;
@@ -142,10 +145,10 @@ public sealed class PeripheralBatteryService : IDisposable
             async Task ReadAllAsync<T>(IReadOnlyList<T> providers, Func<T, List<UnsupportedDevice>, CancellationToken, Task<IReadOnlyList<BatteryDevice>>> start, CancellationToken stop = default) where T : IBatteryProvider
             {
                 if (providers.Count == 0) return;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                timeout.CancelAfter(_providerTimeout);
+                using var limit = new CancellationTokenSource(_providerTimeout, _time);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop, limit.Token);
                 var token = timeout.Token;
-                var deadline = Task.Delay(_providerTimeout);
+                var deadline = Task.Delay(_providerTimeout, _time);
                 var started = new List<(IBatteryProvider Provider, Task<IReadOnlyList<BatteryDevice>> Read, List<UnsupportedDevice> Own)>();
                 foreach (var provider in providers)
                 {

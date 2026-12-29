@@ -101,7 +101,6 @@ public sealed class WindowsProtectionTests
     {
         var report = await new SecurityCheck().RunAsync();
         var json = JsonOptions.Node(report)!;
-        File.WriteAllText(Path.Combine(Path.GetTempPath(), "emberdeck-security-check.json"), json.ToJsonString(JsonOptions.Pretty));
         Assert.Contains(report.Components, c => c.Id == "restart");
         Assert.Contains(report.Components, c => c.Id == "cpuSensor");
         Assert.Contains(report.Summary, new[] { "ok", "attention", "blocked" });

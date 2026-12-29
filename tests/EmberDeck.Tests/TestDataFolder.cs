@@ -28,6 +28,16 @@ internal static class TestDataFolder
         };
     }
 
+    /// <summary>The lines of the test run's log. Something still running from an earlier test may write at the same moment: read
+    /// without being refused and without keeping that line out.</summary>
+    public static string[] LogLines()
+    {
+        var path = AppPaths.FilePath("emberdeck.log");
+        if (!File.Exists(path)) return [];
+        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return reader.ReadToEnd().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+    }
+
     /// <summary>Back to the test folder, e.g. after a test that checks the normal start-up folders.</summary>
     public static void Isolate() => AppPaths.Configure(["--data-dir=" + Root], AppContext.BaseDirectory);
 }

@@ -399,7 +399,7 @@ public sealed partial class RemoteServer
     /// <summary>Forgets challenges older than the sign-in time (under the gate).</summary>
     private void PurgeLocked(HttpState http)
     {
-        var expired = http.Pending.Where(p => Stopwatch.GetElapsedTime(p.Value.Started) > SignInTimeout).ToList();
+        var expired = http.Pending.Where(p => Time.GetElapsedTime(p.Value.Started) > SignInTimeout).ToList();
         foreach (var (id, pending) in expired)
         {
             pending.Auth.SignOut();
@@ -428,7 +428,7 @@ public sealed partial class RemoteServer
         {
             PurgeLocked(running.Http);
             placed = running.Http.Pending.Count < MaxPendingSignIns;
-            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp()) { Client = ReadClient(hello!), Road = KeepsRoad(hello!) };
+            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Time.GetTimestamp()) { Client = ReadClient(hello!), Road = KeepsRoad(hello!) };
         }
         if (!placed)
         {
@@ -737,7 +737,7 @@ public sealed partial class RemoteServer
         private readonly RateGate _frames = new(FramesPerSecond * server.RateRefill, FrameBurst);
         private TaskCompletionSource _attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Attachment? _stream;
-        private System.Threading.Timer? _grace;
+        private ITimer? _grace;
         private bool _closed;
         private int _streams;
 
@@ -758,9 +758,9 @@ public sealed partial class RemoteServer
         private void StartGraceLocked()
         {
             _grace?.Dispose();
-            System.Threading.Timer? timer = null;
+            ITimer? timer = null;
             // Created under the gate, so the callback sees itself as _grace unless a stream came or a newer timer runs.
-            timer = new System.Threading.Timer(_ =>
+            timer = server.Time.CreateTimer(_ =>
             {
                 lock (_gate)
                 {

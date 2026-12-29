@@ -17,6 +17,7 @@ import { labelsMissingInName } from "./test/labelInName";
 import type { AgentState, Snapshot, WidgetKind } from "./types";
 import { WidgetContent } from "./widgets";
 import { MediaWidget } from "./widgets/Media";
+import { soon } from "./test/soon";
 
 /** The box the card gives the widget. */
 const box = (width: number, height: number) => {
@@ -321,7 +322,7 @@ describe("cards without content", () => {
   it("the game library has its button inside the empty state, not below the card", async () => {
     fakeDeck.reset();
     await render(<WidgetContent widget={newWidget("game")} />);
-    await vi.waitFor(() => expect(document.querySelector(".empty-state")?.textContent).toContain("Keine Spiele gefunden"));
+    await soon(() => expect(document.querySelector(".empty-state")?.textContent).toContain("Keine Spiele gefunden"));
     expect(document.querySelector(".empty-state button")?.textContent).toBe("Spiel selbst hinzufügen");
   });
 });

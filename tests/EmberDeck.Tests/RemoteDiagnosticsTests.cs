@@ -418,7 +418,7 @@ public sealed class RemoteDiagnosticsTests
         return new ReportSources
         {
             Base = (lines, since) => { var facts = inner(lines, since); facts["remote"] = remote.DeepClone(); return facts; },
-            LogLines = sources.LogLines, Crash = sources.Crash, BrowserFailures = sources.BrowserFailures, Hangs = sources.Hangs, Perf = sources.Perf,
+            Limit = sources.Limit, LogLines = sources.LogLines, Crash = sources.Crash, BrowserFailures = sources.BrowserFailures, Hangs = sources.Hangs, Perf = sources.Perf,
             Checks = sources.Checks, Rules = sources.Rules, HostBreadcrumbs = sources.HostBreadcrumbs, Install = sources.Install,
         };
     }

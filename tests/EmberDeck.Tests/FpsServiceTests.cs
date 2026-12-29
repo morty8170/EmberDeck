@@ -130,7 +130,7 @@ public sealed class FpsServiceTests
         Assert.False(first.IsCompleted);                           // waits for the next value
         Assert.True(demand.WaitAsync(CancellationToken.None).IsCompleted); // the sampling loop wakes up
         demand.Published();
-        await first.WaitAsync(TimeSpan.FromSeconds(1));
+        await first.WaitAsync(Hang.Limit);
         now = now.AddSeconds(10);
         Assert.True(demand.Ask().IsCompleted);                     // renewal while publishing: current value is there
         now = now.AddSeconds(29);

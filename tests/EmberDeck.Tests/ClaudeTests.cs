@@ -324,7 +324,7 @@ public sealed class ClaudeTests : IDisposable
         using var adapter = new ClaudeAdapter(new RequestBroker(_directory), notifications, pipe);
         var payload = Payload("PermissionRequest");
         Assert.Equal("", await RunScript("Claude-Observe.ps1", ["-PipeName", pipe], payload.ToJsonString()));
-        for (var attempt = 0; attempt < 50 && adapter.Snapshot()["sessions"]!.AsArray().Count == 0; attempt++) await Task.Delay(20);
+        await Hang.Until(() => adapter.Snapshot()["sessions"]!.AsArray().Count > 0, "the observed session");
         var session = Assert.Single(adapter.Snapshot()["sessions"]!.AsArray());
         Assert.Equal("waiting", session!["status"]!.GetValue<string>());
         Assert.False(session["owned"]!.GetValue<bool>());
@@ -385,7 +385,7 @@ public sealed class ClaudeTests : IDisposable
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
         if (input != null) await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        await process.WaitForExitAsync().WaitAsync(Hang.Limit);
         await errors;
         return (process.ExitCode, await output);
     }
@@ -398,7 +398,7 @@ public sealed class ClaudeTests : IDisposable
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
         if (input != null) await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await process.WaitForExitAsync().WaitAsync(Hang.Limit);
         Assert.True(process.ExitCode == 0, await errors);
         return await output;
     }

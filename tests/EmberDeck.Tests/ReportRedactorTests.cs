@@ -121,6 +121,7 @@ internal static class ReportCanaries
 
     public static ReportSources Sources(JsonObject? snapshot = null, Func<string?, JsonObject, CancellationToken, Task<JsonObject>>? checks = null, Func<JsonObject, string?, IReadOnlyList<Finding>>? rules = null) => new()
     {
+        Limit = Hang.Limit, // no part runs out of time on a busy PC
         Base = (lines, since) =>
         {
             var facts = DiagnosticReport.Build(snapshot ?? Snapshot(), ProfileJson(), lines,

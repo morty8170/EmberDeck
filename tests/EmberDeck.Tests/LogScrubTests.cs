@@ -2,6 +2,7 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+[Collection("AppPaths")] // reads its line back from the log every other test writes to: alone, so no write is lost or in the way
 public sealed class LogScrubTests
 {
     [Theory]
@@ -28,7 +29,7 @@ public sealed class LogScrubTests
     {
         var token = string.Concat(Enumerable.Repeat("0a1b", 10)); // built here, so secret scanners see no literal
         Log.Error("scrub-test", new InvalidOperationException(), @"D:\Data\someone\secret.txt token=" + token);
-        var line = File.ReadLines(AppPaths.FilePath("emberdeck.log")).Last(l => l.Contains("\"scrub-test\""));
+        var line = TestDataFolder.LogLines().Last(l => l.Contains("\"scrub-test\""));
         Assert.DoesNotContain("someone", line);
         Assert.DoesNotContain(token, line);
         Assert.StartsWith("<path> token=<token>", System.Text.Json.Nodes.JsonNode.Parse(line)!["detail"]!.GetValue<string>());
