@@ -26,6 +26,8 @@ let server: ChildProcess, socket: net.Socket | undefined, folder: string, script
 let tell: (line: string) => Promise<Record<string, unknown>>;
 const received = async () => (await tell("files")).files as { name: string; sha256: string | null }[];
 const MB = 1024 * 1024;
+/** Runs in the page: Safari on a home network's address, where a socket never opens and never fails. */
+const noSocket = () => { Object.assign(window, { hangs: true, WebSocket: class { close() { /* hangs for ever */ } send() { /* never open */ } } }); };
 
 test.beforeAll(async () => {
   if (!port) return;
@@ -127,6 +129,22 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     expect(await received()).toEqual(whole(["Film.mp4", "Film.mp4"]));
   });
 
+  for (const way of ["the socket", "HTTP alone"]) test(`a hundred small photos at once arrive without a stop (${way})`, async () => {
+    test.setTimeout(400_000);
+    if (process.env.EMBERDECK_SEND_NO_LIMIT) await tell("refill 100");
+    await open(way === "the socket" ? undefined : noSocket);
+    const many = Array.from({ length: 100 }, (_, i) => ({ name: `IMG_${1000 + i}.jpg`, mimeType: "image/jpeg", buffer: Buffer.alloc(5_000, i + 1) }));
+    const start = Date.now();
+    await page.setInputFiles("input", many);
+    await over(300_000);
+    const seconds = (Date.now() - start) / 1000, asked = await page.evaluate(() => window.bench.asked), slow = asked.filter((a) => a.ms > 1_000), lost = asked.filter((a) => a.outcome !== "answered");
+    console.log(`${name}, ${way}: 100 files of 5 KB in ${seconds.toFixed(1)} s, ${asked.length} commands, ${lost.length} without an answer, slow ones: ${slow.map((a) => `${asked.indexOf(a) + 1}. ${a.method} ${a.ms} ms ${a.outcome}`).join(", ") || "none"}`);
+    expect((await rows()).filter((row) => row.state !== "saved")).toEqual([]);
+    expect((await received()).map((file) => file.sha256)).toEqual(many.map((file) => createHash("sha256").update(file.buffer).digest("base64url")));
+    expect(lost).toEqual([]);
+    expect(seconds).toBeLessThan(30);
+  });
+
   test("the network goes in the middle: it waits, goes on where it was, and nothing is sent twice but the piece in between", async () => {
     await open();
     await pick("Film.mp4");
@@ -221,7 +239,7 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
 
   test("over HTTP alone, while Safari's socket hangs", async () => {
     test.setTimeout(120_000);
-    await open(() => { Object.assign(window, { hangs: true, WebSocket: class { close() { /* hangs for ever */ } send() { /* never open */ } } }); });
+    await open(noSocket);
     expect(await page.evaluate(() => window.bench.link.transport.kind)).toBe("http");
     await pick("IMG_0001.jpg", "Film.mp4");
     await sentBeyond(3 * MB);

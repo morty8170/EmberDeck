@@ -238,7 +238,13 @@ export function sendQueue(lane: FileLane, clock?: Partial<Clock>): SendQueue {
         if (asking) return;
         asking = true;
         // (Lost: the next change of the link tries again.)
-        while (left.length && lane.open() && (await lane.ask("files.cancel", { upload: left[0] })).outcome !== "lost") dropUpload(left.shift()!);
+        while (left.length && lane.open()) {
+          const { outcome } = await lane.ask("files.cancel", { upload: left[0] });
+          if (outcome === "lost") break;
+          // (Too many commands at once: the same again in a moment.)
+          if (outcome === "dropped") await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+          else dropUpload(left.shift()!);
+        }
         asking = false;
         if (!left.length) off();
       };
