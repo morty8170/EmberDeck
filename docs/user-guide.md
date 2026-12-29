@@ -375,7 +375,7 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 The library shows each widget before you add it, as it will look on your dashboard:
 
 - **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
-  "sound"; opened with the mouse or the keyboard, the field takes the cursor), behind the filter button the categories
+  "sound"; opened with the mouse or the keyboard, the field takes the cursor), below it the categories
   **All** (**Alle**),
   **Custom** (**Eigene**: your own templates first, then **Custom widget**), **Time & info**
   (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
@@ -385,7 +385,8 @@ The library shows each widget before you add it, as it will look on your dashboa
 - **See it live.** The small pictures in the list read no live data; some are drawings. On the right is the chosen
   widget itself: the real widget with your own data in the current theme, at the size it will get in your grid
   (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never enlarged, and you cannot tap into it. Only
-  this one widget runs; it stops when you choose another one or close the library.
+  this one widget runs; it stops when you choose another one or close the library. **Shortcuts** and **Custom widget** show an
+  example there; on your dashboard they start empty.
 - **Pick a size.** **Small** (**Klein**) is the smallest size the widget works at, **Medium** (**Mittel**) its usual
   size and **Large** (**Groß**) up to half again as large, as large as the page still has room for. When only a smaller
   size fits, **Fitting** (**Passend**) fills the free room. **Custom** (**Frei wählen**) sets the width and height
@@ -429,7 +430,8 @@ PC's dashboard, or for one device in the window **Phone & tablet**; a phone or t
   one of its parts has a long press of its own, that one runs instead; use one of the other ways then.
 - While you [customise the layout](#editing-the-layout), a pencil stands on the card.
 - The card's settings have **Edit widget**, too.
-- A new one from **Add widget** (**Widget hinzufügen**) opens at once with the ready-made widgets.
+- A new one from **Add widget** (**Widget hinzufügen**) starts empty and opens at once. **See ready-made ones** (**Fertige
+  ansehen**) leads to the templates. An empty widget on the dashboard opens with a tap.
 
 **How it works.** The dashboard steps back, your real widget stands at the right, the shelf at the left. On an upright
 screen, and for a very wide widget, the widget is above and the shelf below.
@@ -453,7 +455,8 @@ screen, and for a very wide widget, the widget is above and the shelf below.
 - On and off are shown in words (**On**, **Muted**), also on a button, inside a text and for who speaks in Discord. A
   widget from before 0.36 keeps its 1 and 0 until you switch on **In words** (**In Worten**) for that part.
 - Everything counts at once and is saved by itself. Undo goes back step by step, but never behind the moment you opened
-  the editor. An empty widget is not saved: the one from before stays.
+  the editor. If you empty a widget that had something in it when you opened it, the one from before stays. A new one may stay
+  empty.
 
 **Values and buttons:** sensors, network, media, sound, Discord, the running game, time, EmberDeck itself, drives,
 battery, power plan, sleep timer, Home Assistant and a value you calculate yourself; buttons and switches for EmberDeck,
@@ -586,7 +589,9 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 
 You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
 card, right-click it or press the menu key, then tap **Edit shortcuts** (**Shortcuts bearbeiten**). While you [customise the
-layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. **Settings → Shortcuts** lists your
+layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. A new card starts empty and opens at
+once: tap at the left what its first button should do. If you have buttons on other cards already, **View** (**Ansehen**) puts
+those first on the shelf. **Settings → Shortcuts** lists your
 cards of every view and of your devices. A shortcut **On no card** (**Auf keiner Karte**), for example one that only starts on a
 long press, is listed below them: tap it to change it. The card of a phone or tablet is edited in the window **Phone &
 tablet**; the device itself never edits.
@@ -712,9 +717,10 @@ of them together. Tap the key to try again, to choose another folder or to throw
 well. Without a capture card on the page EmberDeck shows a message with the way to another folder. If you quit EmberDeck in the
 meantime, it saves the picture to its own folder in your pictures if it can.
 
-**Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
-keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
-of a profile or an export. Own widgets, the long press of a card and the buttons of a shortcut card can take a screenshot too.
+**Settings → Capture** (**Einstellungen → Aufnahme**) holds the two folders (**Pictures › EmberDeck** for screenshots and
+**Videos › EmberDeck** for clips, unless you choose others), **Copy right away** (**Gleich kopieren**) and a keyboard shortcut
+for the screen you are working on, which also works in a game. All of it belongs to this PC and is never part of a profile or an
+export. Own widgets, the long press of a card and the buttons of a shortcut card can take a screenshot too.
 
 Protected videos stay black in a screenshot, and there are none over Remote Desktop. What a phone or tablet can do with the card:
 [direct controls](phone-and-tablet.md#direct-controls).

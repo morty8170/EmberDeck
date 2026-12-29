@@ -20,7 +20,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   den PC senden**); in the EmberDeck app for Android, **Share → To the PC** (**Teilen → An den PC**) works from any app, too.
   No cable, no cloud, no account. If the phone sleeps or the Wi-Fi drops, it goes on by itself; if the page was loaded anew,
   choose the files again, and what is on the PC already is left out. Everything goes into a folder
-  of its own (`Downloads\EmberDeck` unless you choose another one), marked as coming from outside, up to 4 GB for each file.
+  of its own (`Downloads\EmberDeck` unless you choose another one under **Settings → Phone & tablet → Folder for received
+  files**, **Einstellungen → Handy & Tablet → Ordner für Empfangenes**), marked as coming from outside, up to 4 GB for each file.
   EmberDeck never opens a file and never overwrites one. The card **From your phone** (**Vom Handy**) shows the newest photos,
   and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
   [Sending photos and files to the PC](docs/phone-and-tablet.md#sending-photos-and-files-to-the-pc).
@@ -42,7 +43,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   a window, Escape cancels. In a game it takes the whole screen instead, so the game stays in front.
 - **Take a screenshot or save a clip from a phone or tablet** with the right **PC controls** (**PC-Steuerung**), also from a
   device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder,
-  and clips are switched on at the PC only.
+  and clips are switched on at the PC only. Which keys a device shows you choose on the PC under **Phone & tablet** (**Handy &
+  Tablet**): tap the card, then **Set up** (**Einstellen**).
 - **Shortcuts can do almost everything EmberDeck can.** Start an installed app or a game, open a web page, a folder, a file or a
   Windows setting, bring a window to the front, press keys or type a text, take a screenshot, control music, volume,
   microphone and audio device, HDR, brightness, OLED protection, do not disturb and power plan, lock or shut down the PC,
@@ -62,11 +64,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Eight ready-made widgets to start from** when you build your own, a search that understands everyday words, and symbols
   for your buttons. States such as do not disturb can stand there in words instead of 1 and 0.
   [Your own widgets](docs/user-guide.md#your-own-widgets).
-- **Pair an iPhone or iPad with a photo of the code.** The page shows step by step how EmberDeck gets onto the Home Screen,
-  with the names of the buttons in your browser. In EmberDeck there, tap **Photograph the code** (**Code fotografieren**)
-  and take a picture of the QR code on the PC; typing the short code still works. The photo is read on the device and not
-  sent anywhere. Checked in Safari's engine on the PC, not yet on a real iPhone or iPad.
+- **Pair an iPhone or iPad with a photo of the QR code.** The page shows step by step how EmberDeck gets onto the Home Screen,
+  with the names of the buttons in your browser. In EmberDeck there, tap **Photograph the QR code** (**QR-Code
+  fotografieren**) and take a picture of the QR code on the PC; a frame there and a small picture on the device show what
+  belongs on it. Typing the short code still works. The photo is read on the device and not sent anywhere. Checked in Safari's
+  engine on the PC, not yet on a real iPhone or iPad.
   [On an iPhone or iPad](docs/phone-and-tablet.md#on-an-iphone-or-ipad).
+- **Favourites for the Steam friends of a phone or tablet** (optional): **Choose favourites** (**Favoriten wählen**) in the
+  settings of the card under **Phone & tablet** (**Handy & Tablet**).
 
 ### Changed
 
@@ -82,6 +87,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   to change it, drag to sort. Every change is saved at once, and undo goes back step by step. It works for the widgets of a
   phone or tablet in **Phone & tablet** (**Handy & Tablet**) too. This replaces the widget builder; your widgets and
   templates stay.
+- **A new Shortcuts card and a new custom widget start empty and show how to fill them.** The editor opens at once, with three
+  small pictures of how it goes. Left empty, the card on the dashboard keeps one large button, **Add a button** (**Knopf
+  hinzufügen**) or **Add a value** (**Wert hinzufügen**). Ready-made widgets and the buttons you already have are one tap away.
+  Cards you already have stay as they are.
+- **The categories of the widget library are always in sight,** no longer behind a button.
 - **Your own widgets look calmer on the PC, also those you already have.** Values stand in the middle of the card without
   boxes, numbers have the colour of the text, the unit stands below and a ring has its name under it. Colours you chose
   yourself stay.
@@ -113,6 +123,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   choosing another output leaves the one for calls alone. How many more apps there are stands in the title as **+N**, and the
   large mixer links to the Windows volume mixer.
 - **The sleep timer** also fades music on other outputs than the usual one, but never a call.
+- **The settings of a card on a phone or tablet** show only what has an effect there, and a line below names what only cards on
+  the PC have, such as the long press on a card. The menu on the device names the way to a card's settings on the PC.
+- **EmberDeck finds a free port for phones and tablets by itself.** If another program uses the usual one and no device is
+  paired yet, EmberDeck takes the next free one. With a paired device it keeps the port, says who uses it, goes on by itself once it is
+  free and offers **Use a free port** (**Freien Port nehmen**); all devices then have to be paired again.
+  [Troubleshooting](docs/phone-and-tablet.md#troubleshooting).
 - **A new right for phones and tablets: Send files to the PC** (**Dateien an den PC senden**). A device you paired before gets
   it only if it was allowed everything. If you restricted anything, all of it stays as it is, and you switch the new right on
   yourself. [Rights after updating](docs/phone-and-tablet.md#rights-after-updating-from-a-version-before-036).
@@ -137,12 +153,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   picture goes back to its screen if Windows moves it.
 - **Audio mixer:** on low cards a tap on a fader jumped to another volume; the level now goes with your finger. An app with
   several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
-  showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
-  music.
+  showed every app. EmberDeck listed itself, also a second copy of it, while its visualizer listened to the PC's sound, and the
+  sleep timer took that for music. The sleep timer and audio profiles leave the alarm of EmberDeck's own timer alone now.
 - **Headphones that connect while you drag the volume or tap mute, − or +** got what was meant for the speakers. They keep their
   own volume now, in the mixer, on the volume tile and on a phone or tablet, and a tap that mutes a microphone never opens
   another one that takes over at that moment.
 - **While you customise the layout,** the first tap on a card's button after a long press did nothing.
+- **With a mouse** you could not move rows that go on sideways, such as the sections of the settings on a small screen or game
+  covers. The wheel and dragging move them now, and the end fades where more follows.
+- **Low battery messages and the warning level of drives** never came for a card that stands only on a phone or tablet.
 - **Window switcher:** the program icons were blurred.
 - **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
   action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was

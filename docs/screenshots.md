@@ -151,8 +151,8 @@ its own, drawn in the same frame. Only a tablet has the audio island (not on a p
 | **Settings → Phone & tablet** | **Pair a device**, first step for an iPhone (demo QR code) |
 | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
 | **Over USB (Android)**, the USB assistant finished (demo state) | The setup's first question |
-| ![The sheet Send to the PC on a phone: two of four files have arrived, a video is on its way](media/phone-send.webp) | ![EmberDeck on an iPhone before pairing with the button Photograph the code](media/phone-pair-photo.webp) |
-| [Sending photos and files](phone-and-tablet.md#sending-photos-and-files-to-the-pc) to the PC | [Pairing an iPhone or iPad](phone-and-tablet.md#on-an-iphone-or-ipad) with a photo of the PC's code |
+| ![The sheet Send to the PC on a phone: two of four files have arrived, a video is on its way](media/phone-send.webp) | ![EmberDeck on an iPhone before pairing with the button Photograph the QR code](media/phone-pair-photo.webp) |
+| [Sending photos and files](phone-and-tablet.md#sending-photos-and-files-to-the-pc) to the PC | [Pairing an iPhone or iPad](phone-and-tablet.md#on-an-iphone-or-ipad) with a photo of the PC's QR code |
 
 ### On the road (optional)
 
