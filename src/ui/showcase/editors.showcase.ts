@@ -35,6 +35,8 @@ function look() {
     if (card(e) || !seen(e) || e.matches("[data-part].we-part, input[type=color], input[role=switch]")) continue;
     const r = e.getBoundingClientRect();
     if (r.height < 43.5 || r.width < 43.5) issues.push(`target ${Math.round(r.width)}x${Math.round(r.height)}: ${name(e)}`);
+    // The steps chosen so far go on to the newest: the first ones lie out of sight then, as in any list.
+    if (e.closest(".we-strip ol")) continue;
     if (r.right > innerWidth + 1 || r.left < -1 || (r.bottom > innerHeight + 1 && !e.closest(".we-list, .we-body, .we-areas"))) issues.push(`outside: ${name(e)}`);
   }
   for (const e of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, p, span, strong, small, b, output, button, summary")) {

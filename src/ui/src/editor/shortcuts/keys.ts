@@ -7,7 +7,6 @@ const rank = (key: string) => { const at = (modifiers as readonly string[]).inde
 /** Modifiers first, always in the same order, each key once. */
 export const inOrder = (keys: readonly string[]) => [...new Set(keys)].sort((a, b) => rank(a) - rank(b));
 export const isModifier = (key: string) => rank(key) < modifiers.length;
-export const maxKeys = 5;
 
 const held: Record<string, string> = { Control: "CTRL", Shift: "SHIFT", Alt: "ALT", AltGraph: "ALTGR", Meta: "WIN", OS: "WIN" };
 const named: Record<string, string> = { Enter: "ENTER", Escape: "ESC", Tab: "TAB", " ": "SPACE", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Insert: "INS", Delete: "DEL",
@@ -41,8 +40,7 @@ export const sayKeys = (keys: string) => keys.split("+").map(sayKey).join(" + ")
 /** Windows keeps these for itself: no program ever hears them, and none can send them. */
 export const keptByWindows = (keys: string) => ["CTRL+ALT+DEL", "WIN+L"].includes(inOrder(keys.toUpperCase().split("+").map((key) => (key === "DELETE" ? "DEL" : key))).join("+"));
 
-/** Keys to tap on the screen, as they lie on a keyboard of this language; on a narrow one from A to Z. */
+/** Keys to tap on the screen: letters from A to Z, so they are found whatever keyboard somebody knows. */
 export type KeyGroup = "letters" | "digits" | "function" | "more";
-const lines = { de: ["QWERTZUIOP", "ASDFGHJKL", "YXCVBNM"], en: ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"] };
-export const keyRows = (group: KeyGroup): string[][] => (group === "letters" ? lines[language()].map((line) => [...line]) : group === "digits" ? [[..."1234567890"]]
+export const keyRows = (group: KeyGroup): string[][] => (group === "letters" ? [[..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]] : group === "digits" ? [[..."1234567890"]]
   : group === "function" ? [["F1", "F2", "F3", "F4", "F5", "F6"], ["F7", "F8", "F9", "F10", "F11", "F12"]] : [["ENTER", "SPACE", "TAB", "ESC", "BACKSPACE"], ["DEL", "INS", "HOME", "END", "PRINTSCREEN"], ["LEFT", "UP", "DOWN", "RIGHT", "PGUP", "PGDN"]]);

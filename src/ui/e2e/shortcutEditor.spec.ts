@@ -229,3 +229,32 @@ test("a button of an own widget starts a program with its picture and does more 
   expect(errors).toEqual([]);
   await close();
 });
+
+test("in „Handy & Tablet“ a button of an own widget starts a program too, on that device's widget only", async () => {
+  const { page, errors, close } = await open(browser, 1540, 720, look);
+  await page.evaluate(() => (window as unknown as { __showcaseSetRemote(patch: unknown): void }).__showcaseSetRemote({ usage: "devices" }));
+  await expect(page.locator(".phone-studio [data-card]").first()).toBeVisible({ timeout: 30_000 });
+  const on = page.locator('.phone-studio [data-card][aria-label*="Mein PC"]').first();
+  for (let i = 0; i < 6 && !(await on.count()); i++) { await page.locator(".phone-studio [data-drop-page]").nth(i).click(); await page.waitForTimeout(700); }
+  await on.dblclick();
+  await page.locator('.card-settings button:has-text("Widget bearbeiten")').click();
+  await expect(layer(page)).toBeVisible();
+  await expect(page.locator(".we-card .still[data-ready]")).toHaveCount(1, { timeout: 20_000 });
+  await areaOf(page, "Knöpfe").click();
+  await tile(page, "more:apps").click();
+  await page.locator('[data-tile^="deed:program:"]').first().click();
+  const there = async () => { const p = await profile(page), custom = (p.deviceLayouts ?? []).flatMap((l) => l.pages ?? []).flatMap((one) => one.widgets).find((w) => w.kind === "custom")?.config.custom, action = custom?.blocks.at(-1)?.action; return action?.kind === "shortcut" ? p.shortcuts.find(({ id }) => id === action.id) : undefined; };
+  await expect.poll(there, { timeout: 8000 }).toMatchObject({ own: true, type: "app", label: "Browser" });
+  const p = await profile(page);
+  expect(p.layouts.standard[0]!.widgets.find((w) => w.id === "demo-custom")!.config.custom!.blocks, "the PC's own card stays").toHaveLength(5);
+  expect(p.shortcuts.filter(({ own }) => own), "one shortcut, not one per copy").toHaveLength(1);
+  // The device draws the program's picture, too.
+  await expect.poll(() => page.evaluate(() => !!document.querySelector(".we-card .still-paper")?.shadowRoot?.querySelector("img.cwd-sign")), { timeout: 10_000 }).toBe(true);
+  // One step back takes both along.
+  await page.locator('.we-head button[aria-label="Rückgängig"]').click();
+  await expect.poll(async () => (await profile(page)).shortcuts.filter(({ own }) => own).length, { timeout: 8000 }).toBe(0);
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await close();
+});

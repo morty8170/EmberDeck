@@ -11,18 +11,22 @@ import type { Known } from "./steps";
 export type ReadState = "waiting" | "ready" | "failed";
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Read anew once for every editor that opens: a program installed since is there without a restart. */
 export function useKnown(needed = true): { known: Known; can: Can; state: ReadState; read: (renew?: boolean) => void } {
   const { run } = useDeckActions(), { settings } = useProfile(), snapshot = useSnapshotOf("audio", "monitors", "haStatus", "discord", "claude", "codex"), ha = useHaCatalog(), there = useRef(true);
   const [programs, setPrograms] = useState<{ list: readonly InstalledProgram[]; state: ReadState }>({ list: [], state: "waiting" });
   const [games, setGames] = useState<readonly InstalledGame[]>([]), [powerPlan, setPlans] = useState<PowerPlanState | undefined>(), [spotify, setSpotify] = useState(false);
-  const read = useCallback((renew = false) => {
-    if (renew) setPrograms((old) => ({ ...old, state: "waiting" }));
-    void run("programs.list", renew ? { renew } : {}, { quiet: true }).then((answer) => {
+  const fresh = useRef(false);
+  const read = useCallback((again = false) => {
+    if (again) setPrograms((old) => ({ ...old, state: "waiting" }));
+    const ask = (renew: boolean) => run("programs.list", renew ? { renew } : {}, { quiet: true }).then((answer) => {
       if (!there.current) return;
       const list = answer?.programs;
       // What was read before stays, also when it cannot be read again.
       setPrograms((old) => (Array.isArray(list) ? (old.state === "ready" && same(old.list, list) ? old : { list, state: "ready" }) : old.list.length ? { ...old, state: "ready" } : { list: [], state: "failed" }));
     });
+    // First what EmberDeck knows already, then what is there now; the list only changes where something did.
+    void ask(again).then(() => { if (again || fresh.current || !there.current) return; fresh.current = true; void ask(true); });
   }, [run]);
   useEffect(() => {
     there.current = true;

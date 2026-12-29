@@ -16,6 +16,7 @@ export const enShortcutEditor: Record<string, string> = {
   "Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.": "All pauses together may last 60 seconds at most.",
   "Ausprobieren": "Try it out",
   "Apps, Tasten und mehr": "Apps, keys and more",
+  "Eine Karte zeigt höchstens {n} Knöpfe. Die übrigen stehen in den Einstellungen unter „Shortcuts“.": "A card shows {n} buttons at most. The others are in the settings under “Shortcuts”.",
   "Bei jedem Tippen": "With every tap",
   "Besprechung": "Meeting",
   "Bleibt der letzte Schritt": "Stays the last step",

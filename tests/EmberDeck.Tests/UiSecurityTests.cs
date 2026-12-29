@@ -95,6 +95,15 @@ public sealed class UiSecurityTests
     [InlineData(@"Windows\explorer.exe")]
     public void IconsAreNotReadFromNetworkOrDevicePaths(string path) => Assert.Null(LauncherService.IconFromFile(path));
 
+    /// <summary>The paths above do not exist, so nothing would come back without the check either: this one does.</summary>
+    [Fact]
+    public void AnIconThatIsThereIsNotReadThroughADevicePath()
+    {
+        var program = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        Assert.NotNull(LauncherService.IconFromFile(program));
+        foreach (var way in new[] { @"\\?\", @"\\.\" }) { Assert.True(File.Exists(way + program)); Assert.Null(LauncherService.IconFromFile(way + program)); }
+    }
+
     [Fact]
     public void FpsServiceAnswersOnlyAboutTheClientsSession()
     {

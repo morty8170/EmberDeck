@@ -887,21 +887,23 @@ public sealed class RemoteCommandsLaunchTests
         const string picture = "data:image/png;base64,iVBORw0KGgo=";
         profile["shortcuts"] = JsonNode.Parse($$"""
         [ { "id": "own-1", "label": "Programm", "type": "app", "target": "D:\\Daten\\secret.exe", "own": true, "icon": "{{picture}}" },
-          { "id": "own-2", "label": "Seite", "type": "url", "target": "https://example.com/", "own": true } ]
+          { "id": "own-2", "label": "Seite", "type": "url", "target": "https://example.com/", "own": true },
+          { "id": "own-3", "label": "Spiel", "type": "game", "target": "secret:1", "own": true, "sign": "game", "icon": "{{picture}}" } ]
         """);
         profile["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"] = JsonNode.Parse("""
         { "layout": "row", "blocks": [
           { "id": "b1", "type": "button", "label": "Start", "sign": "app", "action": { "kind": "shortcut", "id": "own-1" } },
           { "id": "b2", "type": "button", "label": "Stern", "sign": "star", "action": { "kind": "shortcut", "id": "own-1" } },
           { "id": "b3", "type": "button", "label": "Seite", "sign": "app", "action": { "kind": "shortcut", "id": "own-2" } },
-          { "id": "b4", "type": "button", "label": "Fehlt", "sign": "app", "action": { "kind": "shortcut", "id": "gone" } } ] }
+          { "id": "b4", "type": "button", "label": "Fehlt", "sign": "app", "action": { "kind": "shortcut", "id": "gone" } },
+          { "id": "b5", "type": "button", "label": "Spiel", "sign": "game", "action": { "kind": "shortcut", "id": "own-3" } } ] }
         """);
         var sent = RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null);
         var blocks = sent["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!["blocks"]!.AsArray();
-        Assert.Equal([picture, null, null, null], blocks.Select(b => (string?)b!["image"]));
+        Assert.Equal([picture, null, null, null, picture], blocks.Select(b => (string?)b!["image"]));
         Assert.All(blocks, b => Assert.Equal("""{"kind":"shortcut"}""", b!["action"]!.ToJsonString(Json)));
         Assert.Empty(sent["shortcuts"]!.AsArray());
-        foreach (var never in new[] { "secret", "example.com", "own-1", "own-2" }) Assert.DoesNotContain(never, sent.ToJsonString(Json));
+        foreach (var never in new[] { "secret", "example.com", "own-1", "own-2", "own-3" }) Assert.DoesNotContain(never, sent.ToJsonString(Json));
     }
 
     /* ---------------- the Discord buttons ("discord.action") ---------------- */

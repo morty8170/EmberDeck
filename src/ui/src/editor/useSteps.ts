@@ -50,5 +50,5 @@ export function useSteps({ undo: back, redo: forth, steps: own }: { undo: () => 
     if (waiting.current) waiting.current.back = true; else stepBack();
   };
   const redo = () => { keepFocus(); setNotice(null); if (steps.forth) { forth(); say(t("Wiederholt")); } };
-  return { change, undo, redo, canUndo: steps.back > 0, canRedo: steps.forth > 0, changed, said, say, notice, setNotice, /** A change is on its way. */ busy: () => !!waiting.current };
+  return { change, undo, redo, canUndo: steps.back > 0, canRedo: steps.forth > 0, changed, said, say, notice, setNotice };
 }

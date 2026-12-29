@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { AppWindow, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import type { StepFields } from "../actions/stepCheck";
 import { HistoryContext, useDeckActions, useHistory, useProfile } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import { t } from "../i18n";
 import { newId } from "../ids";
 import { openSettingsTab } from "../IntegrationGuide";
@@ -25,11 +26,12 @@ import { Shelf, type ShelfBoard, type ShelfThing } from "./Shelf";
 import { ButtonDetail } from "./shortcuts/ButtonDetail";
 import { CardDetail } from "./shortcuts/CardDetail";
 import { appsBoard, deedBoards, deedsOf, findDeeds, type Deed, type DeedArea } from "./shortcuts/deeds";
-import { pictureId, pictureOf, ProgramPicture } from "./shortcuts/ProgramPicture";
+import { ProgramPicture } from "./shortcuts/ProgramPicture";
 import { addProgram, addShortcut, changeShortcut, copyShortcut, forProgram, hasRoom, moveShortcut, placesOf, removeProgram, removeShortcut, showShortcut, type Draft } from "./shortcuts/shortcutDoc";
-import { AskFor, asksHere, Chain, deedAreas, madeOf, Programs } from "./shortcuts/shelfParts";
-import { buttonOf, dressed, onlyLast, pause, say, signOf, stepsOf, withStep, withSteps } from "./shortcuts/steps";
+import { AskFor, asksHere, asksWindows, Chain, chosenPath, deedAreas, Programs } from "./shortcuts/shelfParts";
+import { buttonOf, dressed, main, onlyLast, pause, say, signOf, stepsOf, withStep, withSteps } from "./shortcuts/steps";
 import { useKnown, type ReadState } from "./shortcuts/useKnown";
+import { usePaint } from "./shortcuts/usePaint";
 import { findThings } from "./custom/things";
 import { signNameOf } from "./signs";
 import { useSteps } from "./useSteps";
@@ -63,9 +65,18 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   const programs = !port.late && !widget.config.programsOff ? widget.config.programs ?? [] : [], [pageOf, setPage] = useState<string>(), program = programs.find(({ exe }) => exe === pageOf);
   const shownConfig = program ? { shortcutIds: program.shortcuts } : widget.config, all = cardShortcuts(profile.shortcuts, shownConfig), latest = useRef({ profile, all, known });
   useLayoutEffect(() => { latest.current = { profile, all, known }; });
-  const page = program?.exe, change = (make: (draft: Draft) => void, then?: () => void) => steps.change(() => port.write((draft) => make(forProgram(draft, page))), then);
-  /** The card itself, whichever page is open. */
-  const changeCard = (make: (draft: Draft) => void, then?: () => void) => steps.change(() => port.write(make), then);
+  /** The card itself, whichever page is open. A card that showed everything can hold more than one with a choice of its own: the rest is not
+   * gone, and that is said. */
+  const whole = (make: (draft: Draft) => void, then?: () => void) => {
+    const counts = [0, 0], count = ({ profile: p, config }: Draft) => cardShortcuts(p.shortcuts, config).length;
+    steps.change(() => port.write((draft) => { counts[0] = count(draft); make(draft); counts[1] = count(draft); }), () => {
+      then?.();
+      if (counts[0]! > maxOnCard && counts[1] === maxOnCard) setNotice({ text: t("Eine Karte zeigt höchstens {n} Knöpfe. Die übrigen stehen in den Einstellungen unter „Shortcuts“.", { n: maxOnCard }), undo: true });
+    });
+  };
+  const page = program?.exe, change = (make: (draft: Draft) => void, then?: () => void) => {
+    whole((draft) => make(forProgram(draft, page)), then);
+  };
   const closed = useRef(false);
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
 
@@ -86,12 +97,11 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   useLayoutEffect(() => { shapes.current = new Map(things.map((thing) => [thing.id, thing])); });
   const room = hasRoom({ profile, config: shownConfig }), fullText = () => (profile.shortcuts.length >= maxShortcuts ? t("Mehr als {n} Knöpfe insgesamt gehen nicht. Lösche erst einen.", { n: maxShortcuts }) : t("Mehr als {n} Knöpfe passen nicht auf eine Karte. Entferne erst einen.", { n: maxOnCard }));
 
-  /** The Windows icon of a program or game. */
-  const pictureFor = async (step: StepFields): Promise<string | undefined> => { const id = pictureId(step, latest.current.known.programs); return id === undefined ? undefined : pictureOf(run, id); };
-  /** Pictures the person chose here stay whatever the button does later. */
-  const chosen = useRef(new Set<string>());
-  const setSteps = (id: string, make: (steps: StepFields[]) => StepFields[], picture?: string, then?: () => void) =>
-    change((draft) => changeShortcut(draft.profile, draft.profile, id, (one) => { const was = stepsOf(one); return dressed(withSteps(one, make(was)), was, latest.current.known, { picture, ownPicture: chosen.current.has(id) }); }), then);
+  const paint = usePaint(known);
+  const setSteps = (id: string, make: (steps: StepFields[]) => StepFields[], then?: () => void) => {
+    let now: StepFields | undefined;
+    change((draft) => changeShortcut(draft.profile, draft.profile, id, (one) => { const was = stepsOf(one), next = make(was); now = main(next); return dressed(withSteps(one, next), was, latest.current.known); }), () => { if (now) paint(id, now); then?.(); });
+  };
   const place = (id: string) => ({ n: latest.current.all.findIndex((one) => one.id === id) + 1, all: latest.current.all.length });
   const put = (made: Shortcut, index?: number, then?: () => void) => {
     const text = t("„{name}“ hinzugefügt", { name: made.label });
@@ -105,19 +115,21 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
     if (deed.shortcut) { change((draft) => showShortcut(draft, deed.shortcut!, index), () => { setGlow(deed.shortcut!); tell(t("„{name}“ hinzugefügt", { name: deed.name })); }); return; }
     if (asksHere(deed.asks) && input === undefined) { setQuery(""); setAsking({ deed, index }); return; }
     if (deed.steps) { put({ ...withSteps({ id: newId(), label: deed.name, type: "app", target: "" }, deed.steps()), sign: signNameOf(deed.icon) }, index); return; }
-    const own = target, at = wanted?.step, made = await madeOf(run, deed, latest.current.known.programs, input);
-    if (!made || closed.current) return;
-    if (own && swaps) { setSteps(own.id, (list) => list.map((one, i) => (i === at ? made.step : one)), made.picture, () => { tell(deed.name); backTo(own.id, at!); }); return; }
-    if (own) { more(own, made.step, made.picture); return; }
-    const button = buttonOf(newId(), made.step, latest.current.known, made.picture);
-    put(button, index, collects ? () => setLeft({ view: "shelf", wanted: { id: button.id } }) : undefined);
+    let answer = input;
+    if (asksWindows(deed.asks)) { const path = await chosenPath(run, deed.asks!); if (path === null || closed.current) return; answer = path; }
+    // From here on nothing waits: the next tap finds what this one did.
+    const step = deed.make(answer), own = target, at = wanted?.step;
+    if (own && swaps) { setSteps(own.id, (list) => list.map((one, i) => (i === at ? step : one)), () => { tell(deed.name); backTo(own.id, at!); }); return; }
+    if (own) { more(own.id, step); return; }
+    const button = buttonOf(newId(), step, latest.current.known);
+    put(button, index, () => { paint(button.id, step); if (collects) setLeft({ view: "shelf", wanted: { id: button.id } }); });
   };
   /** One more step for a button. */
-  const more = (own: Shortcut, step: StepFields, picture?: string) => {
-    const next = withStep(stepsOf(own), step, known);
+  const more = (id: string, step: StepFields) => {
+    const own = latest.current.all.find((one) => one.id === id), next = own ? withStep(stepsOf(own), step, known) : [step];
     if (typeof next === "string") { setNotice({ text: next }); return; }
     // The other steps as they are by then; this one takes its place among them.
-    setSteps(own.id, (list) => { const now = withStep(list, step, known); return typeof now === "string" ? list : now; }, picture, () => { setGlow(own.id); tell(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: say(step, known).name })); });
+    setSteps(id, (list) => { const now = withStep(list, step, known); return typeof now === "string" ? list : now; }, () => { setGlow(id); tell(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: say(step, known).name })); });
   };
   /** From the shelf back to the button something was chosen for, where that stands. */
   const backTo = (id: string, step?: number) => { setAsking(null); setQuery(""); setLeft({ view: "button", id, step }); focusOn(step === undefined ? ".we-next" : `[data-swap="step-${step}"]`); };
@@ -204,28 +216,28 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   if (!query && !asking && now === "pc" && (!can.home || !can.discord) && boards.length) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!can.home && !can.discord ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : can.home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
     <button type="button" className="we-link" onClick={() => openSettingsTab("integrations")}>{t("Einrichten")}</button></p> };
   const answer = (input: string) => { const { deed, index } = asking!; setAsking(null); void take(deed.id, index, input); }, noAnswer = () => setAsking(null);
-  const others = open ? (({ cards, programs, actions }) => cards + programs + actions - 1)(placesOf(profile, open.id)) : 0, chainOf = collects ? target && stepsOf(target) : undefined, shelfPlace = useRef({ key: "", top: 0 }), programPlace = useRef({ key: "", top: 0 });
+  const others = open ? (({ cards, programs, actions }) => cards + programs + actions - 1)(placesOf(profile, open.id, allPages(profile))) : 0, chainOf = collects ? target && stepsOf(target) : undefined, shelfPlace = useRef({ key: "", top: 0 }), programPlace = useRef({ key: "", top: 0 });
   const groups = useMemo(() => [...new Set(profile.shortcuts.flatMap(({ group }) => group || []))].sort(), [profile.shortcuts]);
 
   return <EditorShell kind="shortcuts" icon={LayoutGrid} title={t("Shortcuts")} card={face} changed={steps.changed} saves={steps.changed} canUndo={steps.canUndo} canRedo={steps.canRedo} onUndo={steps.undo} onRedo={steps.redo} onDone={done} onEscape={onEscape} said={steps.said}
     settings={{ label: t("Ganze Karte einstellen"), open: left.view === "card" || left.view === "programs", onToggle: () => { if (left.view === "card" || left.view === "programs") shelf(); else setLeft({ view: "card" }); } }}
     left={(places, head) => <>
       {left.view === "card" ? <CardDetail config={widget.config} groups={groups} count={cardShortcuts(profile.shortcuts, widget.config).length} programs={known.programs} onBack={() => shelf()} onAdd={() => { read(); setQuery(""); setLeft({ view: "programs" }); }} onOpen={(exe) => { setPage(exe); shelf(); }}
-        onShows={(shows) => changeCard(({ profile: p, config }) => { if ("own" in shows) config.shortcutIds = cardShortcuts(p.shortcuts, config).map(({ id }) => id); else { delete config.shortcutIds; if (shows.group) config.shortcutGroup = shows.group; else delete config.shortcutGroup; } })}
-        onPrograms={port.late ? undefined : (on) => changeCard(({ config }) => { if (on) { config.programs ??= []; delete config.programsOff; } else if (config.programs?.length) config.programsOff = true; else delete config.programs; })}
-        onRemove={(exe) => { const name = programs.find((one) => one.exe === exe)?.name ?? ""; changeCard((draft) => removeProgram(draft, exe), () => { const text = t("„{name}“ entfernt.", { name }); setNotice({ text, undo: true }); tell(text); }); }} />
+        onShows={(shows) => whole(({ profile: p, config }) => { if ("own" in shows) config.shortcutIds = cardShortcuts(p.shortcuts, config).slice(0, maxOnCard).map(({ id }) => id); else { delete config.shortcutIds; if (shows.group) config.shortcutGroup = shows.group; else delete config.shortcutGroup; } })}
+        onPrograms={port.late ? undefined : (on) => whole(({ config }) => { if (on) { config.programs ??= []; delete config.programsOff; } else if (config.programs?.length) config.programsOff = true; else delete config.programs; })}
+        onRemove={(exe) => { const name = programs.find((one) => one.exe === exe)?.name ?? ""; whole((draft) => removeProgram(draft, exe), () => { const text = t("„{name}“ entfernt.", { name }); setNotice({ text, undo: true }); tell(text); }); }} />
       : left.view === "programs" ? <ProgramShelf places={places} head={head} known={known} taken={programs.map(({ exe }) => exe)} place={programPlace} query={query} onQuery={setQuery} state={state} onAgain={() => read(true)} onBack={() => setLeft({ view: "card" })}
-        onTake={(one) => { const begin = begins.map((keys) => ({ ...buttonOf(newId(), { type: "hotkey", target: keys }, known), own: true as const })); changeCard((draft) => addProgram(draft, one, begin), () => { setPage(one.exe); shelf(); tell(t("„{name}“ hinzugefügt", { name: one.name })); }); }} />
+        onTake={(one) => { const begin = begins.map((keys) => ({ ...buttonOf(newId(), { type: "hotkey", target: keys }, known), own: true as const })); whole((draft) => addProgram(draft, one, begin), () => { setPage(one.exe); shelf(); tell(t("„{name}“ hinzugefügt", { name: one.name })); }); }} />
       : open ? <ButtonDetail key={`${open.id} ${left.view === "button" ? left.step ?? "" : ""}`} shortcut={open} known={known} others={others} at={all.indexOf(open)} count={all.length} full={!room} groups={groups} step={left.view === "button" ? left.step : undefined}
-        change={(make) => change((draft) => changeShortcut(draft.profile, draft.profile, open.id, make))} onSteps={(make, then) => setSteps(open.id, make, undefined, then)}
-        onPicture={() => void run("icon.pick", {}).then((icon) => { if (typeof icon !== "string" || !icon || closed.current) return; chosen.current.add(open.id); change((draft) => changeShortcut(draft.profile, draft.profile, open.id, (one) => ({ ...one, icon }))); })}
-        onUsual={() => void pictureFor(stepsOf(open)[0]!).then((picture) => { if (closed.current) return; chosen.current.delete(open.id); change((draft) => changeShortcut(draft.profile, draft.profile, open.id, ({ icon: _old, ...one }) => ({ ...one, sign: signOf(stepsOf(one)[0]!, known), ...(picture ? { icon: picture } : {}) }))); })}
+        change={(make) => change((draft) => changeShortcut(draft.profile, draft.profile, open.id, make))} onSteps={(make, then) => setSteps(open.id, make, then)}
+        onPicture={() => void run("icon.pick", {}).then((icon) => { if (typeof icon !== "string" || !icon || closed.current) return; /* Without the name of a symbol beside it: the person's own (steps.ts, ownPicture). */ change((draft) => changeShortcut(draft.profile, draft.profile, open.id, ({ sign: _sign, ...one }) => ({ ...one, icon }))); })}
+        onUsual={() => { const step = main(stepsOf(open)); change((draft) => changeShortcut(draft.profile, draft.profile, open.id, ({ icon: _old, ...one }) => ({ ...one, sign: signOf(step, known) })), () => paint(open.id, step, true)); }}
         onSwap={(step) => { shelf({ id: open.id, step }); focusOn(".we-search input"); }} onNext={() => { shelf({ id: open.id }); setArea("pc"); focusOn(".we-search input"); }} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, all.indexOf(open) + by)}
         onCopy={() => { const id = newId(); change((draft) => copyShortcut(draft, open.id, id), () => { setGlow(id); setLeft({ view: "button", id }); tell(t("Kopiert")); }); }} />
         : <Shelf places={places} head={head} areas={offered} area={now} place={shelfPlace} onArea={(next) => { setArea(next as DeedArea); setAsking(null); }} query={query} onQuery={setQuery} full={!wanted && !room} lineOf={(thing) => thing.line} onTake={(id) => void take(id)} onLift={liftThing} focusSearch={byKeyboard()}
           boards={boards} placeholder={t("Was soll der Knopf tun?")} before={asking ? <AskFor ask={asking.deed.asks} onAnswer={answer} onBack={noAnswer} /> : (now === "apps" && <Programs state={state} onAgain={() => read(true)} />)}
           instead={wanted && { title: swaps ? t("Stattdessen") : target ? t("Danach für „{name}“", { name: target.label }) : t("Mehreres nacheinander"), onBack: () => { if (target) backTo(target.id, wanted.step); else shelf(); } }}
-          strip={collects && <Chain steps={chainOf ?? []} names={(chainOf ?? []).map((step) => say(step, known).name)} onOpen={(step) => backTo(target!.id, step)} onPause={target && !onlyLast(stepsOf(target).at(-1)!) ? () => more(target, pause()) : undefined} onDone={target ? () => backTo(target.id) : undefined} />}
+          strip={collects && <Chain steps={chainOf ?? []} names={(chainOf ?? []).map((step) => say(step, known).name)} onOpen={(step) => backTo(target!.id, step)} onPause={target && !onlyLast(stepsOf(target).at(-1)!) ? () => more(target.id, pause()) : undefined} onDone={target ? () => backTo(target.id) : undefined} />}
           nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts"><button type="button" className="we-quiet" onClick={() => { setQuery(""); setArea("apps"); }}>{t("Alle Apps zeigen")}</button><button type="button" className="we-quiet" onClick={() => void take("pick:url")}>{t("Webseite öffnen")}</button></div></>} />}
       {held?.part && <div className="we-bin" data-over={held.bin || undefined}><Trash2 size={22} aria-hidden="true" />{t("Hier loslassen zum Entfernen")}</div>}
     </>}

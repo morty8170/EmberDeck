@@ -11,7 +11,7 @@ import { setLanguage } from "../i18n";
 import { withShortcutsCard } from "../layoutTarget";
 import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
+import { allByRole, blur, cleanup, click, focus, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import type { Shortcut, Snapshot } from "../types";
 import type { Kept } from "./ownSteps";
@@ -152,6 +152,20 @@ describe("what a button does", () => {
     await take("Editor");
     expect(stepNames()).toEqual(["Mikro stumm", "Editor", "Pause"]);
   });
+  it("two quick taps are two steps, also while the PC still draws their icons", async () => {
+    await open();
+    await click(part("Mikro stumm"));
+    await press("Danach noch etwas tun");
+    await take("Apps");
+    forgetPictures();
+    const waiting: (() => void)[] = [];
+    answers["programs.icon"] = () => new Promise((done) => { waiting.push(() => done(png)); });
+    await click(tile("Browser"));
+    await click(tile("Editor"));
+    expect(entryOf(block("mute"))!.steps!.map((step) => step.target)).toEqual(["default", "C:\\Apps\\browser.exe", "C:\\Apps\\editor.exe"]);
+    for (const done of waiting) { await act(async () => { done(); }); await settle(); }
+    expect(entryOf(block("mute"))).toMatchObject({ icon: png, steps: [{ type: "mic" }, { type: "app" }, { type: "app" }] });
+  });
   it("its value is changed in place, name and symbol that came by themselves follow what it does", async () => {
     await open([time, loudBlock], [loud()]);
     await click(part("Lautstärke"));
@@ -210,6 +224,29 @@ describe("what a button does", () => {
     await take("HDR");
     expect(entryOf(block("mute"))!.steps).toEqual([{ type: "url", target: "https://example.com/", confirm: true, imported: true }, { type: "hdr", target: "all", value: "toggle" }]);
   });
+  it("something else in its place is the person's own again", async () => {
+    await open([time, { ...loudBlock, label: "Seite", sign: "globe" }], [loud({ label: "Seite", type: "url", target: "https://example.com/fremd", value: undefined, sign: "globe", confirm: true, imported: true })]);
+    await click(part("Seite"));
+    const address = document.querySelector<HTMLInputElement>('.we-body input[inputmode="url"]')!;
+    await focus(address);
+    await type(address, "https://example.com/mein");
+    await blur(address);
+    expect(entryOf(block("vol"))).toMatchObject({ target: "https://example.com/mein" });
+    expect(JSON.stringify(entryOf(block("vol")))).not.toMatch(/imported|confirm/);
+  });
+  it("more shortcuts than a profile holds are not made, and it says why", async () => {
+    const full = Array.from({ length: 250 }, (_, i): Shortcut => ({ id: `s${i}`, label: `Seite ${i}`, type: "url", target: "https://example.com/" })), text = "Mehr als 250 Knöpfe insgesamt gehen nicht. Lösche erst einen.", said = () => document.querySelector(".we-notice span")?.textContent;
+    await open([time, mute], full);
+    await area("Knöpfe");
+    await take("Apps");
+    await take("Browser");
+    expect([blocks().length, list().length, said()]).toEqual([2, 250, text]);
+    await click(part("Mikro stumm"));
+    await press("Danach noch etwas tun");
+    await take("PC");
+    await take("HDR");
+    expect([block("mute").action, list().length, said()]).toEqual([mute.action, 250, text]);
+  });
   it("a shortcut of one of the person's cards is not changed here", async () => {
     const shared = loud({ id: "s", label: "Leise", own: undefined }), before = structuredClone(shared);
     delete (shared as Partial<Shortcut>).own;
@@ -253,6 +290,59 @@ describe("copies", () => {
     await press("Wie laut erhöhen");
     expect(block("vol").action).not.toEqual(loudBlock.action);
     expect(entryOf(block("vol"))!.value).toBe(35);
+  });
+});
+
+describe("as a file", () => {
+  const app = { id: "x1", label: "Mein Werkzeug", type: "app", target: "D:\\Demo\\geheim.exe", arguments: "--konto privat", own: true, sign: "app", group: "Privat" } as Shortcut, keys: Block = { ...loudBlock, id: "two", label: "Zwei", action: { kind: "shortcut", id: "x1" }, longAction: { kind: "shortcut", id: "loud" } };
+  const save = async () => { await press("Ganzes Widget einstellen"); await press("Als Datei sichern"); await settle(); await press("Ganzes Widget einstellen"); return runs("json.export").at(-1) as { data: { name: string; custom: CustomWidget; shortcuts: Shortcut[] } }; };
+  it("takes along what its buttons do, and leaves behind what belongs to this PC, and says so", async () => {
+    answers["json.export"] = true;
+    await open([time, keys], [loud(), app, loud({ id: "other" })]);
+    const { data } = await save();
+    expect(data.shortcuts.map(({ id }) => id)).toEqual(["loud", "x1"]);
+    expect(data.shortcuts[0]).toEqual({ id: "loud", label: "Lautstärke", type: "volume", target: "output", value: 30, sign: "volume" });
+    expect(data.shortcuts[1]).toEqual({ id: "x1", label: "Mein Werkzeug", type: "app", target: "", sign: "app" });
+    expect(JSON.stringify(data)).not.toMatch(/geheim|privat/i);
+    expect(document.querySelector(".we-notice span")?.textContent).toBe("Gesichert. Programme, Ordner und Adressen deiner Knöpfe fehlen in der Datei: Sie gehören zu deinem PC.");
+  });
+  /** "Laden" counts only after a moment: a double tap is no yes. */
+  const confirm = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 650)); }); await press("Laden"); await settle(); };
+  const loadFile = async (data: unknown) => { answers["json.import"] = { file: 3, data }; await area("Vorlagen"); await press("Aus Datei laden"); await settle(); };
+  const foreign = { name: "Fremd", custom: { layout: "row", blocks: [{ id: "a", type: "button", label: "Los", sign: "app", action: { kind: "shortcut", id: "loud" } }] }, shortcuts: [{ id: "loud", label: "Los", type: "app", target: "C:\\Demo\\fremd.exe", arguments: "--alles", steps: undefined }] };
+  it("of somebody else shows everything a button does, asks once before its first start, and takes no shortcut's place", async () => {
+    await open([time, loudBlock], [loud()]);
+    await loadFile(foreign);
+    const shown = document.querySelector(".import-preview")!.textContent!;
+    expect(shown).toContain("C:\\Demo\\fremd.exe --alles");
+    expect(shown).toContain("fragt beim ersten Mal");
+    await confirm();
+    await settle();
+    const [button] = blocks(), entry = entryOf(button!)!;
+    expect(entry).toMatchObject({ own: true, label: "Los", type: "app", target: "C:\\Demo\\fremd.exe", confirm: true, imported: true });
+    expect(entry.id).not.toBe("loud");
+    expect(fakeDeck.actions.fileDone).toHaveBeenCalledWith(3);
+    // The one that was here went with the widget it belonged to, and one step back brings both.
+    expect(list().map(({ id }) => id)).toEqual([entry.id]);
+    await press("Rückgängig");
+    expect([list(), block("vol").action]).toEqual([[loud()], loudBlock.action]);
+  });
+  it("goes out and comes in again: the same buttons do the same", async () => {
+    answers["json.export"] = true;
+    await open([time, { ...keys, action: loudBlock.action, longAction: undefined }], [loud()]);
+    const { data } = await save();
+    await loadFile(JSON.parse(JSON.stringify(data)));
+    await confirm();
+    await settle();
+    expect(entryOf(block(last().id))).toEqual({ ...loud(), id: expect.any(String) });
+  });
+  it("with shortcuts that are none, or that hide something, is refused as a whole", async () => {
+    for (const shortcuts of [[{ id: "loud", label: "Los", type: "app" }], [{ id: "loud" }], "alles", [foreign.shortcuts[0], foreign.shortcuts[0]], [{ ...foreign.shortcuts[0], arguments: "a\u202eb" }], [{ id: "loud", label: "Los", type: "url", target: "https://name:wort@example.com/" }]]) {
+      await open([time, loudBlock], [loud()]);
+      await loadFile({ ...foreign, shortcuts });
+      expect([document.querySelector(".import-preview"), !!document.querySelector(".we-notice"), list()], JSON.stringify(shortcuts)).toEqual([null, true, [loud()]]);
+      cleanup();
+    }
   });
 });
 

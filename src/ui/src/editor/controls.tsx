@@ -9,8 +9,9 @@ import { useFlushOnExit } from "../exitFlush";
 import { locale, t } from "../i18n";
 import { useRadioGroup } from "../radioGroup";
 
-/** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word). */
-export const longestWord = (name: string) => ({ "--word": Math.max(...name.split(/[\s-]+/).map((word) => nameWidth(word, 1) * 1.04)).toFixed(2) }) as CSSProperties;
+/** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word), and those of a very long one
+ * stand a little closer together ("Benachrichtigungen"). */
+export const longestWord = (name: string) => { const word = Math.max(...name.split(/[\s-]+/).map((one) => nameWidth(one, 1) * 1.04)); return { "--word": word.toFixed(2), ...(word > 8.8 ? { letterSpacing: "-.03em" } : {}) } as CSSProperties; };
 
 const fields = new Set<() => void>();
 /** Everything that still waits for its pause is written now: before a step back, and before the editor closes. */

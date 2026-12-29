@@ -8,7 +8,7 @@ import type { Shortcut } from "../../types";
 import { signs, signNameOf } from "../signs";
 import { signNames } from "../signNames";
 import { deedBoards, deedsOf, findDeeds, notYet, playlistOf, type Can, type DeedArea } from "./deeds";
-import { asStep, buttonOf, dressed, endsSession, labelOf, say, signOf, stepsOf, withSteps, type Known } from "./steps";
+import { asStep, buttonOf, dressed, endsSession, labelOf, ownPicture, say, signOf, stepsOf, withSteps, type Known } from "./steps";
 
 const known = (): Known => ({
   programs: [{ id: "p1", name: "Browser", type: "app", target: "C:\\Apps\\Browser\\browser.exe", process: "browser", open: true }, { id: "p2", name: "Notizen", type: "package", target: "Example.Notes_abcdefghjkmnp!App", open: false },
@@ -118,7 +118,7 @@ describe("name and symbol", () => {
   const link = (host: string): StepFields => ({ type: "url", target: `https://${host}/` }), mic: StepFields = { type: "mic", target: "default", value: "toggle" };
   it("come by themselves with the button", () => {
     expect(buttonOf("s", mic, known())).toEqual({ id: "s", label: "Mikro stumm", type: "mic", target: "default", value: "toggle", sign: "micOff" });
-    expect(buttonOf("s", { type: "app", target: "C:\\Apps\\Browser\\browser.exe" }, known(), "data:image/png;base64,AA==")).toMatchObject({ label: "Browser", sign: "app", icon: "data:image/png;base64,AA==" });
+    expect(buttonOf("s", { type: "app", target: "C:\\Apps\\Browser\\browser.exe" }, known())).toMatchObject({ label: "Browser", sign: "app" });
   });
   it("come anew with something else to do, unless the person set them", () => {
     const made = buttonOf("s", link("example.com"), known()), change = (over: Partial<Shortcut>) => { const now = { ...made, ...over }; return dressed(withSteps(now, [mic]), stepsOf(now), known()); };
@@ -130,8 +130,21 @@ describe("name and symbol", () => {
     const steps: StepFields[] = [{ type: "dnd", target: "deck", value: "on" }, { type: "wait", target: "time", value: 2 }, { type: "game", target: "steam:1" }];
     expect([labelOf(steps, known()), labelOf(steps.slice(0, 2), known()), signOf(steps[2]!, known())]).toEqual(["Skyline Drift", "Nicht stören", "game"]);
   });
-  it("a picture the person chose stays, one of a program goes with it", () => {
-    const own = { ...buttonOf("s", { type: "app", target: "C:\\a.exe" }, known(), "data:image/png;base64,AA=="), label: "A" };
-    expect([dressed(withSteps(own, [mic]), stepsOf(own), known()).icon, dressed(withSteps(own, [mic]), stepsOf(own), known(), { ownPicture: true }).icon]).toEqual([undefined, own.icon]);
+  /** The head of a PNG that is so many pixels wide and high. */
+  const png = (size: number) => "data:image/png;base64," + btoa("\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + String.fromCharCode(0, 0, size >> 8, size & 255, 0, 0, size >> 8, size & 255) + "\x08\x06\0\0\0");
+  const tool: StepFields = { type: "app", target: "C:\\Demo\\tool.exe" };
+  it("the picture of a program goes with it", () => {
+    const own = { ...buttonOf("s", tool, known()), icon: png(64) };
+    expect([ownPicture(own), dressed(withSteps(own, [mic]), stepsOf(own), known())]).toEqual([false, expect.not.objectContaining({ icon: expect.anything() })]);
+  });
+  it("a picture the person chose stays, from before 0.36 as well, whatever is added or changed", () => {
+    const old = { id: "k", label: "Szene", type: "hotkey", target: "CTRL+F1", icon: png(256) } as Shortcut, was = stepsOf(old);
+    expect(dressed(withSteps(old, [...was, tool]), was, known()).icon).toBe(old.icon);
+    expect(dressed(withSteps(old, [link("example.com")]), was, known())).toMatchObject({ icon: old.icon });
+    // A program had its own small one by itself then; a large one was chosen.
+    const program = (size: number) => ({ id: "p", label: "Tool", ...tool, icon: png(size) }) as Shortcut;
+    expect([ownPicture(program(16)), ownPicture(program(32)), ownPicture(program(256)), ownPicture({ ...program(256), icon: "data:image/jpeg;base64,AAAA" })]).toEqual([false, false, true, true]);
+    expect(dressed(withSteps(program(16), [mic]), [tool], known())).toMatchObject({ sign: "micOff" });
+    expect(dressed(withSteps(program(16), [mic]), [tool], known()).icon).toBeUndefined();
   });
 });

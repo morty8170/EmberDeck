@@ -16,8 +16,9 @@ public static partial class RemoteProjection
 {
     private sealed record Ctx(RemoteScopes Scopes, RemoteHandles Handles, string ImageBase, IReadOnlySet<string>? HaEntities)
     {
-        /// <summary>The pictures of the shortcuts, for the buttons of own widgets that start one (a profile only).</summary>
-        public IReadOnlyDictionary<string, string>? Icons { get; init; }
+        /// <summary>The pictures of the shortcuts with the name of the symbol beside each, for the buttons of own widgets that start one (a
+        /// profile only).</summary>
+        public IReadOnlyDictionary<string, (string Icon, string? Sign)>? Icons { get; init; }
         public bool Has(RemoteScopes needed) => RemoteFieldPolicy.Granted(Scopes, needed);
         public string Handle(string kind, string id) => Handles.Handle(kind, id);
     }
@@ -435,11 +436,11 @@ public static partial class RemoteProjection
         _ => [],
     };
     /// <summary>The picture of each shortcut that has one, by its id.</summary>
-    private static Dictionary<string, string> Icons(JsonNode? shortcuts)
+    private static Dictionary<string, (string Icon, string? Sign)> Icons(JsonNode? shortcuts)
     {
-        var icons = new Dictionary<string, string>(StringComparer.Ordinal);
+        var icons = new Dictionary<string, (string, string?)>(StringComparer.Ordinal);
         foreach (var shortcut in (shortcuts as JsonArray ?? []).OfType<JsonObject>())
-            if (Str(shortcut["id"]) is { } id && Str(shortcut["icon"]) is { } icon) icons.TryAdd(id, icon);
+            if (Str(shortcut["id"]) is { } id && Str(shortcut["icon"]) is { } icon) icons.TryAdd(id, (icon, Str(shortcut["sign"])));
         return icons;
     }
     private static bool IsOwn(JsonNode shortcut) => shortcut["own"] is JsonValue own && own.TryGetValue<bool>(out var yes) && yes;

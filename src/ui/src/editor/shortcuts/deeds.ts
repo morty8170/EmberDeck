@@ -12,7 +12,7 @@ import { available } from "../../themePacks";
 import { presetThemes } from "../../themes";
 import { findThings } from "../custom/things";
 import { sayKeys } from "./keys";
-import { say, screenName, type Known } from "./steps";
+import { say, type Known } from "./steps";
 
 export type DeedArea = "apps" | "open" | "keys" | "capture" | "pc" | "several";
 /** What the person has to say first: an address, a text, keys; or a file, a folder that Windows asks for. */
@@ -115,7 +115,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
 const task = (type: "claude" | "codex", input: string): StepFields => { const [target = "", ...rest] = input.split("\n"); return { type, target, arguments: rest.join("\n"), ...(type === "claude" ? { value: "terminal" } : {}) }; };
 
 export const deedBoards = (deeds: readonly Deed[], area: DeedArea) => Object.values(boards).flatMap((title) => { const own = deeds.filter((deed) => deed.area === area && deed.board === title); return own.length ? [{ id: title, title: t(title), things: own }] : []; });
-export const appsBoard = boards.apps, waitBoard = boards.wait;
+export const appsBoard = boards.apps;
 /** The search over everything; each thing once, the open window of a program after the program itself. */
 export const findDeeds = (deeds: readonly Deed[], query: string) => findThings(deeds, query);
 /** A link to a song, album or playlist, as the app or a browser copies it, as the address a step takes. Null: none. */
@@ -123,4 +123,3 @@ export function playlistOf(typed: string): string | null {
   const found = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album|artist|track|episode)[/:]([A-Za-z0-9]{1,64})/.exec(typed.trim());
   return found && `spotify:${found[1]}:${found[2]}`;
 }
-export { screenName };

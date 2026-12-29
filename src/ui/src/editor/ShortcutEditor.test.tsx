@@ -146,10 +146,45 @@ describe("a new button", () => {
     await take("Karte");
     expect([own().config.shortcutIds, list().length]).toEqual([["a", "b"], 3]);
   });
+  it("an icon that comes late does not take the place of what the person chose meanwhile", async () => {
+    await open();
+    const waiting: (() => void)[] = [];
+    forgetPictures();
+    answers["programs.icon"] = () => new Promise((done) => { waiting.push(() => done(png)); });
+    await click(tile("Editor"));
+    await click(part("Editor"));
+    await press("Symbol ändern");
+    await click(getByRole("radio", "Stern"));
+    for (const done of waiting) await act(async () => { done(); });
+    await settle();
+    expect(last()).toMatchObject({ label: "Editor", sign: "star" });
+    expect(last().icon).toBeUndefined();
+  });
+  it("on a card that showed more than a hundred: the first ones stay, and it says where the others are", async () => {
+    await open(Array.from({ length: 102 }, (_, i) => web(`s${i}`, `Seite ${i}`)));
+    await click(part("Seite 3"));
+    await press("Knopf löschen");
+    expect([own().config.shortcutIds!.length, list().length]).toEqual([100, 101]);
+    expect(message()).toBe("Eine Karte zeigt höchstens 100 Knöpfe. Die übrigen stehen in den Einstellungen unter „Shortcuts“.");
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
   it("says why there is no room, and adds nothing", async () => {
     await open(Array.from({ length: 100 }, (_, i) => web(`s${i}`, `Seite ${i}`)));
     await take("Browser");
     expect([list().length, message()]).toEqual([100, "Mehr als 100 Knöpfe passen nicht auf eine Karte. Entferne erst einen."]);
+  });
+  it("shows what EmberDeck knows of the programs at once, and one installed since a moment later", async () => {
+    await open();
+    expect([runs("programs.list")[0], runs("programs.list").filter((args) => (args as { renew?: boolean }).renew)]).toEqual([{}, [{ renew: true }]]);
+    cleanup();
+    let fresh: (list: unknown) => void = () => undefined;
+    fakeDeck.actions.run.mockImplementation(async (method, args) => (method === "programs.list" ? ((args as { renew?: boolean }).renew ? new Promise((done) => { fresh = done; }) : { programs }) : undefined));
+    await render(<Host />);
+    await settle();
+    expect([!!tile("Browser"), tile("Neu")]).toEqual([true, undefined]);
+    await act(async () => { fresh({ programs: [...programs, { id: "p9", name: "Neu", type: "app", target: "C:\\Apps\\neu.exe", process: "neu", open: false }] }); });
+    await settle();
+    expect([!!tile("Browser"), !!tile("Neu")]).toEqual([true, true]);
   });
   it("still works when Windows names no programs: it says so, and everything else is there", async () => {
     await open([]);
@@ -385,6 +420,28 @@ describe("several steps", () => {
     expect(last()).toMatchObject({ label: "Browser", icon: png });
     await press("Weiter");
     expect(stepNames()).toEqual(["Browser", "Editor", "Nicht stören", "Pause", "PC sperren"]);
+  });
+  it("a tap counts at once, in the order of the taps; the icons come later, whichever is first, and are no step of their own", async () => {
+    for (const turn of [(all: (() => void)[]) => all, (all: (() => void)[]) => [...all].reverse()]) {
+      cleanup();
+      await open();
+      await area("Mehreres");
+      await take("Selbst zusammenstellen");
+      forgetPictures();
+      const waiting: (() => void)[] = [];
+      answers["programs.icon"] = () => new Promise((done) => { waiting.push(() => done(png)); });
+      await click(tile("Browser"));
+      await click(tile("Editor"));
+      expect(list()).toHaveLength(4);
+      expect(last().steps!.map((step) => step.target)).toEqual(["C:\\Apps\\browser.exe", "C:\\Apps\\editor.exe"]);
+      expect(last().icon).toBeUndefined();
+      for (const done of turn(waiting)) { await act(async () => { done(); }); await settle(); }
+      expect(last()).toMatchObject({ label: "Browser", icon: png });
+      await press("Rückgängig");
+      expect(last()).toMatchObject({ target: "C:\\Apps\\browser.exe", icon: png });
+      await press("Rückgängig");
+      expect(list()).toHaveLength(3);
+    }
   });
   it("a PC action stays the last one; a second one, or a thirteenth step, says why not", async () => {
     await open([{ id: "p", label: "Aus", type: "power", target: "lock" }]);

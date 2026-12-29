@@ -9,10 +9,8 @@ import type { Run } from "../../DeckContext";
 import { t } from "../../i18n";
 import { AskForm, UrlForm } from "../forms";
 import type { Area } from "../Shelf";
-import { playlistOf, type Ask, type Deed, type DeedArea } from "./deeds";
+import { playlistOf, type Ask, type DeedArea } from "./deeds";
 import { KeyMaker } from "./KeyMaker";
-import { pictureId, pictureOf } from "./ProgramPicture";
-import type { Known } from "./steps";
 import { plainLines } from "./StepValue";
 import { TaskForm } from "./TaskForm";
 import type { ReadState } from "./useKnown";
@@ -22,16 +20,12 @@ export const deedAreas = (): (Area & { id: DeedArea })[] => [{ id: "apps", name:
 /** Asked for on the shelf; everything else in a dialog of Windows. */
 const typed: ReadonlySet<Ask> = new Set(["url", "text", "keys", "playlist", "claude", "codex"]);
 export const asksHere = (ask: Ask | undefined): boolean => !!ask && typed.has(ask);
-/** The step it becomes, with the picture of what it starts. Null: the person chose nothing. */
-export async function madeOf(run: Run, deed: Deed, programs: Known["programs"], input?: string): Promise<{ step: StepFields; picture?: string } | null> {
-  let made = input;
-  if (deed.asks && !typed.has(deed.asks)) {
-    const path = deed.asks === "folder" ? await run("project.pick") : await run("file.pick", { kind: deed.asks === "program" ? "app" : deed.asks });
-    if (typeof path !== "string" || !path) return null;
-    made = path;
-  }
-  const step = deed.make(made), id = pictureId(step, programs);
-  return { step, picture: id === undefined ? undefined : await pictureOf(run, id) };
+/** Windows asks for it, in a dialog of its own. */
+export const asksWindows = (ask: Ask | undefined): boolean => !!ask && !typed.has(ask);
+/** What the person chose there; null: nothing. */
+export async function chosenPath(run: Run, ask: Ask): Promise<string | null> {
+  const path = ask === "folder" ? await run("project.pick") : await run("file.pick", { kind: ask === "program" ? "app" : ask });
+  return typeof path === "string" && path ? path : null;
 }
 export function AskFor({ ask, onAnswer: answer, onBack: noAnswer }: { ask: Ask | undefined; onAnswer: (input: string) => void; onBack: () => void }) {
   return ask === "url" ? <UrlForm onAnswer={answer} onBack={noAnswer} />

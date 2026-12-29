@@ -330,9 +330,13 @@ export const validTemplate = (t: unknown): t is WidgetTemplate => {
   const x = t as WidgetTemplate;
   return !!x && typeof x === "object" && str(x.id, 64) && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && validCustom(x.custom);
 };
-/** A button with the symbol "app" that starts a program shows the program's own picture: its shortcut has it, and a device gets it with
- * the button (RemoteProjection.Launch.cs), which it knows no shortcut of. */
-export const startsPicture = ({ type, sign, action, image }: Block, shortcuts: readonly { id: string; icon?: string }[]) => (type !== "button" || sign !== "app" || action?.kind !== "shortcut" ? undefined : shortcuts.find(({ id }) => id === action.id)?.icon ?? image);
+/** A button with the symbol of its shortcut (or "app") shows the picture that has, the icon of a program or game. A device gets the picture
+ * with the button (RemoteProjection.Launch.cs): it knows no shortcut of it. */
+export function startsPicture({ type, sign, action, image }: Block, shortcuts: readonly { id: string; icon?: string; sign?: string }[]): string | undefined {
+  if (type !== "button" || !sign || action?.kind !== "shortcut") return undefined;
+  const one = shortcuts.find(({ id }) => id === action.id);
+  return one ? (sign === "app" || sign === one.sign ? one.icon : undefined) : image;
+}
 export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine") : newerAction(a) ? t(needsNewer)
   : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
   : a.kind === "audio" ? t("Audioprofil: {name}", { name: audioProfiles.find((p) => p.id === a.profile)?.name ?? t("fehlt") })

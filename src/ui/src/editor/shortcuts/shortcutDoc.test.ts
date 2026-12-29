@@ -93,6 +93,32 @@ it("knows when there is no room", () => {
   expect(() => validateProfile(start(many(maxShortcuts), { shortcutIds: many(maxOnCard).map(({ id }) => id) }).profile)).not.toThrow();
 });
 
+describe("a card that shows more than one can hold with a choice of its own", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i): Shortcut => ({ id: `s${i}`, label: `Seite ${i}`, type: "url", target: "https://example.com/" }));
+  it("keeps the first hundred; nothing is lost, and the one that was meant is", () => {
+    for (const [act, ids] of [[(d: Draft) => removeShortcut(d, "s150"), 100], [(d: Draft) => moveShortcut(d, "s150", 0), 100], [(d: Draft) => removeShortcut(d, "s3"), 100]] as const) {
+      const draft: Draft = { profile: { ...defaultProfile(), shortcuts: many(250) }, config: {} };
+      act(draft);
+      expect(draft.config.shortcutIds).toHaveLength(ids);
+      expect(() => validateProfile({ ...draft.profile, layouts: { ...draft.profile.layouts, standard: [{ id: "p", name: "P", widgets: [{ ...newWidget("shortcuts"), id: "w", config: draft.config }] }] } })).not.toThrow();
+      expect(draft.profile.shortcuts.length).toBeGreaterThanOrEqual(249);
+    }
+    const draft: Draft = { profile: { ...defaultProfile(), shortcuts: many(250) }, config: {} };
+    moveShortcut(draft, "s150", 0);
+    expect(draft.config.shortcutIds![0]).toBe("s150");
+  });
+  it("one that stands on a page nobody sees just now stays when it leaves its card", () => {
+    const profile = defaultProfile(), card = (id: string, ids: string[]) => ({ ...newWidget("shortcuts"), id, config: { shortcutIds: ids } });
+    profile.shortcuts = many(2);
+    profile.layouts.standard = [{ id: "p", name: "P", widgets: [card("w", ["s0", "s1"])] }];
+    profile.deviceLayouts = [{ id: "d", name: "Handy", form: "phone", mode: "auto", pages: [{ id: "x", name: "X", widgets: [card("y", ["s0"])] }] }] as unknown as typeof profile.deviceLayouts;
+    const draft: Draft = { profile, config: profile.layouts.standard[0]!.widgets[0]!.config };
+    removeShortcut(draft, "s0");
+    removeShortcut(draft, "s1");
+    expect(profile.shortcuts.map(({ id }) => id)).toEqual(["s0"]);
+  });
+});
+
 describe("changing a button", () => {
   const foreign = (id: string) => page(id, { confirm: true, imported: true });
   it("changes it on every card, and leaves alone what the editor does not know", () => {

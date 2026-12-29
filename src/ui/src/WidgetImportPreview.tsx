@@ -4,7 +4,9 @@
 import "./locales/en-editors";
 import { asksOnce } from "./actions/catalogue";
 import { fromAction } from "./actions/fromAction";
+import type { StepFields } from "./actions/stepCheck";
 import { useProfile } from "./DeckContext";
+import { say, stepsOf } from "./editor/shortcuts/steps";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { blockTypeName } from "./custom";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
@@ -37,6 +39,14 @@ function sourceText(source: PreviewSource) {
   return `${sourceKinds[source.kind] ?? source.kind}: ${field ? t(field) : source.detail}`;
 }
 
+/** Kinds whose name leaves out what exactly is started, opened or typed. */
+const inFull = new Set(["app", "script", "file", "folder", "url", "text", "claude", "codex", "package", "focus"]);
+/** One step of a button, with everything a file could hide in it. */
+function stepText(step: StepFields, settings: Parameters<typeof say>[1]["settings"]): string {
+  const { name, line, gone } = say(step, { snapshot: {}, settings, programs: [], games: [], ha: [] });
+  return [name, gone || !inFull.has(step.type) ? line : [step.target, step.arguments, step.workingDirectory].filter(Boolean).join(" ")].filter(Boolean).join(": ");
+}
+
 function actionText(action: PreviewAction, here: { shortcuts: { id: string; label: string }[]; audioProfiles: { id: string; name: string }[] }): { text: string; warn?: boolean } {
   if (action.newer) return { text: newerText(action), warn: true };
   switch (action.kind) {
@@ -63,10 +73,11 @@ export function WidgetImportPreview({ widget, onCancel, onLoad }: { widget: Widg
       {widget.sources.length ? <ul>{widget.sources.map((s) => <li key={`${s.kind}:${s.detail}`}>{sourceText(s)}</li>)}</ul> : <p className="muted">{t("Keine")}</p>}
       <h4>{t("Aktionen ({n})", { n: widget.actions.length })}</h4>
       {widget.actions.length ? <ul>{widget.actions.map((action, i) => {
-        const shown = actionText(action, here), held = action.long ? action.block.longAction : action.block.action, step = held && !action.newer && fromAction(held);
+        const along = action.shortcut, shown = along ? { text: along.label, warn: false } : actionText(action, here), held = action.long ? action.block.longAction : action.block.action, step = along ?? (held && !action.newer && fromAction(held));
         return <li key={i} className={shown.warn ? "warning" : undefined}>
           <strong>{blockName(action.block)} · {action.long ? t("lang drücken") : t("tippen")}</strong>{": "}{shown.text}
           {step && asksOnce(step) && <small className="muted">{" "}({t("fragt beim ersten Mal")})</small>}
+          {along && <ol>{stepsOf(along).map((one, at) => <li key={at}>{stepText(one, profile.settings)}</li>)}</ol>}
         </li>;
       })}</ul> : <p className="muted">{t("Keine. Die Vorlage zeigt nur Werte an.")}</p>}
     </div>

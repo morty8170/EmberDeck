@@ -3,7 +3,7 @@
 // itself changes it wherever it stands. Every function changes a copy of the profile the way one step of the history does. Pure.
 import { actionsOf } from "../../actions/actionsOf";
 import { keepForeign } from "../../actions/asking";
-import { allPages } from "../../deviceLayouts";
+import { storedPages } from "../../deviceLayouts";
 import { cardShortcuts, maxOnCard, maxShortcuts } from "../../shortcutCards";
 import type { Profile, Shortcut, WidgetConfig } from "../../types";
 
@@ -14,6 +14,9 @@ export interface Draft { profile: Profile; config: WidgetConfig }
 function chosen({ profile, config }: Draft): string[] {
   return config.shortcutIds ??= cardShortcuts(profile.shortcuts, config).map(({ id }) => id);
 }
+/** A card that showed everything may have had more than one with a choice of its own can hold: the last ones stay in the profile, but
+ * not on this card. */
+const cut = ({ config }: Draft) => { config.shortcutIds!.splice(maxOnCard); };
 const place = (index: number | undefined, count: number) => Math.max(0, Math.min(index ?? count, count));
 
 /** Whether the profile and the card have room for one more. */
@@ -23,22 +26,26 @@ export function addShortcut(draft: Draft, made: Shortcut, index?: number): void 
   const ids = chosen(draft), { shortcutGroup: group } = draft.config;
   draft.profile.shortcuts.push(group && !made.own ? { ...made, group } : made);
   ids.splice(place(index, ids.length), 0, made.id);
+  cut(draft);
 }
 /** One that is there already, on this card as well. */
 export function showShortcut(draft: Draft, id: string, index?: number): void {
   const ids = chosen(draft);
   if (!ids.includes(id)) ids.splice(place(index, ids.length), 0, id);
+  cut(draft);
 }
 export function moveShortcut(draft: Draft, id: string, to: number): void {
   const ids = chosen(draft), from = ids.indexOf(id);
   if (from < 0) return;
   ids.splice(from, 1);
   ids.splice(place(to, ids.length), 0, id);
+  cut(draft);
 }
 
-/** The cards that show it, the pages for a program and the buttons and long presses that start it. */
-export function placesOf(profile: Profile, id: string): { cards: number; programs: number; actions: number } {
-  const cards = allPages(profile).flatMap((page) => page.widgets).filter((widget) => widget.kind === "shortcuts");
+/** The cards that show it, the pages for a program and the buttons and long presses that start it, on every page that is stored.
+ * `pages`: only on these. */
+export function placesOf(profile: Profile, id: string, pages = storedPages(profile)): { cards: number; programs: number; actions: number } {
+  const cards = pages.flatMap((page) => page.widgets).filter((widget) => widget.kind === "shortcuts");
   return {
     cards: cards.filter(({ config }) => cardShortcuts(profile.shortcuts, config).some((one) => one.id === id)).length,
     programs: cards.reduce((sum, { config }) => sum + (config.programs ?? []).filter((program) => program.shortcuts.includes(id)).length, 0),
@@ -54,6 +61,7 @@ export function removeShortcut(draft: Draft, id: string): void {
   const ids = chosen(draft), at = ids.indexOf(id);
   if (at < 0) return;
   ids.splice(at, 1);
+  cut(draft);
   dropUnused(draft.profile, id);
 }
 /** A copy of it, beside it. */

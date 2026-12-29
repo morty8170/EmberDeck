@@ -113,22 +113,31 @@ export function withSteps(shortcut: Shortcut, steps: readonly StepFields[]): Sho
   return next;
 }
 
-const main = (steps: readonly StepFields[]) => steps.find(({ type }) => ["app", "package", "game", "url"].includes(type)) ?? steps.find(({ type }) => type !== "wait") ?? steps[0]!;
+/** What a button is there for, of several steps: what it starts, else the first that does something. */
+export const main = (steps: readonly StepFields[]) => steps.find(({ type }) => ["app", "package", "game", "url"].includes(type)) ?? steps.find(({ type }) => type !== "wait") ?? steps[0]!;
 /** What a button is called by itself; of several steps the main thing counts. */
 export const labelOf = (steps: readonly StepFields[], known: Known) => say(main(steps), known).name.slice(0, 60);
+/** The width of a PNG, as it says itself; 0: it is none. */
+function pngWidth(picture: string): number {
+  const data = /^data:image\/png;base64,(.{32})/.exec(picture)?.[1];
+  try { const head = data ? atob(data) : ""; return head.startsWith("\x89PNG") ? [16, 17, 18, 19].reduce((sum, at) => sum * 256 + head.charCodeAt(at), 0) : 0; } catch { return 0; }
+}
+/** Its picture is one the person chose. A picture that came by itself has the name of a symbol beside it (`sign`). Before 0.36 nothing
+ * had one; then only a program got a picture by itself, the small one of its file (at most 32 px). */
+export const ownPicture = (shortcut: Shortcut): boolean => !!shortcut.icon && !shortcut.sign && !(!shortcut.steps && shortcut.type === "app" && pngWidth(shortcut.icon) > 0 && pngWidth(shortcut.icon) <= 32);
 /** Name, symbol and picture that came by themselves come anew with what it does; what the person set stays, and so does a button from
- * before 0.36 without a symbol of its own, as long as it does the same. `picture`: the icon of the
- * program or game it starts now. `ownPicture`: the picture it has is one the person chose. */
-export function dressed(next: Shortcut, was: readonly StepFields[], known: Known, { picture, ownPicture }: { picture?: string; ownPicture?: boolean } = {}): Shortcut {
+ * before 0.36 without a symbol of its own, as long as it does the same. The icon of a program comes a moment later (usePaint.ts). */
+export function dressed(next: Shortcut, was: readonly StepFields[], known: Known): Shortcut {
   const starts = (steps: readonly StepFields[]) => { const { type, target } = main(steps); return `${type} ${target}`; };
-  const now = stepsOf(next), made = { ...next }, other = starts(was) !== starts(now);
+  const now = stepsOf(next), made = { ...next }, other = starts(was) !== starts(now), mine = ownPicture(withSteps(next, was));
   if (!next.label.trim() || next.label === labelOf(was, known)) made.label = labelOf(now, known);
+  if (mine) return made;
   if (next.sign ? next.sign === signOf(main(was), known) : other) made.sign = signOf(main(now), known);
-  if (!ownPicture && picture) made.icon = picture; else if (!ownPicture && other) delete made.icon;
+  if (other) delete made.icon;
   return made;
 }
 /** A new button for this step. */
-export const buttonOf = (id: string, step: StepFields, known: Known, picture?: string): Shortcut => dressed({ ...withSteps({ id, label: "", type: "app", target: "" }, [step]), sign: signOf(step, known) }, [step], known, { picture });
+export const buttonOf = (id: string, step: StepFields, known: Known): Shortcut => dressed({ ...withSteps({ id, label: "", type: "app", target: "" }, [step]), sign: signOf(step, known) }, [step], known);
 
 /** It ends the Windows session: trying it out would do that. */
 export const endsSession = ({ type, target }: Pick<StepFields, "type" | "target">) => type === "power" && !["lock", "displayoff"].includes(target);

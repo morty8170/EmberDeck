@@ -3,6 +3,7 @@
 import "../locales/en-shortcut-places";
 import { ChevronRight, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import { editWidget } from "../editor/entrances";
 import { placesOf, showShortcut } from "../editor/shortcuts/shortcutDoc";
 import { t } from "../i18n";
@@ -13,7 +14,7 @@ import { ShortcutIcon } from "../widgets/Shortcuts";
 export function ShortcutPlaces() {
   const { update, toast, undo } = useDeckActions(), profile = useProfile();
   const cards = profile.layouts.standard.flatMap((page, i) => page.widgets.filter(({ kind }) => kind === "shortcuts").map((widget) => ({ widget, page: page.name || t("Seite {v}", { v: i + 1 }), shown: cardShortcuts(profile.shortcuts, widget.config) })));
-  const loose = profile.shortcuts.map((one) => ({ one, places: placesOf(profile, one.id) })).filter(({ one, places }) => !places.cards && !places.programs && !(one.own && places.actions));
+  const loose = profile.shortcuts.map((one) => ({ one, places: placesOf(profile, one.id, allPages(profile)) })).filter(({ one, places }) => !places.cards && !places.programs && !(one.own && places.actions));
   const place = (one: Shortcut) => {
     const card = cards.find(({ shown }) => shown.length < maxOnCard)?.widget;
     if (!card) return;

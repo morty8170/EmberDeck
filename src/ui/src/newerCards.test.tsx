@@ -218,6 +218,25 @@ describe("a shortcut of a later version", () => {
   });
 });
 
+describe("a long press that starts a shortcut", () => {
+  const offered = () => [...document.querySelectorAll('select[aria-label="Shortcut"] option')].map((o) => o.textContent);
+  beforeEach(() => { const profile = defaultProfile(); profile.shortcuts = [{ id: "own", label: "Nur im Programm", type: "hotkey", target: "CTRL+K", own: true }, { id: "s", label: "Karte", type: "url", target: "https://example.com/" }]; fakeDeck.reset({ profile }); });
+  it("offers none that belongs to one place only: a switched-off program leaves no trace", async () => {
+    const chosen = vi.fn();
+    await render(<ActionPicker label="Lang" value={{ kind: "shortcut", id: "s" }} onChange={chosen} />);
+    expect(offered()).toEqual(["Karte"]);
+    cleanup();
+    await render(<ActionPicker label="Lang" onChange={chosen} />);
+    const kind = document.querySelector<HTMLSelectElement>('select[aria-label="Lang"]')!;
+    await act(async () => { kind.value = "shortcut"; kind.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(chosen).toHaveBeenLastCalledWith({ kind: "shortcut", id: "s" });
+  });
+  it("keeps one that was chosen before in sight", async () => {
+    await render(<ActionPicker label="Lang" value={{ kind: "shortcut", id: "own" }} onChange={vi.fn()} />);
+    expect(offered()).toEqual(["Nur im Programm", "Karte"]);
+  });
+});
+
 describe("a long press that switches something at home", () => {
   const home = [{ id: "climate.demo", domain: "climate", state: "heat", name: "Heizung" }, { id: "light.demo", domain: "light", state: "on", name: "Lampe" }] as unknown as Snapshot["haControls"];
   const offered = () => [...document.querySelectorAll('select[aria-label="Entität"] option')].map((o) => o.textContent), kind = () => document.querySelector<HTMLSelectElement>('select[aria-label="Lang"]')!;

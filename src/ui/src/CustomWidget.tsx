@@ -177,14 +177,16 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
   const profile = useProfile();
   // A thermostat takes a temperature, no on and off: none is offered, one chosen before stays in sight.
   const chosen = value?.kind === "ha" ? value.entity : "", haControls = useHaCatalog().filter(({ id, domain }) => domain !== "climate" || id === chosen);
-  const audioProfiles = profile.settings.audioProfiles ?? [];
+  const audioProfiles = profile.settings.audioProfiles ?? [], mine = value?.kind === "shortcut" ? value.id : "";
+  // One that belongs to one place only is no choice for another; the one chosen before stays in sight.
+  const shortcuts = profile.shortcuts.filter(({ id, own }) => !own || id === mine);
   // An action of a later version stays until another one is chosen here (newer.ts).
   const newer = newerAction(value), kind = newer ? "newer" : value?.kind ?? "";
   if (newer) value = undefined;
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
       const k = e.target.value;
-      onChange(!k ? undefined : k === "deck" ? { kind: "deck", action: "micMute" } : k === "shortcut" ? { kind: "shortcut", id: profile.shortcuts[0]?.id ?? "" }
+      onChange(!k ? undefined : k === "deck" ? { kind: "deck", action: "micMute" } : k === "shortcut" ? { kind: "shortcut", id: shortcuts[0]?.id ?? "" }
         : k === "ha" ? { kind: "ha", entity: haControls[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
         : k === "audio" ? { kind: "audio", profile: audioProfiles[0]?.id ?? "" } : { kind: "power", action: "lock" });
     }}>
@@ -199,7 +201,7 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
     {value?.kind === "deck" && <select aria-label={t("Aktion")} value={value.action} onChange={(e) => onChange({ kind: "deck", action: e.target.value as HotkeyAction })}>
       {Object.entries(hotkeyActions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
     {value?.kind === "shortcut" && <select aria-label={t("Shortcut")} value={value.id} onChange={(e) => onChange({ kind: "shortcut", id: e.target.value })}>
-      {profile.shortcuts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
+      {shortcuts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
     {value?.kind === "ha" && <select aria-label={t("Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
       {haControls.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
     {value?.kind === "url" && <input aria-label={t("Adresse")} value={value.url} maxLength={2000} onChange={(e) => onChange({ kind: "url", url: e.target.value })} />}

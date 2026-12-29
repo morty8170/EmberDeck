@@ -16,17 +16,16 @@ import { formatReading, readSource, sampleCustom, type Block, type Context, type
 import { useRemoveTemplate } from "../dialogs/removeTemplate";
 import { useHaCatalog } from "../haInterest";
 import { t } from "../i18n";
-import { markImportedCustom } from "../importMarks";
 import { newId } from "../ids";
 import { withUnit } from "../numberFormat";
 import { openSettingsTab } from "../IntegrationGuide";
 import { maxShortcuts } from "../shortcutCards";
 import type { Profile, Shortcut, Widget, WidgetConfig } from "../types";
 import { cardTextScale } from "../featureHooks";
-import { checkWidgetImport, shareableTemplate, type WidgetImport } from "../widgetShare";
+import { checkWidgetImport, type WidgetImport } from "../widgetShare";
 import { lastReadings } from "../widgets/recentReadings";
 import { WidgetImportPreview } from "../WidgetImportPreview";
-import { readWidgetFile, type WidgetFile } from "./widgetFile";
+import { fileOf, readWidgetFile, takenOver, type WidgetFile } from "./widgetFile";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { keepStill } from "./hand";
@@ -38,7 +37,7 @@ import { Shelf, type Area, type ShelfBoard, type ShelfThing } from "./Shelf";
 import { byKeyboard, calm, focusOn, focusPart, keepFocus, layerOf as layer, useWay } from "./way";
 import { addPart, changePart, copyPart, maxParts, movePart, removePart, sameParts, sizesThatCount } from "./custom/customDoc";
 import { boardsIn, folderOf, foldersBoard, foldersOf, moreThings } from "./custom/more";
-import { asksEvery, bringBack, buttonFor, entryFor, follow, namesEntries, ownEntry, putEntry, tidy, usesOf, type Does } from "./custom/ownEntry";
+import { asksEvery, buttonFor, entryFor, follow, ownEntry, putEntry, usesOf, type Does } from "./custom/ownEntry";
 import { PartDetail, partName, thingOfAction, thingOfSource } from "./custom/PartDetail";
 import { swapped, untouched, type SwapWhat } from "./custom/swap";
 import { boardsOf, findThings, hasDiscord, hasHome, onShelf, sensorsBoard, thingsOf, type AreaId, type Thing } from "./custom/things";
@@ -46,9 +45,10 @@ import { Templates } from "./custom/Templates";
 import { templateLimit, WidgetDetail } from "./custom/WidgetDetail";
 import { readyMade } from "./custom/widgetDraft";
 import { deedsOf, type Deed, type DeedArea } from "./shortcuts/deeds";
-import { AskFor, asksHere, Chain, madeOf, Programs } from "./shortcuts/shelfParts";
-import { buttonOf, dressed, onlyLast, pause, say as sayStep, stepsOf, withStep, withSteps } from "./shortcuts/steps";
+import { AskFor, asksHere, asksWindows, Chain, chosenPath, Programs } from "./shortcuts/shelfParts";
+import { buttonOf, dressed, main, onlyLast, pause, say as sayStep, stepsOf, withStep, withSteps } from "./shortcuts/steps";
 import { useKnown, type ReadState } from "./shortcuts/useKnown";
+import { usePaint } from "./shortcuts/usePaint";
 import { signNameOf } from "./signs";
 import "./shortcuts/shortcuts.css";
 
@@ -125,7 +125,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   }, [notice]);
   // Whether the profile took a change is known once it is drawn: it refuses what is too large (and says so itself). Only then it
   // is called saved, and said.
-  const [importing, setImporting] = useState<{ file: WidgetFile; widget: WidgetImport } | null>(null);
+  const [importing, setImporting] = useState<{ file: WidgetFile; widget: WidgetImport; entries: Shortcut[] } | null>(null);
   const waiting = useRef<{ was: Widget; list: Profile["shortcuts"]; then?: () => void; /** So many steps are taken back as soon as it is there. */ back?: number } | null>(null), [, look] = useReducer((n: number) => n + 1, 0);
   /** The way back to them goes along with "Fertig", whatever was tapped since, but not once that step was taken back. `begun`: the
    * next one, from "Leer anfangen" until the first part is there. */
@@ -135,8 +135,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (!waiting.current) gone.current = gone.current.filter(({ at }) => at <= steps.back);
     waiting.current = { was: waiting.current?.was ?? widget, list: waiting.current?.list ?? profile.shortcuts, then };
     setNotice(null);
-    if (!entries && !namesEntries(widget.config.custom, profile.shortcuts)) port.write(change);
-    else port.write((config, p) => { const were = config.custom; if (p) entries?.(p); change(config); if (p) tidy(p, were); }, true);
+    if (entries) port.write((config, p) => { if (p) entries(p); change(config); }, true); else port.write(change);
     look();
   };
   const taken = useEffectEvent(() => {
@@ -206,42 +205,47 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const fullText = () => t("Mehr als {n} Teile passen nicht. Entferne erst eins.", { n: maxParts });
   useEffect(() => { if (!glow) return; const timer = window.setTimeout(() => setGlow(null), 1600); return () => window.clearTimeout(timer); }, [glow]);
 
+  /** The profile as it is by now: a picture or a dialog of Windows takes its time, and something else may have changed meanwhile. */
+  const newest = useRef(profile);
+  useLayoutEffect(() => { newest.current = profile; });
   const shapes = useRef(new Map<string, Thing>());
   shapes.current = new Map(offered.map((thing) => [thing.id, thing]));
   /** The shortcut a button gets for what no ready-made action does. Null: the person chose nothing, or there is no room. */
-  const entryOf = async (deed: Deed, input?: string): Promise<Shortcut | null> => {
-    if (profile.shortcuts.length >= maxShortcuts) { setNotice({ text: noRoom() }); return null; }
+  const entryOf = (deed: Deed, input?: string): Shortcut | null => {
+    if (newest.current.shortcuts.length >= maxShortcuts) { setNotice({ text: noRoom() }); return null; }
     const id = newId();
     if (deed.steps) return { ...withSteps({ id, label: deed.name, type: "app", target: "" }, deed.steps()), sign: signNameOf(deed.icon), own: true };
-    const made = await madeOf(run, deed, known.programs, input);
-    return made && !closed.current ? { ...buttonOf(id, made.step, known, made.picture), own: true } : null;
+    return { ...buttonOf(id, deed.make(input), known), own: true };
   };
+  const paint = usePaint(known), paintEntry = (entry: Shortcut) => paint(entry.id, main(stepsOf(entry)));
   const noRoom = () => t("Mehr als {n} Knöpfe insgesamt gehen nicht. Lösche erst einen.", { n: maxShortcuts });
-  /** The part a thing becomes. A picture is asked for first; without one nothing is added. */
-  const partOf = async (thing: Thing, input?: string): Promise<{ block: Block; entry?: Shortcut } | null> => {
-    if (thing.deed) { const entry = await entryOf(thing.deed, input); return entry && { block: { id: newId(), ...buttonFor(entry) }, entry }; }
-    const made = thing.make(input);
-    if (thing.asks !== "image") return { block: { id: newId(), ...made } };
-    const image = await run("icon.pick", { size: 384 });
-    return typeof image === "string" && image ? { block: { id: newId(), ...made, image } } : null;
+  /** The part a thing becomes. */
+  const partOf = (thing: Thing, input?: string): { block: Block; entry?: Shortcut } | null => {
+    if (thing.deed) { const entry = entryOf(thing.deed, input); return entry && { block: { id: newId(), ...buttonFor(entry) }, entry }; }
+    return { block: { id: newId(), ...thing.make(input), ...(thing.asks === "image" ? { image: input } : {}) } };
   };
+  /** What a dialog of Windows has to say first; null: the person chose nothing. */
+  const fromDialog = async (thing: Thing): Promise<string | null> => {
+    const answer = thing.asks === "image" ? await run("icon.pick", { size: 384 }) : await chosenPath(run, thing.asks as Exclude<typeof thing.asks, "image" | undefined>);
+    return typeof answer === "string" && answer && !closed.current ? answer : null;
+  }, inDialog = (thing: Thing) => thing.asks === "image" || asksWindows(thing.asks);
   /** Changes what a button does, as a shortcut of its own: one that another place has as well stays there as it is. */
   const changeEntry = (part: string, does: Does, make: (entry: Shortcut) => Shortcut, then?: () => void) => {
-    const block = latest.current.blocks.find((b) => b.id === part), base = block && entryFor(block, does, profile.shortcuts);
+    const profile = newest.current, block = latest.current.blocks.find((b) => b.id === part), base = block && entryFor(block, does, profile.shortcuts);
     if (!base) return;
     const alone = profile.shortcuts.includes(base) && !port.follows && usesOf(profile, base.id) === 1, id = alone ? base.id : newId();
     if (!alone && profile.shortcuts.length >= maxShortcuts) { setNotice({ text: noRoom() }); return; }
     const made = (from: Shortcut): Shortcut => ({ ...make(structuredClone(from)), id, own: true }), now = made(base);
-    put(changePart(latest.current, part, (b) => { b[does] = { kind: "shortcut", id }; if (does === "action") follow(b, base, now); }), then, undefined, (p) => putEntry(p, profile, made(p.shortcuts.find((one) => one.id === id) ?? base)));
+    put(changePart(latest.current, part, (b) => { b[does] = { kind: "shortcut", id }; if (does === "action") follow(b, base, now); }), () => { paintEntry(now); then?.(); }, undefined, (p) => putEntry(p, profile, made(p.shortcuts.find((one) => one.id === id) ?? base)));
   };
-  const changeSteps = (part: string, does: Does, make: (steps: StepFields[]) => StepFields[], then?: () => void, picture?: string) =>
-    changeEntry(part, does, (entry) => { const was = stepsOf(entry); return dressed(withSteps(entry, make(was)), was, known, { picture }); }, then);
-  const stepsAt = (part: string, does: Does) => { const block = latest.current.blocks.find((b) => b.id === part), entry = block && entryFor(block, does, profile.shortcuts); return entry ? stepsOf(entry) : []; };
+  const changeSteps = (part: string, does: Does, make: (steps: StepFields[]) => StepFields[], then?: () => void) =>
+    changeEntry(part, does, (entry) => { const was = stepsOf(entry); return dressed(withSteps(entry, make(was)), was, known); }, then);
+  const stepsAt = (part: string, does: Does) => { const block = latest.current.blocks.find((b) => b.id === part), entry = block && entryFor(block, does, newest.current.shortcuts); return entry ? stepsOf(entry) : []; };
   /** One more step for a button. */
-  const more = (part: string, does: Does, step: StepFields, picture?: string) => {
+  const more = (part: string, does: Does, step: StepFields) => {
     const next = withStep(stepsAt(part, does), step, known);
     if (typeof next === "string") { setNotice({ text: next }); return; }
-    changeSteps(part, does, (list) => { const now = withStep(list, step, known); return typeof now === "string" ? list : now; }, () => { setGlow(part); say(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: sayStep(step, known).name })); }, picture);
+    changeSteps(part, does, (list) => { const now = withStep(list, step, known); return typeof now === "string" ? list : now; }, () => { setGlow(part); say(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: sayStep(step, known).name })); });
   };
   /** What a change says when it also took the place of the person's own widget: one message, one way back to that. */
   const together = (over: Notice, text: string, after: CustomWidget): Notice => ({ text, undo: { ...over.undo!, after, steps: over.undo!.steps + 1 } });
@@ -250,10 +254,13 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const add = async (thing: Thing, index?: number, input?: string) => {
     if ((trial?.custom ?? latest.current).blocks.length >= maxParts) { setNotice({ text: fullText() }); return; }
     if (thing.asks !== "image" && asksHere(thing.asks) && input === undefined) { setQuery(""); setArea("buttons"); setLeft({ view: "shelf" }); setAsking({ thing, index }); return; }
-    const made = await partOf(thing, input);
+    let answer = input;
+    if (inDialog(thing)) { const chosen = await fromDialog(thing); if (chosen === null) return; answer = chosen; }
+    // From here on nothing waits: the next tap finds what this one did.
+    const made = partOf(thing, answer);
     if (!made) return;
     const { block, entry } = made, over = settle() ?? fromEmpty(), next = addPart(latest.current, block, index);
-    if (next) put(next, () => { setGlow(block.id); if (over) setNotice(together(over, t("{what}, „{name}“ hinzugefügt.", { what: over.text, name: nameOf(block) }), next)); say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length })); }, undefined, entry && ((p) => putEntry(p, profile, entry)));
+    if (next) put(next, () => { setGlow(block.id); if (entry) paintEntry(entry); if (over) setNotice(together(over, t("{what}, „{name}“ hinzugefügt.", { what: over.text, name: nameOf(block) }), next)); say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length })); }, undefined, entry && ((p) => putEntry(p, newest.current, entry)));
   };
   const take = (id: string, input?: string, index?: number) => {
     const thing = shapes.current.get(id);
@@ -263,20 +270,21 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     void swapIn(thing, instead, input);
   };
   /** Something else in the place of what a part shows or does, of one step of that, or one more step. */
-  const swapIn = async (thing: Thing, { part, what }: { part: string; what: SwapWhat }, input?: string) => {
+  const swapIn = async (thing: Thing, { part, what }: { part: string; what: SwapWhat }, answer?: string) => {
+    let input = answer;
+    if (inDialog(thing)) { const chosen = await fromDialog(thing); if (chosen === null) return; input = chosen; }
     const { does, step: at } = doesOf(what);
     if (does && at !== undefined) {
-      const { action } = thing.make(input), step = thing.deed ? undefined : action && fromAction(action), made = thing.deed ? await madeOf(run, thing.deed, known.programs, input) : step ? { step } : null;
-      if (!made || closed.current) return;
-      const picture = "picture" in made ? made.picture : undefined;
-      if (at === "next") more(part, does, made.step, picture);
-      else changeSteps(part, does, (list) => list.map((one, i) => (i === Number(at) ? made.step : one)), () => { say(thing.name); backTo(part, what); }, picture);
+      const { action } = thing.make(input), step = thing.deed ? thing.deed.make(input) : action && fromAction(action);
+      if (!step) return;
+      if (at === "next") more(part, does, step);
+      else changeSteps(part, does, (list) => list.map((one, i) => (i === Number(at) ? step : one)), () => { say(thing.name); backTo(part, what); });
       return;
     }
-    const entry = thing.deed ? await entryOf(thing.deed, input) : undefined;
+    const entry = thing.deed ? entryOf(thing.deed, input) : undefined;
     if (entry === null) return;
     // "Jedes Mal fragen" belongs to the button and stays, whatever it does.
-    const every = !!does && asksEvery(latest.current.blocks.find((b) => b.id === part)?.[does], profile.shortcuts);
+    const every = !!does && asksEvery(latest.current.blocks.find((b) => b.id === part)?.[does], newest.current.shortcuts);
     if (entry && every) setEveryTime(entry, true);
     put(changePart(latest.current, part, (block) => {
       const was = what === "source" ? thingOfSource(things, block.source) : what === "action" ? thingOfAction(things, block.action, block.type) : undefined;
@@ -284,7 +292,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       if (does && now && every && fromAction(now)) next[does] = withEveryTime(now, true);
       for (const key of Object.keys(block)) delete (block as unknown as Record<string, unknown>)[key];
       Object.assign(block, next);
-    }), () => { say(thing.name); backTo(part, what); }, undefined, entry && ((p) => putEntry(p, profile, entry)));
+    }), () => { say(thing.name); if (entry) paintEntry(entry); backTo(part, what); }, undefined, entry && ((p) => putEntry(p, newest.current, entry)));
   };
   /** From the shelf back to the part something was chosen for, where that stands. */
   const backTo = (part: string, what: SwapWhat) => { setAsking(null); setQuery(""); setFolder(null); setLeft({ view: "part", id: part, back: what }); focusOn(`[data-swap="${what}"]`); };
@@ -315,12 +323,12 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     const was = begun.current ?? goneNow(), first = was && !sameParts(before, was.before) ? was : null;
     if (first || isBuilt(before)) begun.current = { before: first?.before ?? before, title: first?.title ?? title, named: named ?? first?.named, text, at: 0 };
   };
-  const apply = ({ name, custom: next }: Pick<Trial, "name" | "custom">): Notice => {
+  const apply = ({ name, custom: next }: Pick<Trial, "name" | "custom">, entries: Shortcut[] = []): Notice => {
     const before = latest.current, text = t("Vorlage „{name}“ übernommen", { name });
     // A name the person gave stays; one that came with a template goes with it.
     const named = !title.trim() || names.has(title) ? name.slice(0, 60) : undefined, notice: Notice = { text, undo: { before, after: next, title, named, steps: 1 } }, built = isBuilt(before);
     replace(before, text, named);
-    put(next, () => { say(text); if (built) setNotice(notice); focusPart(next.blocks[0]?.id); }, named === undefined ? undefined : (config) => { config.title = named; });
+    put(next, () => { say(text); if (built) setNotice(notice); focusPart(next.blocks[0]?.id); }, named === undefined ? undefined : (config) => { config.title = named; }, entries.length ? (p) => { p.shortcuts.push(...structuredClone(entries)); } : undefined);
     return notice;
   };
   /** What shows at the right is what counts: whoever goes on with a template that only shows itself, or presses "Fertig", has taken
@@ -337,8 +345,9 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (closed.current) { file.done(); return; }
     const checked = checkWidgetImport(file.data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
     if (!checked.ok) { file.done(); setNotice({ text: t(checked.reason) }); return; }
-    markImportedCustom(checked.widget.custom, ownWork(profile.shortcuts, actionsOf(profile)));
-    setImporting({ file, widget: checked.widget });
+    // The preview shows the marks, so it says what asks.
+    const { custom, entries } = takenOver(checked.widget, ownWork(profile.shortcuts, actionsOf(profile)));
+    setImporting({ file, entries, widget: { ...checked.widget, custom, actions: checked.widget.actions.map((one) => { const block = custom.blocks.find(({ id }) => id === one.block.id) ?? one.block, action = one.long ? block.longAction : block.action; return { ...one, block, ...(one.shortcut && action?.kind === "shortcut" ? { shortcut: entries.find(({ id }) => id === action.id) } : {}) }; }) } });
   };
   const { update } = useDeckActions();
   const keep = () => {
@@ -348,9 +357,11 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     setNotice({ text: t("„{name}“ ist jetzt eine Vorlage.", { name }) });
   };
   const saveFile = async () => {
-    const name = title.trim() || "Widget", file = shareableTemplate(name, latest.current);
+    const name = title.trim() || "Widget", file = fileOf(name, latest.current, profile.shortcuts);
     if ("error" in file) { setNotice({ text: t(file.error) }); return; }
-    if (await run("json.export", { kind: "widget", name, data: file.data }) && file.shortened) setNotice({ text: t("Gesichert. Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened }) });
+    if (!await run("json.export", { kind: "widget", name, data: file.data })) return;
+    const said = [file.emptied && t("Programme, Ordner und Adressen deiner Knöpfe fehlen in der Datei: Sie gehören zu deinem PC."), file.shortened > 0 && t("Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened })].filter(Boolean);
+    if (said.length) setNotice({ text: [t("Gesichert."), ...said].join(" ") });
   };
 
   /* ---------- something in the hand ---------- */
@@ -417,13 +428,10 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     else if (last?.undo) toast(last.text, { label: t("Rückgängig"), run: () => putBack(last.undo!) });
     leave();
   };
-  /** The shortcuts of its buttons as they were last: a widget that comes back brings them along. */
-  const entries = useRef(new Map<string, Shortcut>());
-  useLayoutEffect(() => { for (const one of profile.shortcuts) if (one.own) entries.current.set(one.id, one); });
   /** Unless the widget was changed meanwhile; then it says so. What it takes away can come again: nobody loses anything here. */
   const putBack = ({ before, after, title: was, named }: Back) => {
     let done = false;
-    port.write((c, p) => { if (!same(c.custom, after)) return; done = true; c.custom = structuredClone(before); if (p) { bringBack(p, before, entries.current); tidy(p, after); } if (named !== undefined && (c.title ?? "") === named) { if (was) c.title = was; else delete c.title; } }, wide);
+    port.write((c) => { if (!same(c.custom, after)) return; done = true; c.custom = structuredClone(before); if (named !== undefined && (c.title ?? "") === named) { if (was) c.title = was; else delete c.title; } });
     window.setTimeout(() => {
       if (done) toast(t("Rückgängig gemacht"), { label: t("Wiederholen"), run: () => putBack({ before: after, after: before, title: named ?? was, named: named === undefined ? undefined : was, steps: 0 }) });
       else toast(t("Das Widget wurde seitdem schon wieder geändert."));
@@ -476,7 +484,14 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       below={!held && notice ? <div className="we-foot we-notice"><span>{notice.text}</span>{notice.undo && <button type="button" className="we-link" onClick={() => undo(notice.undo!.steps)}>{t("Rückgängig")}</button>}</div>
         : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : trial ? t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.") : full && left.view === "shelf" && !instead && area !== "templates" ? fullText() : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
-    {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.done(); }} onLoad={() => { setImporting(null); arriving.current = importing.file; apply({ name: importing.widget.name, custom: freshIds(importing.widget.custom) }); }} />}
+    {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.done(); }} onLoad={() => {
+      const { file, widget: loaded, entries } = importing;
+      setImporting(null);
+      // A phone nobody has paired has no place for what the buttons do.
+      if (profile.shortcuts.length + entries.length > maxShortcuts) { file.done(); setNotice({ text: noRoom() }); return; }
+      arriving.current = file;
+      apply({ name: loaded.name, custom: freshIds(loaded.custom) }, wide ? entries : []);
+    }} />}
   </EditorShell>;
 }
 
