@@ -92,6 +92,7 @@ public partial class MainWindow
 
     private ProgramList? _programList;
     private ProgramList Programs => _programList ??= new ProgramList(InstalledPrograms.StartMenu, InstalledPrograms.AppsAsync, _windows.OpenPrograms, path => GameService.SizedIcon(path, LauncherService.KeptIconSize), InstalledPrograms.IconAsync);
+    private object FollowProgram(bool shown) { _programInFront?.Show(shown); return true; }
     /// <summary>"programs.icon": of a listed program, or of a game by "game:" and its id in the library.</summary>
     private async Task<object?> ProgramIconAsync(string id) => id.StartsWith("game:", StringComparison.Ordinal) ? await Task.Run(() => _games.ProgramIcon(id[5..])) : await Programs.IconAsync(id);
 

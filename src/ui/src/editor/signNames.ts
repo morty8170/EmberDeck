@@ -11,5 +11,6 @@ export const signNames: Record<string, string> = {
   palette: msg("Farbpalette"), clock: msg("Uhr"), timer: msg("Stoppuhr"), timerOff: msg("Stoppuhr aus"), hourglass: msg("Sanduhr"), moon: msg("Mond"), night: msg("Mond mit Stern"), zap: msg("Blitz"), gauge: msg("Tacho"), battery: msg("Akku"), lock: msg("Schloss"), shield: msg("Schild"),
   shieldCheck: msg("Schild mit Haken"), power: msg("Ein/Aus"), restart: msg("Kreispfeil"), refresh: msg("Zwei Pfeile"), logout: msg("Tür"), hibernate: msg("Schneeflocke"), home: msg("Haus"), light: msg("Lampe"), fan: msg("Ventilator"), toggle: msg("Schalter"), sliders: msg("Regler"),
   mixer: msg("Mischpult"), keyboard: msg("Tastatur"), mouse: msg("Maus"), text: msg("Buchstabe"), tasks: msg("Checkliste"), calculator: msg("Taschenrechner"), download: msg("Pfeil nach unten"), trash: msg("Papierkorb"), package: msg("Paket"), printer: msg("Drucker"), disk: msg("Laufwerk"),
-  wifi: msg("Funkwellen"), network: msg("Verbundene Punkte"), bluetooth: msg("Bluetooth"), star: msg("Stern"), heart: msg("Herz"),
+  wifi: msg("Funkwellen"), network: msg("Verbundene Punkte"), bluetooth: msg("Bluetooth"), copy: msg("Zwei Blätter"), paste: msg("Klemmbrett"), cut: msg("Schere"), undo: msg("Pfeil zurück"), redo: msg("Pfeil wieder vor"), save: msg("Diskette"), search: msg("Lupe"), add: msg("Plus"), cross: msg("Kreuz"),
+  swap: msg("Hin und her"), arrowLeft: msg("Pfeil nach links"), full: msg("Ganzer Bildschirm"), star: msg("Stern"), heart: msg("Herz"),
 };

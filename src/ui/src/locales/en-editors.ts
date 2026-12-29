@@ -219,6 +219,18 @@ export const enEditors: Record<string, string> = {
   "Drucker": "Printer",
   "Funkwellen": "Radio waves",
   "Verbundene Punkte": "Connected dots",
+  "Zwei Blätter": "Two sheets",
+  "Klemmbrett": "Clipboard",
+  "Schere": "Scissors",
+  "Pfeil zurück": "Arrow back",
+  "Pfeil wieder vor": "Arrow forward again",
+  "Diskette": "Floppy disk",
+  "Lupe": "Magnifier",
+  "Plus": "Plus",
+  "Kreuz": "Cross",
+  "Hin und her": "To and fro",
+  "Pfeil nach links": "Arrow left",
+  "Ganzer Bildschirm": "Full screen",
   "Bluetooth": "Bluetooth",
 };
 for (const [german, english] of Object.entries(enEditors)) if (!(german in en)) en[german] = english;

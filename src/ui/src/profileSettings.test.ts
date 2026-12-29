@@ -113,8 +113,8 @@ describe("schema and saving version", () => {
     old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
     old.settings.onboarding = { setup: "done" };
     const migrated = loadSavedProfile(old);
-    expect(profileSchema).toBe(13);
-    expect(migrated.settings.schema).toBe(13);
+    expect(profileSchema).toBe(14);
+    expect(migrated.settings.schema).toBe(14);
     expect(migrated.settings.reducedMotion).toBe(true);
     expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
     expect(migrated.settings.onboarding?.remoteOffer).toEqual({});

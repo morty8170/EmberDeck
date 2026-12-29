@@ -1,17 +1,19 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle" (on a phone
 // or tablet behind "+N", ShortcutsDevice.tsx).
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { signs } from "../editor/lateSigns";
-import { inCard, lazyPart, useModule } from "../lazyPart";
+import { inCard, lazyModule, lazyPart, useModule } from "../lazyPart";
+import { notOnPhone } from "../notOnPhone";
 import { runShortcut } from "../runShortcut";
 import { cardShortcuts } from "../shortcutCards";
 import { hostRole } from "../transport";
 import { emWidth, linesOf } from "../textWidth";
 import type { Shortcut, WidgetConfig } from "../types";
+import { SketchContext } from "../widgetContext";
 import { Empty } from "./Basics";
 import { Nothing } from "./Nothing";
 
@@ -79,8 +81,21 @@ export function nameFit(label: string, width: number, height: number, font: numb
   }
 }
 
-/** `config`: which ones this card shows (shortcutCards.ts), also in the dialog its "Alle" opens (`expanded`). */
-export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { expanded?: boolean; onOpen?: () => void; config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup"> }) {
+const programButtons = lazyModule(notOnPhone("widgets/programButtons.tsx", () => import("./programButtons")));
+export interface ShortcutTilesProps {
+  expanded?: boolean;
+  onOpen?: () => void;
+  /** Which ones this card shows (shortcutCards.ts), also in the dialog its "Alle" opens (`expanded`). */
+  config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup" | "programs" | "programsOff">;
+  /** They have only just come: a tap still means what stood there before. */
+  fresh?: () => boolean;
+}
+/** The card; with buttons for the program in front once that is switched on, but not as a picture in its editor. */
+export function ShortcutsWidget(props: ShortcutTilesProps) {
+  const { programs, programsOff } = props.config ?? {}, on = !useContext(SketchContext) && !programsOff && !!programs?.length && hostRole() === "panel", late = useModule(on ? programButtons : null);
+  return on && late ? <late.ProgramTiles {...props} Tiles={ShortcutTiles} /> : <ShortcutTiles {...props} />;
+}
+function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: ShortcutTilesProps) {
   const { run } = useDeckActions();
   const profile = useProfile();
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
@@ -136,7 +151,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { exp
           data-id={shortcut.id}
           title={shortcut.label}
           aria-label={shortcut.label}
-          onClick={() => void runShortcut(run, shortcut)}
+          onClick={() => { if (!fresh?.()) void runShortcut(run, shortcut); }}
         >
           <ShortcutIcon shortcut={shortcut} />
           <span style={grid?.font ? nameFit(shortcut.label, grid.w, grid.h, grid.font, grid.beside, emWidth(grid.weight, grid.font)) : undefined}>{shortcut.label}</span>

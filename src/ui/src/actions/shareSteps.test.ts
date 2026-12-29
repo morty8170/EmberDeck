@@ -21,8 +21,10 @@ function shared(step: object) {
 it("leaves out which programs a card follows: they are those of one PC", () => {
   const profile = defaultProfile();
   profile.layouts.standard[0].widgets[0].config.programs = [{ exe: "geheim", name: "Geheim", shortcuts: ["a"] }];
+    profile.layouts.standard[0].widgets[0].config.programsOff = true;
   const card = shareableProfile(profile);
   expect(card.layouts.standard[0].widgets[0].config).not.toHaveProperty("programs");
+    expect(card.layouts.standard[0].widgets[0].config).not.toHaveProperty("programsOff");
   expect(JSON.stringify(card)).not.toContain("geheim");
 });
 it("keeps what is the same on every PC", () => {

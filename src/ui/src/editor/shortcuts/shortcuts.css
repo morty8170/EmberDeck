@@ -13,6 +13,15 @@
 /* Keys are read whole: "Strg + Umschalt + T" in two lines where one has no room. */
 .we-layer[data-kind="shortcuts"] .we-tile > small { white-space: normal; text-wrap: balance; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
+/* ---------- buttons for the program in front ---------- */
+.we-pages { flex: none; min-width: 0; max-width: 100%; display: flex; justify-content: center; }
+.app .we-pages > .we-choices { display: flex; max-width: 100%; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; }
+.app .we-pages > .we-choices > button { flex: 0 0 auto; padding: 4px 18px; white-space: nowrap; }
+.we-programs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.we-programs > li { display: flex; align-items: center; gap: 4px; }
+.we-programs > li > .we-chosen { flex: 1; min-width: 0; }
+.we-chosen > .we-program + span { flex: 1; min-width: 0; }
+
 /* ---------- several in a row, while they are chosen ---------- */
 .we-shelf:has(> .we-strip) { grid-template-rows: auto auto auto minmax(0, 1fr); }
 .we-strip { grid-area: 3 / 1 / 4 / 3; min-width: 0; display: flex; align-items: center; gap: 10px; margin: 4px 14px 6px; padding: 8px 8px 8px 12px; border-radius: 16px; background: var(--we-tile); }

@@ -254,6 +254,9 @@ export type Commands = {
    * now, open ones first (host: ProgramList). An icon only for an id of that list, or for a game: "game:" and its id. */
   "programs.list": { args: { renew?: boolean } | undefined; result: { programs: InstalledProgram[] } };
   "programs.icon": { args: { id: string }; result: string | null };
+  /** A card with buttons for the program in front (WidgetConfig.programs) is on the screen, or no more. Until then the host looks for
+   * nothing and tells nothing about it (Services/Steps/ProgramInFront.cs). */
+  "programs.follow": { args: { shown: boolean }; result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"

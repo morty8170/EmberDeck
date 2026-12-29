@@ -1,7 +1,7 @@
 // The shelf of the shortcuts: every kind of the catalogue is on it, one tap makes a complete step, German and English everyday words
 // find it, and only what is set up on this PC is offered. Invented programs, games and devices.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { catalogue } from "../../actions/catalogue";
+import { catalogue, readyKeys } from "../../actions/catalogue";
 import { chainProblem, stepProblem, type StepFields } from "../../actions/stepCheck";
 import { language, setLanguage } from "../../i18n";
 import type { Shortcut } from "../../types";
@@ -62,6 +62,10 @@ it("every symbol of the catalogue has a name a person can choose it by, and each
   expect(catalogue.filter((e) => !signNameOf(e.icon)).map((e) => e.id)).toEqual([]);
   expect(Object.keys(signNames).sort()).toEqual(Object.keys(signs).sort());
   expect(new Set(Object.values(signNames)).size).toBe(Object.keys(signNames).length);
+});
+it("every ready-made key has the symbol everybody knows for it, not the keyboard", () => {
+  const usual = say({ type: "hotkey", target: "CTRL+SHIFT+F9" }, known()).icon;
+  expect(readyKeys.filter(({ keys }) => say({ type: "hotkey", target: keys }, known()).icon === usual).map(({ keys }) => keys)).toEqual([]);
 });
 it("a link to a playlist is taken however it was copied", () => {
   expect(["https://open.spotify.com/playlist/abc123?si=x", "open.spotify.com/intl-de/album/Q1", "spotify:track:zZ9", "https://example.com/playlist/abc", ""].map(playlistOf)).toEqual(["spotify:playlist:abc123", "spotify:album:Q1", "spotify:track:zZ9", null, null]);

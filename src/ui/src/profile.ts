@@ -20,7 +20,7 @@ import {styleIds, updateModes} from "./types";
 import {validCombo} from "./hotkeys";
 import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
-import {sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
+import {sampleCustom, validAction, validCustom, validTemplate, type Action, type CustomWidget, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
@@ -31,7 +31,7 @@ import {validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
+import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
@@ -350,7 +350,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 13;
+export const profileSchema = 14;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -403,6 +403,15 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
       const kept = config.mixerPinned.filter((name) => typeof name !== "string" || !usualApps.test(name.trim()));
       if (kept.length) config.mixerPinned = kept; else delete config.mixerPinned;
     }
+  }],
+  // 0.36: a button of an own widget and a card's long press ask before a PC action only with "Jedes Mal fragen". Up to 0.35 they
+  // always did (except "Bildschirme aus"), so the ones a person has get the switch once; new ones do not ask. Also on pages a
+  // device layout only holds, and in templates.
+  [14, (profile) => {
+    const keepAsking = (action: Action | undefined) => { if (action?.kind === "power" && ["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"].includes(action.action) && action.confirm === undefined && action.imported === undefined) action.confirm = true; };
+    const inside = (custom: CustomWidget | undefined) => { for (const block of custom?.blocks ?? []) { keepAsking(block.action); keepAsking(block.longAction); } };
+    for (const page of storedPages(profile)) for (const { config } of page.widgets) { inside(config.custom); keepAsking(config.longPress); }
+    for (const { custom } of profile.settings.widgetTemplates ?? []) inside(custom);
   }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
@@ -664,6 +673,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
   ["shortcutIds", (c, w) => c.shortcutIds !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.shortcutIds) || c.shortcutIds.length > maxOnCard || !c.shortcutIds.every((id) => typeof id === "string" && id.length <= 100))],
+  ["programsOff", (c) => c.programsOff !== undefined && c.programsOff !== true],
   ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],

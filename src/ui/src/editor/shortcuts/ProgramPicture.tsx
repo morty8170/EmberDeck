@@ -9,6 +9,8 @@ const pictures = new Map<string, Promise<string | undefined>>();
 /** The icon of a listed program, of a game by "game:" and its id, or of a program that is not listed by "path:" and where it is. One
  * that could not be read is asked for again next time. */
 export function pictureOf(run: Run, id: string): Promise<string | undefined> {
+  // Only known by its name (a program that is not listed any more): it has a symbol.
+  if (id.startsWith("exe:")) return Promise.resolve(undefined);
   let asked = pictures.get(id);
   if (!asked) {
     asked = (id.startsWith("path:") ? run("icon.fromFile", { path: id.slice(5) }, { quiet: true }) : run("programs.icon", { id }, { quiet: true })).then((src) => { if (typeof src === "string" && src) return src; pictures.delete(id); return undefined; });

@@ -102,6 +102,8 @@ export interface WidgetConfig {
   /** Shortcuts: which ones the card shows while a program is in front (`exe` lower case, without ".exe"); missing or empty = off.
    * Names programs of this PC: never sent to a device, never part of a profile for sharing. */
   programs?: { exe: string; name: string; shortcuts: string[] }[];
+  /** It was switched off: the buttons above are kept, but nothing is shown or looked up. As private as they are. */
+  programsOff?: true;
   /** Home Assistant switches widget: entity ids in display order. */
   haEntities?: string[];
   /** Timer: switch on "Nicht stören" while running. */

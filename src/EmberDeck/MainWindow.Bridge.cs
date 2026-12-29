@@ -96,7 +96,8 @@ public partial class MainWindow
         { "shortcut.start", async args => await StartShortcutAsync(args) },
         { "shortcut.try", async args => await TryShortcutAsync(args) },
         { "shortcut.cancel", args => Steps.Cancel(Arg.Str(args, "id")) },
-        // The shortcut editor's list (Services/Steps/ProgramList.cs).
+        // The shortcut editor's list (Services/Steps/ProgramList.cs), and a card with buttons for the program in front.
+        { "programs.follow", args => FollowProgram(Arg.Flag(args, "shown")) },
         { "programs.list", async args => await Programs.ReadAsync(Arg.Flag(args, "renew")) },
         { "programs.icon", async args => await ProgramIconAsync(Arg.Str(args, "id")) },
         // A built widget's block by widget and block id: sent by phones and tablets (MainWindow.DeviceStart.cs).

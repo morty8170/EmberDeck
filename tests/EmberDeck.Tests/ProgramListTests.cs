@@ -199,7 +199,7 @@ public sealed class ProgramListTests : IDisposable
     {
         var told = new List<string>();
         var front = new ProgramInFront(window => window == 1 ? "Editor" : "Music.exe", told.Add);
-        foreach (var off in new[] { "{}", """{"programs":[]}""", """{"programs":"x"}""" })
+        foreach (var off in new[] { "{}", """{"programs":[]}""", """{"programs":"x"}""", """{"programsOff":true,"programs":[{"exe":"editor","name":"Editor","shortcuts":["s1"]}]}""" })
         {
             front.Show(true);
             front.Follow(Profile(off));

@@ -32,6 +32,9 @@ const short: Record<string, string> = {
   hdr: msg("HDR"), brightness: msg("Helligkeit"), oled: msg("OLED-Schutz"), "dnd:deck": msg("Nicht stören"), "speedtest:start": msg("Speedtest"), "emberdeck:toggle": msg("EmberDeck"), timer: msg("Timer"), "wait:time": msg("Pause"),
   "view:standard": msg("Start"), "view:gaming": msg("Gaming"), "view:media": msg("Medien"), "view:discord": msg("Discord Stream"), "view:development": msg("Development"), "view:standby": msg("Standby"), "powerplan:next": msg("Energieplan wechseln"), text: msg("Text eintippen"),
 };
+/** Ready-made keys by the symbol everybody knows for them. */
+const keySigns: Record<string, string> = { "CTRL+C": "copy", "CTRL+V": "paste", "CTRL+X": "cut", "CTRL+Z": "undo", "CTRL+Y": "redo", "CTRL+A": "text", "CTRL+S": "save", "CTRL+F": "search", "CTRL+T": "add", "CTRL+W": "cross", "CTRL+SHIFT+T": "history", "CTRL+TAB": "arrow", F5: "refresh", "ALT+TAB": "swap", "ALT+F4": "cross",
+  "WIN+D": "monitor", "WIN+TAB": "grid", "WIN+LEFT": "arrowLeft", "WIN+RIGHT": "arrow", F11: "full" };
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 const bare = (path: string) => fileName(path).replace(/\.(exe|lnk|bat|cmd|ps1|vbs|ahk)$/i, "");
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -64,7 +67,7 @@ export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value
     case "url": return { name: siteName(target), line: target.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""), icon };
     case "focus": return { name: known.programs.find((p) => p.process && same(p.process, target))?.name ?? target, line: t("Fenster nach vorn holen"), icon };
     case "game": return by(known.games.find((game) => game.id === target)?.title ?? (known.games.length ? undefined : t("Spiel")));
-    case "hotkey": { const ready = readyKeys.find(({ keys }) => keys === target.toUpperCase()); return { name: ready ? t(ready.name) : sayKeys(target), line: ready ? sayKeys(target) : undefined, icon }; }
+    case "hotkey": { const ready = readyKeys.find(({ keys }) => keys === target.toUpperCase()); return { name: ready ? t(ready.name) : sayKeys(target), line: ready ? sayKeys(target) : undefined, icon: signIcon(keySigns[ready?.keys ?? ""]) ?? icon }; }
     case "text": return plain(target.replace(/\s+/g, " ").trim());
     case "spotify": return plain();
     case "volume": return target === "output" ? plain(percent(value)) : target === "mute" ? plain(switchWords(step as StepFields)[value as "on"]) : plain(percent(value));

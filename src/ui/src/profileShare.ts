@@ -159,7 +159,7 @@ export function shareableProfile(profile: Profile): Profile {
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs; delete c.programsOff;
       delete c.mixerPinned; delete c.mixerHidden;
       clearCustom(c.custom);
       const long = shareableAction(c.longPress);

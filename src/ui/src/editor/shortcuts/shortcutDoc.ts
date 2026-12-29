@@ -71,3 +71,26 @@ export function changeShortcut(profile: Profile, before: Profile, id: string, ch
   keepForeign(next, { shortcuts: before.shortcuts, actions: actionsOf(before) });
   profile.shortcuts[at] = next;
 }
+
+/* ---------- buttons for the program in front (WidgetConfig.programs) ---------- */
+/** The same card seen as the page of one program: everything above changes that program's buttons then. */
+export function forProgram(draft: Draft, exe: string | undefined): Draft {
+  const own = exe === undefined ? undefined : draft.config.programs?.find((program) => program.exe === exe);
+  // The very list of the profile: what is changed here is changed there.
+  return own ? { profile: draft.profile, config: { shortcutIds: own.shortcuts } } : draft;
+}
+/** With the buttons it begins with. */
+export function addProgram({ profile, config }: Draft, program: { exe: string; name: string }, begin: readonly Shortcut[]): void {
+  const all = config.programs ??= [];
+  if (all.some(({ exe }) => exe === program.exe)) return;
+  const made = begin.slice(0, Math.max(0, maxShortcuts - profile.shortcuts.length));
+  profile.shortcuts.push(...made);
+  all.push({ exe: program.exe, name: program.name.slice(0, 100), shortcuts: made.map(({ id }) => id) });
+}
+/** Its buttons go with it unless they stand somewhere else as well. */
+export function removeProgram({ profile, config }: Draft, exe: string): void {
+  const gone = config.programs?.find((program) => program.exe === exe);
+  if (!gone) return;
+  config.programs = config.programs!.filter((program) => program !== gone);
+  for (const id of gone.shortcuts) dropUnused(profile, id);
+}

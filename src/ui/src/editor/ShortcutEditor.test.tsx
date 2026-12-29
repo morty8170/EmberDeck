@@ -487,6 +487,69 @@ describe("„Jedes Mal fragen“", () => {
   });
 });
 
+describe("buttons for the program in front", () => {
+  const gear = () => press("Ganze Karte einstellen"), row = () => getByRole("switch", "Eigene Shortcuts je Programm") as HTMLInputElement, everything = () => document.querySelector(".we-layer")!.textContent!;
+  const pages = () => [...document.querySelectorAll('.we-pages [role="radio"]')].map((b) => b.textContent);
+  it("are off, and nothing but the switch says that there is such a thing", async () => {
+    await open();
+    for (const name of ["Apps", "Öffnen", "Tasten", "PC", "Mehreres"]) { await area(name); expect(everything()).not.toMatch(/je Programm|Programm vorn/); }
+    await click(part("Wetter"));
+    await more();
+    expect(everything()).not.toMatch(/je Programm|Programm vorn/);
+    await gear();
+    expect([row().checked, pages(), !!queryByRole("button", "Programm aussuchen")]).toEqual([false, [], false]);
+    expect(own().config.programs).toBeUndefined();
+  });
+  it("a program begins with three fitting ones, has a page above the card, and keeps the usual buttons as they are", async () => {
+    await open();
+    await gear();
+    await click(row());
+    expect(own().config.programs).toEqual([]);
+    await press("Programm aussuchen");
+    await take("Editor");
+    expect(own().config.programs).toEqual([{ exe: "editor", name: "Editor", shortcuts: [expect.any(String), expect.any(String), expect.any(String)] }]);
+    const shown = () => own().config.programs![0]!.shortcuts.map((id) => one(id).label);
+    expect([shown(), pages(), own().config.shortcutIds]).toEqual([["Kopieren", "Einfügen", "Rückgängig"], ["Sonst immer", "Editor"], undefined]);
+    // They belong to this place only: a card that shows all leaves them out.
+    expect(own().config.programs![0]!.shortcuts.every((id) => one(id).own)).toBe(true);
+    await area("PC");
+    await take("PC sperren");
+    expect([shown().at(-1), last().own]).toEqual(["PC sperren", true]);
+    await click(part("Kopieren"));
+    await press("Knopf löschen");
+    expect([shown(), list().some(({ label }) => label === "Kopieren")]).toEqual([["Einfügen", "Rückgängig", "PC sperren"], false]);
+    await area("Sonst immer");
+    expect(!!part("Wetter")).toBe(true);
+    expect(!!part("Einfügen")).toBe(false);
+  });
+  it("switched off again: nothing of it is seen, but it is kept; removing a program takes its buttons along", async () => {
+    await open([...three(), web("x", "Speichern", { own: true })], { programs: [{ exe: "editor", name: "Editor", shortcuts: ["x"] }] });
+    expect(pages()).toEqual(["Sonst immer", "Editor"]);
+    await gear();
+    await click(row());
+    expect([own().config.programsOff, own().config.programs!.length, !!one("x"), pages()]).toEqual([true, 1, true, []]);
+    expect(everything()).not.toContain("Editor");
+    await click(row());
+    expect([own().config.programsOff, pages()]).toEqual([undefined, ["Sonst immer", "Editor"]]);
+    await press("Editor entfernen");
+    expect([own().config.programs, one("x")]).toEqual([[], undefined]);
+    await press("Rückgängig");
+    expect([own().config.programs!.length, !!one("x")]).toEqual([1, true]);
+  });
+});
+describe("the whole card", () => {
+  it("shows its own choice, all, or a group; going back to all forgets the choice, never a button", async () => {
+    await open([web("a", "Wetter", { group: "Info" }), web("b", "Karte")], { shortcutIds: ["b"] });
+    await press("Ganze Karte einstellen");
+    await area("Info");
+    expect(own().config).toEqual({ shortcutGroup: "Info" });
+    await area("Alle Shortcuts");
+    expect([own().config, list().length]).toEqual([{}, 2]);
+    await area("Eigene Auswahl");
+    expect(own().config).toEqual({ shortcutIds: ["a", "b"] });
+  });
+});
+
 describe("the way back", () => {
   it("every change is one step, and only the editor's own are taken back", async () => {
     await open();
