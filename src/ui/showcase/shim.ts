@@ -19,15 +19,18 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   const listeners: ((event: { data: unknown }) => void)[] = [];
   // Previews of captures and small pictures of photos from the phone come from hosts of their own, which have none here: the page
   // gets the demo's drawn pictures instead (a photo's id is a cover's, with "~" and a number behind it).
-  // (React sets a picture's address as an attribute and once more as a property.)
-  const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/", phoneHost = "https://phone.emberdeck.local/";
-  const drawn = (value: unknown) => {
-    const text = String(value);
-    return (text.startsWith(captureHost) ? demo.captures.art[text.slice(captureHost.length).split("/")[0]]
-      : text.startsWith(phoneHost) ? (demo.covers as Record<string, string>)[text.slice(phoneHost.length).split("~")[0]] : undefined) ?? text;
-  };
-  Element.prototype.setAttribute = function (name: string, value: string) { attribute.call(this, name, name === "src" ? drawn(value) : value); };
-  Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
+  // (React sets a picture's address as an attribute and once more as a property.) Where a test runs this in Node as the data of
+  // a demo PC (e2e/webkit-phone.spec.ts, e2e/send-look.spec.ts) there is no page and nothing to exchange.
+  if (typeof HTMLImageElement !== "undefined") {
+    const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/", phoneHost = "https://phone.emberdeck.local/";
+    const drawn = (value: unknown) => {
+      const text = String(value);
+      return (text.startsWith(captureHost) ? demo.captures.art[text.slice(captureHost.length).split("/")[0]]
+        : text.startsWith(phoneHost) ? (demo.covers as Record<string, string>)[text.slice(phoneHost.length).split("~")[0]] : undefined) ?? text;
+    };
+    Element.prototype.setAttribute = function (name: string, value: string) { attribute.call(this, name, name === "src" ? drawn(value) : value); };
+    Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
+  }
   const captures = structuredClone(demo.captures);
   /** Captures change as the host tells it: the state as a patch. */
   const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
