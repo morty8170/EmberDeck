@@ -188,8 +188,8 @@ describe("the capture card of a device", () => {
 
   it("is set up as on the PC: its screens and the lengths of its clips, each choice at once", async () => {
     await onDevice("capture");
-    expect(pressed()).toEqual(["Rechts, 1920 × 1080, Hauptbildschirm", "30 s"]);
-    await click(screen(/^Links/));
+    expect(pressed()).toEqual(["Monitor 1, 1920 × 1080", "30 s"]);
+    await click(screen(/^Monitor 2/));
     await click(getByRole("button", "1 Min"));
     await click(getByRole("button", "30 s"));
     expect(saved().captureKeys).toEqual(["screen:main", `screen:${LEFT}`, "clip:60"]);
@@ -211,7 +211,7 @@ describe("the capture card of a device", () => {
     // With nothing but an area the card has no key there (DeviceCapture.tsx says so): none is shown as chosen.
     await onDevice("capture", { captureKeys: ["area"] });
     expect(pressed().filter((name) => !name.startsWith("Bereich"))).toEqual([]);
-    await click(screen(/^Rechts/));
+    await click(screen(/^Monitor 1/));
     await click(getByRole("button", "15 s"));
     expect(saved().captureKeys).toEqual(["screen:main", "clip:15"]);
   });

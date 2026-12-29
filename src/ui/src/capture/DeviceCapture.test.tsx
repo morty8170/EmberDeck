@@ -73,7 +73,7 @@ describe("the capture card on a device", () => {
   /** The settings beside the device write these very fields (devices/studio/cardParity.test.tsx). */
   it("follows what was chosen for it on the PC: another screen, other lengths", async () => {
     await show(widget([LEFT, "clip:15", "clip:120"]));
-    expect(names().map((name) => name.split(",")[0])).toEqual(["Screenshot vom linken Bildschirm", "Letzte 15 s", "Letzte 2 Min"]);
+    expect(names().map((name) => name.split(",")[0])).toEqual(["Screenshot von Monitor 2", "Letzte 15 s", "Letzte 2 Min"]);
     answers["capture.clip"] = answers["capture.shot"] = () => ({ ok: true });
     for (const name of ["Screenshot", "2 Minuten"]) await click(key(name));
     expect([sent("capture.shot"), sent("capture.clip")]).toEqual([[{ widget: "w-cap", key: LEFT }], [{ widget: "w-cap", seconds: 120 }]]);
