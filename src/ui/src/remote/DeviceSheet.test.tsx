@@ -3,6 +3,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeviceNav } from "../App";
+import { setLanguage } from "../i18n";
 import { cleanup, getByRole, render } from "../test/dom";
 import { DeviceSheet } from "./DeviceSheet";
 import type { LinkState, RemoteLink } from "./remoteLink";
@@ -67,6 +68,17 @@ describe("device sheet", () => {
     expect(rights.querySelector("p")?.textContent).toBe("Ändern lässt sich das am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte.");
     // Read only: nothing to switch here.
     expect(rights.querySelectorAll("button, input")).toHaveLength(0);
+  });
+
+  it("names the place on the PC where a card is set up: nothing of that is on the device", async () => {
+    const state = { role: "remote", name: "Testgerät" } as LinkState;
+    const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+    const says = async () => { await render(<RemoteLinkContext.Provider value={link}><DeviceSheet nav={nav} platform="iphone" wake={noWake} onClose={vi.fn()} /></RemoteLinkContext.Provider>); return document.querySelector(".remote-sheet-note")!.textContent; };
+    expect(await says()).toBe("Karten änderst du am PC unter Handy & Tablet → „Testgerät“: Tippe auf eine Karte und dann auf „Einstellen“.");
+    cleanup();
+    setLanguage("en");
+    expect(await says()).toBe("You change cards on the PC under Phone & tablet → “Testgerät”: tap a card, then “Set up”.");
+    setLanguage("de");
   });
 
   it("shows no rights while the PC has not said them", async () => {

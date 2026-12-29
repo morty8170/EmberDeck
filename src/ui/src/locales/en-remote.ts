@@ -141,7 +141,6 @@ export const enRemote: Record<string, string> = {
   "Ansicht": "View",
   "Gerät vergessen": "Forget device",
   "Die Kopplung wird auf diesem Gerät gelöscht. Am PC bleibt es in der Geräteliste, bis du es dort entfernst.": "The pairing is deleted on this device. On the PC it stays in the device list until you remove it there.",
-  "Alles Weitere richtest du am PC ein.": "Everything else is set up on the PC.",
   "Bildschirm wach halten": "Keep the screen on",
   "Wach halten beenden": "Stop keeping it on",
   "Über das WLAN ohne HTTPS kann die Seite den Bildschirm nicht selbst wach halten. So geht es am Gerät:": "Over Wi-Fi without HTTPS the page cannot keep the screen on by itself. This is how it works on the device:",

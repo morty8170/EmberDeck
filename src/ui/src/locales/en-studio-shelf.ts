@@ -22,5 +22,11 @@ export const enStudioShelf: Record<string, string> = {
   "Weitere Aktionen für „{name}“": "More actions for “{name}”",
   "Karten, die du schon hast, bleiben.": "Cards you already have stay.",
   "Notizen bearbeiten": "Edit notes",
+  "Favoriten wählen": "Choose favourites",
+  // ---- what only the PC's cards have (OnlyOnPc.tsx) ----
+  "Nur bei Karten am PC: {what}.": "Only for cards on the PC: {what}.",
+  "Kurswarnungen": "Price alerts",
+  "Eine Schrift zeigt das Gerät nur, wenn es sie selbst hat.": "The device shows a font only if it has that font itself.",
+  "Karten oder Ticker statt der Liste": "Cards or a ticker instead of the list",
 };
 for (const [german, english] of Object.entries(enStudioShelf)) if (!(german in en)) en[german] = english;

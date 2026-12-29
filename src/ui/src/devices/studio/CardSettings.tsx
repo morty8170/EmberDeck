@@ -11,9 +11,12 @@ import { t } from "../../i18n";
 import { openSettingsTab } from "../../IntegrationGuide";
 import { widgetCatalog } from "../../profile";
 import type { Widget, WidgetConfig } from "../../types";
+import { controlModeOf } from "../../widgets/direct/controlStyle";
 import { widgetName } from "../HiddenWidgets";
 import { widgetOf } from "../layout/model";
 import { useStudio } from "./contract";
+import { OnlyOnPc, titledThere } from "./OnlyOnPc";
+import { useStudioRoomContext } from "./store";
 import { WrittenContent } from "./WrittenContent";
 import "./shelf.css";
 
@@ -40,7 +43,7 @@ function SetupLine({ widget: { kind, config } }: { widget: Widget }) {
 }
 
 export function CardSettings() {
-  const studio = useStudio(), id = studio.configuring, widget = id === null ? undefined : widgetOf(studio.set, id);
+  const studio = useStudio(), buttons = controlModeOf(useStudioRoomContext().layout) === "buttons", id = studio.configuring, widget = id === null ? undefined : widgetOf(studio.set, id);
   const root = useRef<HTMLElement>(null), open = !!widget;
   // Opened with the keyboard or a tap: the focus comes along, and goes back where it was once this closes.
   useEffect(() => {
@@ -50,7 +53,7 @@ export function CardSettings() {
     return () => { if (from?.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true }); };
   }, [open]);
   if (!widget) return null;
-  const name = widgetName(widget), kind = widgetCatalog[widget.kind].name, back = () => studio.configure(null);
+  const name = widgetName(widget), kind = widgetCatalog[widget.kind].name, device = { buttons, titled: buttons || titledThere(widget.kind) }, back = () => studio.configure(null);
   // Not for a window of its own that a setting opened over this one (it closes itself).
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || !root.current?.contains(event.target as Node)) return;
@@ -62,6 +65,7 @@ export function CardSettings() {
       <button type="button" className="card-settings-back" aria-label={t("Zurück")} title={t("Zurück")} onClick={back}><ArrowLeft size={21} aria-hidden="true" /></button>
       <span><h2>{name}</h2>{name !== kind && <small>{kind}</small>}</span>
     </header>
-    <WidgetOptionsPanel key={widget.id} widget={widget} phone={studio.device.form === "phone"} lead={<><SetupLine widget={widget} /><WrittenContent widget={widget} /></>} write={(config) => studio.changeConfig(widget.id, (now) => replaceConfig(now, config))} />
+    <WidgetOptionsPanel key={widget.id} widget={widget} phone={studio.device.form === "phone"} device={device} lead={<><SetupLine widget={widget} /><WrittenContent widget={widget} /></>}
+      tail={<OnlyOnPc widget={widget} device={device} />} write={(config) => studio.changeConfig(widget.id, (now) => replaceConfig(now, config))} />
   </section>;
 }

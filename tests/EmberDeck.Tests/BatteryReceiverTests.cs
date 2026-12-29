@@ -464,6 +464,26 @@ public sealed class BatteryReceiverTests : IDisposable
         Assert.DoesNotContain("isguised", JsonOptions.Node(alias).ToJsonString());
     }
 
+    /// <summary>"Meldung bei niedrigem Akku" and the warning level of a drive count for a card on a phone or tablet as well: the PC warns, wherever
+    /// the card stands.</summary>
+    [Fact]
+    public async Task ACardThatStandsOnlyOnADeviceWarnsAsOneOnThePc()
+    {
+        using var service = new PeripheralBatteryService([new Passive(new BatteryDevice("bt:1", "Headset", "headset", "bluetooth", 15, false, true, "Bluetooth"))]);
+        await service.RefreshAsync();
+        static JsonNode Profile(string mode, string kind, string config) => JsonNode.Parse($$$"""
+            {"layouts":{"standard":[{"widgets":[{"kind":"clock","config":{}}]}]},"deviceLayouts":[{"id":"a","mode":"{{{mode}}}","pages":[{"widgets":[{"kind":"{{{kind}}}","config": {{{config}}} }]}]}]}
+            """)!;
+        var (own, notifications) = (Profile("custom", "batteries", """{"batteryNotify":true}"""), new NotificationCenter(_directory));
+        Assert.True(service.NotifyWanted(own));
+        service.CheckWarnings(own, notifications);
+        Assert.Single(notifications.Read());
+        Assert.Equal(80d, Assert.Single(StorageService.Widgets(Profile("custom", "storage", """{"storageWarn":80}"""), "storage"))["config"]!["storageWarn"]!.GetValue<double>());
+        // Pages left over in a layout that shows the PC's are not in use, and an odd profile has no cards.
+        Assert.False(service.NotifyWanted(Profile("auto", "batteries", """{"batteryNotify":true}""")));
+        Assert.Empty(StorageService.Widgets(JsonNode.Parse("""{"deviceLayouts":[null,3,{"mode":"custom"},{"mode":"custom","pages":[null]}]}"""), "batteries"));
+    }
+
     [Fact]
     public async Task AWarningSaysWhenTheValueIsOnlyApproximate()
     {
