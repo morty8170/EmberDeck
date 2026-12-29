@@ -181,10 +181,17 @@ try {
 
     # 1. Fresh install through the branded setup, driven like a person would (UI Automation).
     $p = Start-Process -FilePath $setup -PassThru
-    for ($i = 0; $i -lt 60 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $p.Refresh() }
-    Start-Sleep -Milliseconds 1500
-    $window = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-    $install = Find-Button $window 'Installieren'
+    # By its title: on a desktop of its own (a run that shows nobody a window) Windows gives the process tiny windows, too,
+    # and MainWindowHandle would be one of those.
+    $isSetup = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)), (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'EmberDeck Setup')))
+    # Looked up anew each time: a window taken before its content is there stays empty for UI Automation.
+    $window = $install = $null
+    for ($i = 0; $i -lt 60 -and -not $install; $i++) {
+        Start-Sleep -Milliseconds 250
+        $window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $isSetup)
+        if ($window) { $install = Find-Button $window 'Installieren' }
+    }
+    Start-Sleep -Milliseconds 500
     Check 'Setup zeigt Installieren' ($null -ne $install)
     Invoke-Element $install
     # 1a. A new installation asks how EmberDeck is used before anything is installed: three choices, preselected like
