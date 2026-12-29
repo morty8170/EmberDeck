@@ -152,10 +152,15 @@
       >.remote-pair-say {grid-area:3/1;width:100%}
       h1 {font-size:22px}
     }
-    /* What went wrong needs more lines: the mark gives way, and the way on, the form, stays at the top beside them. */
+    /* (The mark gives way to the picture of what to photograph.) */
+    .remote-pair-told:has(.remote-pair-shot)>svg {display:none}
+    /* What went wrong needs more lines: the mark gives way, and the way on, the form, stays at the top beside them. So does the
+       picture, until a photo lacked something: then it stands with the answer at the top, level with the button. */
     .remote-pair:has(form):has(.remote-pair-problem) {
       grid-template-columns:minmax(0,340px) minmax(0,355px);
-      >.remote-pair-told>svg {display:none}
+      >.remote-pair-told>svg,.remote-pair-shot:not(:has([role=alert])) {display:none}
+      .remote-pair-shot {order:-1}
+      h1 {order:-2}
       >form {align-self:start}
     }
     .remote-overlay .remote-card:has(.remote-card-reasons) {

@@ -27,13 +27,16 @@ export const enWebapp: Record<string, string> = {
   "Ist dieses Gerät im selben WLAN wie der PC?": "Is this device on the same Wi-Fi as the PC?",
   "Hat der PC eine neue Adresse? Dann lösche dieses EmberDeck-Symbol und kopple am PC neu (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then delete this EmberDeck icon and pair again on the PC (Settings → Phone & tablet → Pair a device).",
   // ---- The photo of the PC's code ----
-  "Code fotografieren": "Photograph the code",
+  "QR-Code fotografieren": "Photograph the QR code",
   "oder eintippen": "or type it",
-  "Auf dem Foto ist kein Code zu erkennen. Geh näher heran und versuche es noch einmal.": "There is no code to be seen on the photo. Move closer and try again.",
+  "Fotografiere am PC das Quadrat im Rahmen.": "Photograph the framed square on the PC.",
+  "Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code.": "There is no QR code on the photo. It is the square beside the code.",
+  "Immer noch kein QR-Code. Geh näher heran.": "Still no QR code. Move closer.",
+  "Noch einmal": "Try again",
   "Das ist nicht der Code von EmberDeck. Fotografiere den, den der PC gerade zeigt.": "This is not EmberDeck's code. Photograph the one the PC is showing right now.",
   "Dieser Code gehört zu einer anderen Adresse. Lösche dieses EmberDeck-Symbol und scanne den Code mit der Kamera-App.": "This code belongs to another address. Delete this EmberDeck icon and scan the code with the Camera app.",
   "Dieser Code gehört zu einer anderen Adresse. Scanne ihn mit der Kamera-App.": "This code belongs to another address. Scan it with the Camera app.",
-  "Das Bild ließ sich nicht öffnen. Versuche es noch einmal oder tippe den Code ein.": "The picture could not be opened. Try again or type the code.",
+  "Das Bild ließ sich nicht öffnen.": "The picture could not be opened.",
 };
 
 for (const [german, english] of Object.entries(enWebapp)) if (!(german in en)) en[german] = english;

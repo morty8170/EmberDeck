@@ -24,7 +24,7 @@ export function SetupPage({ step, heading, title, lead, leadId, text, help, back
   step: SetupStep; heading: RefObject<HTMLHeadingElement | null>;
   title: string;
   /** The one sentence below the title. */
-  lead: string; leadId?: string;
+  lead: ReactNode; leadId?: string;
   /** What else stands below the sentence. */
   text?: ReactNode;
   help?: ReactNode;

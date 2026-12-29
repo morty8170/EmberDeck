@@ -115,6 +115,8 @@
 /* The longest word of these titles is as wide as its column with large print: the title gets smaller before it is cut. */
 .step-pair > .setup-text { container-type: inline-size; }
 .setup .setup-body.step-pair .setup-text h1 { font-size: max(13px, min(calc(clamp(26px, 2.7vw, 42px) * var(--font-scale)), 11.6cqi)); }
+/* A name in the sentence goes to the next line as a whole ("QR-Code"); only one wider than the column breaks. */
+.step-pair > .setup-text .pairing-whole { display: inline-block; max-width: 100%; }
 /* A picture never takes the room of the text beside it (a tight one is only as wide as its device anyway). */
 :root[data-ultra] .app .setup .pairing .pairing-picture:not(:has(> [data-tight])) { max-width: 52cqi; }
 /* The QR code leaves the short code beside it the room for its two halves (12.4 em: one half in its large type). */

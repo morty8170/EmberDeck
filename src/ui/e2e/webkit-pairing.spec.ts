@@ -114,7 +114,7 @@ const broken = (selector: string) => {
     if (/^(P|SPAN|H1|SMALL|BUTTON|STRONG|LI)$/.test(el.tagName) && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline") found.push(`${name(el)} is cut off`);
     if (/^(BUTTON|INPUT)$/.test(el.tagName) && (r.height < 43.5 || r.width < 43.5)) found.push(`${name(el)} is ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
-  const parts = shown.filter((el) => el.matches("h1, li, button, input, .remote-guide-arrow, form > p, main > p, .remote-pair-told > *, .remote-pair-say > *, .remote-card > *"));
+  const parts = shown.filter((el) => el.matches("h1, li, button, input, .remote-guide-arrow, form > p, main > p, .remote-pair-told > *, .remote-pair-shot > *, .remote-pair-say > *, .remote-card > *"));
   parts.forEach((a, i) => { for (const b of parts.slice(i + 1)) {
     if (a.contains(b) || b.contains(a)) continue;
     const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
@@ -170,12 +170,14 @@ test("the way to the Home Screen names the buttons this browser has, whole at ev
 const apps: [string, string, number, number, [number, number]][] = [["small", agents.app, 320, 568, [320, 568]], ["se", agents.app, 375, 667, [375, 667]], ["phone", agents.app, 390, 844, [390, 844]], ["large", agents.app, 440, 956, [440, 956]],
   ["se-turned", agents.app, 667, 375, [375, 667]], ["turned", agents.app, 844, 390, [390, 844]], ["mini", agents.padApp, 744, 1133, [744, 1133]], ["pad", agents.padApp, 820, 1180, [820, 1180]], ["pad-turned", agents.padApp, 1180, 820, [820, 1180]]];
 
-/** A photo of the PC's screen with the code on it: a little crooked, a dim room. */
-async function photoOf(text: string, crooked = 9): Promise<Buffer> {
+/** A photo of the PC's screen: the framed QR code of `text` with the written code beside it, a little crooked, a dim room. Without a
+ * `text` the person photographed only the written code. */
+async function photoOf(text: string | null, crooked = 9): Promise<Buffer> {
   const context = await browser!.newContext({ viewport: { width: 900, height: 1200 } }), page = await context.newPage();
-  const modules = qrModules(text)!, side = modules.length;
-  await page.setContent(`<body style="margin:0;height:1200px;display:grid;place-items:center;background:linear-gradient(130deg,#1d2026,#4a4238)"><svg width="430" height="430" viewBox="0 0 ${side} ${side}"
-    style="transform:perspective(1400px) rotateY(16deg) rotate(${crooked}deg);filter:brightness(.8)"><rect width="${side}" height="${side}" fill="#fff"/><path d="${qrPath(modules)}"/></svg></body>`);
+  const modules = text === null ? null : qrModules(text)!, side = modules?.length ?? 0;
+  const framed = modules && `<svg width="430" height="430" viewBox="0 0 ${side} ${side}" style="border-radius:20px;outline:8px solid #ffbc91;outline-offset:8px"><rect width="${side}" height="${side}" fill="#fff"/><path d="${qrPath(modules)}"/></svg>`;
+  await page.setContent(`<body style="margin:0;height:1200px;overflow:hidden;background:linear-gradient(130deg,#1d2026,#4a4238)"><div style="position:absolute;left:235px;top:385px;height:430px;display:flex;align-items:center;gap:40px;transform-origin:215px 215px;
+    transform:perspective(1400px) rotateY(16deg) rotate(${crooked}deg);filter:brightness(.8);color:#fff;font:700 60px Segoe UI,sans-serif;white-space:nowrap">${framed ?? ""}<span>K7QF-2M9D-<br>X4TB-H8RW</span></div></body>`);
   const shot = await page.screenshot({ type: "jpeg", quality: 60 });
   await context.close();
   return shot;
@@ -183,29 +185,39 @@ async function photoOf(text: string, crooked = 9): Promise<Buffer> {
 
 test("the pairing screen of the Home Screen app is whole at every size in both languages, also with a problem", async () => {
   test.setTimeout(600_000);
-  const found: string[] = [], wrong = await photoOf("https://example.com/");
+  // Only the written code; the longest thing it can say (the code of another address).
+  const found: string[] = [], photos = [["none", await photoOf(null), "Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code."],
+    ["address", await photoOf(new PairingPc().link.replace("192.0.2.10", "192.0.2.99")), "Dieser Code gehört zu einer anderen Adresse. Lösche dieses EmberDeck-Symbol und scanne den Code mit der Kamera-App."]] as const;
   for (const language of ["de", "en"] as const) for (const [size, ua, width, height, screen] of apps) {
     setLanguage(language);
     const pc = new PairingPc();
     const { page, context } = await open({ ua, width, height, screen, standalone: true, language }, pc);
     await page.goto(`${origin}/?home`);
     const label = `${language}-${size}`, form = page.locator(".remote-pair form");
-    await expect(form.getByRole("button", { name: t("Code fotografieren") })).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByRole("button", { name: t("QR-Code fotografieren") })).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => pc.asked).toContain("?step=code");
+    // What belongs on the photo is seen before the camera opens: the picture, its sentence and the button together.
+    await expect(page.locator(".remote-pair-shot")).toContainText(t("Fotografiere am PC das Quadrat im Rahmen."));
+    const picture = page.locator(".shot-picture"), shown = (await picture.boundingBox())!, first = (await form.getByRole("button").first().boundingBox())!;
+    if (shown.y < 0 || shown.height < 90 || Math.max(shown.y + shown.height, first.y + first.height) > height) found.push(`${label}: the picture and the button are not in sight together (${Math.round(shown.y)}, ${Math.round(shown.height)} high; button to ${Math.round(first.y + first.height)} of ${height})`);
     found.push(...(await page.evaluate(broken, ".remote-pair")).map((what) => `${label}: ${what}`));
     await page.screenshot({ path: path.join(out, `pair-${label}.png`) });
-    // The longest thing it can say. The buttons above it stay where they are.
-    const button = form.getByRole("button", { name: t("Code fotografieren") }), before = await button.boundingBox();
-    await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: wrong });
-    await expect(page.locator(".remote-pair").getByRole("alert")).toHaveText(t("Das ist nicht der Code von EmberDeck. Fotografiere den, den der PC gerade zeigt."), { timeout: 20_000 });
-    // It is in sight without looking for it.
-    const said = (await page.locator(".remote-pair").getByRole("alert").boundingBox())!;
-    if (said.y < 0 || said.y + said.height > height + 1) found.push(`${label}: what is wrong is out of sight (${Math.round(said.y)} to ${Math.round(said.y + said.height)} of ${height})`);
-    await page.screenshot({ path: path.join(out, `pair-${label}-problem.png`) });
-    await page.evaluate(() => { document.querySelector(".remote-pair")!.scrollTop = 0; });
-    const after = (await button.boundingBox())!;
-    for (const side of ["x", "y", "width", "height"] as const) if (Math.abs(after[side] - before![side]) > 0.5) found.push(`${label}: the button jumped (${side} ${before![side]} → ${after[side]})`);
-    found.push(...(await page.evaluate(broken, ".remote-pair")).map((what) => `${label}, problem: ${what}`));
+    // What a photo lacked: the button that takes the next one stays where it is.
+    const button = form.getByRole("button").first(), before = await button.boundingBox();
+    for (const [problem, buffer, says] of photos) {
+      await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer });
+      await expect(page.locator(".remote-pair").getByRole("alert")).toHaveText(t(says), { timeout: 30_000 });
+      await expect(button).toHaveText(problem === "none" ? t("Noch einmal") : t("QR-Code fotografieren"));
+      // It is in sight without looking for it.
+      const said = (await page.locator(".remote-pair").getByRole("alert").boundingBox())!;
+      if (said.y < 0 || said.y + said.height > height + 1) found.push(`${label}: what is wrong is out of sight (${Math.round(said.y)} to ${Math.round(said.y + said.height)} of ${height})`);
+      await page.screenshot({ path: path.join(out, `pair-${label}-${problem}.png`) });
+      if (problem === "none" && (await picture.boundingBox())!.height < 60) found.push(`${label}: the picture is only ${Math.round((await picture.boundingBox())!.height)} px high beside the answer`);
+      await page.evaluate(() => { document.querySelector(".remote-pair")!.scrollTop = 0; });
+      const after = (await button.boundingBox())!;
+      for (const side of ["x", "y", "width", "height"] as const) if (Math.abs(after[side] - before![side]) > 0.5) found.push(`${label}, ${problem}: the button jumped (${side} ${before![side]} → ${after[side]})`);
+      found.push(...(await page.evaluate(broken, ".remote-pair")).map((what) => `${label}, ${problem}: ${what}`));
+    }
     await context.close();
   }
   expect(found).toEqual([]);
@@ -213,7 +225,7 @@ test("the pairing screen of the Home Screen app is whole at every size in both l
 
 test("a refused code, a PC that is silent and a device the PC removed: whole at every size, and the way on is in sight", async () => {
   test.setTimeout(600_000);
-  const found: string[] = [];
+  const found: string[] = [], written = await photoOf(null);
   for (const language of ["de", "en"] as const) for (const [device, ua] of [["iphone", agents.app], ["ipad", agents.padApp]] as const) {
     setLanguage(language);
     const pc = new PairingPc(), sizes = apps.filter(([, agent]) => agent === ua), [, , width, height, screen] = sizes[0];
@@ -222,12 +234,19 @@ test("a refused code, a PC that is silent and a device the PC removed: whole at 
       for (const [size, , width, height] of sizes) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(120);
+        await page.evaluate(() => { document.querySelector(".remote-pair")!.scrollTop = 0; });
         const label = `${language}-${device}-${state}-${size}`;
         found.push(...(await page.evaluate(broken, ".remote-pair")).map((what) => `${label}: ${what}`));
         await page.screenshot({ path: path.join(out, `${label}.png`) });
         if (state === "silent") continue;
         // The photo of the new code is the way on.
-        const button = (await page.getByRole("button", { name: t("Code fotografieren") }).boundingBox())!, told = (await page.locator(".remote-pair-problem").boundingBox())!;
+        const button = (await page.locator(".remote-pair form button").first().boundingBox())!, told = (await page.locator(".remote-pair-problem").boundingBox())!;
+        if (state === "missed") {
+          // The answer to a photo stands with its picture at the button for the next one, whatever else is said.
+          const shot = (await page.locator(".remote-pair-shot").boundingBox())!, beside = width > height && height < 540;
+          if (beside ? shot.y + shot.height > height : Math.abs(shot.y + shot.height - button.y) > 60) found.push(`${label}: the answer to the photo (${Math.round(shot.y)} to ${Math.round(shot.y + shot.height)} of ${height}) is not at its button (${Math.round(button.y)})`);
+          continue;
+        }
         if (height > 600 || width > height ? button.y + button.height > height : false) found.push(`${label}: the photo button is out of sight (${Math.round(button.y)} of ${height})`);
         if (width > height && height < 540) {
           const title = (await page.getByRole("heading").boundingBox())!, form = (await page.locator(".remote-pair form").boundingBox())!;
@@ -239,11 +258,14 @@ test("a refused code, a PC that is silent and a device the PC removed: whole at 
     };
     await page.goto(`${origin}/?home`);
     const type = async () => { await page.getByRole("textbox", { name: t("Code vom PC") }).fill("ABCD-EFGH-JKMN-PQRS"); await page.getByRole("button", { name: t("Koppeln"), exact: true }).click(); };
-    await expect(page.getByRole("button", { name: t("Code fotografieren") })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: t("QR-Code fotografieren") })).toBeVisible({ timeout: 20_000 });
     await type();
     await expect(page.locator(".remote-pair-problem")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".remote-pair form")).toBeVisible();
     await look("refused");
+    await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: written });
+    await expect(page.locator(".remote-pair-shot").getByRole("alert")).toHaveText(t("Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code."), { timeout: 30_000 });
+    await look("missed");
     // Every socket silent from now on: the one new load does not help either.
     pc.silent = 99;
     await type();
@@ -276,7 +298,7 @@ test("a photo of the PC's code pairs the Home Screen app: no character typed, bo
     const pc = new PairingPc();
     const { page, context } = await open({ ua, width, height, screen, standalone: true }, pc);
     await page.goto(`${origin}/?home`);
-    await expect(page.getByRole("button", { name: "Code fotografieren" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "QR-Code fotografieren" })).toBeVisible({ timeout: 20_000 });
     // Another PC's code first: refused here, nothing goes out.
     await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: await photoOf(pc.link.replace("192.0.2.10", "192.0.2.99")) });
     await expect(page.getByRole("alert")).toContainText("Dieser Code gehört zu einer anderen Adresse.", { timeout: 20_000 });
@@ -297,7 +319,7 @@ test("a socket that hangs does not end the pairing: the page loads anew once and
   pc.silent = 1;
   const { page, context } = await open({ ua, width, height, screen, standalone: true }, pc);
   await page.goto(`${origin}/?home`);
-  await expect(page.getByRole("button", { name: "Code fotografieren" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "QR-Code fotografieren" })).toBeVisible({ timeout: 20_000 });
   await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: await photoOf(pc.link) });
   await expect(page.getByText("Verbinde mit dem PC …")).toBeVisible({ timeout: 20_000 });
   const loads: string[] = [];

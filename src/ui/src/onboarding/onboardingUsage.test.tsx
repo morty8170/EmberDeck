@@ -232,14 +232,16 @@ describe("pair step", () => {
     expect(title()).toBe("Zum Home-Bildschirm");
     expect([...document.querySelectorAll(".pairing-rows > li strong")].map((word) => word.textContent)).toEqual(["…", "Teilen", "…", "Teilen", "Zum Home-Bildschirm", "Aktionen bearbeiten", "Als Web-App öffnen", "Hinzufügen", "EmberDeck"]);
     await click(next());
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
+    // The name of the button on the phone never breaks at its hyphen beside the large QR code.
+    expect(document.querySelector(".setup-text .pairing-whole")?.textContent).toBe("„QR-Code");
     expect(text()).toContain("7KQ4-9MZ2-XW3D");
     expect(text()).toContain("Warte auf dein iPhone");
     // The device goes on now: nothing to press here, but the setup can go on without it.
     expect(onward()).toEqual(["Später koppeln", "Weiter"]);
     expect(next().getAttribute("aria-disabled")).toBe("true");
     await click(next());
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     expect(onboarding()?.step).toBe("pair");
     // One pairing for the whole way.
     expect(calls("remote.pair.start")).toHaveLength(1);
@@ -281,7 +283,7 @@ describe("pair step", () => {
     answers["remote.status"] = status();
     answers["remote.pair.start"] = status({ pairing: pairing() });
     await render(setup());
-    for (const page of ["Code scannen", "Zum Home-Bildschirm", "Code fotografieren"]) {
+    for (const page of ["Code scannen", "Zum Home-Bildschirm", "QR-Code fotografieren"]) {
       expect(title()).toBe(page);
       expect(text()).not.toContain("Android");
       await click(next());
