@@ -21,6 +21,7 @@ import { useWidgetArgs } from "../widgetContext";
 import { micNormalSize, MixerSheet, VolumeCard } from "./audioDirectParts";
 import { useControlStyle, type CardSize } from "./direct/controlStyle";
 import { Nothing } from "./Nothing";
+import { faint, noAudioState, useFirstAudio } from "./firstAudio";
 import { useTapTarget } from "./tapTarget";
 import { VolumeSlider } from "./VolumeSlider";
 import { controlsNormalSize, pcTileNormalSize, useDirectGuard } from "./pcDirect";
@@ -74,8 +75,8 @@ export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo
 }
 function VolumeOpenTile({ onOpen }: { onOpen?: () => void }) {
   const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
-  const state = !output ? t("Kein Gerät") : output.mute ? t("Stumm") : percent(output.volume * 100, 0);
-  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} short={[t("Audio")]} state={state} shortState={output ? undefined : [t("Fehlt")]} disabled={!onOpen}
+  const wait = useFirstAudio(), [first, ...shorter] = noAudioState(wait), state = wait ? first : !output ? t("Kein Gerät") : output.mute ? t("Stumm") : percent(output.volume * 100, 0);
+  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} short={[t("Audio")]} state={state} shortState={wait ? shorter : output ? undefined : [t("Fehlt")]} disabled={!onOpen}
     label={t("Lautstärke {state}, Mixer öffnen", { state: state })} level={output && !output.mute ? output.volume : 0} onClick={() => onOpen?.()} />;
 }
 /** The mixer sheet from the volume tile: with the app choice of a mixer widget, as the PC's large mixer does. */
@@ -101,8 +102,8 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const volume = draft ?? output?.volume ?? 0;
   const pct = Math.round(volume * 100);
-  const muted = draft === null && !!output?.mute, finger = useTapTarget(output?.id);
-  const state = !output ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
+  const muted = draft === null && !!output?.mute, finger = useTapTarget(output?.id), wait = useFirstAudio();
+  const waits = noAudioState(wait), state = wait ? waits[0] : !output ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
   const set = (next: number) => {
     if (!output) return;
     setDraft(next);
@@ -117,13 +118,14 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
     <button className="volume-tile-open" disabled={!onOpen} onClick={() => onOpen?.()} title={onOpen ? t("Mixer öffnen") : undefined}
       aria-label={t("Lautstärke {state}, Mixer öffnen", { state })}>
       <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
-      <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong><small>{state}</small></span>
+      <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong><small>{waits[1] ? <FitLabel options={waits} /> : state}</small></span>
     </button>
-    {output && <div className="volume-tile-controls" onPointerDown={finger.down}>
-      <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={pct <= 0}
+    {/* Before the PC's first word about its sound: the same row, without a level nobody knows. */}
+    {(output || wait) && <div className="volume-tile-controls" style={wait ? faint : undefined} aria-hidden={!!wait || undefined} onPointerDown={finger.down}>
+      <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={!output || pct <= 0}
         onClick={finger.tap(() => set(volumeStep(volume, -1)))}><Minus size={20} /></button>
-      <VolumeSlider target={output.id} label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} />
-      <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={pct >= 100}
+      {output ? <VolumeSlider target={output.id} label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} /> : <div className="volume-slider"><div className="volume-slider-track" /></div>}
+      <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={!output || pct >= 100}
         onClick={finger.tap(() => set(volumeStep(volume, 1)))}><Plus size={20} /></button>
     </div>}
   </div>;
