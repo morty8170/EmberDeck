@@ -41,6 +41,10 @@ final class FileSender {
     private static final int NOT_NOW_LIMIT = 60;
     private static final int STUMBLE_LIMIT = 6;
     private static final int RESTART_LIMIT = 2;
+    /** A command the PC dropped goes again after a second, this often in a row; the word that ends an upload less often. */
+    private static final int DROPPED_LIMIT = 60;
+    private static final int DROPPED_CANCEL_LIMIT = 3;
+    private static final long DROPPED_MS = 1000;
 
     private final PcLink link;
     private final Source source;
@@ -140,7 +144,7 @@ final class FileSender {
     private Result leave(String word) {
         if (upload != null && session != null && session.isOpen()) {
             link.allow();
-            session.command("files.cancel", "{\"upload\":\"" + upload + "\"}", 5000);
+            forgetThere();
         }
         fresh();
         return ended(word);
@@ -241,6 +245,31 @@ final class FileSender {
 
     /* ---------------- the four steps ---------------- */
 
+    /**
+     * One command. Many small files are more of them than the PC takes at once; what it dropped goes again after a second.
+     * No stumble, and no word on the screen: the link is fine.
+     */
+    private PcSession.Reply ask(String method, String args) throws InterruptedException {
+        PcSession.Reply reply = session.command(method, args);
+        for (int i = 0; i < DROPPED_LIMIT && reply.outcome() == PcSession.Outcome.DROPPED && !cancelled; i++) {
+            phone.pause(DROPPED_MS);
+            reply = session.command(method, args);
+        }
+        return reply;
+    }
+
+    /** A command that brought no answer: null goes on, as in the steps. */
+    private Result unanswered(PcSession.Outcome outcome) throws InterruptedException {
+        switch (outcome) {
+            case REFUSED:
+                return ended("refused");
+            case DROPPED:
+                return cancelled ? null : ended("failed");
+            default:
+                return lost();
+        }
+    }
+
     private Result begin() throws InterruptedException {
         if (once == null) {
             once = Macs.random(random, 16);
@@ -253,12 +282,9 @@ final class FileSender {
             Json.quote(args.append(",\"type\":"), type);
         }
         args.append(",\"once\":\"").append(once).append("\"}");
-        PcSession.Reply reply = session.command("files.begin", args.toString());
-        if (reply.outcome() == PcSession.Outcome.LOST) {
-            return lost();
-        }
-        if (reply.outcome() == PcSession.Outcome.REFUSED) {
-            return ended("refused");
+        PcSession.Reply reply = ask("files.begin", args.toString());
+        if (reply.outcome() != PcSession.Outcome.ANSWERED) {
+            return unanswered(reply.outcome());
         }
         Map<String, Object> m = reply.result();
         String error = m == null ? null : text(m, "error");
@@ -291,12 +317,9 @@ final class FileSender {
     }
 
     private Result where() throws InterruptedException {
-        PcSession.Reply reply = session.command("files.status", "{\"upload\":\"" + upload + "\"}");
-        if (reply.outcome() == PcSession.Outcome.LOST) {
-            return lost();
-        }
-        if (reply.outcome() == PcSession.Outcome.REFUSED) {
-            return ended("refused");
+        PcSession.Reply reply = ask("files.status", "{\"upload\":\"" + upload + "\"}");
+        if (reply.outcome() != PcSession.Outcome.ANSWERED) {
+            return unanswered(reply.outcome());
         }
         Map<String, Object> m = reply.result();
         String error = m == null ? null : text(m, "error");
@@ -337,8 +360,20 @@ final class FileSender {
     }
 
     private void forget() {
-        session.command("files.cancel", "{\"upload\":\"" + upload + "\"}", 5000);
+        forgetThere();
         upload = null;
+    }
+
+    /** The PC forgets the half file, as far as it can be told. */
+    private void forgetThere() {
+        String args = "{\"upload\":\"" + upload + "\"}";
+        try {
+            for (int i = 0; session.command("files.cancel", args, 5000).outcome() == PcSession.Outcome.DROPPED && i < DROPPED_CANCEL_LIMIT; i++) {
+                phone.pause(DROPPED_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private Result piece() throws InterruptedException, Unreadable {
@@ -419,12 +454,9 @@ final class FileSender {
             }
             whole = Macs.text(sum.digest());
         }
-        PcSession.Reply reply = session.command("files.end", "{\"upload\":\"" + upload + "\",\"sha256\":\"" + whole + "\"}");
-        if (reply.outcome() == PcSession.Outcome.LOST) {
-            return lost();
-        }
-        if (reply.outcome() == PcSession.Outcome.REFUSED) {
-            return ended("refused");
+        PcSession.Reply reply = ask("files.end", "{\"upload\":\"" + upload + "\",\"sha256\":\"" + whole + "\"}");
+        if (reply.outcome() != PcSession.Outcome.ANSWERED) {
+            return unanswered(reply.outcome());
         }
         Map<String, Object> m = reply.result();
         String error = m == null ? null : text(m, "error");
