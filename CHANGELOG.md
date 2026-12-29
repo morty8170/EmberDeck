@@ -13,21 +13,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   stören**) is on or a game runs. You choose the apps in the EmberDeck app; one-time codes as far as the app recognises them,
   your work profile and hidden notifications stay on the phone. Everything is encrypted on the way and kept in memory only,
   and while Windows is locked the card shows only app names and numbers. Off until you allow it on the PC, in the app and in
-  Android. It needs app 1.2: plug the phone in once by USB cable, and the app gets its update.
+  Android; the app's page is in the menu at the bottom left, **Show notifications on the PC** (**Mitteilungen am PC
+  zeigen**). It needs app 1.2: plug the phone in once by USB cable, and the app gets its update.
   [Notifications of the phone on the PC](docs/phone-and-tablet.md#notifications-of-the-phone-on-the-pc).
 - **Send photos and files from a phone or tablet to the PC.** Open the menu at the bottom left and tap **Send to the PC** (**An
   den PC senden**); in the EmberDeck app for Android, **Share → To the PC** (**Teilen → An den PC**) works from any app, too.
-  No cable, no cloud, no account. If the phone sleeps or the Wi-Fi drops, it goes on by itself. Everything goes into a folder
+  No cable, no cloud, no account. If the phone sleeps or the Wi-Fi drops, it goes on by itself; if the page was loaded anew,
+  choose the files again, and what is on the PC already is left out. Everything goes into a folder
   of its own (`Downloads\EmberDeck` unless you choose another one), marked as coming from outside, up to 4 GB for each file.
   EmberDeck never opens a file and never overwrites one. The card **From your phone** (**Vom Handy**) shows the newest photos,
   and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
-  [Files from the phone to the PC](docs/phone-and-tablet.md#files-from-the-phone-to-the-pc).
+  [Sending photos and files to the PC](docs/phone-and-tablet.md#sending-photos-and-files-to-the-pc).
 - **Screenshots with one tap.** The new **Capture** widget (**Aufnahme**) takes a picture of a whole screen. Every screen you
   choose becomes a key of its own, named by where it stands. The picture is saved as a PNG file and copied, so you can paste
-  it right away; the last 24 captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut
-  and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
+  it right away; the last 24 captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut,
+  the long press of a card and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
   Capture** (**Einstellungen → Aufnahme**) and belong to this PC, never to a profile or an export. EmberDeck uploads nothing.
-  [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+  [Screenshots](docs/user-guide.md#screenshots).
 - **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last 15 seconds to
   5 minutes of a screen ready, with the PC's sound, and one tap saves them as a video file (MP4). It is off until you switch
   it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays in memory; locking
@@ -76,9 +78,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   boxes, numbers have the colour of the text, the unit stands below and a ring has its name under it. Colours you chose
   yourself stay.
 - **What you build yourself starts at once.** Shortcuts with several steps, scripts, key combinations and programs with
-  arguments no longer ask, and neither do the buttons of your own widgets, not even for restart and shut down. To see before
-  every start what is about to happen, switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button. The
-  **PC actions** widget, the **PC controls** and the menu bar ask as before.
+  arguments no longer ask, and neither do new buttons of your own widgets. To see before every start what is about to happen,
+  switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button. Buttons and long presses that lock the PC,
+  sleep, hibernate, sign out, restart or shut down and are there already go on asking, until you tick **Don't ask again**
+  (**Nicht mehr fragen**). The **PC actions** widget, the **PC controls** and the menu bar ask as before.
   [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
 - **What comes from somebody else's file asks once**, before its first start, and shows everything it does. Steps that can
   do no harm, such as music or volume, do not ask. Shortcuts marked before this version (imported ones, and those with
@@ -114,8 +117,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Going back to an older version costs less from now on.** A tile, a part of your own widget, a hotkey or a shortcut that
   only a newer version knows stays in the profile and waits for it; there EmberDeck says **Needs a newer EmberDeck.**
   (**Braucht ein neueres EmberDeck.**). Before, the whole card, shortcut or all hotkeys were lost.
-- **An export with Leave out personal data (Persönliches weglassen)** also empties what the steps of a shortcut hold: texts,
-  files, devices, homes and people.
+- **Going back to 0.35.3 still costs something, for good:** it does not know the new cards (HDR, Capture, From your phone),
+  shortcuts with a new kind of step and buttons that take a screenshot, and takes them out. Export your profile under
+  **Settings → Pages & profiles** (**Seiten & Profile**) before you go back.
+- **An export with Leave out personal data (Persönliches weglassen)** also empties what the steps of a shortcut hold (texts,
+  files, devices, homes and people) and leaves out the apps you chose for an audio mixer.
 
 ### Fixed
 
@@ -125,8 +131,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
   showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
   music.
-- **Headphones that connect while you drag the volume** keep their own volume instead of getting the one under your finger, in
-  the mixer, on the volume tile and on the volume card of a phone or tablet.
+- **Headphones that connect while you drag the volume or tap mute, − or +** got what was meant for the speakers. They keep their
+  own volume now, in the mixer, on the volume tile and on a phone or tablet, and a tap that mutes a microphone never opens
+  another one that takes over at that moment.
 - **Window switcher:** the program icons were blurred.
 - **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
   action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was
@@ -146,6 +153,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **A text with half an emoji**, for example cut off by another program, kept the profile from being saved or a file from being
   imported.
 - **Frame rate measurement:** ending it at a bad moment could close EmberDeck.
+- **Speed test:** an upload, or a line, that moved all its data in one go showed 0 Mbit/s.
+- **Agents and home switches** (both optional) reached the panel late after the PC's clock was set back, by as much as it was
+  set back.
 
 ### Security
 

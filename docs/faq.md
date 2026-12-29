@@ -24,8 +24,8 @@ real phones and tablets beyond one iPhone yet. See
 **Can I send photos from my phone to the PC?**
 Yes, with a paired phone or tablet: open the menu at the bottom left and tap **Send to the PC** (**An den PC senden**). They
 go straight into a folder on your PC, without a cable, a cloud or an account. EmberDeck never opens them. On your Wi-Fi they
-are not encrypted, like the rest of the phone and tablet display. It has not been tried from a real phone yet. See [Files
-from the phone to the PC](phone-and-tablet.md#files-from-the-phone-to-the-pc).
+are not encrypted, like the rest of the phone and tablet display. It has not been tried from a real phone yet. See [Sending
+photos and files to the PC](phone-and-tablet.md#sending-photos-and-files-to-the-pc).
 
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
@@ -76,7 +76,8 @@ setups, because it surprised people. Switch it on under **Settings → Automatic
 **Why does my shortcut start without asking?**
 Since 0.36, what you build yourself starts at once, whatever it does, and so do the buttons of your own widgets. If you
 would rather see what is about to happen, switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button.
-What comes from somebody else's file asks once, before its first start. Details:
+Buttons for locking, restarting or shutting down that you had before 0.36 go on asking until you tick **Don't ask again**
+(**Nicht mehr fragen**). What comes from somebody else's file asks once, before its first start. Details:
 [Shortcuts](user-guide.md#shortcuts-pc-actions-and-hotkeys).
 
 **Where is the widget builder?**
@@ -131,6 +132,12 @@ minutes after their release and after a 60-second countdown (with **Later**), on
 your dashboards and settings. If you prefer to decide yourself, choose **Manual** under **Settings → Help & info →
 Updates**: EmberDeck then reminds you at every start, and a phone or tablet with the right **PC actions** offers
 **Install now**. The update check cannot be switched off. You can also run the setup of the new version by hand.
+
+**What do I lose if I go back from 0.36 to 0.35.3?**
+Dashboards and settings stay, but 0.35.3 takes out for good what it does not know: the cards **HDR**, **Capture** and **From
+your phone**, shortcuts with a new kind of step, and cards with a button that takes a screenshot. Export your profile first
+(**Settings → Pages & profiles**, with **Leave out personal data** switched off); back in 0.36 you can import it again. Details
+are in [BUGS.md](../BUGS.md).
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and

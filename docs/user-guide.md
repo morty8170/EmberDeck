@@ -433,8 +433,9 @@ screen, and for a very wide widget, the widget is above and the shelf below.
   that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
 - **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
   may do something else than what it shows, for example show a lamp and open a web page.
-- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you built starts at once, also a restart. With this
-  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately.
+- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you build starts at once, also a restart. With this
+  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately. It is on for
+  buttons that lock, sleep, sign out, restart or shut down the PC and were there before 0.36.
 - **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
@@ -643,7 +644,8 @@ full screen switched off; full screen on the panel stays without a title bar and
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
-**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**. The
+**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**, which is on
+for buttons from before 0.36. The
 confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
 confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A
 global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
