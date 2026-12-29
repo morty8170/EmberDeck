@@ -221,6 +221,23 @@ describe("no faster than the PC takes it", () => {
     await later(5_000);
     expect(live(HOME).at(-1)!.asked("files.status")).toEqual([]);
   });
+  it("a question that still waits for its turn does not go out over a link that was replaced meanwhile", async () => {
+    start();
+    await later(OTHER_WAY_MS);
+    const road = live(ROAD)[0];
+    road.signIn();
+    const outcomes: string[] = [];
+    // (None is answered, so the old link stays for a while to bring what may still come.)
+    for (let i = 0; i < 60; i++) void transport.ask("files.status", { upload: UPLOAD }).then((a) => { outcomes.push(a.outcome); });
+    const sent = road.asked("files.status").length;
+    expect(sent).toBeLessThan(40);
+    transport.lookHome();
+    await later(0);
+    live(HOME)[0].signIn(b64u(new Uint8Array(16).fill(9)));
+    await later(5_000);
+    expect([road.asked("files.status").length, live(HOME)[0].asked("files.status").length]).toEqual([sent, 0]);
+    expect(outcomes).toEqual(Array.from({ length: 60 - sent }, () => "lost"));
+  });
   it("does not wait a minute and a half for a command that was dropped all the same", async () => {
     await atHome();
     const begun = transport.ask("files.begin", { name: "a" }), ended = transport.ask("files.end", { upload: UPLOAD });

@@ -65,6 +65,12 @@ describe("a command the PC had no room for", () => {
     await later(70_000);
     expect(never.end()).toEqual(failed());
   });
+  it("counts them one after the other: what went through in between starts the count anew", async () => {
+    pc.twist = (seen, count) => ((seen.what === "files.begin" || seen.what === "files.end") && count <= 40 ? "dropped" : undefined);
+    const run = start(testFile(10));
+    await later(81_000);
+    expect(run.end()).toEqual(saved());
+  });
   it("can still be cancelled while the end was not taken: the PC has not begun with it", async () => {
     bend("files.end", () => true, "dropped");
     const run = start(testFile(10));
