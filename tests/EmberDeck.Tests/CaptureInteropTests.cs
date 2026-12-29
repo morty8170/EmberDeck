@@ -17,10 +17,12 @@ public sealed class MediaFoundationFactAttribute : FactAttribute
     public MediaFoundationFactAttribute() { if (!Here) Skip = "This Windows has no Media Foundation (Media Feature Pack, or the feature of Windows Server)."; }
 }
 
-/// <summary>A test that needs Windows' screen capture. A Windows Server without a desktop comes without it.</summary>
+/// <summary>A test that needs Windows' screen capture. A Windows Server without a desktop comes without it, and GitHub's says it has it
+/// but refuses the test's window (0x80070057). EmberDeck is no program for a server.</summary>
 public sealed class ScreenCaptureFactAttribute : FactAttribute
 {
-    public ScreenCaptureFactAttribute() { if (!GraphicsCaptureSession.IsSupported()) Skip = "This Windows has no screen capture (Windows Server without a desktop)."; }
+    public ScreenCaptureFactAttribute() { if (IsOS(29 /* OS_ANYSERVER */) || !GraphicsCaptureSession.IsSupported()) Skip = "This Windows captures no window of a test (Windows Server)."; }
+    [DllImport("shlwapi.dll", EntryPoint = "#437")] private static extern bool IsOS(int os);
 }
 
 /// <summary>Every COM table against Windows' own software parts: the renderer WARP, the software H.264 encoder, the AAC encoder,

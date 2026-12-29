@@ -30,6 +30,7 @@ public sealed class OneTimeCodeTests
         Assert.False(OneTimeCode.In(far + string.Concat(Enumerable.Repeat("1,2,3,4 x x x x ", 20_000))));
         Assert.False(OneTimeCode.In(far + string.Concat(Enumerable.Repeat("12(", 60_000))));
         Assert.False(OneTimeCode.In(far + new string('1', 300_000)));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        // GitHub's machine measures the coverage as well and needs a good 5 seconds for what takes a fraction of one here.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed}");
     }
 }

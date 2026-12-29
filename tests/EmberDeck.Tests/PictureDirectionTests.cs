@@ -145,6 +145,21 @@ public sealed class PictureDirectionTests : IDisposable
         }
     }
 
+    /// <summary>On a Windows without a reader for WebP (GitHub's, some editions) a photo that was turned was missing in the frame: the try had closed
+    /// the file. Here Windows cannot read the picture itself.</summary>
+    [Fact]
+    public void A_small_picture_Windows_cannot_read_goes_out_as_it_is()
+    {
+        var webp = Webp(Note(6), large: false);
+        var at = webp.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x9D, 0x01, 0x2A]);
+        Assert.True(at > 0);
+        webp.AsSpan(at, 3).Clear();
+        Assert.ThrowsAny<Exception>(() => BitmapDecoder.Create(new MemoryStream(webp), BitmapCreateOptions.None, BitmapCacheOption.OnLoad));
+        var (bytes, type) = PhotoService.Encode(Write("a.webp", webp));
+        Assert.Equal(webp, bytes);
+        Assert.Equal("image/webp", type);
+    }
+
     /// <summary>The small pictures of the card "Vom Handy".</summary>
     [Theory]
     [MemberData(nameof(Ways))]

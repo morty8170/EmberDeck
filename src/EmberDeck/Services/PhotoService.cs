@@ -404,8 +404,8 @@ public sealed class PhotoService
     private static (byte[] Bytes, string Type)? Smaller(FileStream input, string extension)
     {
         var turn = RemoteUploadPreview.Turn(RemoteUploadPreview.Direction(input));
-        using var picture = RemoteUploadPreview.ForWindows(input, out var most, frame: true);
-        if (picture == null) return null;
+        // Not closed here: it may be the file itself, which goes out as it is when Windows has no reader for it.
+        if (RemoteUploadPreview.ForWindows(input, out var most, frame: true) is not { } picture) return null;
         // Size first from the header only; a large picture is then decoded straight at the target size (JPEG scales
         // inside the decoder), instead of holding the full-size image in memory (a 54-megapixel photo: +190 MB).
         var frame = BitmapDecoder.Create(picture, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
