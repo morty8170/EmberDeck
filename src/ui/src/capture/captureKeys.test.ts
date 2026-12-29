@@ -188,6 +188,12 @@ describe("what a clip key says", () => {
     expect(face({ ...replay(), result: saved({ at: NOW - SAID }) }).says).toBe("Bereit");
   });
 
+  it("is ready only once every second is there, never a moment before", () => {
+    const at = (ms: number) => face(replay({ since: NOW - ms }));
+    expect([at(29_999), at(30_000)]).toEqual([{ ...calm, says: "Erst 29 s", level: 29 / 30, tap: "save" }, { ...calm, tone: "on", says: "Bereit", tap: "save" }]);
+    expect([face(replay({ state: "held", since: undefined, held: 29.9 })).says, face(replay({ state: "held", since: undefined, held: 30 })).says]).toEqual(["Erst 29 s", "Bereit"]);
+  });
+
   it("4 and 5: one moment, saving, and what went wrong for a while; then again how it stands", () => {
     expect(face({ ...replay({ state: "starting", since: undefined }), result: saved({ id: undefined, error: "notReady" }) })).toEqual({ ...calm, says: "Einen Moment …", tap: "save", answer: true });
     expect(face({ ...replay({ state: "starting", since: undefined }), result: saved({ id: undefined, error: "notReady", at: NOW - MOMENT }) }).says).toBe("Startet …");
