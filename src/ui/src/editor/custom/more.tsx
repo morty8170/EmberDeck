@@ -21,7 +21,7 @@ const thingOf = (deed: Deed): Thing => ({
 /** What `things` do not do yet. */
 export function moreThings(deeds: readonly Deed[], things: readonly Thing[]): Thing[] {
   const there = new Set(things.flatMap((thing) => { const { action } = thing.make(), step = action && fromAction(action); return step ? [doing(step)] : []; }));
-  return deeds.filter((deed) => !deed.several && !deed.shortcut && deed.id !== "pick:url" && (deed.asks || deed.steps || (deed.make().type !== "wait" && !there.has(doing(deed.make()))))).map(thingOf);
+  return deeds.filter((deed) => !deed.shortcut && deed.id !== "pick:url" && (deed.several || deed.asks || deed.steps || (deed.make().type !== "wait" && !there.has(doing(deed.make()))))).map(thingOf);
 }
 
 const folderId = "more:";

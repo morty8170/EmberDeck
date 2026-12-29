@@ -7,11 +7,11 @@ import { ArrowDown, ArrowUp, Check, ChevronRight, CircleAlert, GripVertical, Loa
 import type { StepFields } from "../../actions/stepCheck";
 import { useDeckActions } from "../../DeckContext";
 import { t } from "../../i18n";
-import { ChosenCard, Field, Fold, TypedInput } from "../controls";
+import { ChosenCard, Field, Fold, intoView, TypedInput } from "../controls";
 import { pictureId, ProgramPicture } from "./ProgramPicture";
 import { useSort } from "./sort";
 import { hasValue, StepValue } from "./StepValue";
-import { maxSteps, onlyLast, say, type Known } from "./steps";
+import { canGrow, maxSteps, onlyLast, say, type Known } from "./steps";
 import type { Outcome } from "./useTrial";
 
 export interface DoingProps {
@@ -35,8 +35,8 @@ export function Doing({ steps, known, trial, first, swapName, onSteps, onSwap, o
     {many ? <Steps steps={steps} known={known} trial={trial} open={open} onOpen={setOpen} swapName={swapName} onSteps={onSteps} onSwap={onSwap} onAgain={onAgain} />
       : <><ChosenCard icon={one.icon} picture={pictureOf(only, one.icon, known)} name={one.name} line={one.line} action={t("Etwas anderes tun")} what={swapName(0)} onChange={() => onSwap(0)} />
         <StepValue step={only} known={known} onChange={(next) => onSteps(() => [next])} /></>}
-    {steps.length < maxSteps ? <button type="button" className="we-quiet we-next" data-swap={swapName("next")} onClick={onNext}><Plus size={18} aria-hidden="true" />{many ? t("Noch ein Schritt") : t("Danach noch etwas tun")}</button>
-      : <p className="we-hint">{t("Mehr als {n} Schritte gehen nicht.", { n: maxSteps })}</p>}
+    {canGrow(steps) ? <button type="button" className="we-quiet we-next" data-swap={swapName("next")} onClick={onNext}><Plus size={18} aria-hidden="true" />{many ? t("Noch ein Schritt") : t("Danach noch etwas tun")}</button>
+      : steps.length >= maxSteps && <p className="we-hint">{t("Mehr als {n} Schritte gehen nicht.", { n: maxSteps })}</p>}
   </>;
 }
 /** What a program starts with: seldom needed. Nothing for everything else. */
@@ -71,10 +71,11 @@ function Steps({ steps, known, trial, open, onOpen, swapName, onSteps, onSwap, o
   };
   const { held, lift, styleOf } = useSort(list, ":scope > li", move);
   const failing = [...trial].find(([, { state }]) => state === "failed")?.[0];
-  useEffect(() => { if (failing !== undefined) list.current?.querySelector(`[data-step="${failing}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [failing]);
+  useEffect(() => { if (failing !== undefined) intoView(list.current?.querySelector(`[data-step="${failing}"]`)); }, [failing]);
+  useEffect(() => { if (open !== null) intoView(list.current?.querySelector(`[data-step="${open}"]`)); }, [open]);
   return <ol ref={list} className="we-chain" data-sorting={held ? "" : undefined}>{steps.map((step, i) => {
     const { name, line, icon: Icon, gone } = say(step, known), result = trial.get(i), shown = open === i && !held, fixed = onlyLast(step), id = `we-step-${i}`;
-    return <li key={i} data-step={i} data-state={result?.state} data-held={held?.from === i || undefined} style={styleOf(i)}>
+    return <li key={i} data-step={i} data-open={shown || undefined} data-state={result?.state} data-held={held?.from === i || undefined} style={styleOf(i)}>
       <div className="we-step">
         <button type="button" className="we-grip" aria-label={t("Schritt {n} verschieben: {name}", { n: i + 1, name })} title={fixed ? t("Bleibt der letzte Schritt") : t("Ziehen zum Sortieren")} aria-disabled={fixed || undefined}
           onPointerDown={(event) => { if (!fixed) lift(event.nativeEvent, i); }} onKeyDown={(event) => { const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0; if (!by) return; event.preventDefault(); if (may(i, i + by)) { const grip = event.currentTarget; move(i, i + by); window.setTimeout(() => grip.closest("ol")?.querySelectorAll<HTMLElement>(".we-grip")[i + by]?.focus()); } }}>

@@ -146,7 +146,7 @@ describe("what a button does", () => {
     expect(stepNames()).toEqual(["Mikro stumm", "HDR", "Pause"]);
     expect(block("mute")).toMatchObject({ label: "Mikro stumm", sign: "micOff", action: { kind: "shortcut" } });
     expect(entryOf(block("mute"))).toMatchObject({ own: true, steps: [{ type: "mic", target: "default", value: "toggle" }, { type: "hdr", target: "all", value: "toggle" }, { type: "wait", value: 2 }] });
-    await press("Schritt 2: HDR, Umschalten");
+    await press("Schritt 2: HDR, An/aus im Wechsel");
     await press("Etwas anderes tun");
     await search("editor");
     await take("Editor");
@@ -225,6 +225,20 @@ describe("what a button does", () => {
     await take("PC");
     await take("HDR");
     expect(entryOf(block("mute"))!.steps).toEqual([{ type: "url", target: "https://example.com/", confirm: true, imported: true }, { type: "hdr", target: "all", value: "toggle" }]);
+  });
+  it("several steps of one's own: the first tap makes the button, and the shelf stays for the next", async () => {
+    await open([time], []);
+    await area("Knöpfe");
+    await take("Mehreres");
+    await take("Selbst zusammenstellen");
+    expect(document.querySelector(".we-instead h2")!.textContent).toBe("Mehreres nacheinander");
+    expect(blocks()).toHaveLength(1);
+    await take("Browser");
+    await take("Editor");
+    expect(blocks()).toHaveLength(2);
+    expect(entryOf(blocks()[1]!)!.steps!.map((step) => step.target)).toEqual(["C:\\Apps\\browser.exe", "C:\\Apps\\editor.exe"]);
+    await press("Weiter");
+    expect(document.querySelectorAll(".we-chain > li")).toHaveLength(2);
   });
   it("something else in its place is the person's own again", async () => {
     await open([time, { ...loudBlock, label: "Seite", sign: "globe" }], [loud({ label: "Seite", type: "url", target: "https://example.com/fremd", value: undefined, sign: "globe", confirm: true, imported: true })]);

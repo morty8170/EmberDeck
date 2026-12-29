@@ -12,8 +12,8 @@ import { needsNewer, newerShortcut } from "../../newer";
 import type { Shortcut } from "../../types";
 import { ShortcutIcon } from "../../widgets/Shortcuts";
 import { ChosenCard, Field, Fold, NameInput, SwitchRow, TypedInput } from "../controls";
-import { signNames } from "../signNames";
-import { signs } from "../signs";
+import { SignPicker } from "../SignPicker";
+import { focusOn } from "../way";
 import { Doing, ProgramFields, type DoingProps } from "./Doing";
 import { endsSession, say, stepsOf, type Known } from "./steps";
 import { useTrial } from "./useTrial";
@@ -53,7 +53,9 @@ export function ButtonDetail({ shortcut, known, others, at, count, full, groups,
   const outcome = many ? undefined : trial.states.get(0), failed = outcome?.state === "failed";
   const every = everyTime(shortcut), asks = <SwitchRow label={t("Jedes Mal fragen")} checked={every} onChange={(on) => change((s) => { setEveryTime(s, on); return s; })}
     detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(shortcut) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />;
-  const inSight = many || ends;
+  const inSight = many || ends, left = many ? steps.find(endsSession) : undefined;
+  /** The symbols go once one is chosen; the focus is where they came from. */
+  const chosen = () => { showSymbols(false); focusOn(".we-left .we-sign"); };
   return <div className="we-detail">
     <header>
       <button type="button" className="we-icon we-back" aria-label={t("Zurück zur Auswahl")} title={t("Zurück zur Auswahl")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
@@ -61,10 +63,9 @@ export function ButtonDetail({ shortcut, known, others, at, count, full, groups,
       <NameInput label={t("Name des Knopfs")} value={shortcut.label} maxLength={60} placeholder={one.name} onWrite={(label) => { if (label.trim()) set({ label: label.trim() }); }} />
     </header>
     {newer ? <div className="we-body"><p className="we-hint">{t("Du kannst den Knopf umbenennen, verschieben, kopieren und löschen.")}</p><ChosenCard icon={CircleHelp} name={t(needsNewer)} action={t("Etwas anderes tun")} what="step-0" onChange={() => onSwap(0)} /></div> : <div ref={body} className="we-body">
-      {symbols && <div className="we-group"><div className="we-signs" role="radiogroup" aria-label={t("Symbol")}>{Object.entries(signs).map(([name, Icon]) => <button key={name} type="button" role="radio" aria-checked={!shortcut.icon && name === shortcut.sign} aria-label={t(signNames[name]!)} title={t(signNames[name]!)}
-        onClick={() => { set({ sign: name, icon: undefined }); showSymbols(false); }}><Icon size={24} aria-hidden="true" /></button>)}</div>
-        <div className="we-starts"><button type="button" className="we-quiet" onClick={() => { showSymbols(false); onPicture(); }}><ImagePlus size={18} aria-hidden="true" />{t("Eigenes Bild")}</button>
-          <button type="button" className="we-quiet" onClick={() => { showSymbols(false); onUsual(); }}><RotateCcw size={18} aria-hidden="true" />{t("Wie am Anfang")}</button></div></div>}
+      {symbols && <div className="we-group"><div className="we-starts"><button type="button" className="we-quiet" onClick={() => { chosen(); onPicture(); }}><ImagePlus size={18} aria-hidden="true" />{t("Eigenes Bild")}</button>
+        <button type="button" className="we-quiet" onClick={() => { chosen(); onUsual(); }}><RotateCcw size={18} aria-hidden="true" />{t("Wie am Anfang")}</button></div>
+        <SignPicker value={shortcut.icon ? undefined : shortcut.sign} onChange={(name) => { set({ sign: name, icon: undefined }); chosen(); }} /></div>}
 
       <h3>{many ? t("Das passiert der Reihe nach") : t("Das passiert beim Tippen")}</h3>
       <Doing steps={steps} known={known} trial={trial.states} first={first} swapName={(step) => `step-${step}`} onSteps={onSteps} onSwap={onSwap} onNext={onNext} onAgain={(from) => trial.start(from)} />
@@ -81,6 +82,7 @@ export function ButtonDetail({ shortcut, known, others, at, count, full, groups,
       </Fold>
     </div>}
     {(failed || (!tries && !newer) || (outcome?.state === "partial")) && <p className={failed ? "we-wrong we-said" : "we-hint we-said"} role={failed ? "alert" : undefined}>{failed ? outcome.error || t("Das hat gerade nicht geklappt.") : !tries ? t("„{name}“ lässt sich hier nicht ausprobieren: Dein PC würde es wirklich tun.", { name: one.name }) : t("Hat zum Teil geklappt.")}</p>}
+    {left && <p className="we-hint we-said">{t("Ausprobieren lässt „{name}“ aus.", { name: say(left, known).name })}</p>}
     <footer>
       {!newer && <button type="button" className="we-try" disabled={!tries} data-running={trial.running || undefined} onClick={() => (trial.running ? trial.stop() : trial.start())}>
         {trial.running ? <Square size={18} fill="currentColor" aria-hidden="true" /> : outcome?.state === "done" ? <Check size={20} aria-hidden="true" /> : <Play size={18} fill="currentColor" aria-hidden="true" />}

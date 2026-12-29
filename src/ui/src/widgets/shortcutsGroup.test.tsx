@@ -74,6 +74,11 @@ describe("A name on a tile", () => {
     expect([lines(nameFit("Mikro stumm", 92, 60, 14, false, em)), lines(nameFit("Mikro stumm", 92, 67, 14, false, em))]).toEqual([1, 2]);
     for (const [w, h, font] of [[68, 60, 12], [92, 60, 14], [92, 90, 21]] as const) expect(letters(nameFit("Mikro stumm", w, h, font, false, em), font)).toBeGreaterThanOrEqual(12);
   });
+  it("one line with large text gets smaller letters on a low tile, and keeps them on a high one", () => {
+    expect(letters(nameFit("Browser", 130, 63, 22.26, false, em), 22.26)).toBeLessThanOrEqual(19.2);
+    expect(nameFit("Browser", 130, 90, 22.26, false, em)).toBeUndefined();
+    expect(nameFit("Browser", 160, 44, 20, true, em)).toBeUndefined();
+  });
   it("one long word gets smaller letters before it is cut", () => {
     const style = nameFit("Spieleabend", 92, 90, 14, false, em);
     expect([lines(style), letters(style, 14) < 14, letters(style, 14) >= 12, style?.letterSpacing]).toEqual([1, true, true, undefined]);

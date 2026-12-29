@@ -12,8 +12,8 @@ import type { PanelShortcuts } from "./PanelShortcuts";
 /** Where a card's menu opens. */
 export interface MenuAt { id: string; kind: EditorKind; name: string; x: number; y: number }
 
-const Close = createContext<() => void>(() => undefined);
-function Frame({ children, title = t("Eigenes Widget") }: { children: ReactNode; title?: string }) {
+export const Close = createContext<() => void>(() => undefined);
+export function Frame({ children, title = t("Eigenes Widget") }: { children: ReactNode; title?: string }) {
   return <Dialog title={title} onClose={useContext(Close)}>{children}</Dialog>;
 }
 const Menu = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardMenu)), {

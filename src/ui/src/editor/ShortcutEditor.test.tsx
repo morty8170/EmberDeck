@@ -269,6 +269,47 @@ describe("a button that is opened", () => {
     await click(getByRole("radio", "Wo du gerade arbeitest"));
     expect(one("s")).toEqual({ id: "s", label: "Bild", type: "capture", target: "screenshot" });
   });
+  it("trying out says which step it leaves out, and what was said about one button is not said about the next", async () => {
+    await open([{ id: "s", label: "Feierabend", type: "app", target: "", steps: [{ type: "volume", target: "output", value: 10 }, { type: "power", target: "shutdown" }] }, web("a", "Wetter")]);
+    await click(part("Feierabend"));
+    expect(document.querySelector(".we-said")!.textContent).toBe("Ausprobieren lässt „Herunterfahren“ aus.");
+    await click(part("Wetter"));
+    expect(document.querySelector(".we-said")).toBeNull();
+    await press("Knopf löschen");
+    expect(message()).toContain("entfernt");
+    await click(part("Feierabend"));
+    expect(document.querySelector(".we-notice")).toBeNull();
+  });
+  it("an old page of Windows that only works alone does not offer a second step; one that has a step of its own does", async () => {
+    await open([{ id: "d", label: "Discord", type: "system", target: "discord" }, { id: "t", label: "Ton", type: "system", target: "audio" }] as unknown as Shortcut[]);
+    await click(part("Discord"));
+    expect(queryByRole("button", "Danach noch etwas tun")).toBeNull();
+    await click(part("Ton"));
+    expect(queryByRole("button", "Danach noch etwas tun")).not.toBeNull();
+  });
+  it("„Nicht stören“ starts as „An“ in a row, and alone in turn", async () => {
+    await open([]);
+    await area("PC");
+    await take("Nicht stören");
+    expect(last()).toMatchObject({ type: "dnd", value: "toggle" });
+    await area("Mehreres");
+    await take("Selbst zusammenstellen");
+    await area("PC");
+    await take("Nicht stören");
+    await take("Lautstärke");
+    expect(last().steps!.map(({ value }) => value)).toEqual(["on", 30]);
+  });
+  it("the symbols are one stop, the arrow keys go through them, and the person's own picture stands above them", async () => {
+    await open([web("a", "Wetter", { sign: "star" })]);
+    await click(part("Wetter"));
+    await press("Symbol ändern");
+    const signs = [...document.querySelectorAll<HTMLElement>(".we-signs > button")], stops = () => signs.filter(({ tabIndex }) => tabIndex === 0).map(nameOf);
+    expect(stops()).toEqual(["Stern"]);
+    await focus(signs.find((one) => nameOf(one) === "Stern")!);
+    await key(document.activeElement!, "ArrowRight");
+    expect([stops(), document.activeElement === signs.find(({ tabIndex }) => tabIndex === 0)]).toEqual([[nameOf(signs[signs.findIndex((one) => nameOf(one) === "Stern") + 1]!)], true]);
+    expect(getByRole("button", "Eigenes Bild").compareDocumentPosition(signs[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it("sets how loud, on or off, and which screen", async () => {
     await open([{ id: "v", label: "Leise", type: "volume", target: "output", value: 30 }, { id: "h", label: "HDR", type: "hdr", target: "all", value: "toggle" }]);
     await click(part("Leise"));
@@ -371,6 +412,9 @@ describe("keys", () => {
     await press("Auf dem Bildschirm tippen");
     await click(getByRole("radio", "F1 bis F24"));
     await press("F24");
+    // Alone it waits: something may still belong to it.
+    expect(list().length).toBe(4);
+    await press("Übernehmen");
     await settle();
     expect(last()).toMatchObject({ type: "hotkey", target: "F24" });
   });
@@ -414,6 +458,16 @@ describe("keys", () => {
     await down({ key: "@", code: "KeyQ" });
     await up({ key: "@", code: "KeyQ" });
     expect(one("k").target).toBe("ALTGR+Q");
+  });
+  it("can be tapped on the screen in any order", async () => {
+    for (const taps of [["Strg", "Umschalt", "M"], ["M", "Umschalt", "Strg", "Übernehmen"], ["K", "M", "Strg", "Umschalt", "Übernehmen"], ["Alt", "Alt", "M", "Strg", "Umschalt", "Übernehmen"]]) {
+      await open([keyed()]);
+      await click(part("Kopieren"));
+      await press("Auf dem Bildschirm tippen");
+      for (const one of taps) await press(one);
+      expect(one("k").target, taps.join(" ")).toBe("CTRL+SHIFT+M");
+      cleanup();
+    }
   });
   it("can be tapped on the screen, and Windows' own ones are named", async () => {
     await open([keyed()]);
@@ -624,7 +678,7 @@ describe("buttons for the program in front", () => {
     await take("Editor");
     expect(own().config.programs).toEqual([{ exe: "editor", name: "Editor", shortcuts: [expect.any(String), expect.any(String), expect.any(String)] }]);
     const shown = () => own().config.programs![0]!.shortcuts.map((id) => one(id).label);
-    expect([shown(), pages(), own().config.shortcutIds]).toEqual([["Kopieren", "Einfügen", "Rückgängig"], ["Sonst immer", "Editor"], undefined]);
+    expect([shown(), pages(), own().config.shortcutIds]).toEqual([["Kopieren", "Einfügen", "Rückgängig"], ["Alle anderen Programme", "Editor"], undefined]);
     // They belong to this place only: a card that shows all leaves them out.
     expect(own().config.programs![0]!.shortcuts.every((id) => one(id).own)).toBe(true);
     await area("PC");
@@ -633,19 +687,19 @@ describe("buttons for the program in front", () => {
     await click(part("Kopieren"));
     await press("Knopf löschen");
     expect([shown(), list().some(({ label }) => label === "Kopieren")]).toEqual([["Einfügen", "Rückgängig", "PC sperren"], false]);
-    await area("Sonst immer");
+    await area("Alle anderen Programme");
     expect(!!part("Wetter")).toBe(true);
     expect(!!part("Einfügen")).toBe(false);
   });
   it("switched off again: nothing of it is seen, but it is kept; removing a program takes its buttons along", async () => {
     await open([...three(), web("x", "Speichern", { own: true })], { programs: [{ exe: "editor", name: "Editor", shortcuts: ["x"] }] });
-    expect(pages()).toEqual(["Sonst immer", "Editor"]);
+    expect(pages()).toEqual(["Alle anderen Programme", "Editor"]);
     await gear();
     await click(row());
     expect([own().config.programsOff, own().config.programs!.length, !!one("x"), pages()]).toEqual([true, 1, true, []]);
     expect(everything()).not.toContain("Editor");
     await click(row());
-    expect([own().config.programsOff, pages()]).toEqual([undefined, ["Sonst immer", "Editor"]]);
+    expect([own().config.programsOff, pages()]).toEqual([undefined, ["Alle anderen Programme", "Editor"]]);
     await press("Editor entfernen");
     expect([own().config.programs, one("x")]).toEqual([[], undefined]);
     await press("Rückgängig");

@@ -53,8 +53,8 @@ const percent = (value: unknown) => `${Number(value)}${unitText("%")}`;
 const minutes = (value: unknown) => t("{n} Minuten", { n: Number(value) });
 /** On, off or the other way round, in words that fit what is switched. */
 export function switchWords(step: Pick<StepFields, "type" | "target">): Record<"toggle" | "on" | "off", string> {
-  if (step.type === "volume") return { toggle: t("Umschalten"), on: t("Stumm"), off: t("Laut") };
-  return { toggle: t("Umschalten"), on: t("An"), off: t("Aus") };
+  if (step.type === "volume") return { toggle: t("An/aus im Wechsel"), on: t("Stumm"), off: t("Laut") };
+  return { toggle: t("An/aus im Wechsel"), on: t("An"), off: t("Aus") };
 }
 const homeWords = (value: unknown) => (typeof value === "number" ? percent(value) : switchWords({ type: "ha", target: "" })[value as "on"] ?? "");
 
@@ -162,5 +162,9 @@ export function withStep(steps: readonly StepFields[], step: StepFields, known: 
   const next = last && onlyLast(last) ? [...list.slice(0, -1), step, last] : [...list, step];
   return chainProblem(next) === "tooLong" ? t("Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.") : next;
 }
+/** What a tap turns on and off alone is switched on as one of several: nobody wants "Nicht stören" off at the start of the evening. */
+export const inRow = (step: StepFields): StepFields => (step.type === "dnd" && step.value === "toggle" ? { ...step, value: "on" } : step);
+/** One more step can follow; an old page of Windows without a step of its own only works alone. */
+export const canGrow = (steps: readonly StepFields[]) => steps.length < maxSteps && !steps.some((step) => asStep(step) === null);
 export const pause = (): StepFields => ({ type: "wait", target: "time", value: 2 });
 export const incomplete = (step: StepFields) => step.type !== "system" && stepProblem(step) !== null;

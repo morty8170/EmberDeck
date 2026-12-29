@@ -3,7 +3,7 @@
 // itself changes it wherever it stands. Every function changes a copy of the profile the way one step of the history does. Pure.
 import { actionsOf } from "../../actions/actionsOf";
 import { keepForeign } from "../../actions/asking";
-import { storedPages } from "../../deviceLayouts";
+import { allPages, storedPages } from "../../deviceLayouts";
 import { cardShortcuts, maxOnCard, maxShortcuts, ownChoice } from "../../shortcutCards";
 import type { Profile, Shortcut, WidgetConfig } from "../../types";
 
@@ -65,6 +65,8 @@ export function placesOf(profile: Profile, id: string, pages = storedPages(profi
     actions: actionsOf(profile).filter((action) => action.kind === "shortcut" && action.id === id).length,
   };
 }
+/** The ones no card shows. What belongs to a button of an own widget is changed there. */
+export const looseShortcuts = (profile: Profile, pages = allPages(profile)): Shortcut[] => profile.shortcuts.filter((one) => { const { cards, programs, actions } = placesOf(profile, one.id, pages); return !cards && !programs && !(one.own && actions); });
 /** An entry goes only when it stands nowhere any more. */
 export function dropUnused(profile: Profile, id: string): void {
   const { cards, programs, actions } = placesOf(profile, id);

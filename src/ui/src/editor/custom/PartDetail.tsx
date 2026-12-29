@@ -17,10 +17,11 @@ import type { Shortcut } from "../../types";
 import { unitText, withUnit } from "../../numberFormat";
 import { Choices, ChosenCard, ColorField, decimalText, Field, Fold, NameInput, StepRow, SwitchRow, TypedInput } from "../controls";
 import { Doing, ProgramFields, type DoingProps } from "../shortcuts/Doing";
-import { endsSession, stepsOf, type Known } from "../shortcuts/steps";
+import { endsSession, say, stepsOf, type Known } from "../shortcuts/steps";
+import { SignPicker } from "../SignPicker";
+import { focusOn } from "../way";
 import { useTrial } from "../shortcuts/useTrial";
-import { signNames } from "../signNames";
-import { signIcon, signs } from "../signs";
+import { signIcon } from "../signs";
 import { isNumber, limitStep, lookOf, warnColor, warningOf, withLimit, withLook, withWarning, type Look } from "./customDoc";
 import { ownEntry, type Does } from "./ownEntry";
 import { asButton, asSwitch, instead, type SwapWhat } from "./swap";
@@ -50,9 +51,10 @@ export interface More { known: Known; change: (does: Does, change: (entry: Short
 
 /** What a shortcut of its own does, step by step, and trying it out. */
 function OwnDoing({ entry, does, known, first, onSteps, onSwap }: { entry: Shortcut; does: Does; known: Known; first?: number; onSteps: DoingProps["onSteps"]; onSwap: (what: SwapWhat) => void }) {
-  const trial = useTrial(entry), steps = stepsOf(entry), many = steps.length > 1, outcome = many ? undefined : trial.states.get(0), nameOf = (step: number | "next"): SwapWhat => (step === "next" || many ? `${does}:${step}` : does);
+  const trial = useTrial(entry), steps = stepsOf(entry), many = steps.length > 1, left = steps.find(endsSession), outcome = many ? undefined : trial.states.get(0), nameOf = (step: number | "next"): SwapWhat => (step === "next" || many ? `${does}:${step}` : does);
   return <><Doing steps={steps} known={known} trial={trial.states} first={first} swapName={nameOf} onSteps={onSteps} onSwap={(step) => onSwap(nameOf(step))} onNext={() => onSwap(`${does}:next`)} onAgain={(from) => trial.start(from)} />
     {steps.some((step) => !endsSession(step)) && <button type="button" className="we-quiet" onClick={() => (trial.running ? trial.stop() : trial.start())}>{trial.running ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Play size={16} fill="currentColor" aria-hidden="true" />}{trial.running ? t("Stopp") : t("Ausprobieren")}</button>}
+    {many && left && <p className="we-hint">{t("Ausprobieren lässt „{name}“ aus.", { name: say(left, known).name })}</p>}
     {outcome?.state === "failed" && <p className="we-wrong" role="alert">{outcome.error || t("Das hat gerade nicht geklappt.")}</p>}
     <p className="sr-only" role="status">{trial.running ? t("Läuft …") : outcome?.state === "done" ? t("Hat geklappt.") : ""}</p></>;
 }
@@ -130,8 +132,7 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
       {newer ? <h2>{t(needsNewer)}</h2> : <NameInput label={t("Name des Teils")} value={block.label ?? ""} maxLength={60} placeholder={pressed ? t("Name") : t("Ohne Namen")} onWrite={(label) => set({ label: label.trim() ? label : undefined })} />}
     </header>
     {newer ? <div className="we-body"><p className="we-hint">{t("Du kannst dieses Teil verschieben, kopieren und löschen.")}</p></div> : <div ref={body} className="we-body">
-      {symbols && type === "button" && <div className="we-signs" role="radiogroup" aria-label={t("Symbol")}>{Object.entries(signs).map(([name, Icon]) => <button key={name} type="button" role="radio" aria-checked={name === block.sign} aria-label={t(signNames[name])} title={t(signNames[name])}
-        onClick={() => { set({ sign: name }); showSymbols(false); }}><Icon size={24} aria-hidden="true" /></button>)}</div>}
+      {symbols && type === "button" && <SignPicker value={block.sign} onChange={(name) => { set({ sign: name }); showSymbols(false); focusOn(".we-left .we-sign"); }} />}
 
       {look && kinds.length > 0 && <><h3>{t("Aussehen")}</h3>
         <Choices label={t("Aussehen")} value={look} onChange={(next) => change((b) => withLook(b, next, reading.value))} options={kinds.map((id) => ({

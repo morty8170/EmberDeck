@@ -8,7 +8,6 @@
 .we-sign > :is(img, svg) { width: 28px; height: 28px; object-fit: contain; }
 .we-reading { margin-bottom: 14px; }
 .we-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; }
-/* As many hidden buttons as there are: they scroll in their own place, the card stays where it is. */
 /* Keys are read whole: "Strg + Umschalt + T" in two lines where one has no room. */
 .we-layer[data-kind="shortcuts"] .we-tile > small { white-space: normal; text-wrap: balance; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
@@ -45,7 +44,9 @@
 .we-chain > li[data-held] { border-color: var(--accent); background: var(--we-press); box-shadow: 0 14px 30px #00000059 /* keep-color */; }
 .we-chain[data-sorting] { user-select: none; -webkit-user-select: none; }
 .we-chain > li[data-state="failed"] { border-color: var(--danger); }
-.we-step { display: flex; align-items: center; min-height: 58px; }
+.we-step { display: flex; align-items: center; min-height: 58px; border-radius: var(--we-round); }
+/* While one is open its name and its value stay in sight, however far it is scrolled. */
+.we-chain > li[data-open] > .we-step { position: sticky; z-index: 2; top: -8px; background: var(--we-tile); }
 .app .we-grip { flex: none; width: 44px; align-self: stretch; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--we-round); background: none; color: var(--u-dim); cursor: grab; touch-action: none; }
 .app .we-grip[aria-disabled] { opacity: .38; cursor: default; }
 .app .we-step-main { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 6px 4px; border: 0; border-radius: 13px; background: none; color: var(--u-ink); text-align: left; }
@@ -70,6 +71,12 @@
 .we-keys[data-mode="listen"] { padding: 18px 16px; border: 2px solid var(--accent); border-radius: var(--we-round); background: var(--we-tile); text-align: center; justify-items: center; }
 .we-keys[data-mode="pad"] { padding: 10px 12px 14px; border-radius: var(--we-round); background: var(--we-tile); }
 .we-keys > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* What is tapped so far and the way on stay in sight above the keys. */
+.we-keys[data-mode="pad"] > header { position: sticky; z-index: 1; top: -12px; margin: -10px -12px 0; padding: 10px 12px 6px; border-radius: var(--we-round); background: var(--we-tile); }
+/* Where it stops: the upper edge of what scrolls, without its margin; inside a step below the name of that. */
+.we-body .we-keys[data-mode="pad"] > header { top: -8px; }
+.we-body .we-chain .we-keys[data-mode="pad"] > header { top: 50px; }
+.we-keys > header > .we-yes { margin-left: auto; }
 .we-keys-now { min-width: 0; font-size: max(17px, calc(19px * var(--t))); font-weight: 680; line-height: 1.25; overflow-wrap: anywhere; }
 .we-pad { display: grid; gap: 6px; }
 .we-pad[data-group="mods"] { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }

@@ -4,7 +4,8 @@
 // tablet studio shows the same options in its left column (WidgetOptionsPanel, devices/studio/CardSettings.tsx), where
 // the device and its bar take care of the rest.
 import { flushSync } from "react-dom";
-import { ownChoice, showing } from "../shortcutCards";
+import { ownChoice } from "../shortcutCards";
+import { showing } from "../editor/shortcuts/shows";
 import { LivePreview, useDashboardArea } from "./LibraryPreview";
 import "./widgetLibrary.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";

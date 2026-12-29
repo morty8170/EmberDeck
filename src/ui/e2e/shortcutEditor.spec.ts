@@ -171,7 +171,7 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and its choic
   await areaOf(page, "Tasten").click();
   await tile(page, "keys:CTRL+C").click();
   await expect.poll(async () => { const p = await profile(page); return (p.deviceLayouts ?? []).flatMap((l) => l.pages ?? []).flatMap((one) => one.widgets).filter((w) => w.kind === "shortcuts").flatMap((w) => w.config.shortcutIds ?? []).map((id) => p.shortcuts.find((s) => s.id === id)?.label); }, { timeout: 8000 }).toContain("Kopieren");
-  expect((await profile(page)).layouts.standard[0]!.widgets.find((w) => w.id === card)!.config.shortcutIds, "the PC's own card has no other choice").toBeUndefined();
+  expect(await labels(page), "the PC's own card shows what it did").toEqual(before);
   // Per program is something of the PC.
   await page.locator(".we-head > .we-icon[aria-pressed]").click();
   await expect(page.locator('input[aria-label="Eigene Shortcuts je Programm"]')).toHaveCount(0);
@@ -248,8 +248,8 @@ test("in „Handy & Tablet“ a button of an own widget starts a program too, on
   const p = await profile(page);
   expect(p.layouts.standard[0]!.widgets.find((w) => w.id === "demo-custom")!.config.custom!.blocks, "the PC's own card stays").toHaveLength(5);
   expect(p.shortcuts.filter(({ own }) => own), "one shortcut, not one per copy").toHaveLength(1);
-  // The device draws the program's picture, too.
-  await expect.poll(() => page.evaluate(() => !!document.querySelector(".we-card .still-paper")?.shadowRoot?.querySelector("img.cwd-sign")), { timeout: 10_000 }).toBe(true);
+  // The device draws the program's picture, too, where its card has room for symbols.
+  await expect.poll(() => page.evaluate(() => { const card = document.querySelector(".we-card .still-paper")?.shadowRoot, signs = card?.querySelectorAll(".cwd-sign") ?? []; return !!card?.textContent?.includes("Browser") && (!signs.length || !!card.querySelector("img.cwd-sign")); }), { timeout: 10_000 }).toBe(true);
   // One step back takes both along.
   await page.locator('.we-head button[aria-label="Rückgängig"]').click();
   await expect.poll(async () => (await profile(page)).shortcuts.filter(({ own }) => own).length, { timeout: 8000 }).toBe(0);

@@ -46,7 +46,7 @@ import { templateLimit, WidgetDetail } from "./custom/WidgetDetail";
 import { readyMade } from "./custom/widgetDraft";
 import { deedsOf, type Deed, type DeedArea } from "./shortcuts/deeds";
 import { AskFor, asksHere, asksWindows, Chain, chosenPath, Programs } from "./shortcuts/shelfParts";
-import { buttonOf, dressed, main, onlyLast, pause, say as sayStep, stepsOf, withStep, withSteps } from "./shortcuts/steps";
+import { buttonOf, dressed, inRow, main, onlyLast, pause, say as sayStep, stepsOf, withStep, withSteps } from "./shortcuts/steps";
 import { useKnown, type ReadState } from "./shortcuts/useKnown";
 import { usePaint } from "./shortcuts/usePaint";
 import { signNameOf } from "./signs";
@@ -76,7 +76,7 @@ export interface EditorPort {
 }
 export interface WidgetEditorProps { port: EditorPort; at?: "templates"; from?: Element | null; onClose: () => void }
 
-type Left = { view: "shelf"; instead?: { part: string; what: SwapWhat } } | { view: "part"; id: string; /** What was just chosen for it on the shelf. */ back?: SwapWhat } | { view: "widget" };
+type Left = { view: "shelf"; instead?: { part: string; what: SwapWhat }; /** A button of several steps: its first one is chosen now. */ gathers?: true } | { view: "part"; id: string; /** What was just chosen for it on the shelf. */ back?: SwapWhat } | { view: "widget" };
 /** A ready-made widget that only shows itself. `of`: the one on the shelf, whose parts have other ids. */
 type Trial = { name: string; custom: CustomWidget; of: CustomWidget };
 /** The way back to a widget: `steps` of the history while the editor is open, the widget itself once it is closed. */
@@ -194,6 +194,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const [left, setLeft] = useState<Left>({ view: "shelf" }), [area, setArea] = useState<AreaId | "templates">(at === "templates" || fresh ? "templates" : "pc"), [query, setQuery] = useState(""), [swapArea, setSwapArea] = useState<AreaId>("pc"), [asking, setAsking] = useState<Asking | null>(null);
   const [glow, setGlow] = useState<string | null>(null);
   const open = left.view === "part" ? doc.blocks.find((b) => b.id === left.id) : undefined, instead = left.view === "shelf" && left.instead && doc.blocks.some((b) => b.id === left.instead!.part) ? left.instead : undefined;
+  const gathers = left.view === "shelf" && !instead ? left.gathers : undefined;
   const [folder, setFolder] = useState<DeedArea | null>(null), shelf = () => { setLeft({ view: "shelf" }); setAsking(null); };
   // Everything else a button can do is read once something of it can be seen. A phone nobody has paired is not part of the profile, where
   // the shortcut of such a button would lie.
@@ -253,14 +254,15 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const fromEmpty = (): Notice | null => (blank && begun.current ? { text: begun.current.text, undo: { ...begun.current, after: none, steps: 0 } } : null);
   const add = async (thing: Thing, index?: number, input?: string) => {
     if ((trial?.custom ?? latest.current).blocks.length >= maxParts) { setNotice({ text: fullText() }); return; }
-    if (thing.asks !== "image" && asksHere(thing.asks) && input === undefined) { setQuery(""); setArea("buttons"); setLeft({ view: "shelf" }); setAsking({ thing, index }); return; }
+    if (thing.deed?.several) { setQuery(""); setArea("buttons"); setFolder("apps"); setAsking(null); setLeft({ view: "shelf", gathers: true }); focusOn(".we-search input"); return; }
+    if (thing.asks !== "image" && asksHere(thing.asks) && input === undefined) { setQuery(""); setArea("buttons"); setLeft({ view: "shelf", ...(gathers ? { gathers } : {}) }); setAsking({ thing, index }); return; }
     let answer = input;
     if (inDialog(thing)) { const chosen = await fromDialog(thing); if (chosen === null) return; answer = chosen; }
     // From here on nothing waits: the next tap finds what this one did.
     const made = partOf(thing, answer);
     if (!made) return;
     const { block, entry } = made, over = settle() ?? fromEmpty(), next = addPart(latest.current, block, index);
-    if (next) put(next, () => { setGlow(block.id); if (entry) paintEntry(entry); if (over) setNotice(together(over, t("{what}, „{name}“ hinzugefügt.", { what: over.text, name: nameOf(block) }), next)); say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length })); }, undefined, entry && ((p) => putEntry(p, newest.current, entry)));
+    if (next) put(next, () => { setGlow(block.id); if (entry) paintEntry(entry); if (gathers) setLeft({ view: "shelf", instead: { part: block.id, what: "action:next" } }); if (over) setNotice(together(over, t("{what}, „{name}“ hinzugefügt.", { what: over.text, name: nameOf(block) }), next)); say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length })); }, undefined, entry && ((p) => putEntry(p, newest.current, entry)));
   };
   const take = (id: string, input?: string, index?: number) => {
     const thing = shapes.current.get(id);
@@ -275,8 +277,9 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (inDialog(thing)) { const chosen = await fromDialog(thing); if (chosen === null) return; input = chosen; }
     const { does, step: at } = doesOf(what);
     if (does && at !== undefined) {
-      const { action } = thing.make(input), step = thing.deed ? thing.deed.make(input) : action && fromAction(action);
-      if (!step) return;
+      const { action } = thing.make(input), alone = thing.deed ? thing.deed.make(input) : action && fromAction(action);
+      if (!alone) return;
+      const step = at === "next" || stepsAt(part, does).length > 1 ? inRow(alone) : alone;
       if (at === "next") more(part, does, step);
       else changeSteps(part, does, (list) => list.map((one, i) => (i === Number(at) ? step : one)), () => { say(thing.name); backTo(part, what); });
       return;
@@ -313,7 +316,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     const from = latest.current.blocks.findIndex((b) => b.id === id), next = movePart(latest.current, id, from + by), n = next.blocks.findIndex((b) => b.id === id);
     put(next, () => { if (over) setNotice(together(over, over.text, next)); say(t("Platz {n} von {all}", { n: n + 1, all: next.blocks.length })); });
   };
-  const openPart = (id: string) => { settle(); setAsking(null); setLeft({ view: "part", id }); focusOn(".we-left .we-name input, .we-left .we-detail > footer button:not(:disabled)"); };
+  const openPart = (id: string) => { settle(); setAsking(null); setNotice((now) => (now?.undo ? now : null)); setLeft({ view: "part", id }); focusOn(".we-left .we-name input, .we-left .we-detail > footer button:not(:disabled)"); };
 
   /* ---------- ready-made ones, files ---------- */
   const names = new Set([...ready, ...own].map(({ name }) => name));
@@ -442,6 +445,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (asking) { setAsking(null); return true; }
     if (query) { setQuery(""); return true; }
     if (trial) { leaveTrial(); return true; }
+    if (gathers) { setFolder("several"); shelf(); return true; }
     if (folder && left.view === "shelf") { setFolder(null); return true; }
     if (instead) { backTo(instead.part, instead.what); return true; }
     if (left.view !== "shelf") { const part = left.view === "part" ? left.id : undefined; shelf(); focusPart(part); return true; }
@@ -462,14 +466,15 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
         onLayout={(layout, columns) => { const { columns: _old, ...rest } = latest.current; put({ ...rest, layout, ...(layout === "grid" ? { columns: columns ?? 2 } : {}) }); }} />
         : open ? <PartDetail key={open.id} block={open} custom={doc} things={things} sizesOf={sizesOf(open.id)} plain={plain.includes(open.id)} full={full} across={drawn.length > 1 ? inOneRow(drawn) : doc.layout !== "column"} curve={lastReadings<Record<string, number[]>>(`custom ${widget.id}`)?.[open.id]} back={left.view === "part" ? left.back : undefined} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, by)}
           change={(change) => put(changePart(latest.current, open.id, (block) => { const next = change(structuredClone(block)); for (const key of Object.keys(block)) delete (block as unknown as Record<string, unknown>)[key]; Object.assign(block, next); }))}
-          onCopy={() => { const made = copyPart(latest.current, open.id); if (!made) { setNotice({ text: fullText() }); return; } put(made.doc, () => { setGlow(made.id); setLeft({ view: "part", id: made.id }); say(t("Kopiert")); }); }}
+          onCopy={() => { const made = copyPart(latest.current, open.id); if (!made) { setNotice({ text: fullText() }); return; } put(made.doc, () => { setGlow(made.id); setLeft({ view: "part", id: made.id }); say(t("Kopiert")); focusOn(".we-left .we-name input, .we-left .we-detail > footer button:not(:disabled)"); }); }}
           onPicture={() => void run("icon.pick", { size: 384 }).then((image) => { if (typeof image === "string" && image) put(changePart(latest.current, open.id, (block) => { block.image = image; })); })}
           more={wide ? { known, change: (does, make) => changeEntry(open.id, does, make), steps: (does, make, then) => changeSteps(open.id, does, make, then) } : undefined}
           onSwap={(what) => { setQuery(""); setFolder(null); setSwapArea(doesOf(what).does ? "buttons" : thingOfSource(things, open.source)?.area ?? "pc"); setLeft({ view: "shelf", instead: { part: open.id, what } }); }} />
         : <CustomShelf places={places} head={head} things={offered} folder={folder} onFolder={setFolder} programs={programs} onAgain={() => read(true)} area={instead ? swapArea : area} place={shelfPlace} onArea={(next) => { setFolder(null); if (instead) setSwapArea(next as AreaId); else setArea(next as AreaId); setAsking(null); }} query={query} onQuery={setQuery} full={full && !instead} onTake={take} onLift={liftThing} focusSearch={byKeyboard()}
           talks={hasDiscord(shop)} home={hasHome(shop)} asking={asking?.thing} onAnswer={(input) => { const { thing, index } = asking!; setAsking(null); take(thing.id, input, index); }} onNoAnswer={() => setAsking(null)}
           instead={instead && { what: instead.what, toggles: doc.blocks.find((b) => b.id === instead.part)?.type === "toggle", title: insteadTitle(instead.what, nameOf(doc.blocks.find((b) => b.id === instead.part)!)), onBack: () => backTo(instead.part, instead.what) }}
-          strip={instead && doesOf(instead.what).step === "next" && (() => { const { part, what } = instead, does = doesOf(what).does!, list = stepsAt(part, does);
+          gathers={gathers && (() => { setFolder("several"); shelf(); })}
+          strip={gathers ? <Chain steps={[]} names={[]} onOpen={() => undefined} /> : instead && doesOf(instead.what).step === "next" && (() => { const { part, what } = instead, does = doesOf(what).does!, list = stepsAt(part, does);
             return <Chain steps={list} names={list.map((step) => sayStep(step, known).name)} onOpen={(i) => backTo(part, list.length > 1 ? `${does}:${i}` : does)} onPause={list.length && !onlyLast(list.at(-1)!) ? () => more(part, does, pause()) : undefined} onDone={() => backTo(part, what)} />; })()}
           templates={<Templates own={own} ready={ready} shape={face.width / face.height} onTake={chooseTemplate} onFile={() => void load()} onDelete={(template: WidgetTemplate) => removeTemplate(template)}
             onEmpty={() => { const before = latest.current; replace(before, t("Neu angefangen")); setTrial(null); setArea("pc"); focusOn("[data-tile]"); if (before.blocks.length) put({ ...none }, () => { setNotice({ text: t("Leer. Tippe an, was du sehen willst."), undo: { before, after: none, title, steps: 1 } }); say(t("Leer. Tippe an, was du sehen willst.")); }); }} />} />}
@@ -497,21 +502,21 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
 
 /** What a tap or a long press does, and which of its steps. */
 function doesOf(what: SwapWhat): { does?: Does; step?: string } { const [does, step] = what.split(":"); return does === "action" || does === "longAction" ? { does, step } : {}; }
-const insteadTitle = (what: SwapWhat, name: string) => (doesOf(what).step === "next" ? t("Danach für „{name}“", { name }) : doesOf(what).step !== undefined ? t("Stattdessen") : what === "longAction" ? t("Lang drücken auf „{name}“", { name }) : what === "action" ? t("Was soll „{name}“ tun?", { name }) : t("Anderer Wert für „{name}“", { name }));
+const insteadTitle = (what: SwapWhat, name: string) => (doesOf(what).step === "next" ? t("Was kommt nach „{name}“?", { name }) : doesOf(what).step !== undefined ? t("Was soll er stattdessen tun?") : what === "longAction" ? t("Lang drücken auf „{name}“", { name }) : what === "action" ? t("Was soll „{name}“ tun?", { name }) : t("Anderer Wert für „{name}“", { name }));
 
 /** The shelf filled for an own widget. It asks the host only for what its area shows (useBlockData), and only while it is
  * there. */
-function CustomShelf({ things, area, query, instead, templates, talks, home, asking, onAnswer, onNoAnswer, folder, onFolder, programs, onAgain, ...shelf }: Omit<Parameters<typeof Shelf<Thing>>[0], "areas" | "boards" | "placeholder" | "lineOf" | "before" | "nothing" | "instead" | "adds"> & {
-  things: readonly Thing[]; area: AreaId | "templates"; instead?: { what: SwapWhat; /** For a switch. */ toggles: boolean; title: string; onBack: () => void }; templates: ReactNode; talks: boolean; home: boolean; asking?: Thing; /** The open group of everything else a button can do. */ folder: DeedArea | null; onFolder: (folder: DeedArea | null) => void; programs: ReadState; onAgain: () => void; onAnswer: (input: string) => void; onNoAnswer: () => void;
+function CustomShelf({ things, area, query, instead, gathers, templates, talks, home, asking, onAnswer, onNoAnswer, folder, onFolder, programs, onAgain, ...shelf }: Omit<Parameters<typeof Shelf<Thing>>[0], "areas" | "boards" | "placeholder" | "lineOf" | "before" | "nothing" | "instead" | "adds"> & {
+  things: readonly Thing[]; area: AreaId | "templates"; instead?: { what: SwapWhat; /** For a switch. */ toggles: boolean; title: string; onBack: () => void }; /** The first of several steps is chosen: the way back from that. */ gathers?: () => void; templates: ReactNode; talks: boolean; home: boolean; asking?: Thing; /** The open group of everything else a button can do. */ folder: DeedArea | null; onFolder: (folder: DeedArea | null) => void; programs: ReadState; onAgain: () => void; onAnswer: (input: string) => void; onNoAnswer: () => void;
 }) {
-  const { does, step } = instead ? doesOf(instead.what) : {}, acts = !!does, stepping = step !== undefined;
+  const { does, step } = instead ? doesOf(instead.what) : {}, acts = !!does || !!gathers, stepping = step !== undefined || !!gathers;
   // A step is one thing: neither a whole shortcut nor several in a row.
-  const shown = onShelf(things, acts && (stepping || !instead!.toggles)), fits = instead ? shown.filter((thing) => { const made = thing.make(); if (stepping && (thing.deed ? thing.deed.steps : made.action?.kind === "shortcut")) return false; return acts ? !!made.action : !!made.source && made.type !== "button" && (made.type !== "toggle" || made.source.kind === "ha") && !(instead.what.startsWith("var:") && made.source.kind === "formula"); }) : shown;
-  const offered = areas().filter(({ id }) => (instead ? id !== "templates" && fits.some((thing) => thing.area === id) : true)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "pc";
+  const shown = onShelf(things, acts && (stepping || !instead!.toggles)), fits = instead || gathers ? shown.filter((thing) => { const made = thing.make(); if (thing.deed?.several) return false; if (stepping && (thing.deed ? thing.deed.steps : made.action?.kind === "shortcut")) return false; return acts ? !!made.action : !!made.source && made.type !== "button" && (made.type !== "toggle" || made.source.kind === "ha") && !(instead!.what.startsWith("var:") && made.source.kind === "formula"); }) : shown;
+  const offered = areas().filter(({ id }) => (instead || gathers ? id !== "templates" && fits.some((thing) => thing.area === id) : true)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "pc";
   const found = query ? findThings(fits, query) : [];
   const groups = now === "buttons" ? foldersOf(fits) : [], inside = query ? undefined : groups.find(({ id }) => id === folder);
   const boards: ShelfBoard<Thing>[] = inside ? boardsIn(fits, inside.id) : query ? (found.length ? [{ title: t("Gefunden"), things: found, first: 24 }] : []) : now === "templates" ? [] : boardsOf(fits, now).map((board) => (board.title === sensorsBoard() ? { ...board, first: 8 } : board));
-  if (!query && !inside && !instead && now === "buttons" && boards.length && (!home || !talks)) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!home && !talks ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
+  if (!query && !inside && !instead && !gathers && now === "buttons" && boards.length && (!home || !talks)) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!home && !talks ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
     <button type="button" className="we-link" onClick={() => openSettingsTab("integrations")}>{t("Einrichten")}</button></p> };
   const visible = boards.flatMap((board) => board.things.slice(0, board.first ?? board.things.length)), { ctx } = useBlockData({ layout: "row", blocks: visible.flatMap((thing) => { const made = thing.make(); return made.source ? [{ ...made, id: thing.id, type: "value" as const }] : []; }) });
   const lineOf = (thing: Thing) => {
@@ -523,7 +528,7 @@ function CustomShelf({ things, area, query, instead, templates, talks, home, ask
   };
   const url = things.find((thing) => thing.asks === "url");
   const folders = groups.length && !inside && !query ? [foldersBoard(groups)] : [];
-  return <Shelf<ShelfThing> {...shelf} areas={offered} area={now} query={query} boards={asking ? [] : [...folders, ...boards]} lineOf={(thing) => (folderOf(thing.id) ? undefined : lineOf(thing as Thing))} instead={inside ? { title: inside.name, onBack: () => onFolder(null) } : instead} adds={!instead}
+  return <Shelf<ShelfThing> {...shelf} areas={offered} area={now} query={query} boards={asking ? [] : [...folders, ...boards]} lineOf={(thing) => (folderOf(thing.id) ? undefined : lineOf(thing as Thing))} instead={inside && !gathers ? { title: inside.name, onBack: () => onFolder(null) } : gathers ? { title: t("Mehreres nacheinander"), onBack: () => (inside ? onFolder(null) : gathers()) } : instead} adds={!instead}
     onTake={(id) => { const opens = folderOf(id); if (opens) onFolder(opens); else shelf.onTake(id); }} onLift={(event, id, tile) => { if (!folderOf(id)) shelf.onLift(event, id, tile); }} placeholder={acts ? t("Was soll der Knopf tun?") : t("Was willst du sehen?")}
     before={asking ? <AskFor ask={asking.asks === "image" ? undefined : asking.asks} onAnswer={onAnswer} onBack={onNoAnswer} /> : inside?.id === "apps" ? <Programs state={programs} onAgain={onAgain} /> : now === "templates" && templates}
     nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts">{!instead || !acts ? <button type="button" className="we-quiet" onClick={() => { shelf.onQuery(""); shelf.onArea("pc"); }}>{t("Alle Messwerte zeigen")}</button> : null}

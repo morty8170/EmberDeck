@@ -5,10 +5,11 @@ import "../../locales/en-shortcut-editor";
 import { ArrowLeft, AppWindow, ChevronRight, Plus, X } from "lucide-react";
 import { t } from "../../i18n";
 import type { InstalledProgram } from "../../commands";
-import { ownChoice, type Shows } from "../../shortcutCards";
+import { ownChoice } from "../../shortcutCards";
 import type { WidgetConfig } from "../../types";
 import { Choices, SwitchRow } from "../controls";
 import { ProgramPicture } from "./ProgramPicture";
+import type { Shows } from "./shows";
 
 export function CardDetail({ config, groups, count, programs, onShows, onPrograms, onAdd, onOpen, onRemove, onBack }: {
   config: WidgetConfig; groups: readonly string[]; /** Its buttons now. */ count: number; programs: readonly InstalledProgram[]; onShows: (shows: Shows) => void;

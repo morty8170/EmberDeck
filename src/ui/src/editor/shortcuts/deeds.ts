@@ -109,7 +109,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   if (can.codex) asks("pick:codex", "pc", "ai", row("codex"), "codex", (input) => task("codex", input));
 
   /* ---------- several in a row ---------- */
-  made.push({ id: "several", area: "several", board: boards.several, name: t("Selbst zusammenstellen"), words: "mehreres mehrere schritte nacheinander ablauf makro chain several steps macro", icon: row("tool", "taskmgr").icon, several: true, make: () => ({ type: "app", target: "" }) });
+  made.push({ id: "several", area: "several", board: boards.own, name: t("Selbst zusammenstellen"), words: "mehreres mehrere schritte nacheinander ablauf makro chain several steps macro", icon: row("tool", "taskmgr").icon, several: true, make: () => ({ type: "app", target: "" }) });
   const chain = (id: string, name: string, more: string, icon: LucideIcon, steps: StepFields[]) => made.push({ id: `chain:${id}`, area: "several", board: boards.several, name, line: t("{n} Schritte", { n: steps.length }), words: more, icon, steps: () => structuredClone(steps), make: () => structuredClone(steps[0]!) });
   chain("play", t("Loszocken"), "spielen gaming spiel abend play", row("view", "gaming").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "volume", target: "output", value: 40 }, { type: "view", target: "gaming" }]);
   chain("talk", t("Besprechung"), "anruf meeting ruhe call", row("dnd", "deck").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "mic", target: "default", value: "off" }, { type: "volume", target: "output", value: 20 }]);

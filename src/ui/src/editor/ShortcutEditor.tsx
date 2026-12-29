@@ -13,8 +13,9 @@ import { allPages } from "../deviceLayouts";
 import { t } from "../i18n";
 import { newId } from "../ids";
 import { openSettingsTab } from "../IntegrationGuide";
-import { cardShortcuts, maxOnCard, maxShortcuts, showing } from "../shortcutCards";
+import { cardShortcuts, maxOnCard, maxShortcuts } from "../shortcutCards";
 import type { Shortcut, Widget } from "../types";
+import { SketchContext } from "../widgetContext";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { Choices, writeTyped } from "./controls";
@@ -29,7 +30,8 @@ import { appsBoard, deedBoards, deedsOf, findDeeds, type Deed, type DeedArea } f
 import { ProgramPicture } from "./shortcuts/ProgramPicture";
 import { addProgram, addShortcut, changeShortcut, copyShortcut, forProgram, hasRoom, moveShortcut, placesOf, removeProgram, removeShortcut, showShortcut, type Draft } from "./shortcuts/shortcutDoc";
 import { AskFor, asksHere, asksWindows, Chain, chosenPath, deedAreas, Programs } from "./shortcuts/shelfParts";
-import { buttonOf, dressed, main, onlyLast, pause, say, signOf, stepsOf, withStep, withSteps } from "./shortcuts/steps";
+import { showing } from "./shortcuts/shows";
+import { buttonOf, dressed, inRow, main, onlyLast, pause, say, signOf, stepsOf, withStep, withSteps } from "./shortcuts/steps";
 import { useKnown, type ReadState } from "./shortcuts/useKnown";
 import { usePaint } from "./shortcuts/usePaint";
 import { findThings } from "./custom/things";
@@ -51,6 +53,8 @@ export interface ShortcutPort {
   hiddenTitle: string;
   /** The card is a picture that comes a moment later (EditorPort.late): a line shows where something lands. */
   late?: boolean;
+  /** No card at all: the shortcuts that stand on none (LooseShortcuts.tsx). They have no order and no settings. */
+  loose?: boolean;
 }
 
 /** The shelf is open for something: `step`, another one in its place; without it, one more. `id` null: a button that comes with its
@@ -59,7 +63,8 @@ interface Wanted { id: string | null; step?: number }
 type Left = { view: "shelf"; wanted?: Wanted } | { view: "button"; id: string; step?: number } | { view: "card" } | { view: "programs" };
 type Thing = Deed & ShelfThing;
 const guestId = "guest";
-export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; from?: Element | null; onClose: () => void }) {
+/** `start`: the button it opens with. */
+export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutPort; from?: Element | null; start?: string; onClose: () => void }) {
   const { widget } = port, { run, toast } = useDeckActions(), profile = useProfile(), history = useHistory(), { known, can, state, read } = useKnown(), steps = useSteps(port), { say: tell, setNotice } = steps;
   // The page of one program in place of the usual buttons, once that is switched on (never on a phone or tablet).
   const programs = !port.late && !widget.config.programsOff ? widget.config.programs ?? [] : [], front = useSnapshotStore(), [pageOf, setPage] = useState(() => programs.find(({ exe, shortcuts }) => exe === front.get().activity?.front && shortcuts.length)?.exe), program = programs.find(({ exe }) => exe === pageOf);
@@ -81,7 +86,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
 
   /* ---------- the left side ---------- */
-  const [left, setLeft] = useState<Left>({ view: "shelf" }), [area, setArea] = useState<DeedArea>("apps"), [query, setQuery] = useState(""), [asking, setAsking] = useState<{ deed: Deed; index?: number } | null>(null), [glow, setGlow] = useState<string | null>(null);
+  const [left, setLeft] = useState<Left>(start ? { view: "button", id: start } : { view: "shelf" }), [area, setArea] = useState<DeedArea>("apps"), [query, setQuery] = useState(""), [asking, setAsking] = useState<{ deed: Deed; index?: number } | null>(null), [glow, setGlow] = useState<string | null>(null);
   useEffect(() => { if (!glow) return; const timer = window.setTimeout(() => setGlow(null), 1600); return () => window.clearTimeout(timer); }, [glow]);
   const open = left.view === "button" ? all.find((one) => one.id === left.id) : undefined, wanted = left.view === "shelf" ? left.wanted : undefined, target = wanted?.id ? all.find((one) => one.id === wanted.id) : undefined;
   /** Another step in the place of one, or one more for a button; what it was for may be gone since (taken back). */
@@ -118,7 +123,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
     let answer = input;
     if (asksWindows(deed.asks)) { const path = await chosenPath(run, deed.asks!); if (path === null || closed.current) return; answer = path; }
     // From here on nothing waits: the next tap finds what this one did.
-    const step = deed.make(answer), own = target, at = wanted?.step;
+    const alone = deed.make(answer), own = target, at = wanted?.step, step = collects || (own && stepsOf(own).length > 1) ? inRow(alone) : alone;
     if (own && swaps) { setSteps(own.id, (list) => list.map((one, i) => (i === at ? step : one)), () => { tell(deed.name); backTo(own.id, at!); }); return; }
     if (own) { more(own.id, step); return; }
     const button = buttonOf(newId(), step, latest.current.known);
@@ -133,13 +138,15 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   };
   /** From the shelf back to the button something was chosen for, where that stands. */
   const backTo = (id: string, step?: number) => { setAsking(null); setQuery(""); setLeft({ view: "button", id, step }); focusOn(step === undefined ? ".we-next" : `[data-swap="step-${step}"]`); };
-  const openButton = (id: string) => { setAsking(null); setLeft({ view: "button", id }); focusOn(".we-left .we-name input"); };
+  // What was said is about the button from before.
+  const openButton = (id: string) => { setAsking(null); setNotice(null); setLeft({ view: "button", id }); focusOn(".we-left .we-name input"); };
 
   /** A button that was removed can come back once the editor is gone, unless something changed since. */
   const removed = useRef<{ before: Pick<Draft, "config"> & { shortcuts: Shortcut[] }; after?: string } | null>(null);
   const remove = (id: string) => {
     const at = all.findIndex((one) => one.id === id), own = all[at];
     if (!own) return;
+    if (port.loose && placesOf(profile, id).actions) { setNotice({ text: t("„{name}“ startet noch aus einem eigenen Widget oder beim langen Drücken.", { name: own.label }) }); return; }
     const text = t("„{name}“ entfernt.", { name: own.label }), next = all[at + 1]?.id ?? all[at - 1]?.id;
     removed.current = { before: { config: structuredClone(widget.config), shortcuts: profile.shortcuts } };
     change((draft) => { removeShortcut(draft, id); if (removed.current) removed.current.after = stateOf(draft); }, () => { shelf(); setNotice({ text, undo: true }); tell(text); focusPart(next); });
@@ -178,7 +185,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   }, [all, moving?.id, moving?.at]);
   const seen = useMemo(() => (guest ? { ...history, present: { ...history.present, shortcuts: [...history.present.shortcuts, guest] } } : history), [history, guest]);
   const drawn = bench.current.boxes, line = held && lands !== null && port.late && drawn.findIndex((box) => box.id === held.part) !== lands ? lineAt(drawn.filter((box) => box.id !== held.part), lands, held.part ? inOneRow(drawn) : undefined) : null;
-  const card = port.face(moving ? { ...widget, config: { ...widget.config, shortcutIds: shown, shortcutShows: undefined } } : program ? { ...widget, config: { ...widget.config, ...shownConfig, shortcutShows: undefined } } : widget), face: CardFace = { ...card, draw: (scale) => <HistoryContext.Provider value={seen}>{card.draw(scale)}</HistoryContext.Provider> };
+  const card = port.face(moving ? { ...widget, config: { ...widget.config, shortcutIds: shown, shortcutShows: undefined } } : program ? { ...widget, config: { ...widget.config, ...shownConfig, shortcutShows: undefined } } : widget), face: CardFace = { ...card, draw: (scale) => <HistoryContext.Provider value={seen}>{program ? <SketchContext.Provider value={program.name}>{card.draw(scale)}</SketchContext.Provider> : card.draw(scale)}</HistoryContext.Provider> };
   const nameOf = (id: string) => (id === guestId ? guest?.label : all.find((one) => one.id === id)?.label) ?? "";
 
   /* ---------- out of the dashboard and back ---------- */
@@ -220,7 +227,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   const groups = useMemo(() => [...new Set(profile.shortcuts.flatMap(({ group }) => group || []))].sort(), [profile.shortcuts]);
 
   return <EditorShell kind="shortcuts" icon={LayoutGrid} title={t("Shortcuts")} card={face} changed={steps.changed} saves={steps.changed} canUndo={steps.canUndo} canRedo={steps.canRedo} onUndo={steps.undo} onRedo={steps.redo} onDone={done} onEscape={onEscape} said={steps.said}
-    settings={{ label: t("Ganze Karte einstellen"), open: left.view === "card" || left.view === "programs", onToggle: () => { if (left.view === "card" || left.view === "programs") shelf(); else setLeft({ view: "card" }); } }}
+    settings={port.loose ? undefined : { label: t("Ganze Karte einstellen"), open: left.view === "card" || left.view === "programs", onToggle: () => { if (left.view === "card" || left.view === "programs") shelf(); else setLeft({ view: "card" }); } }}
     left={(places, head) => <>
       {left.view === "card" ? <CardDetail config={widget.config} groups={groups} count={cardShortcuts(profile.shortcuts, widget.config).length} programs={known.programs} onBack={() => shelf()} onAdd={() => { read(); setQuery(""); setLeft({ view: "programs" }); }} onOpen={(exe) => { setPage(exe); shelf(); }}
         onShows={(shows) => whole(({ profile: p, config }) => { const next = showing(config, p.shortcuts, shows); for (const key of ["shortcutIds", "shortcutGroup", "shortcutShows"] as const) { delete config[key]; if (next[key] !== undefined) Object.assign(config, { [key]: next[key] }); } })}
@@ -228,25 +235,25 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
         onRemove={(exe) => { const name = programs.find((one) => one.exe === exe)?.name ?? ""; whole((draft) => removeProgram(draft, exe), () => { const text = t("„{name}“ entfernt.", { name }); setNotice({ text, undo: true }); tell(text); }); }} />
       : left.view === "programs" ? <ProgramShelf places={places} head={head} known={known} taken={programs.map(({ exe }) => exe)} place={programPlace} query={query} onQuery={setQuery} state={state} onAgain={() => read(true)} onBack={() => setLeft({ view: "card" })}
         onTake={(one) => { const begin = begins.map((keys) => ({ ...buttonOf(newId(), { type: "hotkey", target: keys }, known), own: true as const })); whole((draft) => addProgram(draft, one, begin), () => { setPage(one.exe); shelf(); tell(t("„{name}“ hinzugefügt", { name: one.name })); }); }} />
-      : open ? <ButtonDetail key={`${open.id} ${left.view === "button" ? left.step ?? "" : ""}`} shortcut={open} known={known} others={others} at={all.indexOf(open)} count={all.length} full={!room} groups={groups} step={left.view === "button" ? left.step : undefined}
+      : open ? <ButtonDetail key={`${open.id} ${left.view === "button" ? left.step ?? "" : ""}`} shortcut={open} known={known} others={others} at={port.loose ? 0 : all.indexOf(open)} count={port.loose ? 1 : all.length} full={!room} groups={groups} step={left.view === "button" ? left.step : undefined}
         change={(make) => change((draft) => changeShortcut(draft.profile, draft.profile, open.id, make))} onSteps={(make, then) => setSteps(open.id, make, then)}
         onPicture={() => void run("icon.pick", {}).then((icon) => { if (typeof icon !== "string" || !icon || closed.current) return; /* Without the name of a symbol beside it: the person's own (steps.ts, ownPicture). */ change((draft) => changeShortcut(draft.profile, draft.profile, open.id, ({ sign: _sign, ...one }) => ({ ...one, icon }))); })}
         onUsual={() => { const step = main(stepsOf(open)); change((draft) => changeShortcut(draft.profile, draft.profile, open.id, ({ icon: _old, ...one }) => ({ ...one, sign: signOf(step, known) })), () => paint(open.id, step, true)); }}
         onSwap={(step) => { shelf({ id: open.id, step }); focusOn(".we-search input"); }} onNext={() => { shelf({ id: open.id }); setArea("pc"); focusOn(".we-search input"); }} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, all.indexOf(open) + by)}
-        onCopy={() => { const id = newId(); change((draft) => copyShortcut(draft, open.id, id), () => { setGlow(id); setLeft({ view: "button", id }); tell(t("Kopiert")); }); }} />
+        onCopy={() => { const id = newId(); change((draft) => copyShortcut(draft, open.id, id), () => { setGlow(id); setLeft({ view: "button", id }); tell(t("Kopiert")); focusOn(".we-left .we-name input"); }); }} />
         : <Shelf places={places} head={head} areas={offered} area={now} place={shelfPlace} onArea={(next) => { setArea(next as DeedArea); setAsking(null); }} query={query} onQuery={setQuery} full={!wanted && !room} lineOf={(thing) => thing.line} onTake={(id) => void take(id)} onLift={liftThing} focusSearch={byKeyboard()}
           boards={boards} placeholder={t("Was soll der Knopf tun?")} before={asking ? <AskFor ask={asking.deed.asks} onAnswer={answer} onBack={noAnswer} /> : (now === "apps" && <Programs state={state} onAgain={() => read(true)} />)}
-          instead={wanted && { title: swaps ? t("Stattdessen") : target ? t("Danach für „{name}“", { name: target.label }) : t("Mehreres nacheinander"), onBack: () => { if (target) backTo(target.id, wanted.step); else shelf(); } }}
+          instead={wanted && { title: swaps ? t("Was soll er stattdessen tun?") : target ? t("Was kommt nach „{name}“?", { name: target.label }) : t("Mehreres nacheinander"), onBack: () => { if (target) backTo(target.id, wanted.step); else shelf(); } }}
           strip={collects && <Chain steps={chainOf ?? []} names={(chainOf ?? []).map((step) => say(step, known).name)} onOpen={(step) => backTo(target!.id, step)} onPause={target && !onlyLast(stepsOf(target).at(-1)!) ? () => more(target.id, pause()) : undefined} onDone={target ? () => backTo(target.id) : undefined} />}
           nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts"><button type="button" className="we-quiet" onClick={() => { setQuery(""); setArea("apps"); }}>{t("Alle Apps zeigen")}</button><button type="button" className="we-quiet" onClick={() => void take("pick:url")}>{t("Webseite öffnen")}</button></div></>} />}
       {held?.part && <div className="we-bin" data-over={held.bin || undefined}><Trash2 size={22} aria-hidden="true" />{t("Hier loslassen zum Entfernen")}</div>}
     </>}
     right={(places) => <Bench face={face} parts={shown.map((id) => ({ id, name: nameOf(id) }))} selected={open?.id ?? target?.id ?? null} fresh={glow} guest={moving?.id ?? null} line={line} boxesRef={bench} hiddenTitle={port.hiddenTitle}
       onTap={openButton} onLift={liftPart} onMove={(id, by) => move(id, all.findIndex((one) => one.id === id) + by)} onRemove={remove} onPlain={() => undefined}
-      above={programs.length > 0 && <div className="we-pages"><Choices<string> label={t("Welche Knöpfe")} value={page ?? ""} onChange={(next) => { setPage(next || undefined); if (left.view !== "card") shelf(); }} options={[{ id: "", label: t("Sonst immer") }, ...programs.map(({ exe, name }) => ({ id: exe, label: name }))]} /></div>}
+      above={programs.length > 0 && <div className="we-pages"><Choices<string> label={t("Welche Knöpfe")} value={page ?? ""} onChange={(next) => { setPage(next || undefined); if (left.view !== "card") shelf(); }} options={[{ id: "", label: t("Alle anderen Programme") }, ...programs.map(({ exe, name }) => ({ id: exe, label: name }))]} /></div>}
       empty={!shown.length && <div className="we-empty"><Plus size={34} aria-hidden="true" /><strong>{places.upright ? t("Tippe unten an, was der erste Knopf tun soll.") : t("Tippe links an, was der erste Knopf tun soll.")}</strong></div>}
       below={!held && steps.notice ? <div className="we-foot we-notice"><span>{steps.notice.text}</span>{steps.notice.undo && <button type="button" className="we-link" onClick={steps.undo}>{t("Rückgängig")}</button>}</div>
-        : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf deine Karte.")) : wanted ? (places.upright ? t("Jedes Antippen unten zählt sofort.") : t("Jedes Antippen links zählt sofort.")) : open ? t("Zieh die Knöpfe, um sie zu sortieren.") : !room ? fullText() : places.upright ? t("Unten antippen fügt hinzu. Einen Knopf antippen ändert ihn.") : t("Links antippen fügt hinzu. Einen Knopf antippen ändert ihn.")}</p>} />}>
+        : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf deine Karte.")) : port.loose ? t("Diese Knöpfe zeigt gerade keine Karte.") : asking ? t("Danach steht der Knopf auf deiner Karte.") : left.view === "programs" ? t("Ist es vorn, zeigt die Karte seine Knöpfe.") : wanted ? (places.upright ? t("Jedes Antippen unten zählt sofort.") : t("Jedes Antippen links zählt sofort.")) : open || left.view === "card" ? t("Zieh die Knöpfe, um sie zu sortieren.") : !room ? fullText() : places.upright ? t("Unten antippen fügt hinzu. Einen Knopf antippen ändert ihn.") : t("Links antippen fügt hinzu. Einen Knopf antippen ändert ihn.")}</p>} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
   </EditorShell>;
 }

@@ -154,6 +154,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "onboarding/fileMarks.ts", why: "the marks of a file that is taken over (onboarding/Recovery.tsx): the PC reads files, a device never does" },
   { module: "widgets/programButtons.tsx", why: "a card's buttons for the program in front of the PC (widgets/Shortcuts.tsx): a device never hears which one that is" },
   { module: "editor/PanelShortcuts.tsx", why: "the editor of the shortcuts (editor/ShortcutEditor.tsx): App opens it on the PC only; a device never edits" },
+  { module: "editor/LooseShortcuts.tsx", why: "the same editor for shortcuts that stand on no card: the settings of the PC open it" },
   { module: "editor/StudioShortcuts.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
   { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },

@@ -5,7 +5,7 @@ import { Keyboard, Pointer, X } from "lucide-react";
 import { useDeckActions, useProfile } from "../../DeckContext";
 import { activeBindings, setHotkeyStatus } from "../../hotkeys";
 import { t } from "../../i18n";
-import { Choices } from "../controls";
+import { Choices, intoView } from "../controls";
 import { inOrder, isModifier, keptByWindows, keyOf, keyRows, modifiers, sayKey, sayKeys, type KeyGroup } from "./keys";
 
 /** While keys are recorded EmberDeck's own global shortcuts are off: Windows would keep those keys to itself. They come back whatever
@@ -24,7 +24,8 @@ function useQuietHotkeys(quiet: boolean) {
 /** `onCancel`: it was opened for a new button: it listens at once, and giving up leads back. */
 export function KeyMaker({ keys, onKeys, onCancel }: { keys: string; onKeys: (keys: string) => void; onCancel?: () => void }) {
   const [mode, setMode] = useState<"idle" | "listen" | "pad">(onCancel ? "listen" : "idle"), [held, setHeld] = useState<readonly string[]>([]), [note, setNote] = useState(""), [picked, setPicked] = useState<readonly string[]>([]), [group, setGroup] = useState<KeyGroup>("letters");
-  const start = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (mode !== "idle") intoView(box.current); }, [mode, group]);
   const stop = () => { if (onCancel) { onCancel(); return; } setMode("idle"); setHeld([]); setNote(""); setPicked([]); window.setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) start.current?.focus({ preventScroll: true }); }); };
   const done = useEffectEvent((all: readonly string[]) => { if (!onCancel) stop(); onKeys(inOrder(all).join("+")); }), end = useEffectEvent(stop);
   useQuietHotkeys(mode === "listen");
@@ -66,16 +67,19 @@ export function KeyMaker({ keys, onKeys, onCancel }: { keys: string; onKeys: (ke
     return () => { window.removeEventListener("keydown", down, true); window.removeEventListener("keyup", up, true); window.removeEventListener("blur", leave); };
   }, [mode]);
 
-  if (mode === "listen") return <div className="we-keys" data-mode="listen">
+  // Tapped in any order: with Strg and the like before it a key is the last one; alone it waits, something may still belong to it.
+  const mods = picked.filter(isModifier), whole = picked.find((key) => !isModifier(key)), take = (all: readonly string[]) => { if (!onCancel) stop(); onKeys(inOrder(all).join("+")); };
+  const tap = (key: string) => { if (isModifier(key)) setPicked(inOrder(picked.includes(key) ? picked.filter((one) => one !== key) : [...picked, key])); else if (mods.length) take([...mods, key]); else setPicked(whole === key ? [] : [key]); };
+  if (mode === "listen") return <div ref={box} className="we-keys" data-mode="listen">
     <strong className="we-keys-now" role="status">{held.length ? sayKeys(held.join("+")) : t("Drücke jetzt deine Tasten")}</strong>
     <p className="we-hint">{note || t("Zum Beispiel Strg und M zusammen. Loslassen, fertig.")}</p>
     <div className="we-starts"><button type="button" className="we-quiet" onClick={() => setMode("pad")}><Pointer size={19} aria-hidden="true" />{t("Auf dem Bildschirm tippen")}</button><button type="button" className="we-quiet" onClick={stop}>{t("Abbrechen")}</button></div>
   </div>;
-  if (mode === "pad") return <div className="we-keys" data-mode="pad">
-    <header><strong className="we-keys-now" role="status">{picked.length ? `${sayKeys(picked.join("+"))} + …` : t("Tippe die Tasten an")}</strong><button type="button" className="we-icon" aria-label={t("Tasten schließen")} title={t("Tasten schließen")} onClick={stop}><X size={20} aria-hidden="true" /></button></header>
-    <div className="we-pad" data-group="mods">{modifiers.map((key) => <button key={key} type="button" aria-pressed={picked.includes(key)} onClick={() => setPicked(inOrder(picked.includes(key) ? picked.filter((one) => one !== key) : [...picked, key]))}>{sayKey(key)}</button>)}</div>
+  if (mode === "pad") return <div ref={box} className="we-keys" data-mode="pad">
+    <header><strong className="we-keys-now" role="status">{whole ? sayKeys(picked.join("+")) : picked.length ? `${sayKeys(picked.join("+"))} + …` : t("Tippe die Tasten an")}</strong>{whole && <button type="button" className="we-quiet we-yes" onClick={() => take(picked)}>{t("Übernehmen")}</button>}<button type="button" className="we-icon" aria-label={t("Tasten schließen")} title={t("Tasten schließen")} onClick={stop}><X size={20} aria-hidden="true" /></button></header>
+    <div className="we-pad" data-group="mods">{modifiers.map((key) => <button key={key} type="button" aria-pressed={picked.includes(key)} disabled={mods.length > 3 && !mods.includes(key)} onClick={() => tap(key)}>{sayKey(key)}</button>)}</div>
     <Choices<KeyGroup> label={t("Welche Tasten")} value={group} onChange={setGroup} options={[{ id: "letters", label: t("A bis Z") }, { id: "digits", label: t("0 bis 9") }, { id: "function", label: t("F1 bis F24") }, { id: "more", label: t("Weitere") }]} />
-    <div className="we-pad" data-group={group}>{keyRows(group).map((row) => <div key={row[0]}>{row.map((key) => <button key={key} type="button" disabled={picked.length > 4} onClick={() => { if (!onCancel) stop(); onKeys(inOrder([...picked, key]).join("+")); }}>{sayKey(key)}</button>)}</div>)}</div>
+    <div className="we-pad" data-group={group}>{keyRows(group).map((row) => <div key={row[0]}>{row.map((key) => <button key={key} type="button" aria-pressed={whole === key} onClick={() => tap(key)}>{sayKey(key)}</button>)}</div>)}</div>
   </div>;
   return <div className="we-keys" data-mode="idle">
     {keys && keptByWindows(keys) && <p className="we-hint">{t("Diese Tasten behält Windows für sich. Ein Knopf kann sie nicht drücken.")}</p>}

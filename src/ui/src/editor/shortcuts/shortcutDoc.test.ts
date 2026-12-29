@@ -2,7 +2,8 @@
 // card changes with it, and nothing that is still needed anywhere goes.
 import { describe, expect, it } from "vitest";
 import { defaultProfile, newWidget, validateProfile } from "../../profile";
-import { cardShortcuts, maxOnCard, maxShortcuts, showing } from "../../shortcutCards";
+import { cardShortcuts, maxOnCard, maxShortcuts } from "../../shortcutCards";
+import { showing } from "./shows";
 import type { Profile, Shortcut, WidgetConfig } from "../../types";
 import { addShortcut, changeShortcut, copyShortcut, hasRoom, moveShortcut, placesOf, removeShortcut, showShortcut, type Draft } from "./shortcutDoc";
 

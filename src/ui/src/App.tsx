@@ -438,15 +438,15 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // "Widget bearbeiten" from anywhere on the PC: its page comes into view, then the card is lifted out of it.
   useWindowEvent<EditRequest>(editWidgetEvent, (request) => {
     if (device || request.device) return;
-    const here = page.widgets.some((w) => w.id === request.id), index = startTarget.pages.findIndex((pg) => pg.widgets.some((w) => w.id === request.id));
-    if (!here && index < 0) return;
+    const has = (pg: Page) => pg.widgets.some((w) => w.id === request.id), here = has(page), view = modes.find((m) => profile.layouts[m]?.some(has));
+    if (!here && !view) return;
     setPanel(null); setWidgetId(""); setWidgetFocus("");
-    if (!here) { if (mode !== "standard") selectMode("standard"); goToPage(index); }
+    if (!here && view) { if (mode !== view) selectMode(view); goToPage(profile.layouts[view].findIndex(has)); }
     setWork(request);
   });
   const worked = work ? page.widgets.find((w) => w.id === work.id) : undefined;
   // It is gone (another profile, a backup): so is its editor. A page that is only on its way into view has it in a moment.
-  const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || startTarget.pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) : true;
+  const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || modes.some((m) => profile.layouts[m]?.some((pg) => pg.widgets.some((w) => w.id === work.id))) : true;
   // Nor does it wait unseen: once it was there and its page went, or never came, the dashboard is an ordinary one again.
   const workSeen = useRef<EditRequest | null>(null), shownWork = !!worked;
   useEffect(() => {

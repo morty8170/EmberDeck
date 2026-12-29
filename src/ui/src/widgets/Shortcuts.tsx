@@ -83,14 +83,15 @@ export function shortcutGrid(count: number, width: number, height: number, gapX:
 
 const twoLines: CSSProperties = { lineHeight: LINE, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, whiteSpace: "normal", textWrap: "balance" };
 /** A name on a tile of this size, whose letters are `font` px (`em` measures it in them): a second line where the tile is high enough,
- * then smaller letters, never below 12 px, before a word would be cut off. Undefined: it has room as it is. `beside`: it stands
+ * then smaller letters, never below 12 px, before a word would be cut off or stand over the edge. Undefined: it has room as it is. `beside`: it stands
  * beside the symbol. */
 export function nameFit(label: string, width: number, height: number, font: number, beside: boolean, em: (text: string) => number): CSSProperties | undefined {
   // The symbol as the styles draw it (design/dashboard.css): never more than 46 % of the tile inside its margins.
   const room = width - (beside ? SIDE : UNDER), sign = Math.min(Math.max(20, Math.min(34, 8 + width * .14)), .46 * (height - 8)), text = label.trim();
   for (let size = font; ; size = Math.max(12, size - .5)) {
     const lines = linesOf(text, room / size, em), high = !beside && sign + 2 * LINE * size + 12 <= height, fit = size < font ? { fontSize: size } : undefined;
-    if (lines === 1) return fit;
+    // One line stands as high as the font wants; with large text that can be too much for a low tile.
+    if (lines === 1 && (beside || size <= 12 || sign + 1.34 * size + 12 <= height)) return fit;
     if (high && lines === 2) return { ...fit, ...twoLines };
     // The least letters, a little closer together.
     if (size <= 12) return { ...fit, letterSpacing: "-.03em", ...(high && lines < Infinity ? twoLines : {}) };
@@ -106,9 +107,9 @@ export interface ShortcutTilesProps {
   /** They have only just come: a tap still means what stood there before. */
   fresh?: () => boolean;
 }
-/** The card; with buttons for the program in front once that is switched on, but not as a picture in its editor. */
+/** The card; with buttons for the program in front once that is switched on. As a picture in its editor only when that shows such a page. */
 export function ShortcutsWidget(props: ShortcutTilesProps) {
-  const { programs, programsOff } = props.config ?? {}, on = !useContext(SketchContext) && !programsOff && !!programs?.length && hostRole() === "panel", late = useModule(on ? programButtons : null);
+  const { programs, programsOff } = props.config ?? {}, on = useContext(SketchContext) !== true && !programsOff && !!programs?.length && hostRole() === "panel", late = useModule(on ? programButtons : null);
   return on && late ? <late.ProgramTiles {...props} Tiles={ShortcutTiles} /> : <ShortcutTiles {...props} />;
 }
 function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: ShortcutTilesProps) {

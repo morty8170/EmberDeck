@@ -65,6 +65,12 @@ describe("while it is on", () => {
     await front("editor");
     expect([names(), follows()]).toEqual([["Wetter"], []]);
   });
+  it("the picture of a program's page has its name, as the card will, and asks for nothing", async () => {
+    await render(<SketchContext.Provider value="Editor"><ShortcutsWidget expanded config={{ programs, shortcutIds: ["y", "x"] }} /></SketchContext.Provider>);
+    await wait(30);
+    await front("leer");
+    expect([names(), document.querySelector(".program-name")!.textContent, follows()]).toEqual([["Suchen", "Speichern"], "Editor", []]);
+  });
   it("never changes under a finger, and a tap right after a change starts nothing", async () => {
     await show({ programs });
     const tile = getByRole("button", "Wetter");
