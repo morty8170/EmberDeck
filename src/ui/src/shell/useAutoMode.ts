@@ -47,5 +47,12 @@ export function useAutoMode(settings: Profile["settings"], editing: boolean) {
   // "Problem melden" remembers the view shown (its id), whether chosen by hand or automatically.
   const mode = modeState.current;
   useEffect(() => { addBreadcrumb("nav", "view", mode); }, [mode]);
-  return { mode, selectMode };
+  const now = useRef({ mode, manualActivity });
+  useLayoutEffect(() => { now.current = { mode, manualActivity }; }, [mode, manualActivity]);
+  /** Remembers the view shown; the answer brings it back, still picked by hand or by itself (the what's-new tour, App.tsx). */
+  const keepView = useCallback(() => {
+    const { mode: current, manualActivity: picked } = now.current;
+    return () => { setModeState({ current, candidate: current, since: Date.now() }); setManualActivity(picked); };
+  }, []);
+  return { mode, selectMode, keepView };
 }

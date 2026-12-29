@@ -67,6 +67,24 @@ describe("tour: targets in a scroll box", () => {
   });
 });
 
+describe("tour: a card that gets another width by its place", () => {
+  it("is measured again before it is seen, so it never jumps (0.36, 600 × 1024)", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    vi.stubGlobal("innerHeight", 1024);
+    // 285 px high at its full width: too high for the room above the control. Beside it, it is narrower and 337 px high.
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".tour-card") ? (parseFloat(this.style.width) >= 440 ? 285 : 337) : 0; });
+    onTestFinished(() => height.mockRestore());
+    box = document.createElement("div");
+    box.dataset.tour = "probe";
+    box.getBoundingClientRect = rect(24, 301, 191, 537);
+    box.scrollIntoView = vi.fn();
+    document.body.append(box);
+    await showTour();
+    const { left, top, width } = document.querySelector<HTMLElement>(".tour-card")!.style;
+    expect([left, top, width]).toEqual(["235px", "401px", "349px"]);
+  });
+});
+
 describe("tour: a bar along the window's edge", () => {
   // The bar with the devices: it takes the free room beside its buttons, and a hidden copy of them measures their width.
   function bar() {
@@ -104,5 +122,19 @@ describe("tour: a bar along the window's edge", () => {
     const shade = document.querySelector<HTMLElement>(".tour-shade")!.style.clipPath;
     expect(shade).toMatch(/^path\(evenodd, "M0 0H1280V720H0Z/);
     expect(shade).toContain("M930 80h140a30 30 0 0 1 30 30v340");
+  });
+  it("keeps the control bright and usable when it lies in what stays in sight (the button on the mixer's card)", async () => {
+    bar();
+    const card = document.createElement("div");
+    card.id = "card";
+    card.getBoundingClientRect = rect(0, 0, 900, 300);
+    Object.defineProperty(card, "offsetWidth", { value: 900 });
+    document.body.append(card);
+    onTestFinished(() => card.remove());
+    await showTour({ hug: true, also: "#card" });
+    // One hole, the card's: a second one in it would be dark again (evenodd) and take the taps.
+    const holes = document.querySelector<HTMLElement>(".tour-shade")!.style.clipPath.match(/M[^MZ]+Z/g)!.slice(1);
+    expect(holes.filter((hole) => !/h0/.test(hole))).toEqual([expect.stringMatching(/^M0 0h900/)]);
+    expect(document.querySelector(".tour-ring")).not.toBeNull();
   });
 });

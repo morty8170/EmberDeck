@@ -437,6 +437,7 @@ export function WidgetGrid({
             gs-max-w={cols}
             gs-max-h={rows}
             data-widget-kind={widget.kind}
+            data-own-hold={widget.config.longPress ? "" : undefined}
             data-invalid={invalid.includes(widget.id) || undefined}
             onFocus={editing ? () => setPicked(widget.id) : undefined}
           >
