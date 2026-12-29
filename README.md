@@ -97,11 +97,11 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
     <td><b>Standby</b>: a calm clock with weather, appointments and a short status.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/dashboard-evening.webp" alt="A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, screenshot keys, From your phone and the audio mixer"></td>
+    <td><img src="docs/media/dashboard-evening.webp" alt="A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, keys for screenshots and clips, From your phone and the audio mixer"></td>
     <td><img src="docs/media/shortcut-editor.webp" alt="The editor of the shortcuts card: the shelf with open programs, games and apps at the left, the real card with nine buttons at the right"></td>
   </tr>
   <tr>
-    <td><b>Your own page</b>: here with the audio mixer, HDR, screenshots and what your phone sends (optional).</td>
+    <td><b>Your own page</b>: here with the audio mixer, HDR, captures and what your phone sends (optional).</td>
     <td><b>Shortcuts</b>: hold the card and choose what a button should do.</td>
   </tr>
 </table>

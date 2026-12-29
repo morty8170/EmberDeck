@@ -7,7 +7,7 @@
 // Runs inside the page: the function must stay self-contained (no imports, no outer variables).
 import type { DemoBundle } from "./demo-data";
 
-export function installShim(demo: DemoBundle & { forward?: string[] }) {
+export function installShim(demo: DemoBundle & { forward?: string[]; version?: string }) {
   type Msg = { id?: string; event?: string; data?: unknown; result?: unknown; error?: string };
   const w = window as unknown as Record<string, any>;
   const real = w.chrome?.webview;
@@ -167,6 +167,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     if (m?.id && pendingInit.has(m.id)) {
       pendingInit.delete(m.id);
       const r = (m.result ?? {}) as any;
+      // `demo.version`: what the pictures are to say, while the project still has the version before.
+      if (demo.version) { r.version = demo.version; if (r.app) r.app.version = demo.version; }
       w.__showcaseRealInit = { snapshot: r.snapshot, app: r.app, notifications: r.notifications };
       state.version = r.version ?? r.app?.version ?? "";
       emit({ ...m, result: { ...r, snapshot: snapshot(), notifications: structuredClone(demo.notifications), requests: [],
@@ -311,7 +313,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       // Captures: a tap takes one of the demo's own pictures; nothing is captured, copied, opened or deleted on this PC.
       case "capture.list": return { items: structuredClone(captures.items) };
       case "capture.shot": case "capture.clip": {
-        const clip = method === "capture.clip", seconds = args?.seconds ?? 30, key = clip ? `clip:${seconds}` : args?.key ?? "shot", kind: "clip" | "shot" = clip ? "clip" : "shot", at = Date.now(), from = captures.items.length ? captures.items[captures.items.length - 1] : demo.captures.items[0], id = at.toString(16).padStart(32, "0");
+        const clip = method === "capture.clip", seconds = args?.seconds ?? 30, key = clip ? `clip:${seconds}` : args?.key ?? "shot", kind: "clip" | "shot" = clip ? "clip" : "shot", at = Date.now(), own = [...captures.items].reverse().filter((item) => item.kind === kind), from = own.find((item) => item.seconds === (clip ? seconds : undefined)) ?? own[0] ?? demo.captures.items.find((item) => item.kind === kind)!, id = at.toString(16).padStart(32, "0");
         demo.captures.art[id] = demo.captures.art[from.id];
         captureNow({ busy: { kind, key, at }, result: null });
         setTimeout(() => captureNow({ busy: { kind, key, at, id } }), 90);
@@ -326,7 +328,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "capture.copy": case "capture.open": return true;
       // As the PC tells a phone or tablet (Services/Capture/CaptureForDevices.cs), for the keys it names.
       case "capture.read": {
-        const all = demo.snapshot.capture, kept = all.replay, off = kept.mode === "off";
+        const all = captures.state, kept = all.replay, off = kept.mode === "off";
         const screens = Object.fromEntries((args?.keys ?? ["screen:main", "clip:30"]).filter((k: string) => k.startsWith("screen:")).map((k: string) => {
           const found = all.screens.find((one: any) => k === "screen:main" ? one.main : `screen:${one.key}` === k);
           return [k, found ? { place: found.place, number: found.number } : { missing: true }];
@@ -346,7 +348,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       }
       case "capture.retry": return false;
       case "capture.discard": captureNow({ waiting: null, result: null }); return true;
-      case "capture.folder": return null;
+      case "capture.folder": return args?.reset ? structuredClone(captures.settings) : null; // the dialog, closed again
       case "capture.openFolder": return true;
       case "capture.settings": return structuredClone(captures.settings);
       case "capture.configure": {
