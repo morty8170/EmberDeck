@@ -1,5 +1,5 @@
-// The sign at the end of the menu bar (shell/Dock.tsx) while the last seconds of a screen lie in memory: everybody at the deck can see it, on
-// every page, and a tap leads to the switch. Only a symbol, so no word can push another one; it neither blinks nor moves. Loaded as soon as
+// The sign in the menu bar, or in the bar of "Handy & Tablet" where that is the whole window (clips.ts), while the last seconds of a screen lie
+// in memory: everybody at the deck can see it, on every page, and a tap leads to the switch. Only a symbol, so no word can push another one; it neither blinks nor moves. Loaded as soon as
 // clips are switched on, so it is there before the first second is kept.
 import { History } from "lucide-react";
 import { t } from "../i18n";

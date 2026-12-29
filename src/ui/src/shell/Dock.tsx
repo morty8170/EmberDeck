@@ -2,15 +2,13 @@
 // It reads the save state and the undo history itself, so App does not render for every save.
 import { useRef, useState } from "react";
 import { Activity, Bell, Bot, Check, Gamepad2, Grid2x2Plus, LayoutDashboard, Music2, Pencil, Plus, QrCode, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
-import { keepsSeconds } from "../capture/captureGrammar";
-import { useDeckActions, useHistory, useInbox, useSaving, useSnapshot } from "../DeckContext";
+import { ClipSign, useClips } from "../capture/clips";
+import { useDeckActions, useHistory, useInbox, useSaving } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { openPairing } from "../devices/openDeviceCenter";
 import { useDockNames } from "../dockFit";
 import { GlassSurface } from "../GlassSurface";
 import { t } from "../i18n";
-import { lazyPart } from "../lazyPart";
-import { notOnPhone } from "../notOnPhone";
 import { powerActions } from "../PowerWidget";
 import { dockLabels, dockPowerItems } from "../types";
 import type { Panel } from "./panels";
@@ -20,8 +18,6 @@ export const dockIcons = {
   media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2,
   lock: powerActions.lock.icon, sleep: powerActions.sleep.icon, restart: powerActions.restart.icon, shutdown: powerActions.shutdown.icon,
 };
-
-const ClipSign = lazyPart(notOnPhone("capture/ClipSign.tsx", () => import("../capture/ClipSign").then((m) => m.ClipSign)), { instead: () => null });
 
 export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, center = false, singlePage = false }: {
   editing: boolean;
@@ -53,8 +49,7 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
   const profile = history.present;
   const saving = useSaving();
   const { notifications } = useInbox();
-  // Seconds of a screen lie in memory ("kept"), or may at any time ("on"): the sign's place stays free.
-  const clips = useSnapshot(({ capture }) => { const replay = capture?.replay; return !replay ? "" : keepsSeconds(replay) ? "kept" : replay.mode !== "off" && replay.holds ? "on" : ""; });
+  const clips = useClips();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);

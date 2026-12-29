@@ -60,6 +60,7 @@
 .st-halves svg { flex: none; }
 
 .st-top-end { min-width: max(334px, 26cqw); display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.st-clips { flex: none; width: 44px; height: 44px; }
 .st-saved { display: grid; justify-items: end; align-items: center; margin-right: 8px; color: var(--st-dim); font-size: max(12.5px, calc(12px * var(--font-scale))); white-space: nowrap; }
 .st-saved > span { grid-area: 1 / 1; display: flex; align-items: center; gap: 6px; }
 .st-saved > span[hidden] { visibility: hidden; }
