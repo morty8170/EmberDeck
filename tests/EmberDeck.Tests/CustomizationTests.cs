@@ -27,5 +27,5 @@ public sealed class CustomizationTests
 
     [Fact]
     public void UnknownPowerActionsAreRefused() =>
-        Assert.Throws<InvalidOperationException>(() => PowerService.Run("format-c"));
+        Assert.Equal("Unbekannte PC-Aktion.", Assert.Throws<InvalidOperationException>(() => PowerService.Check("format-c", [])).Message);
 }

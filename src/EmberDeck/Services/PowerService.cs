@@ -8,9 +8,28 @@ public static class PowerService
 {
     public static readonly string[] Actions = ["lock", "sleep", "hibernate", "logoff", "restart", "shutdown", "displayoff"];
 
+    // Debug builds never lock, sleep, end or darken the session by themselves: scripts click in test hosts, and one hit the tile
+    // "Neustart" by a part of its name. "--pc-actions" allows it for a trial by hand; a release has neither the word nor the refusal.
+#if DEBUG
+    private static bool Allowed(IEnumerable<string> arguments) => arguments.Contains("--pc-actions");
+#else
+    private static bool Allowed(IEnumerable<string> _) => true;
+#endif
+
+    /// <summary>Refuses an action nobody knows, and in a test build every action. Does nothing itself, so a test may call it.</summary>
+    /// <param name="arguments">What EmberDeck was started with.</param>
+    internal static void Check(string action, IEnumerable<string> arguments)
+    {
+        if (!Actions.Contains(action)) throw new InvalidOperationException("Unbekannte PC-Aktion.");
+        if (!Allowed(arguments)) throw new InvalidOperationException(Loc.T("Diese Testversion führt keine PC-Aktionen aus.", "This test build runs no PC actions."));
+    }
+
+    /// <summary>The only way to the session: the PC actions card, a step, a keyboard shortcut and a device all end here
+    /// ("power.action"). Never called by a test (PowerGuardTests).</summary>
     /// <param name="window">EmberDeck's own window: "Bildschirme aus" is posted to it (see <see cref="DisplayOff"/>).</param>
     public static bool Run(string action, IntPtr window = default)
     {
+        Check(action, Environment.GetCommandLineArgs());
         switch (action)
         {
             case "lock": return LockWorkStation();
