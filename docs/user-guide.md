@@ -146,7 +146,7 @@ portrait changes and arranges the pages automatically again.
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
-| **Shortcuts** | Programs, folders, websites, key combinations, scripts |
+| **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
 | **Windows** | Bring open programs to the front or move them to a screen |
 | **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap. Every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)) |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
@@ -162,6 +162,7 @@ portrait changes and arranges the pages automatically again.
 | **GitHub** | Stars, downloads, issues, pull requests and builds of any repositories; starts with EmberDeck's repository, **+** adds more ([GitHub](integrations.md#github)) |
 | **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
+| **HDR** | One switch per screen that supports HDR, named by where it stands in the Windows display settings (**Left**, **Links**; **Right**, **Rechts**). One such screen: the whole card is the switch. A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back, for example on battery, says so; some screens report HDR only after it is switched on in their own menu. The screen can go dark for a moment while Windows switches. A [shortcut](#shortcuts-pc-actions-and-hotkeys) can switch HDR as well, and so can a phone or tablet with the right [PC controls](phone-and-tablet.md#rights-and-privacy) |
 | **Notifications** | Recent notifications |
 | **From your phone** (**Vom Handy**) | What your phone sends: its notifications (EmberDeck app for Android) and photos and files. A tap on a notification shows its whole text, a tap on the photos opens their folder; nothing in it is ever opened for you. In its settings you choose which of the two it shows and the folder. Needs a [paired phone](phone-and-tablet.md) with the matching [right](phone-and-tablet.md#rights-and-privacy). It stays on the PC: no phone or tablet shows it, and while Windows is locked it shows only app names and numbers |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
@@ -432,8 +433,10 @@ screen, and for a very wide widget, the widget is above and the shelf below.
   that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
 - **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
   may do something else than what it shows, for example show a lamp and open a web page.
-- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you built starts at once, also a restart. With this
-  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately.
+- **Ask every time** (**Jedes Mal fragen**) is under **More settings**, and in sight as soon as a button does several things or
+  would end your Windows session. What you build starts at once, also a restart; with this switch EmberDeck shows before every
+  run what is about to happen, for the tap and for the long press separately. It is on for buttons that lock, sleep, sign out,
+  restart or shut down the PC and were there before 0.36.
 - **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
@@ -446,7 +449,10 @@ screen, and for a very wide widget, the widget is above and the shelf below.
 **Values and buttons:** sensors, network, media, sound, Discord, the running game, time, EmberDeck itself, drives,
 battery, power plan, sleep timer, Home Assistant and a value you calculate yourself; buttons and switches for EmberDeck,
 music, the PC, Discord, your shortcuts, [audio profiles](#audio-profiles), Home Assistant and web pages; text and pictures.
-A widget holds up to twelve parts.
+Under **Buttons** (**Knöpfe**), **Apps, keys and more** (**Apps, Tasten und mehr**) has everything a
+[shortcut](#shortcuts-pc-actions-and-hotkeys) can do: start apps and games, open folders and pages, press keys, type a text,
+set the sound or HDR. **Do something else after it** (**Danach noch etwas tun**) adds more steps, for a long press as well. A
+button that starts a program shows the program's icon. A widget holds up to twelve parts.
 
 **The whole widget** (the button beside **Done**): the arrangement (**Anordnung**), **Side by side** (**Nebeneinander**),
 **Stacked** (**Untereinander**) or **Grid** (**Raster**). It stays as long as every part has room in it. On a card too flat
@@ -462,6 +468,8 @@ leaves it. A message then says that your widget was replaced, and **Undo** in it
 - **Save as a file** (**Als Datei sichern**) shortens web links to their address and path: parameters after `?`, anchors
   after `#` and a name or password before the host are left out, so a shared file does not carry access keys. A message
   says how many links were shortened.
+- The file also holds what your buttons do. Programs, folders and addresses are missing in it, because they belong to your PC;
+  choose them again on the other one.
 - **Load from a file** (**Aus Datei laden**) first shows a preview: the widget's name, its parts, the data it reads
   (sensors, media, Home Assistant entities …) and every action with what it does (switch a Home Assistant entity, open a
   web page, a PC action, an EmberDeck action, a shortcut or audio profile that is missing on this PC). Nothing is in your
@@ -567,11 +575,50 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 
 ## Shortcuts, PC actions and hotkeys
 
-**Settings → Shortcuts** manages buttons for programs, folders, websites, key combinations, scripts and multi-step
-actions, optionally in groups. For safety:
+You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
+card, right-click it or press the menu key, then tap **Edit shortcuts** (**Shortcuts bearbeiten**). While you [customise the
+layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. **Settings → Shortcuts** lists your
+cards of every view and of your devices. A shortcut **On no card** (**Auf keiner Karte**), for example one that only starts on a
+long press, is listed below them: tap it to change it. The card of a phone or tablet is edited in the window **Phone &
+tablet**; the device itself never edits.
 
-- Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
-  `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
+- **Choose from the shelf.** A tap puts a button onto the card:
+  - **Apps**: what is open now, your games and all installed apps. A program that is not there you choose as a file.
+  - **Open** (**Öffnen**): web pages, folders, files, scripts, Windows tools and settings, and bringing a window to the front.
+  - **Keys** (**Tasten**): **Your own keys** (**Eigene Tasten**) takes the combination as you press it. Without a keyboard
+    choose **Tap on the screen** (**Auf dem Bildschirm tippen**) and tap the keys in any order, F13 to F24 as well. There are
+    also ready-made ones such as **Copy** (**Kopieren**), and a text EmberDeck types for you.
+  - **Capture** (**Aufnahme**): [screenshots](#screenshots). With several screens you choose at the button which one a
+    screenshot takes: **Where you are working** (**Wo du gerade arbeitest**) or **Always the same one** (**Immer derselbe**).
+  - **PC**: music and sound, screens, the PC, EmberDeck and, if they are set up, Discord, Home Assistant, Spotify, Claude Code
+    and Codex (all optional).
+  - **Several** (**Mehreres**): ready-made sequences such as **Good night** (**Gute Nacht**), or put one together yourself.
+
+  The search goes through all of them and understands everyday words in English and German.
+- **Tap a button on the card** to change it. Name and symbol come by themselves: a program shows its own icon, everything else
+  a line symbol. Both can be changed, also to a picture of your own.
+- **Several things in a row:** **Do something else after it** (**Danach noch etwas tun**) adds a step. The steps are cards you
+  sort, twelve at most, with pauses of 60 seconds in all. Locking, sleeping, restarting, shutting down and turning the
+  screens off always stay the last step.
+- **Try it out** (**Ausprobieren**) runs the button right there and shows at each step whether it worked; after a mistake it
+  goes on from that step. Sleep, hibernate, sign out, restart and shut down are left out then; the editor says which step it
+  leaves out.
+- **Every card has its own choice of buttons.** A new button appears only on the card you add it to. If a card should show
+  every shortcut, also ones that come later, choose **All shortcuts** (**Alle Shortcuts**) under **Set up the whole card**
+  (**Ganze Karte einstellen**), beside **Done**; your own choice is kept meanwhile. A button that stands in several places is
+  one shortcut: change it once, and it changes everywhere. The editor says so.
+- **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**, off by default) is under **Set up the whole
+  card** as well. While a program you choose is in front, the card shows the buttons you set up for it and, where it has room,
+  the program's name above them. **All other programs** (**Alle anderen Programme**) stands for the usual buttons. It works on
+  the PC; phones and tablets show the usual ones.
+- **More settings** (**Mehr einstellen**) has the group, the place on the card and, for programs and scripts, start arguments
+  and start folder. **Ask every time** (**Jedes Mal fragen**) is there as well, and in sight as soon as a button does several
+  things or would end your Windows session.
+
+What starts, and when EmberDeck asks:
+
+- Programs and scripts you choose as a file need a full path on a local drive; network and device paths are refused. Such a
+  program is always an `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
 - What you built yourself starts at once, whatever it does. To see every time what is about to happen, switch on **Ask every
   time** (**Jedes Mal fragen**) in the shortcut. The question on the PC then has a box **Don't ask again** (**Nicht mehr
@@ -610,7 +657,7 @@ actions, optionally in groups. For safety:
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
-A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
+A key combination has up to five keys, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7`.
 Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
 `Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
 `PrintScreen`, `Pause`, `ScrollLock`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
@@ -628,7 +675,8 @@ full screen switched off; full screen on the panel stays without a title bar and
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
-**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**. The
+**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**, which is on
+for buttons from before 0.36. The
 confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
 confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A
 global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
@@ -654,8 +702,34 @@ out. If you quit EmberDeck in the meantime, it saves the picture to its own fold
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
 of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
 
-Protected videos stay black in a screenshot, and there are none over Remote Desktop. On phones and tablets the card stays on
-the PC.
+Protected videos stay black in a screenshot, and there are none over Remote Desktop. What a phone or tablet can do with the card:
+[direct controls](phone-and-tablet.md#direct-controls).
+
+### An area or a window
+
+**Area** (**Bereich**) is one more key for the **Capture** card (**Aufnahme**). The PC's screens freeze: drag for an area or click
+a window. <kbd>Esc</kbd>, the right mouse button or a second tap on the key cancels. While a game is in front, the key takes the
+whole screen instead, so the game stays in front.
+
+### The last seconds as a clip
+
+The **Capture** card (**Aufnahme**) can also save what just happened. This is off until you switch it on, and needs Windows 11
+and a video chip that can encode H.264; if yours cannot, the card says so.
+
+- **Choose the length beforehand** in the card's settings: the last 15 or 30 seconds, 1, 2 or 5 minutes. Every length becomes a
+  key of its own, beside those for screenshots, six keys at most.
+- **The first tap asks once** whether EmberDeck may keep the last seconds ready: **Only in games** (**Nur in Spielen**),
+  **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Then the key fills up, and each further tap saves a clip.
+- **What is in it:** the picture of the whole screen and the sound of the PC, so also voices from calls. Let the others know.
+- **Until you tap, everything stays in memory.** Locking Windows, sleep and switching users throw it away; after a game you have
+  a minute to save its end. The clip is an ordinary MP4 file in the folder you chose (by default `Videos\EmberDeck`).
+  EmberDeck uploads nothing.
+- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes; tap the key to try again or to
+  choose another folder.
+
+**Settings → Capture** (**Einstellungen → Aufnahme**) has the switch **Keep the last seconds ready** (**Letzte Sekunden
+bereithalten**) with the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
+of it belongs to this PC: an imported profile can never switch it on.
 
 ## Game library
 
@@ -716,8 +790,8 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
 - **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
 - In your own widgets, and for a long press on any card, **Audio profile** is available as an action.
-- In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
-  adds a profile as a step. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
+- In a [shortcut](#shortcuts-pc-actions-and-hotkeys), **Apply an audio profile** (**Audioprofil anwenden**) is a step like any
+  other. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.
@@ -957,7 +1031,7 @@ The groups and their sections:
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
 | Dashboard | Fixed pages | What the Gaming, Media and Discord views show, the panel's brightness per view; the Standby's template, **Customise**, background and drift |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down; sorted by dragging, with the arrow keys or by position |
-| Dashboard | Shortcuts | Programs, folders, websites, scripts; deleting one asks first (files on the PC stay) |
+| Dashboard | Shortcuts | The way to the shortcuts of your cards, and those that stand on no card; files on the PC always stay |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |

@@ -295,7 +295,9 @@ third of twelve shares, so that no run takes long; the report adds the shares up
 only the cases whose name the expression finds. The check does not replace a test on real phones and tablets.
 
 The guided tour has a check of its own, `src/ui/showcase/tour.showcase.ts`: every step, for every use of EmberDeck, with
-and without paired devices, in German and English. The top of the file says how to start it.
+and without paired devices, in German and English; what's new also in any window size, design, brightness and text size, and
+with the cards it is about on the page shown, on another one or nowhere. Afterwards the dashboard has to be as before. The
+top of the file says how to start it.
 
 ### Android app
 
@@ -350,7 +352,8 @@ little of your account.
 
 A Debug build never locks, sleeps, ends or darkens Windows: the PC actions say so instead of running, because scripts click in such
 copies. `--pc-actions` allows them for a trial by hand; no script and no test passes it, and a release does not know it
-(`--hdr-switch` does the same for HDR).
+(`scripts/security/Test-ReleaseArtifacts.ps1` looks for it). `--hdr-switch` does the same for HDR: without it a Debug build reads the
+HDR state of your screens but never switches one.
 
 ## Security gate
 

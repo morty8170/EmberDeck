@@ -179,6 +179,54 @@ describe("tour: a step whose place opens a moment later", () => {
     expect(card()).toEqual(["Late", own.text]);
   });
 
+  it("speaks of the stand-in when the control is hidden (a low card without its title row)", async () => {
+    appear("late");
+    added[0].getBoundingClientRect = () => ({ ...rect(), width: 0, height: 0 }) as DOMRect;
+    appear("instead");
+    await show(at([own], [], 0));
+    expect(card()).toEqual(["Late", own.fallbackText]);
+    expect(ring()).not.toBeNull();
+  });
+
+  it("looks for its place once its action has taken effect (the layout editor's bar is higher than the menu bar)", async () => {
+    let top = 10;
+    const start: TourStep = { ...own, enter: "start" }, tops = new Set<string | undefined>();
+    appear("late");
+    added[0].getBoundingClientRect = () => ({ ...rect(), top, y: top, bottom: top + 40 }) as DOMRect;
+    const run = (step: number) => act(async () => { root.render(<Tour run={at([there, start], [], step)} onAction={() => { window.setTimeout(() => { top = 200; }, 0); window.setTimeout(() => { top = 300; }, 90); }} onMove={() => undefined} onPause={() => undefined} onEnd={() => undefined} />); });
+    await run(0);
+    await run(1);
+    for (let ms = 0; ms < 500; ms += 25) { if (card()![0] === "Late") tops.add(document.querySelector<HTMLElement>(".tour-ring")?.style.top); await pass(25); }
+    expect([...tops]).toEqual(["292px"]);
+  });
+
+  it("comes when the window around its place stands still, so the card never jumps after it", async () => {
+    const moving = (endTime: number) => [{ playState: "running", effect: { getComputedTiming: () => ({ endTime }) } }] as unknown as Animation[];
+    // A window that opens slides in for a moment.
+    const dialog = document.createElement("div");
+    let now = moving(240);
+    dialog.getAnimations = () => now;
+    document.body.append(dialog);
+    appear("late");
+    dialog.append(added[0]);
+    await show(at([there, own], [], 0));
+    await show(at([there, own], [], 1));
+    await pass(100);
+    expect(card()).toEqual(["There", "Still there."]);
+    now = [];
+    await pass(50);
+    expect(card()).toEqual(["Late", own.text]);
+    // What moves without an end (a decoration) or for long holds nothing up.
+    for (const endTime of [Infinity, 5_000]) {
+      now = moving(endTime);
+      await show(at([there, own], [], 0));
+      await show(at([there, own], [], 1));
+      await pass(endTime === Infinity ? 0 : 450);
+      expect(card(), String(endTime)).toEqual(["Late", own.text]);
+    }
+    dialog.remove();
+  });
+
   it("shows only the shade before the first place is open, and the card without a control after a while", async () => {
     await show(at([own, last], [], 0));
     expect(document.querySelector(".tour-shade")).not.toBeNull();

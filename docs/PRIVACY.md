@@ -86,6 +86,13 @@ widget is shown and every 30 minutes for the warnings, a device that did not ans
 wireless receivers for battery levels** (**Akkustand von Funkempfängern abfragen**) in the widget's settings turns them
 off. Nothing about this leaves the PC.
 
+**The last seconds as a clip.** Only if you switch on **Keep the last seconds ready** (**Letzte Sekunden bereithalten**) for the
+**Capture** card (**Aufnahme**) does EmberDeck keep the picture of a screen and the sound of the PC in memory, including voices
+from calls. EmberDeck writes nothing to disk until you tap; Windows itself may move memory to its page file. Locking Windows,
+sleep and switching users throw it away. A saved clip is an ordinary video file in the folder you chose and stays there when
+EmberDeck is uninstalled. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. The choice belongs
+to this PC and is never part of a profile, so nobody else's file can switch it on.
+
 Claude Code sessions (task title, project folder, shortened output) are only kept in memory; Codex tasks started from
 EmberDeck are kept in `codex-managed.json` (see above). Discord messages, news entries, prices, Steam friends and
 Spotify lists are only kept in memory as well. The text of **Notes** and **Checklist** widgets, feed addresses,

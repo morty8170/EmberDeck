@@ -1,8 +1,8 @@
 # Frequently asked questions
 
 **What does EmberDeck cost?**
-Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, account, advertising or
-data collection.
+Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, no account and no
+advertising, and nothing is collected unless you agree (see **Does EmberDeck collect data?** below).
 
 **Do I need a touchscreen?**
 No. EmberDeck is designed for small touch panels but works with mouse and keyboard on any monitor, including your
@@ -21,9 +21,15 @@ could trigger them), an iPhone or iPad stays awake only with its own auto-lock s
 real phones and tablets beyond one iPhone yet. See
 [Phone and tablet display](phone-and-tablet.md). You can also run EmberDeck as a normal window on your main screen.
 
+**Can I send photos from my phone to the PC?**
+Yes, with a paired phone or tablet: open the menu at the bottom left and tap **Send to the PC** (**An den PC senden**). They
+go straight into a folder on your PC, without a cable, a cloud or an account. EmberDeck never opens them. On your Wi-Fi they
+are not encrypted, like the rest of the phone and tablet display. It has not been tried from a real phone yet. See [Sending
+photos and files to the PC](phone-and-tablet.md#sending-photos-and-files-to-the-pc).
+
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
-Wide bar displays work too. Portrait panels get their own 6 × 12 arrangement of the Home pages (see
+Wide bar displays work too. Portrait panels get their own 12 × 24 arrangement of the Home pages (see
 [Portrait screens](user-guide.md#portrait-screens)).
 
 **Is there an English interface?**
@@ -56,9 +62,27 @@ video wallpaper costs more than a drawn scene). If you notice an impact, choose 
 on in **Appearance** (the default), or use a drawn background. A systematic measurement of the effect on frame rates
 has not been published yet.
 
+**Does EmberDeck record my screen?**
+Not by itself. A screenshot is taken only when you tap. Only if you switch clips on in the **Capture** widget (**Aufnahme**)
+does EmberDeck keep the last seconds of a screen and the PC's sound in memory, so that a tap can save what just happened. Until
+you tap, nothing is written to disk. EmberDeck uploads nothing; if your pictures or videos folder syncs with OneDrive, Windows
+uploads what lies there. See [The last seconds as a
+clip](user-guide.md#the-last-seconds-as-a-clip).
+
 **Why does the view not change by itself any more?**
 Since 0.20.0 the automatic view switch (for example to Gaming while a game runs) is off by default, also for existing
 setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.
+
+**Why does my shortcut start without asking?**
+Since 0.36, what you build yourself starts at once, whatever it does, and so do the buttons of your own widgets. If you
+would rather see what is about to happen, switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button.
+Buttons for locking, restarting or shutting down that you had before 0.36 go on asking until you tick **Don't ask again**
+(**Nicht mehr fragen**). What comes from somebody else's file asks once, before its first start. Details:
+[Shortcuts](user-guide.md#shortcuts-pc-actions-and-hotkeys).
+
+**Where is the widget builder?**
+You edit your own widgets on the dashboard now: hold a custom widget and tap **Edit widget** (**Widget bearbeiten**). Your
+widgets and templates are still there. See [Your own widgets](user-guide.md#your-own-widgets).
 
 **How do I find a setting?**
 Tap the magnifier in **Settings** and type; typos and other words are fine ("ton", "theme",
@@ -108,6 +132,12 @@ minutes after their release and after a 60-second countdown (with **Later**), on
 your dashboards and settings. If you prefer to decide yourself, choose **Manual** under **Settings → Help & info →
 Updates**: EmberDeck then reminds you at every start, and a phone or tablet with the right **PC actions** offers
 **Install now**. The update check cannot be switched off. You can also run the setup of the new version by hand.
+
+**What do I lose if I go back from 0.36 to 0.35.3?**
+Dashboards and settings stay, but 0.35.3 takes out for good what it does not know: the cards **HDR**, **Capture** and **From
+your phone**, shortcuts with a new kind of step, and cards with a button that takes a screenshot. Export your profile first
+(**Settings → Pages & profiles**, with **Leave out personal data** switched off); back in 0.36 you can import it again. Details
+are in [BUGS.md](../BUGS.md).
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and

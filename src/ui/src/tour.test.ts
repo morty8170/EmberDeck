@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liesFlat, onScreen, placeCard, ringAround, scrollBlock, stepEntry, visibleRect } from "./onboarding/Tour";
+import { cardNeeds, liesFlat, onScreen, placeCard, ringAround, scrollBlock, stepEntry, visibleRect } from "./onboarding/Tour";
 import { chapterById, stageDevice } from "./onboarding/tourChapters";
 import { hasNewsTour, newsTour, newsVersions } from "./onboarding/newsTour";
 
@@ -139,6 +139,20 @@ describe("the card beside the device a step is about (0.35 tour)", () => {
     expect(placeCard(rings.rights, vw, vh, cardW, 270, device)).toMatchObject({ left: 583, width: 201 });
     // The steps of 0.31 have up to 270 characters: 201 px wide, their end was out of sight.
     expect(placeCard(rings.rights, vw, vh, cardW, 270, device, 300)).toMatchObject({ left: 282, width: 502 });
+  });
+  it("knows from a step's words how much room they need, also in large print, and leaves the control free (0.36 news)", () => {
+    // "Fotos und Mitteilungen vom Handy": its words, and the ring, the device and the card's real height as measured.
+    const title = "Fotos und Mitteilungen vom Handy", text = "x".repeat(168);
+    const { vw, vh, cardW, device, rings } = windows["800 × 480"];
+    expect(cardNeeds(title, text, 1.06, vh).least).toBe(184); // it reads well behind the device …
+    const large = cardNeeds(title, text, 1.484, vh); // … but not at 140 %: its end was out of sight
+    expect(placeCard(rings.rights, vw, vh, cardW, 448, device, large.least, large.room)).toMatchObject({ left: 282, width: 502 });
+    // 1920 × 1080: above and below the rights is room for three lines, not for these. The card stood over them.
+    for (const [ring, cardH, scale] of [[box(70, 283, 617, 412), 391, 1.4], [box(30, 333, 698, 505), 587, 1.95]] as const) {
+      const needs = cardNeeds(title, text, scale, 1080), at = placeCard(ring, 1920, 1080, 440, cardH, box(1050, 99, 417, 876), needs.least, needs.room), card = box(at.left, at.top, at.width, cardH);
+      expect(Math.abs(needs.room - 28 - cardH), "the height it reckons with").toBeLessThan(40);
+      expect([meet(card, ring), meet(card, box(1050, 99, 417, 876))], String(scale)).toEqual([false, false]);
+    }
   });
   it("stands as without the device where neither side of it has room", () => {
     const ring = box(20, 400, 200, 60), device = box(190, 40, 220, 340);

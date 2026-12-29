@@ -40,10 +40,11 @@ import {ModePage} from "./ModePages";
 import { RequestDialog, StreamReturnButton } from "./AgentDialogs";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
-import { modes, type Mode, type Page, type Widget } from "./types";
+import { modes, type Mode, type Page, type Widget, type WidgetKind } from "./types";
 import { usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
+import { leaveLayersEvent } from "./overlayStack";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner";
 import { t, takeReopen } from "./i18n";
 import { GuidePages } from "./guidePages";
@@ -78,10 +79,11 @@ import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
 import { CommunityCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
+import { isNewsRun } from "./shell/tourRuns";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { dotInSight, usePages } from "./shell/usePages";
-import { editWidgetEvent, type EditRequest } from "./editor/entrances";
+import { editorKind, editWidgetEvent, type EditRequest } from "./editor/entrances";
 import { LazyPanelEditor, LazyPanelShortcuts } from "./editor/lazyEditor";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
@@ -190,7 +192,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // (the PC no longer answers their cards, RemoteDashboard.Views.cs).
   const autoViews = deviceLayout?.autoViews !== false;
   const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
-  const { mode: ownMode, selectMode: showMode } = useAutoMode(viewSettings, arranging || onStage);
+  const { mode: ownMode, selectMode: showMode, keepView } = useAutoMode(viewSettings, arranging || onStage);
   const mode: Mode = onStage || !autoViews ? "standard" : ownMode;
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
@@ -385,12 +387,15 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     else { closeSettings(); setEditAsk(target); }
   };
   /* ---------- first run, tour, what's new, updates ---------- */
+  // What somebody opened on a card during a step of the tour goes with the step: the mixer's list of apps. For a window the tour
+  // steps aside (`aside`, below).
+  const leaveOpened = useCallback(() => { setWork(null); window.dispatchEvent(new Event(leaveLayersEvent)); }, []);
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is "Handy & Tablet", so the tour explains that instead of the panel's grid.
   // The one-time question about the anonymous usage numbers (usage/useUsagePrompt.ts, opt-in): due when the host has no
   // decision. What's new and the cards below wait for it; it waits for the setup, its tour offer and the tour.
   const usagePrompt = useUsagePrompt(ready && !device && !blocked);
-  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
+  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); leaveOpened(); },
     usage: center.usage, held: usagePrompt.pending || usagePrompt.settling || !usagePrompt.known });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
@@ -458,8 +463,28 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   }, [work, shownWork, everywhere]);
   const [guide, setGuide] = useGuideRequest();
   const centerIsMain = center.main;
-  const tourAction = useCallback((action: TourAction) => {
-    if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
+  // A step about a kind of card: the first Start page with one, unless the page shown has it. A card with an editor counts only
+  // while a long press on it opens the menu (Grid.tsx): the step is about that.
+  const showCard = useRef<(kind: WidgetKind) => void>(() => undefined);
+  showCard.current = (kind) => {
+    const has = (pg: Page) => pg.widgets.some((w) => w.kind === kind && !(editorKind(kind) && w.config.longPress)), index = startTarget.pages.findIndex(has);
+    if (mode === "standard" && !has(page) && index >= 0) goToPage(index);
+  };
+  // What's new shows the Start view and turns its pages: at its end the person's own view and page are back. Not Standby:
+  // whoever ends the tour is there.
+  const touring = isNewsRun(tour.tourRun), foundAt = useRef<{ mode: Mode; page: number; view: () => void } | null>(null);
+  const keepPlace = useEffectEvent(() => {
+    const was = foundAt.current;
+    foundAt.current = touring ? { mode, page: safePageIndex, view: keepView() } : null;
+    if (touring || !was) return;
+    if (was.mode !== mode && was.mode !== "standby") was.view(); else goToPage(was.page);
+  });
+  useEffect(() => { keepPlace(); }, [touring]);
+  // A step about the dashboard or its editor opens no window: one that is there now was opened by the person, out of the step.
+  const tourStep = tour.tourRun?.chapters[tour.tourRun.chapter]?.steps[tour.tourRun.step]?.enter, opened = !!work || !!widgetId || shownPanel !== null;
+  const tourAction = useCallback((action: TourAction, card?: WidgetKind) => {
+    leaveOpened();
+    if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); if (card) showCard.current(card); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
     if (action === "leave-edit") setEditing(false);
     // The tour shows the section list or the overview: at the beginning, not where the settings were left.
@@ -474,6 +499,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     if (action === "settings-pages") { setEditing(false); openSettings("pages"); }
     if (action === "settings-display") { setEditing(false); openSettings("display"); }
     if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
+    if (action === "settings-capture") { setEditing(false); openSettings("capture"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }
@@ -482,7 +508,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     const place = studioPlaces[action];
     if (place) { wishStudioAt(place); setEditing(false); setSettingsTab(""); setPanel(centerIsMain || action === "leave-devices" ? null : "devices"); }
     if (action === "start") setEditing(false);
-  }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
+  }, [mode, selectMode, openSettings, centerIsMain, setPanel, leaveOpened]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode });
   useCaptureTrouble();
@@ -770,7 +796,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
       {remoteOffer.notice && <RemoteOfferCard windowUse={remoteOffer.windowUse} onLater={remoteOffer.later} onDecline={remoteOffer.decline} onSetUp={remoteOffer.setUp} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
       {limitsNotice.notice && <ClaudeLimitsCard onKeep={limitsNotice.keep} onEnable={limitsNotice.enable} />}
-      {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
+      {tour.tourRun && <Tour run={tour.tourRun} aside={(tourStep === "start" && (opened || editing)) || (tourStep === "edit" && opened)} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
       {setupOpen && <Setup onCancelRerun={rerun.cancel} onFinish={(offerTour) => { rerun.finish(); setPanel(null); setEditing(false); if (offerTour) tour.offerTour(); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
       {initError && !loadError && <InitErrorDialog reason={initError} />}

@@ -145,12 +145,16 @@ describe("tour after the setup", () => {
   it("Zurück leads from the settings to the pages again, and Weiter back to the rights", async () => {
     await tourAfterSetup("devices", "de", [device]);
     const press = async (name: string) => { await click(getByRole("button", name, document.querySelector(".tour-card")!)); await settle(); };
-    for (let i = 0; i < 5; i++) await press("Weiter");
+    // Each step's card comes a moment after its action.
+    const steps = chapterById("devices")!.steps, cardOf = (step: number) => soon(() => expect(document.querySelector(".tour-card h2")?.textContent).toBe(steps[step].title));
+    for (let i = 0; i < 5; i++) { await cardOf(i); await press("Weiter"); }
+    await cardOf(5);
     await soon(() => expect(document.querySelector('[data-tour="device-rights"] h3 button')?.getAttribute("aria-expanded")).toBe("true"));
     expect(half()).toBe("settings");
     await press("Zurück");
     expect(half()).toBe("design");
     expect(document.querySelector('[data-tour="device-pages"]')).not.toBeNull();
+    await cardOf(4);
     await press("Weiter");
     expect(half()).toBe("settings");
   });
