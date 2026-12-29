@@ -7,7 +7,7 @@ namespace EmberDeck.Services.Capture;
 /// <param name="MonitorId">The screen for clips (<see cref="CaptureScreens.ForClips"/>); null: missing.</param>
 /// <param name="Quality">After the memory limit (<see cref="CaptureSizes.Used"/>).</param>
 internal sealed record ReplayWish(CaptureMode Mode, bool Crashed, CaptureAbility Clips, int Seconds, bool Locked, bool GameRunning, bool OnBattery, bool ScreensOn,
-    string? MonitorId, CaptureQuality Quality, bool Sound, bool Microphone);
+    string? MonitorId, CaptureQuality Quality, bool Sound);
 
 /// <summary>What the engine has to do now.</summary>
 internal enum ReplayOrder
@@ -90,7 +90,7 @@ internal sealed class ReplayMachine
         // 5: something else is wanted than what runs, or than what has failed. That starts at once and waits for no try of the old
         // plan, but it is one more try and not five: a change can come by itself, for example when a driver that resets takes the
         // screen away and gives it back, and then it would never end.
-        var plan = new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound, wish.Microphone);
+        var plan = new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound);
         var other = _plan == null || _plan with { Seconds = plan.Seconds } != plan || plan.Seconds > _plan.Seconds;
 
         // 7: the engine has failed.

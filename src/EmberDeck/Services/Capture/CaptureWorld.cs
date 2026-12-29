@@ -5,7 +5,7 @@ namespace EmberDeck.Services.Capture;
 internal interface ICaptureWorld
 {
     IReadOnlyList<MonitorInfo> Monitors { get; }
-    /// <summary>The screen the deck is visible on; null while it is hidden.</summary>
+    /// <summary>The screen the deck fills; null while it is hidden or a window among others.</summary>
     string? DeckMonitorId { get; }
     /// <summary>The screen of the last window of another program in front.</summary>
     string? FrontMonitorId { get; }

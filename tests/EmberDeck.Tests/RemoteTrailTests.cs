@@ -163,7 +163,7 @@ public sealed class RemoteTrailTests : IDisposable
         yield return ("display.hdr", $$"""{"widget":"w-hdr","id":"{{Id("monitor", "MON-B")}}","on":true}""", "remote-pc-control", "hdr on");
         yield return ("display.hdr", $$"""{"widget":"w-hdr","id":"{{Id("monitor", "MON-B")}}","on":false}""", "remote-pc-control", "hdr off");
         yield return ("capture.shot", """{"widget":"w-capture","key":"screen:main"}""", "remote-pc-control", "screenshot");
-        yield return ("capture.clip", """{"widget":"w-capture","seconds":30}""", "remote-pc-control", "clip saved");
+        yield return ("capture.clip", """{"widget":"w-capture","seconds":30}""", "remote-pc-control", "clip");
         yield return ("power.setPlan", $$"""{"widget":"w-controls","id":"{{Id(RemoteHandles.PowerPlan, "plan-1")}}"}""", "remote-pc-control", "power plan");
         yield return ("windows.focus", $$"""{"widget":"w-windows","id":"{{Id("window", "4711")}}"}""", "remote-pc-control", "window to front");
         foreach (var timer in new[] { "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss" })

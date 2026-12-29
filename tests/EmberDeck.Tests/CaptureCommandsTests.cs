@@ -222,7 +222,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     {
         var settings = Json(_commands.Settings());
         Assert.Equal((true, "Bilder › EmberDeck"), ((bool)settings["copy"]!, Loc.English ? "Bilder › EmberDeck" : (string?)settings["shotFolder"]!["label"]));
-        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "microphone", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus"], settings.AsObject().Select(p => p.Key));
+        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus"], settings.AsObject().Select(p => p.Key));
         Assert.Equal(["small", "normal", "full"], settings["megabytes"]!.AsObject().Select(p => p.Key));
 
         Assert.False((bool)Json(await _commands.ConfigureAsync(Args(new { copy = false })))["copy"]!);
@@ -239,7 +239,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         Assert.Equal("ok", (string?)Json(_commands.Settings())["hotkeyStatus"]!["shot"]);
         // Whether seconds are kept has a command of its own, and there is no microphone yet.
         foreach (var later in new object[] { new { mode = "always" }, new { microphone = true }, new { asked = true }, new { crashed = false } }) await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(later)));
-        Assert.Equal((CaptureMode.Off, false), (_config.Current.Mode, _config.Current.Microphone));
+        Assert.Equal(CaptureMode.Off, _config.Current.Mode);
     }
 
     [Fact]

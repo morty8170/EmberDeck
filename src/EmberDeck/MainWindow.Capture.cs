@@ -15,6 +15,7 @@ public partial class MainWindow
     private CaptureLibrary _captures = null!;
     private CaptureService _capture = null!;
     private CapturePace _capturePace = null!;
+    private StartMarker _captureStart = null!;
     private CaptureCommands _captureCommands = null!;
 
     /// <summary>Wires captures (constructor, after InitRemote).</summary>
@@ -27,7 +28,7 @@ public partial class MainWindow
         _captureWorld.Screens(MonitorService.Read());
         _captureWorld.Battery(OnBattery());
         _captureConfig = new CaptureConfig();
-        var marker = new StartMarker();
+        var marker = _captureStart = new StartMarker();
         marker.Recover(_captureConfig); // did the last start of clips take EmberDeck down? Asked before anything of clips begins
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
@@ -49,8 +50,9 @@ public partial class MainWindow
     private string? FrontMonitor() => CaptureMonitor(_focus?.LastForeign ?? 0);
     private string? CaptureMonitor(nint window) => WinUser.ScreenOf(window) is { } name ? _captureWorld.Monitors.FirstOrDefault(m => m.DeviceName == name)?.Id : null;
 
-    /// <summary>The screen the deck is visible on right now (UI thread).</summary>
-    private void TellCaptureDeck() => _captureWorld.Deck(DeckHidden ? null : CaptureMonitor(new WindowInteropHelper(this).Handle));
+    /// <summary>The screen the deck has for itself right now (UI thread).</summary>
+    private void TellCaptureDeck() =>
+        _captureWorld.Deck(DeckScope.TakesScreen(DeckHidden, PanelFullscreen, _panelMissing) ? CaptureMonitor(new WindowInteropHelper(this).Handle) : null);
 
     /// <summary>The running game, and whether the window in front is one of its (UI thread). The deck itself never counts as in
     /// front: a tap on it takes nothing away from the game.</summary>
@@ -64,8 +66,8 @@ public partial class MainWindow
     /// <summary>The entry in the notification area: there once the person has said yes to the last seconds (UI thread).</summary>
     private void TellCaptureTray(JsonObject state)
     {
-        var replay = state["replay"]!;
-        _tray?.SetCapture((bool)replay["asked"]! && (string?)state["clips"] is "ok" or "unchecked", (string?)replay["mode"] != "off", (string?)replay["state"] is "running" or "held");
+        var (offered, on, keeping) = CaptureService.Tray(state);
+        _tray?.SetCapture(offered, on, keeping);
     }
     private void SwitchClips(bool on) => Task.Run(() =>
     {
@@ -85,6 +87,8 @@ public partial class MainWindow
     {
         await _capture.IdleAsync(TimeSpan.FromSeconds(5));
         await _capture.RescueAsync(TimeSpan.FromSeconds(3));
+        // A driver in the middle of a start is not left alone with a program that goes away.
+        await _capture.EndReplayAsync(TimeSpan.FromSeconds(3));
     }
 
     /// <summary>The window is closed; nothing here waits.</summary>
@@ -93,6 +97,7 @@ public partial class MainWindow
         _sessionLock.Changed -= _captureWorld.Session;
         _audio.Changed -= _capture.OutputChanged;
         _capturePace.Dispose();
+        _captureStart.Close(); // also when Windows signs out and nobody could wait above
         _capture.DisposeAsync().AsTask().Forget("capture");
     }
 }

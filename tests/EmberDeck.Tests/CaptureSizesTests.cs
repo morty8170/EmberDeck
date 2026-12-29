@@ -5,6 +5,23 @@ namespace EmberDeck.Tests;
 /// <summary>Encoded sizes, file sizes and the memory limit: the numbers of the design's table.</summary>
 public sealed class CaptureSizesTests
 {
+    /// <summary>The threat model (T44) names it: what a device can write at most, whatever the screen, the quality and the memory, also with
+    /// pictures that take more than the mean rate.</summary>
+    [Fact]
+    public void No_clip_is_larger_than_1100_megabytes_so_a_device_writes_at_most_33_GB_an_hour()
+    {
+        var largest = 0L;
+        foreach (var (width, height) in new[] { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 1600), (3840, 2160), (5120, 1440), (5120, 2880), (7680, 4320), (2160, 3840) })
+            foreach (var quality in Enum.GetValues<CaptureQuality>())
+                foreach (var seconds in CaptureService.Lengths)
+                    largest = Math.Max(largest, CaptureSizes.RingBytes(CaptureSizes.For(width, height, CaptureSizes.Used(width, height, quality, seconds, 128L << 30)), seconds));
+        Assert.InRange(largest, 900_000_000, 1_100_000_000);
+        Assert.Equal((30, 120), (CaptureAllowance.ClipsPerHour, CaptureAllowance.ShotsPerHour));
+        var model = Repository.Read("docs/security/THREAT_MODEL.md");
+        Assert.Contains("höchstens 1,1 GB", model, StringComparison.Ordinal);
+        Assert.Contains("höchstens 33 GB in der Stunde", model, StringComparison.Ordinal);
+    }
+
     private const long GB = 1L << 30;
 
     [Theory]

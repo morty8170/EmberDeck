@@ -13,7 +13,7 @@ import { useCaptureTrouble, useShotAnswer } from "./shotAnswer";
 
 const NOW = 1_800_000_000_000, id = "1".repeat(32);
 const state = (more: Partial<CaptureState> = {}): CaptureState => ({ shots: "ok", clips: "unchecked", screens: [{ monitor: "a", place: "only", number: 1, key: null, main: true }], missing: [], game: false, busy: null, result: null, waiting: null,
-  last: null, since: 0, count: 0, replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 }, ...more });
+  last: null, since: 0, count: 0, replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 }, ...more });
 let store: SnapshotStore, toast: ReturnType<typeof vi.fn<(text: string) => void>>;
 const tell = (more: Partial<CaptureState>) => store.set({ ...store.get(), capture: state(more) });
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); store = createSnapshotStore({ ...emptySnapshot, capture: state() }); toast = vi.fn(); });

@@ -38,6 +38,8 @@ internal sealed class ReplayKeeper : IAsyncDisposable
     private long? _since;
     private double? _held;
     private bool _still, _closed;
+    /// <summary>The deck's screen when this run began.</summary>
+    private string? _deck;
     /// <summary>The game on the recorded screen; stays for the end of it, until the seconds go.</summary>
     private string? _game;
     private ITimer? _due, _watch;
@@ -83,7 +85,7 @@ internal sealed class ReplayKeeper : IAsyncDisposable
             // The locks of the world and the choices are taken inside ours; neither of them ever calls from inside its own.
             var (wish, breaks) = (Wish(), _world.Breaks);
             // Locked and unlocked again before anybody said so: what was kept goes all the same.
-            if (breaks != _breaks) { _breaks = breaks; Carry(_machine.Next(wish with { Locked = true }, Elapsed())); }
+            if (breaks != _breaks) { _breaks = breaks; Carry(_machine.Next(wish with { Locked = true }, Elapsed())); wish = Wish(); }
             Carry(_machine.Next(wish, Elapsed()));
             if (_plan != null && _world.Game is { } playing && playing.MonitorId == _plan.MonitorId) _game = playing.Title;
             else if (_step.State != ReplayState.Held) _game = null;
@@ -98,7 +100,10 @@ internal sealed class ReplayKeeper : IAsyncDisposable
 
     private TimeSpan Elapsed() => _clock.GetElapsedTime(_zero);
 
-    private MonitorInfo? Screen(CaptureChoices choices) => CaptureScreens.ForClips(choices.ClipScreen, _world.Game?.MonitorId, _world.Monitors, _world.DeckMonitorId, choices.Screens);
+    /// <summary>While something is recorded, the deck as it was when that began: hiding it, showing it or moving it is no reason to throw
+    /// the seconds away and look at another screen.</summary>
+    private MonitorInfo? Screen(CaptureChoices choices) =>
+        CaptureScreens.ForClips(choices.ClipScreen, _world.Game?.MonitorId, _world.Monitors, _plan != null && _step.State != ReplayState.Held ? _deck : _world.DeckMonitorId, choices.Screens);
 
     private ReplayWish Wish()
     {
@@ -108,7 +113,7 @@ internal sealed class ReplayKeeper : IAsyncDisposable
         if (_tried is { } tried && screen != null && (tried.Screen != screen.Id || tried.Quality != quality)) _tried = null;
         var clips = _world.TestCopy ? CaptureAbility.TestCopy : _world.RemoteSession ? CaptureAbility.RemoteSession
             : _engine.Clips != CaptureAbility.Unchecked ? _engine.Clips : _tried?.Ability ?? CaptureAbility.Unchecked;
-        return new(choices.Mode, choices.Crashed, clips, _holds, !_world.Unlocked || _world.Asleep, _world.Game != null, _world.OnBattery, _world.ScreensOn, screen?.Id, quality, choices.Sound, Microphone: false);
+        return new(choices.Mode, choices.Crashed, clips, _holds, !_world.Unlocked || _world.Asleep, _world.Game != null, _world.OnBattery, _world.ScreensOn, screen?.Id, quality, choices.Sound);
     }
 
     /* ---------------- orders (under the lock, only handing work on) ---------------- */
@@ -151,7 +156,7 @@ internal sealed class ReplayKeeper : IAsyncDisposable
         var screen = _world.Monitors.FirstOrDefault(m => m.Id == plan.MonitorId);
         var game = _world.Game?.MonitorId == plan.MonitorId;
         var (start, before) = (new CancellationTokenSource(), _life);
-        (_plan, _start) = (plan, start);
+        (_plan, _start, _deck) = (plan, start, _world.DeckMonitorId);
         _life = Task.Run(() => BeginAsync(before, plan, run, screen, game, start));
     }
 
@@ -186,6 +191,8 @@ internal sealed class ReplayKeeper : IAsyncDisposable
                 if (made != null)
                 {
                     (_replay, made) = (made, null);
+                    // Fewer are wanted since it was asked for.
+                    if (_plan is { } now && now.Seconds < plan.Seconds) _replay.Trim(now.Seconds);
                     foreach (var news in _early) Take(run, news);
                     _early.Clear();
                     _watch = _clock.CreateTimer(_ => WatchPictures(), null, WatchPace, WatchPace);
@@ -274,11 +281,8 @@ internal sealed class ReplayKeeper : IAsyncDisposable
         Task life;
         lock (_gate)
         {
-            if (_closed) return;
-            End();
-            _closed = true;
-            _due?.Dispose();
-            life = _life;
+            if (!_closed) { End(); _closed = true; _due?.Dispose(); }
+            life = _life; // whoever closes it a second time waits as well: the engine goes after it
         }
         _world.Games(false);
         await life.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

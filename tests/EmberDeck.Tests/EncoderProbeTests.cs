@@ -223,6 +223,15 @@ public sealed class EncoderProbeTests : IDisposable
     public void Without_a_marker_nothing_starts()
     {
         var bench = new Bench("A");
+        // EmberDeck is closed while one is still on its way: that is no crash, and nothing begins any more.
+        var closed = new StartMarker(Marker);
+        var last = closed.Begin();
+        Assert.True(File.Exists(Marker));
+        closed.Close();
+        Assert.False(File.Exists(Marker));
+        Assert.Equal(CaptureError.Failed, Assert.Throws<CaptureException>(() => closed.Begin()).Error);
+        last.Dispose();
+        Assert.False(File.Exists(Marker));
         var lost = new StartMarker(Path.Combine(_folder, "missing", "capture.starting"));
         Assert.Equal(CaptureError.Failed, Assert.Throws<CaptureException>(() => new EncoderProbe(Config(), lost, bench).Ask(1920, 1080, CaptureQuality.Normal, null)).Error);
         Assert.Empty(bench.Asked);

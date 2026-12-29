@@ -100,7 +100,7 @@ internal sealed class ReplayRecorder : IReplay
             // Half a picture: Windows may leave out every second one otherwise.
             made.Push(_source = from.Open(on, new(Hdr: _look.Hdr, Pointer: true, Interval: TimeSpan.FromTicks(TimeSpan.TicksPerSecond / _size.Fps / 2))));
             _start = _seen = SynchApi.Now + 200_000;
-            if (plan.Sound && from.Outputs != null) made.Push(_audio = new ReplayAudio(_sound, from.Outputs, _start, () => { Interlocked.Increment(ref Lost); Say(ReplayNews.SoundLost, once: false); }));
+            if (Heard(plan, from) is { } outputs) made.Push(_audio = new ReplayAudio(_sound, outputs, _start, () => { Interlocked.Increment(ref Lost); Say(ReplayNews.SoundLost, once: false); }));
             _soundType = _audio?.Type;
             _pacer = new Thread(Pace) { IsBackground = true, Name = "EmberDeck capture pacer", Priority = ThreadPriority.AboveNormal };
             _pacer.Start();
@@ -113,6 +113,9 @@ internal sealed class ReplayRecorder : IReplay
             throw;
         }
     }
+
+    /// <summary>What a recorder listens to: nothing while the person has the sound of the PC switched off.</summary>
+    internal static ISoundOutputs? Heard(ReplayPlan plan, ReplaySource from) => plan.Sound ? from.Outputs : null;
 
     public long FirstAt => _pictures.FirstAt ?? 0;
     public long LastAt => _pictures.LastAt ?? 0;

@@ -51,7 +51,7 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         _config.Update(c => c.With(CaptureMode.Always));
         _keeper.Look();
         await Until(ReplayState.Running);
-        Assert.Equal((Left.Id, 60, CaptureQuality.Normal, true, false), (_engine.Last.Plan.MonitorId, _engine.Last.Plan.Seconds, _engine.Last.Plan.Quality, _engine.Last.Plan.Sound, _engine.Last.Plan.Microphone));
+        Assert.Equal((Left.Id, 60, CaptureQuality.Normal, true), (_engine.Last.Plan.MonitorId, _engine.Last.Plan.Seconds, _engine.Last.Plan.Quality, _engine.Last.Plan.Sound));
         Assert.Equal((_clock.GetUtcNow().ToUnixTimeMilliseconds(), CaptureAbility.Ok, Left.Id), (_keeper.Status.Since, _keeper.Status.Clips, _keeper.Status.MonitorId));
     }
 
@@ -149,6 +149,47 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         Assert.Equal((3, 15), (_engine.Replays.Count, _engine.Last.Seconds));
         _keeper.Needs(300);
         await Until(() => _engine.Replays.Count == 4 && _engine.Last.Plan.Seconds == 300);
+    }
+
+    /// <summary>Hiding the deck, showing it or moving it to another screen is no reason to lose the seconds or to look somewhere else.</summary>
+    [Fact]
+    public async Task While_seconds_are_kept_the_screen_stays_the_same_whatever_the_deck_does()
+    {
+        _world.Deck(Left.Id); // the deck in full screen on the main one: clips come from the other
+        await Running();
+        var first = _engine.Last;
+        Assert.Equal(Right.Id, first.Plan.MonitorId);
+        _clock.Forward(TimeSpan.FromSeconds(20));
+        foreach (var deck in new[] { null, Right.Id, null, Left.Id, null })
+        {
+            _world.Deck(deck);
+            Assert.Equal((ReplayState.Running, Right.Id, 1, false), (_keeper.Status.State, _keeper.Status.MonitorId, _engine.Replays.Count, first.Dropped));
+        }
+        // Also while the end of something is held, and a tap still gets it.
+        _world.Battery(true);
+        await Until(() => first.Frozen);
+        _world.Deck(Left.Id); _world.Deck(null);
+        Assert.Equal((ReplayState.Held, Right.Id), (_keeper.Status.State, _keeper.Status.MonitorId));
+        // What begins anew takes what is true then.
+        _world.Battery(false);
+        await Until(() => _engine.Replays.Count == 2 && _keeper.Status.State == ReplayState.Running);
+        Assert.Equal(Left.Id, _engine.Last.Plan.MonitorId);
+        // A game still takes them along to its screen.
+        _world.Playing(("Skyline Drift", Right.Id, true));
+        await Until(() => _engine.Replays.Count == 3 && _engine.Last.Plan.MonitorId == Right.Id);
+    }
+
+    [Fact]
+    public async Task Fewer_seconds_chosen_during_a_start_count_from_its_first_moment()
+    {
+        var slow = new TaskCompletionSource();
+        _engine.Starting = _ => slow.Task;
+        _keeper.Needs(300);
+        await Until(ReplayState.Starting);
+        _keeper.Needs(15);
+        slow.SetResult();
+        await Until(ReplayState.Running);
+        Assert.Equal((1, 300, 15), (_engine.Replays.Count, _engine.Last.Plan.Seconds, _engine.Last.Seconds));
     }
 
     [Fact]
@@ -305,6 +346,25 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         _keeper.Needs(60);
         await Task.Delay(30);
         Assert.Single(_engine.Replays);
+    }
+
+    /// <summary>EmberDeck is closed in the middle of a start: it waits until the driver is through with it.</summary>
+    [Fact]
+    public async Task Closing_waits_for_a_start_that_is_on_its_way()
+    {
+        var held = new TaskCompletionSource();
+        _engine.Probe = async _ => { await held.Task; return CaptureAbility.Ok; };
+        _keeper.Needs(30);
+        await Until(ReplayState.Starting);
+        var closing = _keeper.DisposeAsync().AsTask();
+        await Task.Delay(50);
+        var again = _keeper.DisposeAsync().AsTask();
+        await Task.Delay(20);
+        Assert.Equal((false, false), (closing.IsCompleted, again.IsCompleted));
+        held.SetResult();
+        await again.WaitAsync(TimeSpan.FromSeconds(5));
+        await closing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.All(_engine.Replays, replay => Assert.True(replay.Dropped));
     }
 
     [Fact]

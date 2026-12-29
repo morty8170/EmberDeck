@@ -18,7 +18,7 @@ const NOW = 1_800_000_000_000, hex = (n: number) => `${n}`.padStart(16, "0"), id
 const item = (n: number, more: Partial<CaptureItem> = {}): CaptureItem => ({ id: id(n), kind: "shot", at: NOW - n * 60_000, width: 1920, height: 1080, bytes: 3_420_000, bin: true, ...more });
 const base = (more: Partial<CaptureState> = {}): CaptureState => ({ shots: "ok", clips: "unchecked", missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: NOW - 3_600_000, count: 0,
   screens: [{ monitor: "a", place: "left", number: 1, key: hex(1), main: true }, { monitor: "b", place: "right", number: 2, key: hex(2), main: false }],
-  replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 }, ...more });
+  replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 }, ...more });
 
 const card = (captureKeys?: string[], widgetId = "w"): Widget => ({ id: widgetId, kind: "capture", x: 0, y: 0, w: 8, h: 6, config: captureKeys ? { captureKeys } : {} });
 const two = ["screen:main", `screen:${hex(2)}`];
@@ -202,7 +202,7 @@ describe("the keys", () => {
 });
 
 describe("a clip key", () => {
-  const replay = (more: Partial<CaptureState["replay"]> = {}) => ({ clips: "ok" as const, replay: { mode: "always" as const, asked: true, state: "running" as const, since: NOW - 45_000, holds: 30, microphone: false, memory: 200, place: "left" as const, number: 1, ...more } });
+  const replay = (more: Partial<CaptureState["replay"]> = {}) => ({ clips: "ok" as const, replay: { mode: "always" as const, asked: true, state: "running" as const, since: NOW - 45_000, holds: 30, memory: 200, place: "left" as const, number: 1, ...more } });
   const key = () => allByRole("button").find((b) => nameOf(b).includes("Letzte 30 Sekunden"))!;
 
   it("asks once at the first tap; nothing is kept before a yes, and no is no answer for ever", async () => {

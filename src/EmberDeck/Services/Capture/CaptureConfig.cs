@@ -25,7 +25,6 @@ internal sealed record CaptureChoices
     public string ClipScreen { get; init; } = "auto";
     public CaptureQuality Quality { get; init; } = CaptureQuality.Normal;
     public bool Sound { get; init; } = true;
-    public bool Microphone { get; init; }
     public bool Copy { get; init; } = true;
     /// <summary>Own folders as whole paths on a drive; null: Windows' folders.</summary>
     public string? ShotFolder { get; init; }
@@ -162,7 +161,7 @@ internal sealed class CaptureConfig
         {
             Mode = Word("mode", usual.Mode), LastMode = Word("lastMode", usual.LastMode), Asked = Flag("asked", usual.Asked), Crashed = Flag("crashed", usual.Crashed),
             ClipScreen = Field("clipScreen", usual.ClipScreen, n => (Text(n) != null, Text(n) ?? Auto)), Quality = Word("quality", usual.Quality),
-            Sound = Flag("sound", usual.Sound), Microphone = Flag("microphone", usual.Microphone), Copy = Flag("copy", usual.Copy),
+            Sound = Flag("sound", usual.Sound), Copy = Flag("copy", usual.Copy),
             ShotFolder = Folder("shotFolder"), ClipFolder = Folder("clipFolder"),
             Hotkeys = Field("hotkeys", usual.Hotkeys, n => (n is JsonObject, new CaptureHotkeys(Text((n as JsonObject)?["shot"]), Text((n as JsonObject)?["clip"])))),
             AreaHints = Field("areaHints", usual.AreaHints, n => n is JsonValue v && v.TryGetValue<int>(out var value) ? (true, value) : (false, 0)),
@@ -202,7 +201,7 @@ internal sealed class CaptureConfig
         var json = new JsonObject
         {
             ["version"] = 1, ["mode"] = CaptureWords.Word(c.Mode), ["lastMode"] = CaptureWords.Word(c.LastMode), ["asked"] = c.Asked, ["crashed"] = c.Crashed,
-            ["clipScreen"] = c.ClipScreen, ["quality"] = CaptureWords.Word(c.Quality), ["sound"] = c.Sound, ["microphone"] = c.Microphone, ["copy"] = c.Copy,
+            ["clipScreen"] = c.ClipScreen, ["quality"] = CaptureWords.Word(c.Quality), ["sound"] = c.Sound, ["copy"] = c.Copy,
             ["shotFolder"] = c.ShotFolder, ["clipFolder"] = c.ClipFolder, ["hotkeys"] = new JsonObject { ["shot"] = c.Hotkeys.Shot, ["clip"] = c.Hotkeys.Clip }, ["areaHints"] = c.AreaHints,
             ["screens"] = new JsonObject(c.Screens.OrderBy(s => s.Value.Added).Select(s => KeyValuePair.Create<string, JsonNode?>(s.Key,
                 new JsonObject { ["monitor"] = s.Value.Monitor, ["added"] = s.Value.Added.ToString("O", CultureInfo.InvariantCulture) }))),

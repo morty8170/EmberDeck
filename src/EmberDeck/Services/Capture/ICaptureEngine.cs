@@ -6,7 +6,7 @@ namespace EmberDeck.Services.Capture;
 /// <summary>What is kept ready. Two equal plans need no new start.</summary>
 /// <param name="MonitorId"><see cref="MonitorInfo.Id"/>.</param>
 /// <param name="Quality">After the memory limit (<see cref="CaptureSizes.Used"/>).</param>
-internal sealed record ReplayPlan(string MonitorId, int Seconds, CaptureQuality Quality, bool Sound, bool Microphone);
+internal sealed record ReplayPlan(string MonitorId, int Seconds, CaptureQuality Quality, bool Sound);
 
 internal interface ICaptureEngine : IDisposable
 {

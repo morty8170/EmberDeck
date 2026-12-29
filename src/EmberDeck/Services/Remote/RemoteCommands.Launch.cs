@@ -205,7 +205,7 @@ public sealed partial class RemoteCommandTable
         "powerplan" => "power plan",
         "focus" => "window to front",
         "timer" => "timer.start",
-        "capture" => step.Target == "screenshot" ? "screenshot" : "clip saved",
+        "capture" => step.Target == "screenshot" ? "screenshot" : "clip",
         _ => step.Kind,
     };
     private static bool TurnsOn(Step step, bool now) => step.Word == "toggle" ? !now : step.Word == "on";

@@ -64,8 +64,11 @@ internal static unsafe class WinUser
         {
             if (IsWindowVisible(window) == 0 || IsIconic(window) != 0 || ProcessOf(window) == without) return 1;
             // DWMWA_CLOAKED: on another virtual desktop, or an app that rests.
-            int cloaked;
-            if (DwmGetWindowAttribute(window, 14, &cloaked, sizeof(int)) == 0 && cloaked != 0) return 1;
+            int cloaked = 0;
+            _ = DwmGetWindowAttribute(window, 14, &cloaked, sizeof(int));
+            byte alpha; uint colour, how;
+            var fades = GetLayeredWindowAttributes(window, &colour, &alpha, &how) != 0 && (how & 2 /* LWA_ALPHA */) != 0;
+            if (!CanBeMeant(GetWindowLongPtrW(window, -20 /* GWL_EXSTYLE */), cloaked != 0, fades ? alpha : null)) return 1;
             var name = stackalloc char[32];
             var type = new string(name, 0, Math.Max(0, GetClassNameW(window, name, 32)));
             if (type is "Progman" or "WorkerW") return 1;
@@ -76,6 +79,11 @@ internal static unsafe class WinUser
         }, 0);
         return found;
     }
+
+    /// <summary>Whether somebody who clicks there can mean this window: never one that lets the mouse through (WS_EX_TRANSPARENT, the
+    /// overlays of games and chats), one Windows hides, or one that is drawn with no strength at all.</summary>
+    /// <param name="alpha">The strength of the whole window; null: it has none of its own.</param>
+    internal static bool CanBeMeant(long style, bool cloaked, byte? alpha) => (style & 0x20) == 0 && !cloaked && alpha != 0;
 
     /// <summary>GetCursorPos: where the mouse is, in pixels of the desktop.</summary>
     public static (int X, int Y) Pointer() { Place at; return GetCursorPos(&at) != 0 ? (at.X, at.Y) : (int.MinValue, int.MinValue); }
@@ -135,6 +143,7 @@ internal static unsafe class WinUser
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int EnumWindows(EachWindow each, nint state);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int IsWindowVisible(nint window);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int IsIconic(nint window);
+    [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetLayeredWindowAttributes(nint window, uint* colour, byte* alpha, uint* how);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetWindowRect(nint window, Edges* edges);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetClassNameW(nint window, char* name, int length);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetCursorPos(Place* at);

@@ -26,7 +26,7 @@ export interface CaptureState {
   missing: string[];
   replay: {
     mode: CaptureMode; asked: boolean; state: "off" | "waiting" | "starting" | "running" | "held" | "paused" | "failed"; reason?: ReplayReason;
-    since?: number; held?: number; holds: number; place?: CapturePlace; number?: number; microphone: boolean; memory: number;
+    since?: number; held?: number; holds: number; place?: CapturePlace; number?: number; memory: number;
   };
   /** A game is in front. */
   game: boolean;
@@ -58,7 +58,7 @@ export interface CaptureFolder { label: string; own: boolean; cloud: boolean; ok
 /** `used`: the quality after the memory limit. `megabytes`: of a clip of 30 s. `hotkeyStatus`: what Windows said, "ok", "belegt" or
  * "ungültig". */
 export interface CaptureSettings {
-  mode: CaptureMode; clipScreen: string; quality: CaptureQuality; used: CaptureQuality; sound: boolean; microphone: boolean; copy: boolean; seconds: number;
+  mode: CaptureMode; clipScreen: string; quality: CaptureQuality; used: CaptureQuality; sound: boolean; copy: boolean; seconds: number;
   megabytes: Record<CaptureQuality, number>; memory: number; shotFolder: CaptureFolder; clipFolder: CaptureFolder;
   hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string };
 }

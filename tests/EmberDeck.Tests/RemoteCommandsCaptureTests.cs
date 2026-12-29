@@ -41,7 +41,7 @@ public sealed class RemoteCommandsCaptureTests
     private bool _locked;
     private DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
     private readonly RemoteCommandTable _table;
-    private CaptureReplay _replay = new(CaptureMode.Always, true, ReplayState.Running, null, 1000, null, 60, CapturePlace.Right, 2, false, 300);
+    private CaptureReplay _replay = new(CaptureMode.Always, true, ReplayState.Running, null, 1000, null, 60, CapturePlace.Right, 2, 300);
 
     public RemoteCommandsCaptureTests()
     {
@@ -113,7 +113,7 @@ public sealed class RemoteCommandsCaptureTests
         _answer = new() { ["ok"] = true, ["seconds"] = 59.6 };
         Assert.Equal("""{"ok":true,"seconds":59.6}""", (await Run(phone, "capture.clip", new { widget = "w-cap", seconds = 60 }))!.ToJsonString());
         Assert.Equal(["screen:" + Left, "clip:60"], _taken);
-        Assert.Equal(["d1 screenshot 0", "d1 clip saved 1"], _told);
+        Assert.Equal(["d1 screenshot 0", "d1 clip 1"], _told);
     }
 
     [Fact]

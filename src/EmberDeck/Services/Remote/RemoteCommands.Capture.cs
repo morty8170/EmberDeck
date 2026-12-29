@@ -30,7 +30,7 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>"capture.clip": the seconds of one of this card's keys.</summary>
-    private Task<JsonNode?> CaptureClip(Call c) => CaptureNow(c, "clip:" + Arg.Int(c.Args, "seconds", 0).ToString(System.Globalization.CultureInfo.InvariantCulture), "clip saved");
+    private Task<JsonNode?> CaptureClip(Call c) => CaptureNow(c, "clip:" + Arg.Int(c.Args, "seconds", 0).ToString(System.Globalization.CultureInfo.InvariantCulture), "clip");
 
     private async Task<JsonNode?> CaptureNow(Call c, string key, string word)
     {

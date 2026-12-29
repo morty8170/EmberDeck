@@ -19,7 +19,7 @@ function screens(...places: CapturePlace[]): CaptureScreen[] {
 }
 function state(more: Partial<CaptureState> = {}): CaptureState {
   return { shots: "ok", clips: "unchecked", screens: screens("only"), missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
-    replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 }, ...more };
+    replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 }, ...more };
 }
 const keysOf = (keys: string[] | undefined, now: CaptureState) => cardKeys(keys, now);
 const names = (keys: string[] | undefined, now: CaptureState) => { const all = keysOf(keys, now); return all.map((key) => { const name = keyName(key, all, now.screens); return [name.names[0], name.line[0], name.symbol]; }); };
@@ -165,7 +165,7 @@ describe("what a key says", () => {
 
 /** The table of the design for a clip key of 30 s (6.1), first match wins. */
 describe("what a clip key says", () => {
-  const replay = (more: Partial<CaptureState["replay"]> = {}) => ({ replay: { mode: "always" as const, asked: true, state: "running" as const, since: NOW - 45_000, holds: 60, microphone: false, memory: 200, place: "left" as const, number: 1, ...more } });
+  const replay = (more: Partial<CaptureState["replay"]> = {}) => ({ replay: { mode: "always" as const, asked: true, state: "running" as const, since: NOW - 45_000, holds: 60, memory: 200, place: "left" as const, number: 1, ...more } });
   const face = (more: Partial<CaptureState>, { seconds = 30, answers = undefined as ((key: string) => boolean) | undefined } = {}) => {
     const all = state(more), { words, ...rest } = captureFace(keysOf([`clip:${seconds}`], all)[0], all, NOW, answers);
     return { ...rest, says: words?.[0] ?? null };

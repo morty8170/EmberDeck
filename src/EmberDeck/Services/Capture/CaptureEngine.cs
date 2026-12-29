@@ -39,7 +39,7 @@ internal sealed class CaptureEngine : ICaptureEngine
     }
 
     /// <summary>A whole screen with its pointer, and what the PC plays.</summary>
-    private static ReplaySource Screen(MonitorInfo screen, bool sound)
+    internal static ReplaySource Screen(MonitorInfo screen, bool sound)
     {
         var name = screen.DeviceName;
         return new(

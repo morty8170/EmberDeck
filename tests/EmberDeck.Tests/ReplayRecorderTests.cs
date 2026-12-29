@@ -33,7 +33,7 @@ public sealed class ReplayRecorderTests(ITestOutputHelper output) : IDisposable
             Engine = new(new CaptureConfig(Path.Combine(folder, "capture.json")), new StartMarker(Path.Combine(folder, "capture.starting")),
                 source: (_, sound) => new((on, options) => WgcSource.OfWindow(on, Window.Handle, options), () => Gone ? null : new ScreenLook(false, 1, 0), sound ? Outputs : null));
         }
-        public ReplayPlan Plan(int seconds, CaptureQuality quality = CaptureQuality.Normal) => new(Screen.Id, seconds, quality, Outputs != null, false);
+        public ReplayPlan Plan(int seconds, CaptureQuality quality = CaptureQuality.Normal) => new(Screen.Id, seconds, quality, Outputs != null);
         public async Task<IReplay> StartAsync(ReplayPlan plan)
         {
             Assert.Equal(CaptureAbility.Ok, await Engine.ProbeAsync(plan, Screen, default));

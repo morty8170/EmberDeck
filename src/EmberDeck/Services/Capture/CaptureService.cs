@@ -68,6 +68,8 @@ internal sealed class CaptureService : IAsyncDisposable
     private (string Key, DateTimeOffset At) _clipped;
     private int _holds;
     private long _breaks, _since;
+    /// <summary>For the problem report: what went wrong last.</summary>
+    private CaptureError? _lastError;
     private string _sent;
     /// <summary>The looks at the state are numbered: of two at the same time the later one counts, whichever ends first.</summary>
     private long _looks, _sentLook;
@@ -192,7 +194,8 @@ internal sealed class CaptureService : IAsyncDisposable
         var (monitors, deck) = (_world.Monitors, _world.DeckMonitorId);
         async Task<CaptureResult?> Whole(MonitorInfo screen) => await Shoot(AreaKey, screen, CaptureOrigin.Card, now, breaks, cancel => _engine.TakeAsync(screen, cancel)).ConfigureAwait(false);
         if (_world.Game is { InFront: true } game && monitors.FirstOrDefault(m => m.Id == game.MonitorId) is { } playing) return Whole(playing);
-        // Not over the deck, or its own key could not cancel it any more; unless it is the only screen.
+        // Not over a deck that fills its screen, or its own key could not cancel it any more; unless it is the only screen. Over a deck in
+        // a window it lies like over every other one: Escape, the right mouse button and the minute end it there.
         IReadOnlyList<MonitorInfo> screens = monitors.Count > 1 ? [.. monitors.Where(m => m.Id != deck)] : monitors;
         if (screens.Count == 0) return Task.FromResult<CaptureResult?>(Say(No(CaptureError.NoScreen), breaks));
 
@@ -261,8 +264,10 @@ internal sealed class CaptureService : IAsyncDisposable
         var key = $"clip:{length}";
         CaptureResult No(CaptureError error) => new(key, now.ToUnixTimeMilliseconds(), Error: error);
         if (Refusal() is { } no) return Task.FromResult(No(no));
-        // Off, waiting for a game, paused: the key says so already, and nothing would be there in a moment either.
-        if (_keeper.Status.State is ReplayState.Off or ReplayState.Waiting or ReplayState.Paused or ReplayState.Failed) return Task.FromResult(No(CaptureError.NotReady));
+        // Off, waiting for a game, paused: a key on the card says so already, and a shortcut's step has words of its own. The keyboard has
+        // nothing that could show it, so the state tells every press.
+        if (_keeper.Status.State is ReplayState.Off or ReplayState.Waiting or ReplayState.Paused or ReplayState.Failed)
+            return Task.FromResult(origin == CaptureOrigin.Key ? Say(No(CaptureError.NotReady), breaks) : No(CaptureError.NotReady));
 
         var one = new Running(CaptureLibrary.NewId(), CaptureKind.Clip, key, now.ToUnixTimeMilliseconds(), breaks, origin == CaptureOrigin.Device);
         Task<CaptureResult> task;
@@ -487,7 +492,6 @@ internal sealed class CaptureService : IAsyncDisposable
     }
 
     /// <summary>Something could not be saved and is still there.</summary>
-    public bool HasUnsaved { get { lock (_gate) return _waiting != null; } }
 
     /// <summary>EmberDeck ends, and with it what waits. So it is saved now: where the person wants it, or else in EmberDeck's own folder.
     /// Nobody is asked any more, so it does not matter whether Windows is locked.</summary>
@@ -572,7 +576,11 @@ internal sealed class CaptureService : IAsyncDisposable
     private CaptureResult Say(CaptureResult result, long breaks)
     {
         var visible = _world.Unlocked;
-        lock (_gate) if (visible && _world.Breaks == breaks) _result = result;
+        lock (_gate)
+        {
+            if (result.Error is { } error) _lastError = error;
+            if (visible && _world.Breaks == breaks) _result = result;
+        }
         Touch();
         return result;
     }
@@ -619,17 +627,29 @@ internal sealed class CaptureService : IAsyncDisposable
         return JsonSerializer.SerializeToNode(state, JsonOptions.Default)!.AsObject();
     }
 
+    /// <summary>What the icon in the notification area says of it (<see cref="TrayService.SetCapture"/>).</summary>
+    internal static (bool Offered, bool On, bool Keeping) Tray(JsonObject state)
+    {
+        var replay = state["replay"]!;
+        return ((bool)replay["asked"]! && (string?)state["clips"] is "ok" or "unchecked", (string?)replay["mode"] != "off",
+            // A game that shares no picture stops nothing: the sound and what was seen before are still kept.
+            (string?)replay["state"] is "running" or "held" || ((string?)replay["state"], (string?)replay["reason"]) is ("failed", "noPicture"));
+    }
+
     /// <summary>What is kept, what the person has chosen, and what it takes. Under <see cref="_gate"/>.</summary>
     private CaptureReplay Replay(ReplayStatus kept, CaptureChoices choices, IReadOnlyList<MonitorInfo> monitors, string? deck, string? gameMonitor)
     {
-        var screen = CaptureScreens.ForClips(choices.ClipScreen, gameMonitor, monitors, deck, choices.Screens);
+        var screen = Recorded(kept, monitors) ?? CaptureScreens.ForClips(choices.ClipScreen, gameMonitor, monitors, deck, choices.Screens);
         var seconds = _holds > 0 ? _holds : CaptureNeeds.Usual;
         var memory = screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory)), seconds);
         // Where the seconds come from; before anything runs, where they would.
         var from = kept.MonitorId ?? screen?.Id;
         var place = CaptureScreens.Places(monitors, deck).FirstOrDefault(p => p.Monitor.Id == from);
-        return new CaptureReplay(choices.Mode, choices.Asked, kept.State, kept.State == ReplayState.Off ? choices.Crashed ? ReplayReason.Crashed : null : kept.Reason, kept.Since, kept.Held, _holds, place?.Place, place?.Number, Microphone: false, memory);
+        return new CaptureReplay(choices.Mode, choices.Asked, kept.State, kept.State == ReplayState.Off ? choices.Crashed ? ReplayReason.Crashed : null : kept.Reason, kept.Since, kept.Held, _holds, place?.Place, place?.Number, memory);
     }
+
+    /// <summary>The screen seconds are kept of right now: it stays while the deck comes and goes.</summary>
+    private static MonitorInfo? Recorded(ReplayStatus kept, IReadOnlyList<MonitorInfo> monitors) => kept.State == ReplayState.Running ? monitors.FirstOrDefault(m => m.Id == kept.MonitorId) : null;
 
     /// <summary>The settings as the person sees them: folders by a short name, sizes for the screen clips would come from.</summary>
     public CaptureSettings Settings(CaptureHotkeyStatus status)
@@ -637,12 +657,32 @@ internal sealed class CaptureService : IAsyncDisposable
         var (choices, monitors, deck) = (_config.Current, _world.Monitors, _world.DeckMonitorId);
         int holds; lock (_gate) holds = _holds;
         var seconds = holds > 0 ? holds : CaptureNeeds.Usual;
-        var screen = CaptureScreens.ForClips(choices.ClipScreen, _world.Game?.MonitorId, monitors, deck, choices.Screens);
+        var screen = Recorded(_keeper.Status, monitors) ?? CaptureScreens.ForClips(choices.ClipScreen, _world.Game?.MonitorId, monitors, deck, choices.Screens);
         var used = screen == null ? choices.Quality : CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory);
         int Clip(CaptureQuality quality) => screen == null ? 0 : CaptureSizes.ShownMegabytes(CaptureSizes.ClipBytes(CaptureSizes.For(screen.Width, screen.Height, quality), CaptureNeeds.Usual));
-        return new CaptureSettings(choices.Mode, choices.ClipScreen, choices.Quality, used, choices.Sound, choices.Microphone, choices.Copy, seconds,
+        return new CaptureSettings(choices.Mode, choices.ClipScreen, choices.Quality, used, choices.Sound, choices.Copy, seconds,
             Enum.GetValues<CaptureQuality>().ToDictionary(CaptureWords.Word, Clip), screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, used), seconds),
             _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status);
+    }
+
+    /// <summary>For the problem report (Report.CategoryChecks.CaptureCheck): states, counts and codes. No name, folder, title or screen. Looks at the
+    /// folders, so not on the dashboard's thread.</summary>
+    public JsonObject Facts()
+    {
+        var (choices, monitors) = (_config.Current, _world.Monitors);
+        var (shots, clips) = (_files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder));
+        static string Kind(CaptureFolder folder) => !folder.Ok ? "missing" : folder.Cloud ? "cloud" : folder.Own ? "own" : "default";
+        var (state, used) = (State(), Settings(new CaptureHotkeyStatus()).Used);
+        CaptureError? last; bool waiting; lock (_gate) (last, waiting) = (_lastError, _waiting != null);
+        return new JsonObject
+        {
+            ["shots"] = state["shots"]!.DeepClone(), ["clips"] = state["clips"]!.DeepClone(),
+            ["mode"] = CaptureWords.Word(choices.Mode), ["state"] = state["replay"]!["state"]!.DeepClone(), ["reason"] = state["replay"]!["reason"]?.DeepClone(),
+            ["quality"] = CaptureWords.Word(choices.Quality), ["used"] = CaptureWords.Word(used), ["sound"] = choices.Sound,
+            ["seconds"] = state["replay"]!["holds"]!.DeepClone(), ["encoderOk"] = choices.Encoder != null, ["screens"] = monitors.Count, ["kept"] = _library.Count, ["waiting"] = waiting,
+            ["shotFolder"] = Kind(shots), ["clipFolder"] = Kind(clips), ["spaceLow"] = _files.Low(CaptureKind.Shot, choices.ShotFolder) || _files.Low(CaptureKind.Clip, choices.ClipFolder),
+            ["lastError"] = last is { } error ? CaptureWords.Word(error) : null,
+        };
     }
 
     /* ---------------- the end ---------------- */
@@ -661,6 +701,14 @@ internal sealed class CaptureService : IAsyncDisposable
             if (left <= TimeSpan.Zero) return false;
             await Task.WhenAll(open).WaitAsync(left).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
+    }
+
+    /// <summary>Ends the last seconds for good, also a start that is still on its way in a driver. False: that takes longer than this.</summary>
+    public async Task<bool> EndReplayAsync(TimeSpan limit)
+    {
+        var ended = _keeper.DisposeAsync().AsTask();
+        await ended.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return ended.IsCompleted;
     }
 
     public async ValueTask DisposeAsync()

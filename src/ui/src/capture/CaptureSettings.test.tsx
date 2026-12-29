@@ -20,10 +20,10 @@ import type { CaptureSettings as Settings, CaptureState } from "./captureTypes";
 const hex = (n: number) => `${n}`.padStart(16, "0");
 const state: CaptureState = { shots: "ok", clips: "unchecked", missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
   screens: [{ monitor: "a", place: "left", number: 1, key: null, main: true }, { monitor: "b", place: "right", number: 2, key: null, main: false }, { monitor: "c", place: "deck", number: 3, key: hex(3), main: false }],
-  replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 } };
+  replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 } };
 const monitor = (id: string, x: number, width: number, height: number, primary = false) => ({ id, deviceName: id, primary, x, y: 0, width, height, scale: 1 });
 const snapshot = { ...emptySnapshot, capture: state, monitors: [monitor("a", 0, 2560, 1440, true), monitor("b", 2560, 1920, 1080), monitor("c", 4480, 1540, 720)] };
-const settings = (more: Partial<Settings> = {}): Settings => ({ mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, microphone: false, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
+const settings = (more: Partial<Settings> = {}): Settings => ({ mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
   shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, ...more });
 const asked = (method: string) => fakeDeck.actions.run.mock.calls.filter(([name]) => name === method).map(([, args]) => args);
 const said = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
@@ -119,7 +119,7 @@ describe("the length of clips on a card", () => {
 });
 
 describe("the part about the last seconds", () => {
-  const on: CaptureState = { ...state, clips: "ok", replay: { mode: "games", asked: true, state: "waiting", holds: 60, microphone: false, memory: 250 } };
+  const on: CaptureState = { ...state, clips: "ok", replay: { mode: "games", asked: true, state: "waiting", holds: 60, memory: 250 } };
   const show = async (capture: CaptureState, now = settings()) => {
     fakeDeck.actions.patchSnapshot({ capture });
     fakeDeck.actions.run.mockImplementation(async (method, args) => method === "capture.settings" ? now : method === "capture.configure" ? (now = { ...now, ...(args as object) }) : method === "capture.screen" ? { key: hex(2) } : true);

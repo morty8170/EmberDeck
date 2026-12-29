@@ -90,15 +90,21 @@ public sealed class CaptureClipTests : IAsyncLifetime
     public void Another_length_is_refused(int seconds) => Assert.Throws<ArgumentException>(() => { _ = _service.ClipAsync(seconds, CaptureOrigin.Card); });
 
     [Fact]
-    public async Task Nothing_is_saved_and_nothing_is_said_while_nothing_is_kept()
+    public async Task Nothing_is_saved_while_nothing_is_kept_and_only_the_keyboard_has_to_be_told()
     {
         _service.ProfileChanged(Card("clip:30"));
-        Assert.Equal(CaptureError.NotReady, (await _service.ClipAsync(30, CaptureOrigin.Key)).Error);
-        Assert.Null(At("result"));
+        foreach (var origin in new[] { CaptureOrigin.Card, CaptureOrigin.Step, CaptureOrigin.Device }) Assert.Equal(CaptureError.NotReady, (await _service.ClipAsync(30, origin)).Error);
+        Assert.Null(At("result")); // they say it themselves
+        Assert.Equal(CaptureError.NotReady, (await _service.ClipAsync(null, CaptureOrigin.Key)).Error);
+        Assert.Equal(("clip:30", "notReady", "off"), ((string?)At("result.key"), (string?)At("result.error"), (string?)At("replay.mode")));
+        // Every press is one answer, a second one a new one.
+        var first = (long)At("result.at")!;
+        _clock.Forward(TimeSpan.FromSeconds(3));
         _service.SetMode(CaptureMode.Games);
-        Assert.Equal("waiting", (string?)At("replay.state"));
-        Assert.Equal(CaptureError.NotReady, (await _service.ClipAsync(30, CaptureOrigin.Key)).Error);
-        Assert.Null(At("result"));
+        Assert.Equal(("waiting", first), ((string?)At("replay.state"), (long)At("result.at")!));
+        Assert.Equal(CaptureError.NotReady, (await _service.ClipAsync(null, CaptureOrigin.Key)).Error);
+        Assert.Equal(first + 3000, (long)At("result.at")!);
+        Assert.Empty(Files());
         // It is on its way: the key says "one moment".
         _engine.Works = false;
         _world.Playing(("Skyline Drift", Left.Id, true));

@@ -278,11 +278,11 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         var gone = Path.Combine(_folders.Root, "gone");
         _config.Update(c => c with { ShotFolder = gone });
         Assert.Equal(CaptureError.Gone, (await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
-        Assert.True(_service.HasUnsaved);
+        Assert.NotNull(_service.State()["waiting"]);
         // Nobody is asked any more, also while Windows is locked.
         _session = SessionPresence.LockedHere; _world.Session();
         await _service.RescueAsync(TimeSpan.FromSeconds(5));
-        Assert.False(_service.HasUnsaved);
+        Assert.Null(_service.State()["waiting"]);
         Assert.Equal(["Screenshot 2026-12-28 20-14-05.png"], Files());
         Assert.Single(_library.List());
 

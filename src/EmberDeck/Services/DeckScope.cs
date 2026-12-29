@@ -40,6 +40,10 @@ public static class DeckScope
         : panelFullscreen && !onPanel ? Loc.T("Der OLED-Schutz startet erst, wenn EmberDeck auf seinem Panel ist.", "OLED protection starts only once EmberDeck is on its panel.")
         : null;
 
+    /// <summary>Whether the screen the deck is on belongs to it, for captures: only in full screen. A window on a screen leaves it a screen
+    /// like every other one, and a deck nobody sees has none.</summary>
+    public static bool TakesScreen(bool hidden, bool panelFullscreen, bool panelMissing) => !hidden && panelFullscreen && !panelMissing;
+
     /// <summary>Whether the deck is on its panel now: meant for full screen there, the panel connected, borderless, shown
     /// and on the panel's monitor (the screen Windows counts the window to). No exact size check: after a new scaling or
     /// resolution, or when Windows refused the exact bounds (KeepOnPanel), the deck is still on its panel.</summary>

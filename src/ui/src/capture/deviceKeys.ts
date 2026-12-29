@@ -23,7 +23,7 @@ export function deviceRead(value: unknown, now: number): DeviceRead | null {
     else screens.push({ monitor: String(number), place, number, key: main ? null : own, main });
   }
   return { locked: v.locked === true, ahead: v.now - now, state: { shots: v.shots ?? "ok", clips: v.clips ?? "ok", screens, missing, game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
-    replay: { ...v.replay, mode: v.replay.state === "off" ? "off" : "always", asked: true, holds: v.replay.holds ?? 0, microphone: false, memory: 0 } } };
+    replay: { ...v.replay, mode: v.replay.state === "off" ? "off" : "always", asked: true, holds: v.replay.holds ?? 0, memory: 0 } } };
 }
 
 /** The tap that was sent last: when, and what became of it. */

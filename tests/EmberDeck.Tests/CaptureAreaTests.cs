@@ -46,6 +46,14 @@ public sealed class AreaSelectionTests
         Assert.Equal(Front, _selection.Move(600, 400)); // before a press the window below the mouse is shown
     }
 
+    /// <summary>The overlay of a game or a chat lies over everything and lets the mouse through: a click means the window below.</summary>
+    [Theory]
+    [InlineData(0x0, false, null, true)] [InlineData(0x80008, false, (byte)255, true)] [InlineData(0x80000, false, (byte)1, true)] // an ordinary one, one on top, a very faint one
+    [InlineData(0x20, false, null, false)] [InlineData(0x80028, false, (byte)255, false)] // lets the mouse through
+    [InlineData(0x80000, false, (byte)0, false)] [InlineData(0x0, true, null, false)] // not to be seen, hidden by Windows
+    public void A_click_never_means_a_window_nobody_can_click_or_see(long style, bool cloaked, byte? alpha, bool counts) =>
+        Assert.Equal(counts, EmberDeck.Services.Capture.Interop.WinUser.CanBeMeant(style, cloaked, alpha));
+
     [Fact]
     public void The_picture_is_cut_where_the_screen_was_chosen()
     {
@@ -156,6 +164,34 @@ public sealed class AreaWindowTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine("MEASURED " + said);
         Assert.Null(wrong);
         static void Wait() => System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>In every run, and nothing is shown: the window gets its handle and its place far outside of every screen, but never appears.</summary>
+    [Fact]
+    public void Before_it_shows_it_is_left_out_of_captures_and_can_never_take_the_keyboard()
+    {
+        Exception? wrong = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var screen = new MonitorInfo("a", @"\\.\DISPLAY9", false, -30000, -30000, 640, 360);
+                var window = new AreaWindow(new AreaStill(screen, FakeEngine.Plain(640, 360, 90, 120, 60)), new AreaSelection([PixelRect.Of(screen)], []), hint: false, () => (0, 0), () => { }, _ => { });
+                var handle = new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+                Assert.False(window.IsVisible);
+                Assert.Equal(0x08000080, GetWindowLongPtrW(handle, -20) & 0x08000080); // WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW
+                Assert.NotEqual(0, GetWindowDisplayAffinity(handle, out var affinity));
+                Assert.Equal(0x11u, affinity); // WDA_EXCLUDEFROMCAPTURE
+                Assert.Equal((false, false, true), (window.ShowActivated, window.Focusable, window.Topmost));
+                window.Close();
+            }
+            catch (Exception ex) { wrong = ex; }
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(20_000));
+        Assert.Null(wrong);
     }
 
     /// <summary>Reads the desktop, changes nothing: frames from front to back, none of our own.</summary>
