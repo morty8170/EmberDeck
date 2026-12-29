@@ -222,6 +222,19 @@ describe("the settings of the card", () => {
   });
 });
 
+describe("the graph of the card", () => {
+  it("gets no second point from a profile that was only written anew, and a chosen sensor is there at once with its first", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const again = (config: Widget["config"]) => render(<SensorWidget widget={{ id: "hw", kind: "sensors", x: 0, y: 0, w: 8, h: 3, config }} />);
+    await show({ display: "graph" });
+    const once = document.body.innerHTML;
+    for (let i = 0; i < 3; i++) await again({ display: "graph" });
+    expect(document.body.innerHTML).toBe(once);
+    await again({ display: "graph", sensorIds: ["windows/cpu/load"] });
+    expect(document.body.innerHTML).not.toBe(once);
+  });
+});
+
 describe("the graphics memory elsewhere", () => {
   it("is one of the sensors chosen by hand, and only where it is chosen", async () => {
     await show({ sensorIds: ["/gpu-amd/0/load/0"] });

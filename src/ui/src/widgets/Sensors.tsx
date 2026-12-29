@@ -110,17 +110,17 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   // Why the sensors fail (the host's reason, e.g. "Die Sensoren antworten nicht."), shown in the card itself.
   const sensorError = useSnapshot((s) => s.sensorError);
   const [sensors, setSensors] = useState<Sensor[]>([]);
-  const last = useRef(0), chosenBy = useRef(widget.config);
+  const last = useRef(0), shownFor = useRef<string>(undefined);
   const samples = useRecentReadings<Record<string, number[]>>(`sensors ${widget.id}`, () => ({}));
   // The rows (load bars or graphs, temperatures) are the card on every device as on the PC; the phone page steps them down
   // through its fit levels (remote/fitLevel.ts). They were tiles on a device in 0.31.0, which hid them (0.31.1).
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Another choice counts at once, also between two readings.
-    if (chosenBy.current === widget.config && !sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds))
-      return;
-    chosenBy.current = widget.config;
-    last.current = Date.now();
+    // Another choice counts at once, also between two readings; the graph gets a point only with a reading.
+    const due = sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds), choice = String(widget.config.sensorIds);
+    if (shownFor.current === choice && !due) return;
+    shownFor.current = choice;
+    if (due) last.current = Date.now();
     const preferred = widget.config.sensorIds;
     const defaults = defaultSensorIds(snapshot.sensors);
     const selected = (preferred?.length ? preferred : defaults).map(
@@ -136,7 +136,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
     );
     setSensors(selected);
     for (const sensor of selected)
-      if (sensor.value !== null) {
+      if (sensor.value !== null && (due || !samples.current[sensor.id])) {
         samples.current[sensor.id] = [
           ...(samples.current[sensor.id] ?? []),
           sensor.value,
