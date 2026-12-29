@@ -169,7 +169,7 @@ describe("what a screen reader hears", () => {
   it("names the state with it", () => {
     expect(spoken(["only"], undefined, { shots: "remoteSession" })).toEqual(["Screenshot aufnehmen, Geht hier nicht"]);
     setLanguage("en");
-    expect(spoken(["left", "right"], ["screen:main", `screen:${hex(2)}`], { result: { key: "screen:main", at: NOW, error: "failed" } })).toEqual(["Screenshot of the left screen, That didn't work", "Screenshot of the right screen"]);
+    expect(spoken(["left", "right"], ["screen:main", `screen:${hex(2)}`], { result: { key: "screen:main", at: NOW, error: "failed" } })).toEqual(["Screenshot of the left screen, That did not work", "Screenshot of the right screen"]);
   });
 
   it("says once how a capture ended", () => {
