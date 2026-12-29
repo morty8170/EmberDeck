@@ -23,21 +23,23 @@ public partial class MainWindow
         var shell = new WindowsCaptureShell();
         // A copy with its own data folder that a program drives captures nothing: no test can photograph somebody's screen.
         _captureWorld = new CaptureWorld(() => _sessionLock.Presence, AppPaths.TestCopy && AgentStart.Inspected, FrontMonitor,
-            () => System.Windows.Forms.SystemInformation.TerminalServerSession, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+            () => System.Windows.Forms.SystemInformation.TerminalServerSession, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, _games.Watch);
         _captureWorld.Screens(MonitorService.Read());
         _captureWorld.Battery(OnBattery());
         _captureConfig = new CaptureConfig();
-        new StartMarker().Recover(_captureConfig); // did the last start of clips take EmberDeck down? Asked before anything of clips begins
+        var marker = new StartMarker();
+        marker.Recover(_captureConfig); // did the last start of clips take EmberDeck down? Asked before anything of clips begins
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
         var files = new CaptureFiles();
-        _capture = new CaptureService(new CaptureEngine(), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System);
+        _capture = new CaptureService(new CaptureEngine(_captureConfig, marker), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System);
         _captureCommands = new CaptureCommands(_capture, _captures, _captureConfig, files, _captureWorld, shell, PickCaptureFolder,
             keys => { var (shot, clip) = _hotkeys.SetCapture(keys.Shot, keys.Clip); return new CaptureHotkeyStatus(shot, clip); }, () => _capture.ProfileChanged(_profile));
         _capture.ProfileChanged(_profile);
-        _capturePace = new CapturePace(() => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["capture"] = _capture.State() }); }), TimeProvider.System);
+        _capturePace = new CapturePace(() => Dispatcher.BeginInvoke(() => { if (!_closed) { var state = _capture.State(); TellCaptureTray(state); Patch(new JsonObject { ["capture"] = state }); } }), TimeProvider.System);
         _capture.Changed += _capturePace.Signal;
         _sessionLock.Changed += _captureWorld.Session;
+        _audio.Changed += _capture.OutputChanged;
         // Which game runs comes from the scan, whether it is in front from Windows (FocusGuard).
         _games.Changed += _ => Dispatcher.BeginInvoke(TellCaptureGame);
         _capture.TidyAsync().Forget("capture-tidy");
@@ -59,6 +61,18 @@ public partial class MainWindow
         _captureWorld.Playing(game == null ? null : (game.Title, game.MonitorId ?? "", _focus?.LastForeign is { } front and not 0 && game.Pids.Contains(WinUser.ProcessOf(front))));
     }
 
+    /// <summary>The entry in the notification area: there once the person has said yes to the last seconds (UI thread).</summary>
+    private void TellCaptureTray(JsonObject state)
+    {
+        var replay = state["replay"]!;
+        _tray?.SetCapture((bool)replay["asked"]! && (string?)state["clips"] is "ok" or "unchecked", (string?)replay["mode"] != "off", (string?)replay["state"] is "running" or "held");
+    }
+    private void SwitchClips(bool on) => Task.Run(() =>
+    {
+        if (_capture.SetMode(on ? null : CaptureMode.Off) || on) return;
+        Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
+    }).Forget("capture-tray");
+
     private string? PickCaptureFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner für Aufnahmen", "Folder for captures") };
@@ -77,6 +91,7 @@ public partial class MainWindow
     private void EndCapture()
     {
         _sessionLock.Changed -= _captureWorld.Session;
+        _audio.Changed -= _capture.OutputChanged;
         _capturePace.Dispose();
         _capture.DisposeAsync().AsTask().Forget("capture");
     }

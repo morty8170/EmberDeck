@@ -17,6 +17,10 @@ internal interface ICaptureWorld
     bool Asleep { get; }
     bool ScreensOn { get; }
     bool OnBattery { get; }
+    /// <summary>The game draws pictures right now (its frame rate was measured a moment ago).</summary>
+    bool GameDraws { get; }
+    /// <summary>Somebody waits for games: they are looked for every two seconds, also while the deck is hidden.</summary>
+    void Games(bool wanted);
     bool RemoteSession { get; }
     /// <summary>A copy driven by a program (--inspect-ui): it captures nothing, so no test can photograph somebody's screen.</summary>
     bool TestCopy { get; }
@@ -28,8 +32,14 @@ internal interface ICaptureWorld
 /// different from before.</summary>
 /// <param name="presence">Asked anew every time: only Windows knows whether it is locked (<see cref="SessionLock.Presence"/>).</param>
 /// <param name="front">Asked when a capture without a key starts.</param>
-internal sealed class CaptureWorld(Func<SessionPresence> presence, bool testCopy, Func<string?> front, Func<bool> remoteSession, long installedMemory) : ICaptureWorld
+/// <param name="watch">Keeps the search for games going until it is disposed (<see cref="GameService.Watch"/>).</param>
+internal sealed class CaptureWorld(Func<SessionPresence> presence, bool testCopy, Func<string?> front, Func<bool> remoteSession, long installedMemory, Func<IDisposable>? watch = null) : ICaptureWorld
 {
+    /// <summary>A measured frame rate counts for so long (ms): the regular update may rest.</summary>
+    private const long Fresh = 5000;
+    private long _drewAt = long.MinValue / 2;
+    private readonly Lock _leaseGate = new();
+    private IDisposable? _lease;
     private readonly object _gate = new();
     private MonitorInfo[] _monitors = [];
     private string? _deck;
@@ -46,6 +56,18 @@ internal sealed class CaptureWorld(Func<SessionPresence> presence, bool testCopy
     public bool Asleep { get { lock (_gate) return _asleep; } }
     public bool ScreensOn { get { lock (_gate) return !_dark; } }
     public bool OnBattery { get { lock (_gate) return _battery; } }
+    public bool GameDraws => Environment.TickCount64 - Interlocked.Read(ref _drewAt) < Fresh;
+    /// <summary>The frame rate of the running game was measured; null: it draws nothing.</summary>
+    public void Frames(int? perSecond) => Interlocked.Exchange(ref _drewAt, perSecond > 5 ? Environment.TickCount64 : long.MinValue / 2);
+    public void Games(bool wanted)
+    {
+        lock (_leaseGate)
+        {
+            if (wanted) { _lease ??= watch?.Invoke(); return; }
+            _lease?.Dispose();
+            _lease = null;
+        }
+    }
     public bool RemoteSession => remoteSession();
     public bool TestCopy => testCopy;
     public long InstalledMemory => installedMemory;

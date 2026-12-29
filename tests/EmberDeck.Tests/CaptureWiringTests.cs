@@ -25,6 +25,20 @@ public sealed class CaptureWiringTests
     }
 
     [Fact]
+    public void The_last_seconds_hear_of_games_their_frames_and_another_output()
+    {
+        var init = Between("private void InitCapture()", "\n    }");
+        Assert.Contains("_games.Watch);", init, StringComparison.Ordinal);
+        Assert.Contains("_audio.Changed += _capture.OutputChanged;", init, StringComparison.Ordinal);
+        Assert.Contains("_audio.Changed -= _capture.OutputChanged;", Between("private void EndCapture()", "\n    }"), StringComparison.Ordinal);
+        Assert.Contains("_captureWorld.Frames(fps?.Fps);", Window, StringComparison.Ordinal);
+        // A crash in a driver is remembered before anything of clips may begin, and both use the same mark.
+        Assert.True(init.IndexOf("marker.Recover(_captureConfig);", StringComparison.Ordinal) is > 0 and var recovered && recovered < init.IndexOf("new CaptureEngine(_captureConfig, marker)", StringComparison.Ordinal));
+        // The clip ends at the moment of the key, not after the window has done something else.
+        Assert.Contains("_capture.ClipAsync(null, Services.Capture.CaptureOrigin.Key)", Window, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Only_screens_that_no_saved_profile_uses_are_forgotten() =>
         Assert.Contains("_captureConfig.Prune(key => saved.Uses(\"screen:\" + key), DateTimeOffset.UtcNow);", Between("private void PruneUnused(string json)", "\n    }"), StringComparison.Ordinal);
 

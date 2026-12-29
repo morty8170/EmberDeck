@@ -12,23 +12,26 @@ internal sealed record TrayRemote(Action<bool> SetEnabled, Action Pair, Action D
 /// background from there instead of taking a taskbar button (setting "Auch in der Taskleiste anzeigen", default off).
 /// Left click shows or hides the deck; the menu offers show, "Problem melden", the entries for phones and tablets (only
 /// with a usage that includes them: "Geräte dürfen sich verbinden" ticked while on, "Gerät koppeln…", "Handy &amp;
-/// Tablet…") and quit. The tooltip counts the connected devices.
+/// Tablet…"), "Clips bereithalten" once the person has switched the last seconds on, and quit. The tooltip counts the connected
+/// devices and says while clips are kept ready.
 /// </summary>
 internal sealed class TrayService : IDisposable
 {
     internal static bool ShouldReveal(bool hidden, bool covered) => hidden || covered;
 
     private readonly WinForms.NotifyIcon _icon;
-    private readonly WinForms.ToolStripMenuItem _show, _report, _remote, _pair, _devices, _quit;
-    private readonly WinForms.ToolStripSeparator _remoteEnd;
+    private readonly WinForms.ToolStripMenuItem _show, _report, _remote, _pair, _devices, _clips, _quit;
+    private readonly WinForms.ToolStripSeparator _remoteEnd, _clipsEnd;
     private readonly Icon? _ownIcon;
     private int _connected;
+    private bool _keeping;
 
     /// <param name="report">"Problem melden": a quick report built by the host alone, so it also works while the
     /// interface hangs.</param>
     /// <param name="remote">The entries for phones and tablets; null: none.</param>
+    /// <param name="clips">"Clips bereithalten" was ticked or not; null: never offered.</param>
     /// <param name="showIcon">False only in tests: the menu is built, no icon appears.</param>
-    public TrayService(Action toggle, Action show, Action report, Action quit, TrayRemote? remote = null, bool showIcon = true)
+    public TrayService(Action toggle, Action show, Action report, Action quit, TrayRemote? remote = null, Action<bool>? clips = null, bool showIcon = true)
     {
         _show = new WinForms.ToolStripMenuItem("", null, (_, _) => show()) { Font = new Font(WinForms.Control.DefaultFont, FontStyle.Bold) };
         _report = new WinForms.ToolStripMenuItem("", null, (_, _) => report());
@@ -36,11 +39,14 @@ internal sealed class TrayService : IDisposable
         _pair = new WinForms.ToolStripMenuItem("", null, (_, _) => remote?.Pair()) { Available = false };
         _devices = new WinForms.ToolStripMenuItem("", null, (_, _) => remote?.Devices()) { Available = false };
         _remoteEnd = new WinForms.ToolStripSeparator { Available = false };
+        _clips = new WinForms.ToolStripMenuItem("", null, (_, _) => clips?.Invoke(!_clips!.Checked)) { Available = false };
+        _clipsEnd = new WinForms.ToolStripSeparator { Available = false };
         _quit = new WinForms.ToolStripMenuItem("", null, (_, _) => quit());
         Menu = new WinForms.ContextMenuStrip();
         var menu = Menu;
         menu.Items.Add(_show); menu.Items.Add(_report); menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(_remote); menu.Items.Add(_pair); menu.Items.Add(_devices); menu.Items.Add(_remoteEnd);
+        menu.Items.Add(_clips); menu.Items.Add(_clipsEnd);
         menu.Items.Add(_quit);
         _ownIcon = showIcon ? LoadIcon() : null;
         _icon = new WinForms.NotifyIcon { Icon = _ownIcon ?? SystemIcons.Application, Text = "EmberDeck", ContextMenuStrip = menu, Visible = showIcon };
@@ -75,6 +81,17 @@ internal sealed class TrayService : IDisposable
         UpdateTooltip();
     }
 
+    /// <summary>The entry for the last seconds: shown once the person has said yes to them and this PC can do it
+    /// (<paramref name="offered"/>), ticked while switched on; the tooltip says when some are really kept.</summary>
+    public void SetCapture(bool offered, bool on, bool keeping)
+    {
+        if ((_clips.Available, _clips.Checked, _keeping) == (offered, on, keeping)) return;
+        _clips.Available = _clipsEnd.Available = offered;
+        _clips.Checked = on;
+        _keeping = keeping;
+        UpdateTooltip();
+    }
+
     /// <summary>Menu in the interface language (called again when the language changes).</summary>
     public void UpdateTexts()
     {
@@ -85,17 +102,18 @@ internal sealed class TrayService : IDisposable
         _pair.Text = Loc.T("Gerät koppeln…", "Pair a device…");
         // "&&": a single "&" would mark the next letter as the menu's access key instead of showing it.
         _devices.Text = Loc.T("Handy && Tablet…", "Phone && tablet…");
+        _clips.Text = Loc.T("Clips bereithalten", "Keep clips ready");
         _quit.Text = Loc.T("EmberDeck beenden", "Quit EmberDeck");
         UpdateTooltip();
     }
 
-    /// <summary>"EmberDeck", or "EmberDeck · 2 Geräte verbunden" (Windows shows at most 127 characters).</summary>
-    private void UpdateTooltip() => _icon.Text = _connected switch
+    /// <summary>"EmberDeck", or "EmberDeck · 2 Geräte verbunden · Clips bereit" (Windows shows at most 127 characters).</summary>
+    private void UpdateTooltip() => _icon.Text = "EmberDeck" + _connected switch
     {
-        0 => "EmberDeck",
-        1 => "EmberDeck · " + Loc.T("1 Gerät verbunden", "1 device connected"),
-        var n => "EmberDeck · " + Loc.T($"{n} Geräte verbunden", $"{n} devices connected"),
-    };
+        0 => "",
+        1 => " · " + Loc.T("1 Gerät verbunden", "1 device connected"),
+        var n => " · " + Loc.T($"{n} Geräte verbunden", $"{n} devices connected"),
+    } + (_keeping ? " · " + Loc.T("Clips bereit", "clips ready") : "");
 
     private static Icon? LoadIcon()
     {

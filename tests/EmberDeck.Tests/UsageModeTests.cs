@@ -414,7 +414,7 @@ public sealed class UsageModeTests
         {
             var calls = new List<string>();
             using var tray = new TrayService(() => calls.Add("toggle"), () => calls.Add("show"), () => calls.Add("report"), () => calls.Add("quit"),
-                new TrayRemote(on => calls.Add("enabled:" + on), () => calls.Add("pair"), () => calls.Add("devices")), showIcon: false);
+                new TrayRemote(on => calls.Add("enabled:" + on), () => calls.Add("pair"), () => calls.Add("devices")), clips: on => calls.Add("clips:" + on), showIcon: false);
             var items = tray.Menu.Items.Cast<System.Windows.Forms.ToolStripItem>().ToList();
             var menu = items.OfType<System.Windows.Forms.ToolStripMenuItem>().ToList();
             System.Windows.Forms.ToolStripMenuItem Item(string de, string en) => menu.Single(i => i.Text == (Loc.English ? en : de));
@@ -448,6 +448,21 @@ public sealed class UsageModeTests
             pair.PerformClick();
             devices.PerformClick();
             Assert.Equal(["enabled:False", "enabled:True", "pair", "devices"], calls);
+
+            // The last seconds: nothing about them before the person has said yes; then a tick, and a word while some are kept.
+            var clips = Item("Clips bereithalten", "Keep clips ready");
+            Assert.False(clips.Available);
+            tray.SetCapture(offered: true, on: true, keeping: false);
+            Assert.True(clips.Available && clips.Checked);
+            Assert.Equal("EmberDeck", tray.Tooltip);
+            tray.SetCapture(offered: true, on: true, keeping: true);
+            tray.SetRemote(available: true, enabled: true, connected: 2);
+            Assert.Equal(Loc.English ? "EmberDeck · 2 devices connected · clips ready" : "EmberDeck · 2 Geräte verbunden · Clips bereit", tray.Tooltip);
+            calls.Clear();
+            clips.PerformClick();
+            tray.SetCapture(offered: true, on: false, keeping: false);
+            clips.PerformClick();
+            Assert.Equal(["clips:False", "clips:True"], calls);
         });
 
         // MainWindow wires them: the switch, OpenRemote("pair"|"center"), and the state after every change.
