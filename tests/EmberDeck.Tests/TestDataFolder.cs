@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using EmberDeck.Agents;
 using EmberDeck.Services;
 using Xunit;
 
@@ -38,8 +39,13 @@ internal static class TestDataFolder
         return reader.ReadToEnd().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
     }
 
-    /// <summary>Back to the test folder, e.g. after a test that checks the normal start-up folders.</summary>
-    public static void Isolate() => AppPaths.Configure(["--data-dir=" + Root], AppContext.BaseDirectory);
+    /// <summary>Back to the test folder, e.g. after a test that checks the normal start-up folders. A copy a program drives: it
+    /// keeps away from the person's own folders (AgentStart.DrivenCopy).</summary>
+    public static void Isolate()
+    {
+        AppPaths.Configure(["--data-dir=" + Root], AppContext.BaseDirectory);
+        AgentStart.Configure(["--inspect-ui"]);
+    }
 }
 
 public sealed class TestIsolationTests

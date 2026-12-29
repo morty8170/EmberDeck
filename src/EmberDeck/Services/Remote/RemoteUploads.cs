@@ -243,9 +243,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     private static JsonObject Word(string word) => new() { ["error"] = word };
 
     /// <summary>A file that will not arrive: the word, and a line in the log.</summary>
-    private JsonObject Refused(RemoteSession session, string word)
+    /// <param name="state">What is wrong with the folder, for the log alone: the device hears "folder", the PC shows why.</param>
+    private JsonObject Refused(RemoteSession session, string word, RemoteFolderState state = RemoteFolderState.Fine)
     {
-        Line(session.Device.Id, "file refused " + word);
+        Line(session.Device.Id, "file refused " + word + (state == RemoteFolderState.Fine ? "" : " " + RemoteFilesView.Word(state)));
         return Word(word);
     }
 
@@ -268,7 +269,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                 if (await BindAsync(session, known).ConfigureAwait(false)) return Begun(known);
             }
             if (_ended) return Word("folder");
-            if (await OpenAsync().ConfigureAwait(false) is not { } target) return Refused(session, "folder");
+            var (target, state) = await OpenAsync().ConfigureAwait(false);
+            if (target == null) return Refused(session, "folder", state);
             // One beginning at a time: the same one sent twice makes one upload, and nobody counts the same room twice.
             await _beginning.WaitAsync().ConfigureAwait(false);
             try
@@ -284,13 +286,13 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
 
     private static JsonObject Begun(Upload upload) => new() { ["upload"] = upload.Id, ["piece"] = RemoteUploadKey.PieceSize, ["next"] = upload.Next };
 
-    /// <summary>The folder for a new file; null when it takes none, also a moment later.</summary>
-    private async Task<RemoteFolderFacts?> OpenAsync()
+    /// <summary>The folder for a new file; null when it takes none, also a moment later, and why.</summary>
+    private async Task<(RemoteFolderFacts? Folder, RemoteFolderState State)> OpenAsync()
     {
         for (var waited = Stopwatch.StartNew(); ;)
         {
-            if (folder.Open(out var state) is { } target) return target;
-            if (state != RemoteFolderState.Unknown || _ended || waited.Elapsed >= BeginPatience || waited.Elapsed >= NamePatience) return null;
+            if (folder.Open(out var state) is { } target) return (target, state);
+            if (state != RemoteFolderState.Unknown || _ended || waited.Elapsed >= BeginPatience || waited.Elapsed >= NamePatience) return (null, state);
             await Task.Delay(50).ConfigureAwait(false);
         }
     }
@@ -368,6 +370,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     {
         if (Of(session, id) is not { } upload) return Word("unknown");
         string? word = null;
+        var state = RemoteFolderState.Fine;
         var fresh = false;
         await upload.Turn.WaitAsync().ConfigureAwait(false);
         try
@@ -381,14 +384,14 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                     // The caller looked before this waited for its turn.
                     if (!StillAllowed(upload.Device)) throw Gone(upload);
                     if (upload.Next < upload.Size) return new() { ["error"] = "incomplete", ["next"] = upload.Next };
-                    try { word = await FinishAsync(upload, sha256).ConfigureAwait(false); }
+                    try { (word, state) = await FinishAsync(upload, sha256).ConfigureAwait(false); }
                     catch (Exception ex) when (ex is not (OutOfMemoryException or RemoteRefused)) { Log.Warn(Area, ex); word = WordFor(ex); }
                     if (word != null) DropLocked(upload); else fresh = true;
                     break;
             }
         }
         finally { upload.Turn.Release(); }
-        if (word != null) { Tell(); return Refused(session, word); }
+        if (word != null) { Tell(); return Refused(session, word, state); }
         var name = upload.SavedAs!;
         if (fresh)
         {
@@ -414,13 +417,14 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         return RemoteRefused.NotGranted();
     }
 
-    /// <summary>The complete file gets its mark and its name; else the word why not (the caller drops it). Under the turn.
+    /// <summary>The complete file gets its mark and its name; else the word why not (the caller drops it), with what is wrong
+    /// with the folder if that is it. Under the turn.
     /// EmberDeck keeps the file open all the time (<see cref="RemoteUploadDisk.Create"/>), so what gets the name is what the
     /// checksum was made of. A scanner deep in Windows can still refuse for a moment, and so can the profile the folder rules
     /// come from. That is no reason to throw away what may be gigabytes, so this waits (<see cref="NamePatience"/>).</summary>
-    private async Task<string?> FinishAsync(Upload upload, string sha256)
+    private async Task<(string? Word, RemoteFolderState Folder)> FinishAsync(Upload upload, string sha256)
     {
-        if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return "sum";
+        if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return ("sum", RemoteFolderState.Fine);
         // On the drive before the device hears "done": people delete the photo from the phone then.
         Flush(upload.File!);
         var waited = Stopwatch.StartNew();
@@ -430,10 +434,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             // Each time: something may start from this folder since the file began, or since the last try.
             if (folder.Again(upload.Folder, out var state) != null)
             {
-                try { return Name(upload, sha256, patient); }
+                try { return (Name(upload, sha256, patient), RemoteFolderState.Fine); }
                 catch (Exception ex) when (patient && Held(ex)) { Log.Swallow(Area, ex); }
             }
-            else if (state != RemoteFolderState.Unknown || !patient) return "folder";
+            else if (state != RemoteFolderState.Unknown || !patient) return ("folder", state);
             await Task.Delay(pause).ConfigureAwait(false);
             // The device may be gone meanwhile, too.
             if (!StillAllowed(upload.Device)) throw Gone(upload);

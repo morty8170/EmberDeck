@@ -57,7 +57,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
             limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
-            limitsBlocked = _agentsOff ? "agentsOff" : AutomaticCopy ? "testCopy" : null,
+            limitsBlocked = _agentsOff ? "agentsOff" : AgentStart.DrivenCopy ? "testCopy" : null,
             limitsProbeEmpty = ProbeProblem() == "empty",
             limitsProbeError = ProbeProblem() is "timeout" or "failed" ? _probeProblem : null,
             sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(SnapshotSession).ToArray()
@@ -498,8 +498,6 @@ public sealed partial class ClaudeAdapter : IDisposable
         return limits?["primary"]?["usedPercent"] == null && limits?["secondary"]?["usedPercent"] == null ? _probeProblem : null;
     }
     internal bool ApplyRateLimits(JsonNode? info) { lock (_gate) return _telemetry.ApplyRateLimitEvent(info); }
-    /// <summary>A copy with its own data folder that a program drives (tests, pictures), not one a person tries things in.</summary>
-    private static bool AutomaticCopy => AppPaths.TestCopy && AgentStart.Inspected;
     internal static bool ProbeAllowed(bool automaticCopy, bool agentsOff, bool auto, bool force)
         => !automaticCopy && !agentsOff && (auto || force);
     private int _probing;
@@ -514,7 +512,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         // An automatic copy (tests, showcase) never spends the person's Claude usage on this request.
         // Automatic probes only with "Claude-Limits automatisch aktualisieren" (the host also asks only while a limits or
         // agent widget or the KI-Center is shown); "Aktualisieren" (force) always works.
-        if (!ProbeAllowed(AutomaticCopy, _agentsOff, AutoLimits, force)) return false;
+        if (!ProbeAllowed(AgentStart.DrivenCopy, _agentsOff, AutoLimits, force)) return false;
         if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(15)) return false;
         if (force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromSeconds(30)) return false;
         if (Interlocked.Exchange(ref _probing, 1) == 1) return false;
