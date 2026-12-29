@@ -16,7 +16,8 @@ export const enDeviceClips: Record<string, string> = {
   "Wähle bei „Letzte Sekunden bereithalten“: „Nur in Spielen“ oder „Immer“.": "Under “Keep the last seconds ready”, choose “Only in games” or “Always”.",
   "Oder lass den PC fragen: Dann steht die Frage dort auf dem Dashboard.": "Or let the PC ask: the question then appears there on the dashboard.",
   "Am PC fragen": "Ask on the PC", "Nochmal fragen": "Ask again",
-  "Am PC steht jetzt die Frage. Antworte dort.": "The question is on the PC now. Answer it there.",
+  "Antworte am PC. Ist dort noch etwas offen, kommt die Frage danach.": "Answer on the PC. If something is still open there, the question comes after it.",
+  "Der PC fragt schon. Antworte dort.": "The PC is already asking. Answer there.", "Am PC kam kein Ja. Frag in ein paar Minuten noch einmal.": "There was no yes on the PC. Ask again in a few minutes.",
   "EmberDeck ist am PC gerade nicht zu sehen. Öffne es dort, oder nimm den Weg oben.": "EmberDeck cannot be seen on the PC right now. Open it there, or use the way above.",
 };
 

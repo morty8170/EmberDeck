@@ -48,7 +48,8 @@ export function DeviceClips({ replay, seconds, args, onDone, onClose }: { replay
   const ask = async () => { setAsking(true); setAsked(await send("ask")); setAsking(false); onDone(); };
   return <WidgetSheet title={t("Clips einschalten")} icon={<History size={20} />} onClose={onClose}
     // What became of it stands beside the button: on a phone held sideways the text above scrolls.
-    foot={<div className="clips-foot"><p role="status">{!asked ? "" : asked.ok ? t("Am PC steht jetzt die Frage. Antworte dort.") : asked.error === "hidden" ? t("EmberDeck ist am PC gerade nicht zu sehen. Öffne es dort, oder nimm den Weg oben.") : refused(asked)}</p>
+    foot={<div className="clips-foot"><p role="status">{!asked ? "" : asked.ok ? t("Antworte am PC. Ist dort noch etwas offen, kommt die Frage danach.") : asked.error === "hidden" ? t("EmberDeck ist am PC gerade nicht zu sehen. Öffne es dort, oder nimm den Weg oben.")
+      : asked.error === "busy" ? t("Der PC fragt schon. Antworte dort.") : asked.error === "declined" ? t("Am PC kam kein Ja. Frag in ein paar Minuten noch einmal.") : refused(asked)}</p>
       <button type="button" className="primary-button" disabled={asking} onClick={() => void ask()}>{asked ? t("Nochmal fragen") : t("Am PC fragen")}</button></div>}>
     <div className="clips-how">
       <p>{replay.reason === "crashed" ? t("Beim letzten Einschalten ist EmberDeck abgestürzt. Deshalb schaltest du Clips am PC wieder ein.")

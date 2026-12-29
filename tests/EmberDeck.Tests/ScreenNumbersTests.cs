@@ -1,4 +1,5 @@
 using EmberDeck.Services;
+using EmberDeck.Services.Capture;
 
 namespace EmberDeck.Tests;
 
@@ -58,6 +59,38 @@ public sealed class ScreenNumbersTests
         Assert.Equal([1], Numbers(new Windows((End(0), End(10), @"\\.\DISPLAY3")) { Changing = 3 }, @"\\.\DISPLAY3")); // asked again while the screens change
         Assert.Equal([0], Numbers(new Windows(), "Testmonitor"));
         Assert.Equal((12, 0, 0), (ScreenNumbers.Of(@"\\.\DISPLAY12"), ScreenNumbers.Of(""), ScreenNumbers.Of(@"\\.\DISPLAY")));
+    }
+
+    /// <summary>Windows' list of screens has both, its paths only one for a look (a screen is dark after a switch of HDR, or just going off or on). With
+    /// the numbers of the device names "Monitor 1" was another screen for two seconds, and a tap would have switched that one.</summary>
+    [Fact]
+    public void While_a_path_is_missing_every_known_screen_keeps_its_number_and_its_place()
+    {
+        MonitorInfo big = Screen(@"\\.\DISPLAY1") with { Primary = true }, panel = Screen(@"\\.\DISPLAY2") with { X = 1920 };
+        MonitorInfo[] screens = [big, panel];
+        Dictionary<string, int> last = [];
+        string Look(IDisplayConfig windows, params MonitorInfo[] now) => string.Join(" ", CaptureScreens.Places(ScreenNumbers.With(now, windows, last)).Select(p => $"{p.Number}={(p.Monitor.Id == big.Id ? "big" : p.Monitor.Id == panel.Id ? "panel" : "new")}"));
+        Windows both = new((End(1), End(10), @"\\.\DISPLAY2"), (End(0), End(11), @"\\.\DISPLAY1")), one = new((End(1), End(10), @"\\.\DISPLAY2"));
+        // Nothing known yet: the numbers of the names, for all of them.
+        Assert.Equal("1=big 2=panel", Look(one, screens));
+        Assert.Equal("1=panel 2=big", Look(both, screens));
+        foreach (var bad in new[] { one, new Windows((End(0), End(11), @"\\.\DISPLAY1")), new Windows(), new Windows { Error = Win32Code.NotSupported } }) Assert.Equal("1=panel 2=big", Look(bad, screens));
+        // One that nobody has a number for yet takes none of theirs.
+        Assert.Equal("1=panel 2=big 3=new", Look(one, [.. screens, Screen(@"\\.\DISPLAY3")]));
+        // A whole answer counts at once: the big one is gone, and Windows counts anew.
+        Assert.Equal("1=panel", Look(one, panel));
+        Assert.Equal("1=big", Look(new Windows((End(0), End(11), @"\\.\DISPLAY1")), big));
+    }
+
+    /// <summary>The deck fills the main screen and two others are equally large: which one stands in for it does not change for a look either.</summary>
+    [Fact]
+    public void The_stand_in_for_the_main_screen_stays_the_same_as_well()
+    {
+        MonitorInfo[] screens = [Screen(@"\\.\DISPLAY3") with { Id = "deck", Primary = true }, Screen(@"\\.\DISPLAY1") with { Id = "one" }, Screen(@"\\.\DISPLAY2") with { Id = "two", X = 1920 }];
+        Dictionary<string, int> last = [];
+        string Main(params string[] devices) => CaptureScreens.MainScreen(ScreenNumbers.With(screens, new Windows([.. devices.Select((name, i) => (End((uint)i), End((uint)i + 10), name))]), last), "deck")!.Id;
+        Assert.Equal("two", Main(@"\\.\DISPLAY3", @"\\.\DISPLAY2", @"\\.\DISPLAY1"));
+        Assert.Equal("two", Main(@"\\.\DISPLAY3", @"\\.\DISPLAY2"));
     }
 
     /// <summary>Read only: every connected screen has a number of its own. (A build machine without a screen may have one without any.)</summary>

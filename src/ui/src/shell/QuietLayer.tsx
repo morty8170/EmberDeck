@@ -4,7 +4,7 @@
 // opens it. Opened with the keyboard its first button gets the focus, which goes back when it closes.
 //
 // A tap beside it closes it (not in the first moment, as in a dialog), Escape does too. One at a time: a new one closes the one
-// before. It belongs to the card that opened it, so another page, view or Standby takes it along. The PC's only
+// before (but for a `guest`). It belongs to the card that opened it, so another page, view or Standby takes it along. The PC's only
 // (bundleBudget.ts, notOnPhoneParts); it lies below every dialog and above the hint cards (--z-sheet).
 import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -16,8 +16,10 @@ import "./quietLayer.css";
 
 let closeOpenOne: (() => void) | null = null;
 
-export function QuietLayer({ title, onClose, actions, children, className = "", onKey }: {
+export function QuietLayer({ title, onClose, actions, children, className = "", onKey, guest }: {
   title: string; onClose: () => void;
+  /** It came by itself: it closes no layer the person has open and is closed by none. Who shows it takes it away as long as another one is there. */
+  guest?: boolean;
   /** The buttons at the lower end, all equally wide; they stay whole when the window is low. */
   actions?: ReactNode;
   /** The part that gives way and scrolls. */
@@ -30,8 +32,10 @@ export function QuietLayer({ title, onClose, actions, children, className = "", 
   useEffect(() => {
     opened.current = performance.now();
     const mine = () => close();
-    closeOpenOne?.();
-    closeOpenOne = mine;
+    if (!guest) {
+      closeOpenOne?.();
+      closeOpenOne = mine;
+    }
     const press = (event: KeyboardEvent) => {
       // A window above it (an approval) has the keys; a text field keeps its own.
       if (topOverlay() || (event.target as Element | null)?.closest?.("input, textarea, select")) return;
@@ -49,7 +53,7 @@ export function QuietLayer({ title, onClose, actions, children, className = "", 
       if (closeOpenOne === mine) closeOpenOne = null;
       if (from?.isConnected) from.focus();
     };
-  }, []);
+  }, [guest]);
   return createPortal(<>
     <div className="quiet-backdrop" aria-hidden="true" onClick={() => { if (performance.now() - opened.current >= confirmArmMs) onClose(); }} />
     <div ref={root} className={`quiet-layer ${className}`} role="region" aria-labelledby={titleId}>

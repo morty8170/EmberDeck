@@ -17,6 +17,7 @@ public partial class MainWindow
     private CapturePace _capturePace = null!;
     private StartMarker _captureStart = null!;
     private CaptureCommands _captureCommands = null!;
+    private readonly ClipQuestion _clipQuestion = new(TimeProvider.System);
 
     /// <summary>Wires captures (constructor, after InitRemote).</summary>
     private void InitCapture()
@@ -78,13 +79,15 @@ public partial class MainWindow
     private void TellClipsOff() => Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
 
     /// <summary>A phone or tablet switches the last seconds, or asks for the first yes ("ask"): that brings up the question of the card on the
-    /// dashboard, which only somebody at the PC can answer. "hidden": nobody would see it there; the deck never comes to the front for it.</summary>
-    private Task<JsonObject> ClipsForDeviceAsync(string mode, string device) => mode != "ask"
+    /// dashboard, which only somebody at the PC can answer. "hidden": nobody would see it there; the deck never comes to the front for it. "busy"
+    /// and "declined": <see cref="ClipQuestion"/>.</summary>
+    private Task<JsonObject> ClipsForDeviceAsync(string mode, Services.Remote.RemoteDevice device) => mode != "ask"
         ? Task.Run(() => CaptureForDevices.Switch(_capture, mode == "last", TellClipsOff))
         : Dispatcher.InvokeAsync(() =>
         {
             if (_closed || DeckHidden) return CaptureForDevices.No("hidden");
-            Emit("capture.ask", new { device });
+            if (_clipQuestion.Ask(device.Id) is { } no) return no == ClipQuestion.Asked ? CaptureForDevices.Yes() : CaptureForDevices.No(no);
+            Emit("capture.ask", new { device = device.Name, seconds = (int)ClipQuestion.Stands.TotalSeconds });
             return CaptureForDevices.Yes();
         }).Task;
 

@@ -21,6 +21,8 @@
       & > small {font-size:max(12px,.82em);font-weight:480}
       &.main {background:var(--accent);color:var(--accent-ink)}
       &:disabled {opacity:.55}
+      /* A question that came by itself takes no yes in its first moment (armed.ts). */
+      &[data-armed=false] {opacity:.5;cursor:default}
       &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:2px}
     }
   }
