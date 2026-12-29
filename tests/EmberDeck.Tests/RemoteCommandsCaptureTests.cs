@@ -322,6 +322,19 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         Assert.Equal((CaptureMode.Off, true), (_config.Current.Mode, _config.Current.Crashed));
     }
 
+    /// <summary>Allowed once and switched off again; then a file brings a card with a clip key while nothing of the person's own uses clips. That old
+    /// yes was not meant for it: neither a device nor a tap at the PC revives it without the question.</summary>
+    [Theory] [InlineData(true, false)] [InlineData(false, true)]
+    public void A_yes_from_before_ends_when_a_file_brings_clips_also_while_they_are_off(bool fromFile, bool still)
+    {
+        _service.SetMode(CaptureMode.Always);
+        CaptureForDevices.Switch(_service, false);
+        _service.ProfileChanged(JsonNode.Parse("""{ "layouts": { "a": [ { "widgets": [ { "kind": "capture", "config": { "captureKeys": ["clip:30"] } } ] } ] } }"""), fromFile);
+        Assert.Equal(still, _config.Current.Asked);
+        Assert.Equal(still, (bool)CaptureForDevices.Switch(_service, true)["ok"]!);
+        Assert.Equal(still ? CaptureMode.Always : CaptureMode.Off, _config.Current.Mode);
+    }
+
     [Fact]
     public async Task A_device_leaves_more_room_on_the_drive_than_the_person_has_to()
     {

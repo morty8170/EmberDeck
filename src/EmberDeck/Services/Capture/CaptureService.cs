@@ -606,7 +606,7 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.
     /// <para>A yes belongs to what the person had then. Left on with nothing of theirs that saves clips, it would begin to record with
     /// the first card or button out of somebody else's file; so that yes ends here, before anything starts, and the next key asks
-    /// again. Clips in use stay on.</para></summary>
+    /// again. The same while they are off: a device, or one tap here, would switch them on by that yes. Clips in use stay on.</para></summary>
     /// <param name="fromFile">The profile may hold something out of a file that saves clips (<see cref="Steps.ForeignSteps.BringsClips"/>).</param>
     /// <returns>False: that end counts until EmberDeck ends, but could not be written.</returns>
     public bool ProfileChanged(JsonNode? profile, bool fromFile = false)
@@ -619,7 +619,7 @@ internal sealed class CaptureService : IAsyncDisposable
             seconds = CaptureNeeds.Seconds(profile, choices.Hotkeys.Clip, choices.ClipLength);
             int before; lock (_gate) before = _holds;
             // Also what is not in use yet, a template or a hidden page: it can be tomorrow, when the file is long forgotten.
-            if (fromFile && before == 0 && _config.Current.Mode != CaptureMode.Off && CaptureNeeds.Anywhere(profile))
+            if (fromFile && before == 0 && _config.Current.Asked && CaptureNeeds.Anywhere(profile))
                 written = _config.Update(c => c with { Mode = CaptureMode.Off, Asked = false });
         }
         // The same field twice in a file somebody edited: what counted before still counts, and EmberDeck starts.
