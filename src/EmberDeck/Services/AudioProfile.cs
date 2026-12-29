@@ -70,7 +70,9 @@ internal static class AudioProfile
         foreach (var wanted in profile["apps"]?.AsArray() ?? [])
         {
             var name = Str(wanted!["name"])!;
-            var sessions = (state["sessions"]?.AsArray() ?? []).Where(s => string.Equals(Str(s?["name"])?.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            // Not EmberDeck's own sounds: they play in a web view like those of other programs, and that name may be saved.
+            var sessions = (state["sessions"]?.AsArray() ?? []).Where(s => string.Equals(Str(s?["name"])?.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Str(s?["owner"]), DeckScope.ProcessName, StringComparison.OrdinalIgnoreCase)).ToList();
             if (sessions.Count == 0) { idle.Add(name); continue; }
             var change = Change(wanted);
             if (change.Count == 0) continue;

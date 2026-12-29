@@ -644,7 +644,7 @@ export interface AudioSession {
   icon?: string;
   /** Process name of the program this one is a part of (a web view, a helper process). */
   owner?: string;
-  /** Windows' system sounds / a program of Windows itself. */
+  /** Windows' system sounds / a program of Windows itself or EmberDeck's own sounds. */
   system?: boolean;
   helper?: boolean;
   /** Belongs to the running game; on a device only with the data area "Spiele". */

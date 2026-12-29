@@ -447,7 +447,8 @@ public sealed class ReplayAudioTests(Xunit.Abstractions.ITestOutputHelper output
         // sleep timer (it takes ours for no music) really ask is checked here, whichever way the file reads its sessions.
         var code = CatchScanner.Mask(Repository.Read("src/EmberDeck/Services/AudioService.cs"));
         Assert.Matches(@"\bif \(Own\(", code);
-        Assert.Matches(@"(\|\| |&& !)Own\(", code);
+        Assert.Matches("&& !OfDeck\\(", code);
+        Assert.Matches(@"bool OfDeck\(int pid\) => Own\(", code);
     }
 
     /// <summary>Windows' AAC decoder.</summary>

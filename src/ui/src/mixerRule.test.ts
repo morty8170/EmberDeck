@@ -53,6 +53,13 @@ describe("which programs a mixer shows", () => {
     expect(names(mixer(sessions, { pinned: ["explorer"] }))).toEqual(["explorer"]);
   });
 
+  it("never takes EmberDeck by itself, also where the host cannot read levels; its alarm's volume is there with all apps or when pinned", () => {
+    const alarm = session("msedgewebview2", "out", { ...now, owner: "EmberDeck", title: "EmberDeck", helper: true });
+    for (const levels of [true, false]) expect(names(mixer([alarm, session("Spotify", "out", now)], {}, levels))).toEqual(["Spotify"]);
+    expect(names(mixer([alarm], { mode: "all" }))).toEqual(["EmberDeck"]);
+    expect(names(mixer([alarm], { pinned: ["EmberDeck"] }))).toEqual(["EmberDeck"]);
+  });
+
   it("shows the system sounds once, and only with all apps or when pinned", () => {
     const sessions = [{ ...systemSounds(), heard: "now" as const }, systemSounds("o2")];
     expect(mixer(sessions, {})).toEqual([]);

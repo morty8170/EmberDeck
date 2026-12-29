@@ -132,7 +132,7 @@ public sealed class AudioService : IDisposable
     }
     private Entry? EntryOf(int pid)
     {
-        if (Own((uint)pid) || _programs.Of(pid) is not { } program || program.Name.Equals(AudioEngine, StringComparison.OrdinalIgnoreCase)) return null;
+        if (Own((uint)pid) || _programs.Of(pid) is not { } program || Deck(program) || program.Name.Equals(AudioEngine, StringComparison.OrdinalIgnoreCase)) return null;
         var game = _game.Pids;
         var ownerPlays = program.Owner is { } owner && game.Contains(owner.Pid);
         // The game is no part of the program that started it, whatever their names say.
@@ -142,8 +142,12 @@ public sealed class AudioService : IDisposable
     /// <summary>EmberDeck's own session. While the visualizer runs it listens to the output, and Windows counts that as a
     /// program that plays: it must neither stand in the mixer nor look like music to the sleep timer.</summary>
     internal static bool Own(uint processId) => processId == (uint)Environment.ProcessId;
+    /// <summary>An EmberDeck, this one or another copy (the installed one beside a test version): it plays nothing itself, it
+    /// only listens. What it does play, the alarm of a timer, comes from its embedded browser: that is only marked, so its
+    /// volume stays within reach, but nothing takes it by itself.</summary>
+    private static bool Deck(AudioProgram program) => Own((uint)program.Pid) || program.Name.Equals(DeckScope.ProcessName, StringComparison.OrdinalIgnoreCase);
     /// <summary>What belongs together: the program's process name in lower case, one key for all system sounds; null (nobody
-    /// listens) for a process that has ended, for Windows' audio engine and for EmberDeck's own process.</summary>
+    /// listens) for a process that has ended, for Windows' audio engine and for every EmberDeck's process.</summary>
     internal string? KeyOf(int pid, bool system) => system ? SystemKey : EntryOf(pid)?.Key;
 
     /// <summary>Devices of both directions and the app sessions of every active output. The device of the communications
@@ -182,7 +186,7 @@ public sealed class AudioService : IDisposable
                 node["title"] = entry.Game && _game.Title is { Length: > 0 } title ? title : entry.Whole.Title;
                 if (entry.Whole.Path is { } path && Icon?.Invoke(path) is { } icon) node["icon"] = icon;
                 if (entry.Program.Owner is { } owner) node["owner"] = owner.Name;
-                if (entry.Whole.Windows) node["helper"] = true;
+                if (entry.Whole.Windows || Deck(entry.Whole)) node["helper"] = true;
                 if (entry.Game) node["game"] = true;
             }
             sessions.Add((JsonNode)node);
@@ -264,18 +268,20 @@ public sealed class AudioService : IDisposable
         catch (AggregateException ex) { Log.Error("audio-watch", ex); }
     }
 
-    /// <summary>The app sessions the sleep timer fades out: what plays on the default output (no system sounds), and on
-    /// other outputs only what a person hears, so music there fades too, but no call and none of the tools that pass
+    /// <summary>The app sessions the sleep timer fades out: what plays on the default output (no system sounds, no EmberDeck: an
+    /// alarm has to be heard while the music gets quieter), and on other outputs only what a person hears, so music there fades too, but no call and none of the tools that pass
     /// everything on to the real headset (its sound would be lowered twice).</summary>
     internal IReadOnlyList<SleepVolume> PlayingSessions()
     {
         try
         {
             var picture = _windows.Read();
-            return [.. picture.Sessions.Where(s => s.Running && !s.System && !Own((uint)s.Pid) && (s.Output == picture.Usual[DataFlow.Render] || Fades(s))).Select(s => new SleepVolume(s.Output, s.Id, s.Volume))];
+            return [.. picture.Sessions.Where(s => s.Running && !s.System && !OfDeck(s.Pid) && (s.Output == picture.Usual[DataFlow.Render] || Fades(s))).Select(s => new SleepVolume(s.Output, s.Id, s.Volume))];
         }
         catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); return []; }
     }
+    /// <summary>An EmberDeck or its embedded browser.</summary>
+    private bool OfDeck(int pid) => Own((uint)pid) || (_programs.Of(pid) is { } program && Deck(program.Owner ?? program));
     private bool Fades(AudioSessionView session) =>
         EntryOf(session.Pid) is { } entry && !entry.Whole.Windows && !AudioPrograms.BackgroundTool(entry.Whole.Name) && _heard.State(entry.Key) is { Heard: not null, Mic: false };
 
