@@ -18,7 +18,8 @@ public sealed class LauncherStartTests
     /// <summary>The text the interface shows for a start on the PC whose question is answered with <paramref name="answer"/>.</summary>
     private static async Task<string> Shown(JsonObject action, bool answer = true) =>
         CommandErrors.Describe((await Record.ExceptionAsync(() => TestSteps.RunAsync(action, (_, _) => answer)))!, "shortcut.run");
-    private static int LogLines() => File.Exists(AppPaths.FilePath("emberdeck.log")) ? File.ReadAllLines(AppPaths.FilePath("emberdeck.log")).Length : 0;
+    /// <summary>Failed commands in the log (only those: something still running from an earlier test may write as well).</summary>
+    private static int LogLines() => TestDataFolder.LogLines().Count(line => line.Contains("\"area\":\"command\"", StringComparison.Ordinal));
 
     [Fact]
     public async Task Saying_no_to_the_question_is_said_plainly()

@@ -9,9 +9,8 @@ namespace EmberDeck.Tests;
 [Collection("AppPaths")]
 public sealed class LogLevelTests
 {
-    private static JsonObject[] Lines(string area) => File.Exists(Path.Combine(AppPaths.Root, "emberdeck.log"))
-        ? File.ReadAllLines(Path.Combine(AppPaths.Root, "emberdeck.log")).Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray()
-        : [];
+    private static JsonObject[] Lines(string area) => TestDataFolder.LogLines()
+        .Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray();
 
     [Fact]
     public void Repeats_are_counted_and_written_once_after_ten_minutes()

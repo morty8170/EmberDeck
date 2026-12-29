@@ -425,19 +425,27 @@ public sealed class BatteryTests
     [Fact]
     public async Task AHangingBatteryProviderDoesNotHoldTheRead()
     {
+        // It hangs until the test lets it go, so a read that waited for it would never come back.
         using var release = new ManualResetEventSlim();
-        var hanging = new FakeProvider("hanging", () => { release.Wait(TimeSpan.FromSeconds(20)); return []; }); // blocks synchronously, like a driver call
+        var hanging = new FakeProvider("hanging", () => { release.Wait(); return []; }); // blocks synchronously, like a driver call
         var good = new FakeProvider("good", () => [new BatteryDevice("bt:x", "Headset", "headset", "bluetooth", 40, null, true, "Bluetooth")]);
-        using var service = new PeripheralBatteryService([hanging, good], TimeSpan.FromMilliseconds(300));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        await service.RefreshAsync();
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
-        Assert.Equal("bt:x", Assert.Single(service.Devices).Id);
-        // A second read does not start the still hanging provider again and is not blocked either.
-        watch.Restart();
-        await service.RefreshAsync();
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
-        release.Set();
+        var time = new SteppedTime();
+        using var service = new PeripheralBatteryService([hanging, good], time: time);
+        // Once the good one has answered, the time runs out for the other: with a short real limit a busy PC cut off both.
+        var running = (System.Collections.IDictionary)typeof(PeripheralBatteryService).GetField("_running", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(service)!;
+        try
+        {
+            var read = Task.Run(() => service.RefreshAsync());
+            await Hang.Until(() => time.Running == 2 && running.Count == 2 && ((Task)running[good]!).IsCompleted, "the good one's answer");
+            Assert.False(read.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(12));
+            await read.WaitAsync(Hang.Limit);
+            Assert.Equal("bt:x", Assert.Single(service.Devices).Id);
+            // A second read does not start the still hanging provider again and is not blocked either.
+            await Task.Run(() => service.RefreshAsync()).WaitAsync(Hang.Limit);
+            Assert.Equal("bt:x", Assert.Single(service.Devices).Id);
+        }
+        finally { release.Set(); }
     }
 
     [Theory]

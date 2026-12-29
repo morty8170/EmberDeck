@@ -16,7 +16,8 @@ public sealed class RobustnessTests
         var hostile = string.Concat(Enumerable.Repeat("<script>", 40_000));
         var watch = Stopwatch.StartNew();
         FeedService.Plain(hostile);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"took {watch.Elapsed}");
+        // Real time is the subject: a fraction of a second against about a minute, so 15 seconds tell them apart on a busy PC too.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
         // A whole feed of such entries still parses (entries without summary instead of failing).
         var xml = "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>T</title>"
             + string.Concat(Enumerable.Range(0, 3).Select(i => $"<item><title>Eintrag {i}</title><description>{System.Net.WebUtility.HtmlEncode(hostile)}</description></item>"))
@@ -24,7 +25,7 @@ public sealed class RobustnessTests
         watch.Restart();
         var feed = FeedService.Parse(Encoding.UTF8.GetBytes(xml), new Uri("https://example.com/feed"));
         Assert.Equal(3, feed.Items.Count);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(45), $"took {watch.Elapsed}"); // three of them: about three minutes before
         // Normal text is cleaned as before.
         Assert.Equal("Hallo Welt", FeedService.Plain("<p>Hallo <script>x()</script><b>Welt</b></p>"));
     }

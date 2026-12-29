@@ -195,9 +195,12 @@ public sealed class CategoryChecksTests
     public async Task ChecksStayWithinTheirTimeAndGiveFixedFieldsOnly(string? category)
     {
         CredentialStore.TestStore.Value = new();
+        Assert.Equal((1500, 2500), (CategoryChecks.CheckLimit.TotalMilliseconds, CategoryChecks.TotalLimit.TotalMilliseconds));
         var watch = Stopwatch.StartNew();
         var checks = await CategoryChecks.RunAsync(category, ProblemRulesTests.Facts(), CancellationToken.None);
-        Assert.True(watch.Elapsed < CategoryChecks.TotalLimit + TimeSpan.FromSeconds(1), $"{watch.Elapsed}");
+        // Real time is the subject here (the real checks of this PC under the real limit): the ten seconds beside it are for
+        // a busy PC to get its turn. What the limits do to the millisecond says AHangingOrFailingCheckGivesUnknown.
+        Assert.True(watch.Elapsed < CategoryChecks.TotalLimit + TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
         AssertFixedFields(checks);
         Assert.Equal(category ?? "none", ReportFacts.Str(checks, "category"));
         Assert.True(checks.ContainsKey("system") && checks.ContainsKey("webview") && checks.ContainsKey("ms"));
@@ -227,7 +230,7 @@ public sealed class CategoryChecksTests
             Profile: JsonNode.Parse("""{"settings":{"displayId":"\\\\?\\DISPLAY#ZZZ9999#9&9z&0&UID9#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}","weather":{"latitude":1.5}}}"""),
             GitHubRate: JsonNode.Parse("""{"authenticated":false,"login":"someone","limit":60,"remaining":0,"reset":1765000000}"""));
         var facts = ProblemRulesTests.Facts();
-        var checks = await CategoryChecks.RunAsync(null, facts, CancellationToken.None, sources);
+        var checks = await CategoryChecks.RunAsync(null, facts, CancellationToken.None, sources, new SteppedTime()); // no check runs out of time on a busy PC
         AssertFixedFields(checks);
         Assert.Equal("error", ReportFacts.Str(checks, "update.status"));
         Assert.Equal("checkFailed", ReportFacts.Str(checks, "update.error"));
@@ -272,9 +275,8 @@ public sealed class CategoryChecksTests
     {
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
-        var watch = Stopwatch.StartNew();
-        var checks = await CategoryChecks.RunAsync(null, ProblemRulesTests.Facts(), cancel.Token);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"{watch.Elapsed}");
+        // The time stands still, so no limit can end anything: the answer is there without waiting for one.
+        var checks = await CategoryChecks.RunAsync(null, ProblemRulesTests.Facts(), cancel.Token, null, new SteppedTime()).WaitAsync(Hang.Limit);
         Assert.All(new[] { "system", "webview", "display", "sensors", "integrations", "update" }, name => Assert.Equal("unknown", ReportFacts.Str(checks, name)));
         Assert.NotNull(ReportFacts.Num(checks, "ms"));
         // Odd facts do not stop the checks either.
@@ -287,10 +289,12 @@ public sealed class CategoryChecksTests
         using var gate = new ManualResetEventSlim();
         try
         {
-            var watch = Stopwatch.StartNew();
-            var hanging = await CategoryChecks.Bounded(() => { gate.Wait(TimeSpan.FromSeconds(20)); return new JsonObject(); }, CancellationToken.None);
-            Assert.Equal("unknown", ReportFacts.Text(hanging));
-            Assert.InRange(watch.Elapsed, CategoryChecks.CheckLimit - TimeSpan.FromMilliseconds(100), CategoryChecks.CheckLimit + TimeSpan.FromSeconds(1));
+            var time = new SteppedTime();
+            var hanging = CategoryChecks.Bounded(() => { gate.Wait(); return new JsonObject(); }, CancellationToken.None, time);
+            time.Advance(CategoryChecks.CheckLimit - TimeSpan.FromMilliseconds(1));
+            Assert.False(hanging.IsCompleted);
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.Equal("unknown", ReportFacts.Text(await hanging.WaitAsync(Hang.Limit)));
         }
         finally { gate.Set(); }
         Assert.Equal("unknown", ReportFacts.Text(await CategoryChecks.Bounded(() => throw new UnauthorizedAccessException("C:\\Users\\<user>\\data"), CancellationToken.None)));

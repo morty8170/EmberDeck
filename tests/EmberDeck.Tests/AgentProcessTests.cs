@@ -5,6 +5,29 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+/// <summary>The search for an agent's CLI. It moves the current folder, which belongs to the whole process: alone, so no program
+/// another test starts meanwhile begins in (and holds) this test's folder.</summary>
+[Collection("AppPaths")]
+public sealed class AgentSearchTests
+{
+    [Fact]
+    public void CliSearchSkipsRelativePathEntries()
+    {
+        var folder = Path.Combine(TestDataFolder.Root, "agent-search-" + Guid.NewGuid().ToString("N"));
+        var bin = Directory.CreateDirectory(Path.Combine(folder, "bin")).FullName;
+        File.WriteAllText(Path.Combine(bin, "tool.exe"), "");
+        var previous = Environment.CurrentDirectory;
+        try
+        {
+            // A relative entry would resolve against the current folder, which here holds a matching file.
+            Environment.CurrentDirectory = bin;
+            Assert.Null(AgentProcesses.Find([], "." + Path.PathSeparator + "bin" + Path.PathSeparator, "tool.exe"));
+            Assert.Equal(Path.Combine(bin, "tool.exe"), AgentProcesses.Find([], " " + Path.PathSeparator + bin, "tool.exe"));
+        }
+        finally { Environment.CurrentDirectory = previous; }
+    }
+}
+
 /// <summary>Agent checks only on demand, cached CLI search, time limits that end hanging processes, and the job object
 /// that ends EmberDeck's own helper processes with EmberDeck.</summary>
 public sealed class AgentProcessTests : IDisposable
@@ -37,19 +60,8 @@ public sealed class AgentProcessTests : IDisposable
     }
 
     [Fact]
-    public void CliSearchSkipsRelativePathEntriesAndIsCached()
+    public void TheCliSearchIsCached()
     {
-        var bin = Directory.CreateDirectory(Path.Combine(_directory, "bin")).FullName;
-        File.WriteAllText(Path.Combine(bin, "tool.exe"), "");
-        var previous = Environment.CurrentDirectory;
-        try
-        {
-            // A relative entry would resolve against the current folder, which here holds a matching file.
-            Environment.CurrentDirectory = bin;
-            Assert.Null(AgentProcesses.Find([], "." + Path.PathSeparator + "bin" + Path.PathSeparator, "tool.exe"));
-            Assert.Equal(Path.Combine(bin, "tool.exe"), AgentProcesses.Find([], " " + Path.PathSeparator + bin, "tool.exe"));
-        }
-        finally { Environment.CurrentDirectory = previous; }
         var searches = 0;
         var cache = new ExecutableCache(() => { searches++; return "found"; }, TimeSpan.FromMinutes(5));
         Assert.Equal("found", cache.Get()); cache.Get(); cache.Get();
@@ -76,22 +88,22 @@ public sealed class AgentProcessTests : IDisposable
     {
         var pidFile = Path.Combine(_directory, "pid.txt");
         var start = new ProcessStartInfo(AppPaths.PowerShell) { CreateNoWindow = true };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", $"Set-Content -LiteralPath '{pidFile}' -Value $PID; Start-Sleep -Seconds 60" }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", $"Set-Content -LiteralPath '{pidFile}' -Value $PID; Start-Sleep -Seconds 600" }) start.ArgumentList.Add(arg);
         // On a very busy PC PowerShell is stopped before it has written its number: then once more with a longer limit.
         foreach (var limit in new[] { 4, 30 })
         {
             var watch = Stopwatch.StartNew();
             await Assert.ThrowsAsync<TimeoutException>(() => AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(limit)));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(limit + 16));
+            // Real time is the subject (the process would sleep for ten minutes); the minute beside the limit is for a busy PC.
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(limit) + Hang.Limit);
             if (File.Exists(pidFile)) break;
         }
         // The hanging process is gone: until now the 15-s limit only stopped waiting and left it running.
         var pid = int.Parse(File.ReadAllText(pidFile).Trim());
-        await Task.Delay(500);
-        Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid));
+        await Hang.Until(() => { try { using var left = Process.GetProcessById(pid); return left.HasExited; } catch (ArgumentException) { return true; } }, "the hanging process ends");
         var quick = new ProcessStartInfo(AppPaths.PowerShell) { CreateNoWindow = true };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "'done'" }) quick.ArgumentList.Add(arg);
-        var result = await AgentProcesses.RunAsync(quick, TimeSpan.FromSeconds(20));
+        var result = await AgentProcesses.RunAsync(quick, Hang.Limit);
         Assert.Equal(0, result.ExitCode); Assert.Equal("done", result.Output.Trim());
     }
 
@@ -100,7 +112,7 @@ public sealed class AgentProcessTests : IDisposable
     {
         using var job = new ChildProcessJob();
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 60" }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 600" }) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;
         try
         {
@@ -108,7 +120,7 @@ public sealed class AgentProcessTests : IDisposable
             Assert.False(process.HasExited);
             // Closing the last handle is what Windows does when EmberDeck exits, also after a crash.
             job.Dispose();
-            Assert.True(await Task.Run(() => process.WaitForExit(10_000)));
+            Assert.True(await Task.Run(() => process.WaitForExit(Hang.Limit)));
         }
         finally { AgentProcesses.Kill(process); }
     }

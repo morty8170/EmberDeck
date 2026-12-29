@@ -170,19 +170,11 @@ public sealed class ClaudeQuestionTests : IDisposable
         async Task<string> Exchange(string input, string answer)
         {
             var name = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-            var server = Task.Run(async () =>
-            {
-                await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync();
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
-                await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
-                await reader.ReadLineAsync();
-                await writer.WriteLineAsync(ClaudeAdapter.ExternalAccepted);
-                await writer.WriteLineAsync(answer);
-                await Task.Delay(500);
-            });
-            var output = await RunScript("Claude-Approve.ps1", ["-PipeName", name], input);
-            await server;
+            // The pipe is there before the script starts.
+            await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            var server = Task.Run(() => HookScripts.ServeAsync(pipe, ClaudeAdapter.ExternalAccepted, answer));
+            var output = await RunScript("Claude-Approve.ps1", ["-PipeName", name], input, patient: true);
+            await server.WaitAsync(Hang.Limit);
             return output.Trim();
         }
         var bash = JsonOptions.Node(new { session_id = "s", cwd = _directory, hook_event_name = "PermissionRequest", tool_name = "Bash", tool_input = new { command = "git status" } }).ToJsonString();
@@ -194,30 +186,31 @@ public sealed class ClaudeQuestionTests : IDisposable
 
     private static async Task<PendingRequest> WaitForRequest(RequestBroker broker)
     {
-        for (var i = 0; i < 300; i++) { if (broker.Read().FirstOrDefault(r => !r.Stale) is { } open) return open; await Task.Delay(50); }
-        throw new TimeoutException("No request arrived.");
+        PendingRequest? open = null;
+        await Hang.Until(() => (open = broker.Read().FirstOrDefault(r => !r.Stale)) != null, "a request");
+        return open!;
     }
-    private static Process StartScript(string name, string[] args, string input)
+    private static Process StartScript(string name, string[] args, string input, bool patient = true)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Script(name) }.Concat(args)) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", patient && name == "Claude-Approve.ps1" ? HookScripts.PatientApproval : Script(name) }.Concat(args)) start.ArgumentList.Add(arg);
         var process = Process.Start(start)!;
         process.StandardInput.Write(input); process.StandardInput.Close();
         return process;
     }
     private static async Task<string> Finish(Process process)
     {
-        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(Hang.Limit);
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
         process.Dispose();
         return output;
     }
-    private static async Task<string> RunScript(string name, string[] args, string input)
+    private static async Task<string> RunScript(string name, string[] args, string input, bool patient = false)
     {
-        using var process = StartScript(name, args, input);
+        using var process = StartScript(name, args, input, patient);
         var errors = process.StandardError.ReadToEndAsync();
-        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(Hang.Limit);
         await process.WaitForExitAsync();
         Assert.True(process.ExitCode == 0, await errors);
         return output;

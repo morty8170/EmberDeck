@@ -29,7 +29,7 @@ public sealed class CodexProtocolTests : IDisposable
             _server = new StreamWriter(_toAdapter) { AutoFlush = true }; _sent = new StreamReader(_fromAdapter);
         }
         public Task Send(string json) => _server.WriteLineAsync(json);
-        public async Task<JsonNode> Next() => JsonNode.Parse((await Task.Run(() => _sent.ReadLine()).WaitAsync(TimeSpan.FromSeconds(5)))!)!;
+        public async Task<JsonNode> Next() => JsonNode.Parse((await Task.Run(() => _sent.ReadLine()).WaitAsync(Hang.Limit))!)!;
         public void Close() => _server.Dispose();
     }
 
@@ -45,8 +45,9 @@ public sealed class CodexProtocolTests : IDisposable
     }
     private static async Task<T> Until<T>(Func<T?> read) where T : class
     {
-        for (var i = 0; i < 100; i++) { if (read() is { } value) return value; await Task.Delay(30); }
-        throw new TimeoutException();
+        T? value = null;
+        await Hang.Until(() => (value = read()) != null);
+        return value!;
     }
 
     [Fact]
@@ -219,13 +220,41 @@ public sealed class CodexProtocolTests : IDisposable
     }
 
     [Fact]
-    public async Task AgentUpdatesAreCoalesced()
+    public void AgentUpdatesAreCoalesced()
     {
+        var interval = TimeSpan.FromMilliseconds(300);
+        var time = new SteppedTime();
         var runs = 0;
-        var coalescer = new Coalescer(TimeSpan.FromMilliseconds(300), () => Interlocked.Increment(ref runs));
+        var coalescer = new Coalescer(interval, () => Interlocked.Increment(ref runs), time);
         for (var i = 0; i < 50; i++) coalescer.Signal();
-        await Task.Delay(700);
-        Assert.InRange(runs, 1, 2);
+        Assert.Equal(1, runs); // the first at once
+        time.Advance(interval - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, runs);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(2, runs); // the other 49 together
+        time.Advance(interval * 10);
+        Assert.Equal(2, runs);
+        coalescer.Signal();
+        Assert.Equal(3, runs);
+    }
+
+    /// <summary>The interval counts the time that really passes: with the PC's clock set back an hour, the panel showed the
+    /// agents (and the Home Assistant switches) as they were for that hour.</summary>
+    [Theory]
+    [InlineData(-3600)]
+    [InlineData(3600)]
+    public void AClockThatIsSetNeitherDelaysNorHurriesAnUpdate(int seconds)
+    {
+        var interval = TimeSpan.FromMilliseconds(300);
+        var time = new SteppedTime();
+        var runs = 0;
+        var coalescer = new Coalescer(interval, () => Interlocked.Increment(ref runs), time);
+        coalescer.Signal();
+        time.SetClock(TimeSpan.FromSeconds(seconds));
+        coalescer.Signal();
+        Assert.Equal(1, runs);
+        time.Advance(interval);
+        Assert.Equal(2, runs);
     }
 
     [Fact]

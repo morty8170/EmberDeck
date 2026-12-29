@@ -280,10 +280,14 @@ internal sealed class OledSession : IOledSession
 
     /// <summary>Like <see cref="Open"/>, but the caller's thread stays free while the black window starts (up to 5 s
     /// when something goes wrong): the dashboard keeps answering during that time.</summary>
-    public static async Task<OledSession> OpenAsync(string monitorId, uint key, bool exitOnInput)
+    public static Task<OledSession> OpenAsync(string monitorId, uint key, bool exitOnInput) => StartAsync(session => session.Run(monitorId, key, exitOnInput));
+
+    /// <summary>Runs the black-out on its own thread and waits, without holding the caller's, until it has started
+    /// (<paramref name="run"/> says so or ends).</summary>
+    internal static async Task<OledSession> StartAsync(Action<OledSession> run)
     {
         var session = new OledSession();
-        var thread = new Thread(() => session.Run(monitorId, key, exitOnInput)) { IsBackground = true, Name = "EmberDeck OLED overlay" };
+        var thread = new Thread(() => { try { run(session); } finally { session._started.TrySetResult(); } }) { IsBackground = true, Name = "EmberDeck OLED overlay" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         try { await session._started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }

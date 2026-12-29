@@ -32,6 +32,7 @@ import { rate } from "./SystemWidgets";
 import { Stepper } from "./dialogs";
 import { defaultProfile, newWidget } from "./profile";
 import { DiscordWidget, WidgetContent } from "./widgets";
+import { soon } from "./test/soon";
 
 const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -135,7 +136,7 @@ describe("Discord deafen button", () => {
   const discord = (deaf: boolean) => snapshot({ discord: { ready: true, user: { id: "1", username: "demo" }, audio: { mute: false, deaf } } } as Partial<Snapshot>);
   const button = () => [...container.querySelectorAll(".discord-switches button")].find((b) => b.textContent?.includes("Deafen")) as HTMLButtonElement | undefined;
   /** The card's part for the PC loads on its own (DiscordPanel.tsx). */
-  const shown = () => vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(button()).toBeTruthy(); }, { timeout: 8000 });
+  const shown = () => soon(async () => { await act(async () => { await Promise.resolve(); }); expect(button()).toBeTruthy(); });
 
   it("is called \"Deafen\" (an action, not a state) in English and shows crossed-out headphones while active", async () => {
     setLanguage("en");

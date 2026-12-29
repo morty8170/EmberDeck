@@ -105,6 +105,7 @@ public sealed class ReportTextTests
         var inner = sources.Base;
         sources = new ReportSources
         {
+            Limit = Hang.Limit, // no part runs out of time on a busy PC
             Base = (lines, since) =>
             {
                 var facts = inner(lines, since);
@@ -184,7 +185,7 @@ public sealed class ReportTextTests
         var sources = ReportCanaries.Sources(checks: (_, _, _) => Task.FromResult(checks));
         sources = new ReportSources
         {
-            Base = sources.Base, LogLines = () => log, Crash = sources.Crash, BrowserFailures = sources.BrowserFailures, Hangs = sources.Hangs, Perf = sources.Perf,
+            Limit = sources.Limit, Base = sources.Base, LogLines = () => log, Crash = sources.Crash, BrowserFailures = sources.BrowserFailures, Hangs = sources.Hangs, Perf = sources.Perf,
             Checks = sources.Checks, Rules = sources.Rules, HostBreadcrumbs = sources.HostBreadcrumbs, Install = sources.Install,
         };
         var request = ReportRequest.Read(new JsonObject { ["what"] = new string('w', 500), ["expected"] = new string('e', 3000), ["steps"] = new string('s', 3000), ["breadcrumbs"] = new JsonArray(crumbs) });
@@ -405,6 +406,7 @@ public sealed class ReportCollectTests
     {
         var sources = new ReportSources
         {
+            Limit = Hang.Limit, // no part runs out of time on a busy PC
             Base = (_, _) => throw new IOException(),
             LogLines = () => throw new UnauthorizedAccessException(),
             Crash = () => throw new InvalidOperationException(),
@@ -438,22 +440,21 @@ public sealed class ReportCollectTests
         {
             var sources = new ReportSources
             {
-                Base = (_, _) => { gate.Wait(TimeSpan.FromSeconds(30)); return new JsonObject(); },
+                Base = (_, _) => { gate.Wait(); return new JsonObject(); },
                 LogLines = () => [],
-                Crash = () => { gate.Wait(TimeSpan.FromSeconds(30)); return new CrashFacts(false, false, 0, 0, 0, null, null, null, null); },
-                BrowserFailures = () => { gate.Wait(TimeSpan.FromSeconds(30)); return new ProcessFailureCounts(0, 0, 0, 0, 0, null, null, null); },
-                Hangs = () => { gate.Wait(TimeSpan.FromSeconds(30)); return new HangFacts(0, 0, null); },
+                Crash = () => { gate.Wait(); return new CrashFacts(false, false, 0, 0, 0, null, null, null, null); },
+                BrowserFailures = () => { gate.Wait(); return new ProcessFailureCounts(0, 0, 0, 0, 0, null, null, null); },
+                Hangs = () => { gate.Wait(); return new HangFacts(0, 0, null); },
                 Perf = _ => never.Task,
                 // Honours the time limit by giving up (cancelled): counts as a timeout like a part that never answers.
                 Checks = (_, _, cancel) => Task.Delay(Timeout.Infinite, cancel).ContinueWith(t => t.IsCanceled ? throw new OperationCanceledException(cancel) : new JsonObject(), TaskScheduler.Default),
-                Rules = (_, _) => { gate.Wait(TimeSpan.FromSeconds(30)); return []; },
-                HostBreadcrumbs = () => { gate.Wait(TimeSpan.FromSeconds(30)); return []; },
+                Rules = (_, _) => { gate.Wait(); return []; },
+                HostBreadcrumbs = () => { gate.Wait(); return []; },
                 Install = () => "dev",
                 Limit = TimeSpan.FromMilliseconds(300),
             };
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var collected = await ProblemReport.CollectAsync(ReportCanaries.Request(), sources, ReportCanaries.Now, CancellationToken.None);
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+            // The parts answer only after this: a collector that waited for one would never come back.
+            var collected = await Task.Run(() => ProblemReport.CollectAsync(ReportCanaries.Request(), sources, ReportCanaries.Now, CancellationToken.None)).WaitAsync(Hang.Limit);
             var missing = collected.Facts["unavailable"]!.AsObject();
             foreach (var part in new[] { "base", "crash", "processFailures", "hangs", "perf", "checks", "rules", "breadcrumbs" })
                 Assert.Equal("timeout", missing[part]!.GetValue<string>());

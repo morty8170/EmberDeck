@@ -345,7 +345,7 @@ public sealed class ServiceHttpTests
         public void Dispose() => _scope.Dispose();
     }
     private static double Temperature(JsonNode answer) => answer["data"]!["current"]!["temperature_2m"]!.GetValue<double>();
-    private static Task<T> Soon<T>(Task<T> read) => read.WaitAsync(TimeSpan.FromSeconds(5));
+    private static Task<T> Soon<T>(Task<T> read) => read.WaitAsync(Hang.Limit);
 
     [Fact]
     public async Task ADeviceGetsTheWeatherThePcHasAtOnceAndTheNewerOneAMomentLater()
@@ -673,9 +673,8 @@ public sealed class ServiceHttpTests
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
         });
         using var http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(1));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(await SafeHttp.ThumbnailAsync(http, $"http://127.0.0.1:{port}/a.png", 64));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+        // The server would send for more than five hours.
+        Assert.Null(await SafeHttp.ThumbnailAsync(http, $"http://127.0.0.1:{port}/a.png", 64).WaitAsync(Hang.Limit));
         stop.Cancel();
     }
 
@@ -694,10 +693,8 @@ public sealed class ServiceHttpTests
     [Fact]
     public async Task AStalledUpdateDownloadEnds()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => UpdateService.ReadWithIdleLimitAsync(new SilentStream(), new byte[16], TimeSpan.FromMilliseconds(200)));
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => UpdateService.ReadWithIdleLimitAsync(new SilentStream(), new byte[16], TimeSpan.FromMilliseconds(200)).WaitAsync(Hang.Limit));
         Assert.StartsWith("Der Download ist stehen geblieben.", error.Message);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
         Assert.Equal(TimeSpan.FromSeconds(30), UpdateService.DownloadIdleLimit);
     }
 
