@@ -1000,7 +1000,7 @@ test("phone help", async () => {
     await page.locator(".usb-app-open").click();
     await expect(page.locator(".remote-usb").getByText(t("Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann."))).toBeVisible();
     await page.waitForTimeout(1200);
-    await scrollPaneTo(".remote-usb", "h3");
+    await scrollPaneTo(".usb-steps");
     await page.waitForTimeout(900);
     if (wanted("remote-usb-open")) await shot("remote-usb-open");
     if (wanted("remote-usb-noresponse")) {
