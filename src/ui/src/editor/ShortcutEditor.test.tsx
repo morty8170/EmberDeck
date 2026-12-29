@@ -301,6 +301,22 @@ describe("of a later version", () => {
 
 describe("keys", () => {
   const keyed = (): Shortcut => ({ id: "k", label: "Kopieren", type: "hotkey", target: "CTRL+C" });
+  it("of one's own are the first tile of their area: pressed or tapped, and the button is there", async () => {
+    await open();
+    await area("Tasten");
+    expect([...document.querySelectorAll<HTMLElement>(".we-list [data-tile]")].slice(0, 2).map(nameOf)).toEqual(["Eigene Tasten, hinzufügen", "Text eintippen, hinzufügen"]);
+    await take("Eigene Tasten");
+    await press("Tasten drücken");
+    await down({ key: "Control", code: "ControlLeft" });
+    await down({ key: "k", code: "KeyK" });
+    await up({ key: "k", code: "KeyK" });
+    await settle();
+    expect(last()).toMatchObject({ type: "hotkey", target: "CTRL+K", label: "Strg + K" });
+    // Not now after all: nothing is added, and the shelf is back.
+    await take("Eigene Tasten");
+    await press("Zurück");
+    expect([list().length, !!tile("Kopieren")]).toEqual([4, true]);
+  });
   it("are pressed once; meanwhile EmberDeck's own shortcuts are off, and back afterwards", async () => {
     await open([keyed()]);
     await act(async () => { fakeDeck.actions.update((p) => { p.settings.hotkeys = { enabled: true, bindings: { micMute: "Ctrl+Alt+M" } }; }); });

@@ -19,7 +19,7 @@ const known = (): Known => ({
   settings: { audioProfiles: [{ id: "a1", name: "Abend" }] as never, discordFavorites: [{ id: "123456789012345678", name: "Lounge", guildId: "1", guildName: "Demo" }] },
 });
 const all: Can = { discord: true, home: true, spotify: true, claude: true, codex: true }, none: Can = { discord: false, home: false, spotify: false, claude: false, codex: false };
-const inputs = { url: "https://example.com/", text: "Hallo", playlist: "spotify:playlist:abc123", claude: "C:\\Demo\nTests ausführen", codex: "C:\\Demo\nTests ausführen", program: "C:\\Demo\\a.exe", folder: "C:\\Demo", file: "C:\\Demo\\a.pdf", script: "C:\\Demo\\a.ps1" };
+const inputs = { url: "https://example.com/", text: "Hallo", keys: "CTRL+SHIFT+M", playlist: "spotify:playlist:abc123", claude: "C:\\Demo\nTests ausführen", codex: "C:\\Demo\nTests ausführen", program: "C:\\Demo\\a.exe", folder: "C:\\Demo", file: "C:\\Demo\\a.pdf", script: "C:\\Demo\\a.ps1" };
 let before = language();
 beforeEach(() => { before = language(); setLanguage("de"); });
 afterEach(() => setLanguage(before));
@@ -58,7 +58,7 @@ describe("the shelf", () => {
   });
   // The words the draft's review missed (reports/editors-look.md, 5).
   it.each([["bluetooth", "settings:bluetooth"], ["wlan", "settings:wifi"], ["timer", "timer"], ["wecker", "timer"], ["papierkorb", "tool:recyclebin"], ["taskmanager", "tool:taskmgr"], ["playlist", "pick:playlist"], ["herunterfahren", "power:shutdown"], ["ausschalten", "power:shutdown"], ["neustart", "power:restart"],
-    ["heller", "brightness"], ["leiser", "volume:down"], ["lauter", "volume:up"], ["textbaustein", "pick:text"], ["warten", "wait:time"], ["internet", "pick:url"], ["strg c", "keys:CTRL+C"], ["skyline", "game:steam:1"], ["browser", "program:p1"], ["schreibtisch", "ha:light.desk"], ["mute", "volume:mute"], ["shutdown", "power:shutdown"]])("finds „%s“", (typed, id) => {
+    ["heller", "brightness"], ["leiser", "volume:down"], ["lauter", "volume:up"], ["textbaustein", "pick:text"], ["warten", "wait:time"], ["internet", "pick:url"], ["strg c", "keys:CTRL+C"], ["tastenkombination", "pick:keys"], ["eigene tasten", "pick:keys"], ["skyline", "game:steam:1"], ["browser", "program:p1"], ["schreibtisch", "ha:light.desk"], ["mute", "volume:mute"], ["shutdown", "power:shutdown"]])("finds „%s“", (typed, id) => {
     expect(findDeeds(deedsOf(known(), all), typed).slice(0, 4).map((deed) => deed.id)).toContain(id);
   });
 });

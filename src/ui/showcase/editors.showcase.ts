@@ -1,4 +1,4 @@
-// The editors of own widgets on the real interface (dist) in Edge, the engine of WebView2, with invented demo data (shim.ts
+// The editors of own widgets and of shortcuts on the real interface (dist) in Edge, the engine of WebView2, with invented demo data (shim.ts
 // answers every command, nothing reaches a PC): pictures of every state, and a check of each one: nothing cut, every target
 // large enough, nothing scrolls sideways, no German left in English.
 //
@@ -70,6 +70,35 @@ function look() {
 }
 
 type State = (at: { page: Page; cdp: CDPSession }) => Promise<void>;
+const tile = (page: Page, id: string) => page.locator(`[data-tile="${id}"]`).first().click(), settled = (page: Page) => page.waitForTimeout(350), fold = (page: Page) => page.locator(".we-fold > summary").last().click(), bottom = (page: Page) => page.locator(".we-body").evaluate((el) => { el.scrollTop = 9999; });
+const cog = (page: Page) => page.locator(".we-head > .we-icon[aria-pressed]").click();
+/** The same for a card of shortcuts. */
+const ofShortcuts: Record<string, State> = {
+  "s1-apps": async ({ page }) => { await area(page, 0); },
+  "s2-open": async ({ page }) => { await area(page, 1); },
+  "s3-open-end": async ({ page }) => { await area(page, 1); await page.locator(".we-list").evaluate((el) => { el.scrollTop = 9999; }); },
+  "s4-keys": async ({ page }) => { await area(page, 2); },
+  "s5-own-keys": async ({ page }) => { await area(page, 2); await tile(page, "pick:keys"); await page.locator(".we-keys button").last().click(); await settled(page); },
+  "s6-capture": async ({ page }) => { await area(page, 3); },
+  "s7-pc": async ({ page }) => { await area(page, 4); },
+  "s8-pc-end": async ({ page }) => { await area(page, 4); await page.locator(".we-list").evaluate((el) => { el.scrollTop = 9999; }); },
+  "s9-several": async ({ page }) => { await area(page, 5); },
+  "s10-address": async ({ page }) => { await area(page, 1); await tile(page, "pick:url"); },
+  "s11-text": async ({ page }) => { await area(page, 2); await tile(page, "pick:text"); },
+  "s12-search": async ({ page }) => { await page.locator(".we-search input").fill(de ? "lautstärke" : "volume"); },
+  "s13-program": async ({ page }) => { await part(page, "s-browser"); await settled(page); },
+  "s14-program-more": async ({ page }) => { await part(page, "s-browser"); await fold(page); await bottom(page); },
+  "s15-symbols": async ({ page }) => { await part(page, "s-mic"); await page.locator(".we-sign").click(); },
+  "s16-steps": async ({ page }) => { await part(page, "s-evening"); await settled(page); },
+  "s17-step-open": async ({ page }) => { await part(page, "s-evening"); await page.locator('[data-swap="step-3"]').click(); await settled(page); },
+  "s18-steps-end": async ({ page }) => { await part(page, "s-evening"); await fold(page); await bottom(page); },
+  "s19-one-more": async ({ page }) => { await part(page, "s-evening"); await page.locator(".we-next").click(); await settled(page); },
+  "s20-other-thing": async ({ page }) => { await part(page, "s-news"); await page.locator('[data-swap="step-0"]').click(); await settled(page); },
+  "s21-lock": async ({ page }) => { await part(page, "s-lock"); await settled(page); },
+  "s22-card": async ({ page }) => { await cog(page); },
+  "s23-programs": async ({ page }) => { await cog(page); await page.locator('.we-detail input[role="switch"]').last().click(); await settled(page); await page.locator(".we-detail .we-next").click(); await settled(page); },
+  "s24-page": async ({ page }) => { await cog(page); await page.locator(".we-detail .we-next").click(); await page.locator(".we-list [data-tile]").first().click(); await page.waitForTimeout(700); },
+};
 /** In the order a person sees them; each begins with the editor open on its shelf, and leaves it again so. */
 const states: Record<string, State> = {
   "1-values": async ({ page }) => { await area(page, 1); },
@@ -87,6 +116,9 @@ const states: Record<string, State> = {
   "13-search-nothing": async ({ page }) => { await page.locator(".we-search input").fill("xyzzyq"); },
   "14-whole": async ({ page }) => { await page.locator(".we-head > .we-icon[aria-pressed]").click(); },
   "15-address": async ({ page }) => { await page.locator(".we-search input").fill(de ? "webseite" : "web page"); await page.locator(".we-tile").first().click(); },
+  "21-apps": async ({ page }) => { await area(page, 5); await tile(page, "more:apps"); await settled(page); },
+  "22-pc": async ({ page }) => { await area(page, 5); await tile(page, "more:pc"); await settled(page); },
+  "23-one-more": async ({ page }) => { await part(page, "mic"); await page.locator('[data-swap="action:next"]').click(); await settled(page); },
   "16-try-template": async ({ page }) => { await area(page, 0); await page.waitForTimeout(500); await page.locator(".we-template").nth(3).click(); await page.waitForTimeout(400); },
 };
 async function rest(page: Page) {
@@ -106,12 +138,13 @@ for (const size of sizes) test(`every state at ${size}`, async () => {
   await edit(page);
   await expect(layer(page)).toBeVisible();
   await page.waitForTimeout(700);
-  for (const [name, state] of Object.entries(states)) {
+  const every = async (all: Record<string, State>) => { for (const [name, state] of Object.entries(all)) {
     if (only && !only.includes(name)) continue;
     await state(at);
     await shot(name);
     await rest(page);
-  }
+  } };
+  await every(states);
   if (!only || only.includes("17-carry")) {
     await area(page, 2);
     await page.waitForTimeout(150);
@@ -131,6 +164,14 @@ for (const size of sizes) test(`every state at ${size}`, async () => {
   await expect(layer(page)).toHaveCount(0);
   await page.waitForTimeout(300);
   if (!only || only.includes("19-after")) await page.screenshot({ path: path.join(out, `${size}-19-after.png`) });
+  if (!only || only.some((name) => name in ofShortcuts)) {
+    await edit(page, "demo-shortcuts");
+    await expect(layer(page)).toBeVisible();
+    await page.waitForTimeout(900);
+    await every(ofShortcuts);
+    await page.locator(".we-done").click();
+    await expect(layer(page)).toHaveCount(0);
+  }
   expect(at.errors).toEqual([]);
   await at.close();
   // Cards of other shapes: small, tall, a strip over the whole width, the whole page.

@@ -1739,7 +1739,6 @@ export const en: Record<string, string> = {
   "Als Audioprofil speichern": "Save as audio profile",
   "Audioprofil (erst im Mixer anlegen)": "Audio profile (create one in the mixer first)",
   "Audioprofil: {name}": "Audio profile: {name}",
-  // Audio profile as a step of a shortcut's action chain (ChainAudioSteps.tsx)
   // Settings, profiles and backups (audit round 1)
   "Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.": "Profile loaded from the previous version of {value}; the unreadable file is kept as “profile.unreadable-…json” in the data folder.",
   "Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.": "This profile was saved by the newer version {version}. Settings this version does not know may be lost.",

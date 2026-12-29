@@ -15,8 +15,8 @@ import { sayKeys } from "./keys";
 import { say, screenName, type Known } from "./steps";
 
 export type DeedArea = "apps" | "open" | "keys" | "capture" | "pc" | "several";
-/** What the person has to say first: an address, a text; or a file, a folder that Windows asks for. */
-export type Ask = "url" | "text" | "playlist" | "claude" | "codex" | "program" | "folder" | "file" | "script";
+/** What the person has to say first: an address, a text, keys; or a file, a folder that Windows asks for. */
+export type Ask = "url" | "text" | "keys" | "playlist" | "claude" | "codex" | "program" | "folder" | "file" | "script";
 export interface Deed {
   id: string;
   area: DeedArea;
@@ -48,7 +48,7 @@ const works = ({ type, target }: Pick<StepFields, "type" | "target">) => !notYet
 
 const boards = {
   open: msg("Gerade offen"), games: msg("Spiele"), apps: msg("Alle Apps"), others: msg("Von deinen anderen Karten"), places: msg("Webseiten, Ordner und Dateien"), tools: msg("Windows-Werkzeuge"), windows: msg("Windows-Einstellungen"), front: msg("Fenster nach vorn holen"),
-  ready: msg("Fertige Tasten"), text: msg("Text"), capture: msg("Aufnahme"), sound: msg("Musik und Ton"), screen: msg("Bildschirm"), pc: msg("PC"), deck: msg("EmberDeck"), discord: msg("Discord"), home: msg("Zuhause"), ai: msg("KI"), wait: msg("Zwischen Schritten"), several: msg("Fertige Abläufe"),
+  own: msg("Selbst festlegen"), ready: msg("Fertige Tasten"), capture: msg("Aufnahme"), sound: msg("Musik und Ton"), screen: msg("Bildschirm"), pc: msg("PC"), deck: msg("EmberDeck"), discord: msg("Discord"), home: msg("Zuhause"), ai: msg("KI"), wait: msg("Zwischen Schritten"), several: msg("Fertige Abläufe"),
 } as const;
 const boardOf: Partial<Record<GroupId, keyof typeof boards>> = { sound: "sound", screen: "screen", pc: "pc", deck: "deck", discord: "discord", home: "home", ai: "ai", capture: "capture", wait: "wait" };
 /** The value a new button starts with. */
@@ -77,8 +77,9 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   for (const p of known.programs) if (p.open && p.process) put(`focus:${p.id}`, "open", "front", { type: "focus", target: p.process }, { name: p.name, line: undefined, program: p.id });
 
   /* ---------- keys ---------- */
+  asks("pick:keys", "keys", "own", { ...row("hotkey"), name: msg("Eigene Tasten"), words: `eigene tastenkombination kombination drücken aufnehmen own ${row("hotkey").words}` }, "keys", (target) => ({ type: "hotkey", target }));
+  asks("pick:text", "keys", "own", row("text"), "text", (target) => ({ type: "text", target }));
   for (const { name, keys } of readyKeys) made.push({ id: `keys:${keys}`, area: "keys", board: boards.ready, name: t(name), line: sayKeys(keys), words: `${row("hotkey").words} ${keys.toLowerCase().replaceAll("+", " ")}`, icon: say({ type: "hotkey", target: keys }, known).icon, make: () => ({ type: "hotkey", target: keys }) });
-  asks("pick:text", "keys", "text", row("text"), "text", (target) => ({ type: "text", target }));
 
   /* ---------- everything the PC and EmberDeck do ---------- */
   for (const e of catalogue) {
