@@ -158,12 +158,8 @@ input[type=range] { min-height: 56px; }
 .deck-dock.icons-only .touch-action > span:not(.badge):not(.unread-dot) { display: none; }
 .deck-dock.icons-only .touch-action > svg { width: 26px; height: 26px; }
 .deck-dock .save-status { align-self: center; text-align: center; }
-/* The last seconds are being kept (shell/Dock.tsx): a quiet sign at the end of the bar. Its place is free as long as that is switched on,
-   so nothing moves when it comes and goes, and it lies on no other button. */
+/* The sign for the last seconds (capture/ClipSign.tsx) has its place as long as they are switched on: nothing moves when it comes and goes. */
 .deck-dock.clips-on { padding-inline-end: 52px !important; }
-.deck-dock > .clip-sign { position: absolute; inset-block: 0; inset-inline-end: 6px; width: 44px; min-width: 0; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: inherit; }
-.clip-sign > svg { box-sizing: border-box; width: 34px; height: 34px; padding: 7px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.clip-sign:focus-visible { outline-offset: -3px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .settings-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #ffffff0f; border-radius: 15px; }
 .settings-actions svg { width: 18px; color: var(--accent); }

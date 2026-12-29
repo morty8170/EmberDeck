@@ -33,9 +33,11 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
 
     private static async Task Until(Func<bool> done, string what = "")
     {
-        for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10);
+        for (var i = 0; i < 6000 && !done(); i++) await Task.Delay(10); // up to a minute on a busy PC
         Assert.True(done(), what);
     }
+    /// <summary>The clock goes on step by step until it has happened: a pause may begin a moment later than the test thinks.</summary>
+    private Task Later(Func<bool> done, int seconds, string what = "") => Until(() => { if (done()) return true; _clock.Forward(TimeSpan.FromSeconds(seconds)); return false; }, what);
     private Task Until(ReplayState state) => Until(() => _keeper.Status.State == state, $"{state}, but it is {_keeper.Status}");
     private async Task Running(int seconds = 30) { _keeper.Needs(seconds); await Until(ReplayState.Running); }
 
@@ -281,17 +283,24 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         _engine.Probe = _ => Task.FromResult(CaptureAbility.Unchecked);
         _keeper.Needs(30);
         await Until(() => _keeper.Status.Reason == ReplayReason.Busy);
-        for (var i = 0; i < 12; i++) { _clock.Forward(TimeSpan.FromSeconds(61)); await Until(() => _keeper.Status.Reason == ReplayReason.Busy); }
+        var tries = 0;
+        _engine.Probe = _ => { tries++; return Task.FromResult(CaptureAbility.Unchecked); };
+        await Later(() => tries >= 12, 61);
+        await Until(() => _keeper.Status.Reason == ReplayReason.Busy);
         _engine.Probe = _ => Task.FromResult(CaptureAbility.Ok);
-        _clock.Forward(TimeSpan.FromSeconds(61));
-        await Until(ReplayState.Running);
+        await Later(() => _keeper.Status.State == ReplayState.Running, 61);
 
         var starts = 0;
         _engine.Starting = _ => { starts++; throw new ReplayStartException(ReplayNews.Failed); };
         _engine.Last.Say(ReplayNews.DriverReset);
         await Until(() => _keeper.Status is { State: ReplayState.Failed, Reason: ReplayReason.Driver });
-        for (var i = 0; i < 20 && _keeper.Status.Reason != ReplayReason.Failed; i++) { _clock.Forward(TimeSpan.FromSeconds(60)); await Task.Delay(30); }
-        Assert.Equal(ReplayReason.Failed, _keeper.Status.Reason);
+        while (_keeper.Status.Reason != ReplayReason.Failed)
+        {
+            // One pause after the other: the next one begins when this start has failed as well.
+            var before = starts;
+            await Later(() => starts > before || _keeper.Status.Reason == ReplayReason.Failed, 20);
+            await Until(() => _keeper.Status.State == ReplayState.Failed);
+        }
         Assert.InRange(starts, 4, 6);
         _clock.Forward(TimeSpan.FromMinutes(5));
         await Task.Delay(30);

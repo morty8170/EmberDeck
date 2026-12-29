@@ -35,5 +35,9 @@ export const clipSeconds = (key: string): number | null => isCaptureKey(key) && 
 /** The lengths a clip can have. */
 export const clipLengths = [15, 30, 60, 120, 300] as const;
 
+/** Whether seconds lie in the PC's memory right now, as CaptureService.Tray says it for the icon in the notification area: also while a game
+ * shares no picture. */
+export const keepsSeconds = ({ state, reason }: { state: string; reason?: string }) => state === "running" || state === "held" || reason === "noPicture";
+
 /** The key for an area or a window. */
 export const AREA = "area";

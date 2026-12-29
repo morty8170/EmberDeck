@@ -9,7 +9,7 @@ import type { CaptureState } from "../capture/captureTypes";
 import { openSettingsEvent } from "../IntegrationGuide";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
-import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import type { Panel } from "./panels";
 import { Dock } from "./Dock";
 
@@ -60,8 +60,8 @@ describe("Dock: menu bar", () => {
 
 /** While the last seconds are being kept, everybody at the deck can see it, whatever page is shown (capture-design, review of 0.36). */
 describe("Dock: the sign for clips", () => {
-  const replay = (more: Partial<CaptureState["replay"]> = {}) => act(async () => fakeDeck.actions.patchSnapshot({ capture: { shots: "ok", clips: "ok", screens: [], missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
-    replay: { mode: "games", asked: true, state: "waiting", holds: 30, memory: 200, ...more } } as CaptureState }));
+  const replay = async (more: Partial<CaptureState["replay"]> = {}) => { await act(async () => fakeDeck.actions.patchSnapshot({ capture: { shots: "ok", clips: "ok", screens: [], missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
+    replay: { mode: "games", asked: true, state: "waiting", holds: 30, memory: 200, ...more } } as CaptureState })); await settle(); };
   const sign = () => queryByRole("button", "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“");
   const lane = () => document.querySelector(".deck-dock")!.classList.contains("clips-on");
 

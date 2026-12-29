@@ -1,5 +1,5 @@
 // What the PC says about captures: the state key "capture" and the answers of its commands. The other side is
-// src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the two readers at the end.
+// src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the reader at the end.
 import type { ScreenPlace } from "../screens/screenNames";
 
 /** Where a screen stands, seen from the others; "deck": the one EmberDeck is shown on. */
@@ -62,10 +62,6 @@ export interface CaptureSettings {
   megabytes: Record<CaptureQuality, number>; memory: number; shotFolder: CaptureFolder; clipFolder: CaptureFolder;
   hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string };
 }
-
-/** Whether seconds lie in the PC's memory right now, as CaptureService.Tray says it for the icon in the notification area: also while a game
- * shares no picture. */
-export const keepsSeconds = ({ replay: { state, reason } }: CaptureState) => state === "running" || state === "held" || (state === "failed" && reason === "noPicture");
 
 /** The state as a card can draw it. Null: not there yet, or in a shape this version does not know. */
 export function captureState(value: unknown): CaptureState | null {

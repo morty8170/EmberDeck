@@ -1696,7 +1696,6 @@ export const en: Record<string, string> = {
   "EmberDeck vollständig entfernen?": "Remove EmberDeck completely?",
   "Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten werden gelöscht.": "Settings, dashboards and saved credentials are deleted too.",
   "Einstellungen und Dashboards bleiben im Datenordner erhalten.": "Settings and dashboards stay in the data folder.",
-  "Screenshots und Clips bleiben in ihren Ordnern.": "Screenshots and clips stay in their folders.",
   "Bewusst erhalten bleiben der Treiber PawnIO für die CPU-Temperatur, falls er installiert wurde (entfernen unter Einstellungen → Apps), und die FPS-Freigabe in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du sie eingerichtet hast (entfernen in der Computerverwaltung → Lokale Benutzer und Gruppen).": "Kept on purpose: the PawnIO driver for the CPU temperature, if it was installed (remove it under Settings → Apps), and the FPS unlock in the Windows group “Performance Log Users”, if you set it up (remove it in Computer Management → Local Users and Groups).",
   "Deinstallation abgebrochen. Es wurde nichts entfernt.": "Uninstallation cancelled. Nothing was removed.",
   // Spotify playlist view

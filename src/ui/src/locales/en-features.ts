@@ -145,10 +145,8 @@ export const enFeatures: Record<string, string> = {
   "Einen Moment …": "One moment …",
   "Letzte Sekunden speichern": "Save the last seconds",
   "Letzte Sekunden bereithalten": "Keep the last seconds ready",
-  "Qualität der Clips": "Clip quality", "Ton vom PC": "PC sound",
+  "Qualität der Clips": "Clip quality",
   "{n} Minuten": "{n} minutes", "Stopp": "Stop",
-  // The sign in the menu bar (shell/Dock.tsx).
-  "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“": "The last seconds are being kept ready. To the settings “Capture”",
   "Aufnahme": "Capture", "Screenshot": "Screenshot", "Kopieren": "Copy", "Kopiert": "Copied",
   "Screenshots und die letzten Sekunden als Clip speichern.": "Save screenshots and the last seconds as a clip.",
   "Vom Handy": "From your phone",

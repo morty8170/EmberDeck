@@ -29,7 +29,10 @@ internal sealed class ReplayAudio : IDisposable
 {
     /// <summary>Windows hands a packet over a little after it was played. Without one for so long, silence follows.</summary>
     private const long Behind = 200 * TimeSpan.TicksPerMillisecond;
-    /// <summary>At a tap: how long sound from before it may still arrive.</summary>
+    /// <summary>The same while something plays, and at a tap: then the next packet is on its way, only the PC gives nobody a turn (a game).
+    /// Silence in its place would be the end of the clip.</summary>
+    private const long Playing = 1000 * TimeSpan.TicksPerMillisecond;
+    /// <summary>At a tap while nothing plays: how long sound from before it may still arrive.</summary>
     private const long Late = 60 * TimeSpan.TicksPerMillisecond;
     /// <summary>About ten seconds. More piles up only when this program is held up for so long; the gap becomes silence.</summary>
     private const int MostWaiting = 1000;
@@ -37,6 +40,7 @@ internal sealed class ReplayAudio : IDisposable
     private readonly ISoundOutputs _outputs;
     private readonly Action _lost;
     private readonly long _retry;
+    private readonly Func<long> _now;
     private readonly AacEncoder _encoder;
     private readonly SoundTrack _track;
     private readonly AutoResetEvent _wake = new(false), _look = new(false);
@@ -49,6 +53,8 @@ internal sealed class ReplayAudio : IDisposable
     /// <summary>Counts the opened outputs; what an old one still sends is left out.</summary>
     private volatile int _number;
     private volatile int _endedNumber;
+    /// <summary>When the last packet came.</summary>
+    private long _heard = long.MinValue / 2;
     private int _saidLost;
     // Only for the thread of the outputs.
     private ISoundSource? _source;
@@ -61,9 +67,10 @@ internal sealed class ReplayAudio : IDisposable
     /// <param name="lost">There is only silence from now on. Said once until there was sound for a while; for the log, a clip works all
     /// the same.</param>
     /// <param name="retry">The pause before an output is tried again that could not be opened or did not last even that long.</param>
-    public ReplayAudio(ReplayRing ring, ISoundOutputs outputs, long start, Action lost, TimeSpan? retry = null)
+    /// <param name="clock">What time it is, on the clock of the pictures; a test holds its own.</param>
+    public ReplayAudio(ReplayRing ring, ISoundOutputs outputs, long start, Action lost, TimeSpan? retry = null, Func<long>? clock = null)
     {
-        (_outputs, _lost, _retry) = (outputs, lost, (retry ?? TimeSpan.FromSeconds(3)).Ticks);
+        (_outputs, _lost, _retry, _now) = (outputs, lost, (retry ?? TimeSpan.FromSeconds(3)).Ticks, clock ?? (() => SynchApi.Now));
         _encoder = new AacEncoder(start, ring.Add);
         _track = new SoundTrack(start, _encoder.Write);
         Begin(Run, "EmberDeck replay audio", ThreadPriority.AboveNormal);
@@ -76,14 +83,18 @@ internal sealed class ReplayAudio : IDisposable
         thread.Start();
     }
 
+    /// <summary>The thread that puts the sound together has ended.</summary>
+    internal bool Ended => _finished.IsSet;
+
     /// <summary>What the file needs to know about the sound; also after <see cref="Dispose"/>.</summary>
     public MfObjects.MediaType Type => _encoder.Type;
 
     /// <summary>Windows may play on another output now. Cheap when it does not.</summary>
     public void DeviceChanged() { _changed = true; _look.Set(); }
 
-    /// <summary>Done when the ring holds the sound up to this time, with silence where none came: about a tenth of a second later,
-    /// because the encoder looks ahead, whatever the outputs do. At a tap, before the cut.</summary>
+    /// <summary>Done when the ring holds the sound up to this time, with silence where none came: about a tenth of a second later, because the
+    /// encoder looks ahead. While something plays it waits for that sound, on a busy PC up to a second after the last packet. At a tap, before
+    /// the cut.</summary>
     public Task CompleteAsync(long until)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -106,10 +117,13 @@ internal sealed class ReplayAudio : IDisposable
                 lock (_gate) tapped = _taps.Count > 0;
                 _wake.WaitOne(tapped ? 5 : 50);
                 if (_stop) break;
+                // In this order: whatever came up to now lies in the queue and is taken before silence is written. The other way round it would be
+                // lost whenever this thread gets no turn in between.
+                var now = _now();
+                var plays = _open && now - Volatile.Read(ref _heard) < Playing;
                 while (_packets.TryDequeue(out var packet)) _track.Packet(packet.Pcm, packet.Time, packet.Silent);
-                var now = SynchApi.Now;
-                _track.SilenceUntil(now - Behind);
-                Answer(now);
+                _track.SilenceUntil(now - (plays ? Playing : Behind));
+                Answer(now, plays);
             }
         }
         catch (Exception ex) { Log.Error("capture-sound", ex); Lost(); } // the pictures go on
@@ -123,13 +137,13 @@ internal sealed class ReplayAudio : IDisposable
         }
     }
 
-    private void Answer(long now)
+    private void Answer(long now, bool plays)
     {
         lock (_gate)
             for (var i = _taps.Count - 1; i >= 0; i--)
             {
                 var (until, done) = _taps[i];
-                if (_track.At < until && now < until + (_open ? Late : 0)) continue;
+                if (_track.At < until && (plays || now < until + (_open ? Late : 0))) continue;
                 _track.SilenceUntil(until);
                 _taps.RemoveAt(i);
                 done.TrySetResult();
@@ -142,9 +156,9 @@ internal sealed class ReplayAudio : IDisposable
         while (!_stop)
         {
             try { Follow(); }
-            catch (Exception ex) { Log.Error("capture-sound-outputs", ex); _nextTry = SynchApi.Now + _retry; }
+            catch (Exception ex) { Log.Error("capture-sound-outputs", ex); _nextTry = _now() + _retry; }
             if (_stop) break;
-            _look.WaitOne(_source != null ? Timeout.Infinite : (int)Math.Max(1, (_nextTry - SynchApi.Now) / TimeSpan.TicksPerMillisecond + 1));
+            _look.WaitOne(_source != null ? Timeout.Infinite : (int)Math.Max(1, (_nextTry - _now()) / TimeSpan.TicksPerMillisecond + 1));
         }
         Close(); // Windows' recorder takes a quarter of a second when nothing plays
     }
@@ -155,7 +169,7 @@ internal sealed class ReplayAudio : IDisposable
             // One that ends as soon as it is open would otherwise be opened again and again without a pause.
             var lasted = Lasted;
             Close();
-            _nextTry = lasted ? 0 : SynchApi.Now + _retry;
+            _nextTry = lasted ? 0 : _now() + _retry;
             if (!lasted) Lost();
         }
         if (_changed)
@@ -164,13 +178,13 @@ internal sealed class ReplayAudio : IDisposable
             // Our own tries are reported as changes, too: only another output is a reason to try at once.
             if (Current() != _tried) { Close(); _nextTry = 0; }
         }
-        if (_source != null || SynchApi.Now < _nextTry) return;
+        if (_source != null || _now() < _nextTry) return;
         _tried = Current();
         if (_tried != null && Open(_tried)) return;
-        _nextTry = SynchApi.Now + _retry;
+        _nextTry = _now() + _retry;
         Lost();
     }
-    private bool Lasted => SynchApi.Now - _openedAt >= _retry;
+    private bool Lasted => _now() - _openedAt >= _retry;
     private void Lost()
     {
         if (Interlocked.Exchange(ref _saidLost, 1) != 0) return;
@@ -193,6 +207,7 @@ internal sealed class ReplayAudio : IDisposable
             {
                 if (_stop || pcm.Length == 0 || number != _number || _packets.Count > MostWaiting) return;
                 _packets.Enqueue((silent ? new byte[pcm.Length] : pcm.ToArray(), time, silent));
+                Volatile.Write(ref _heard, _now());
                 _wake.Set();
             }, ex =>
             {
@@ -201,7 +216,7 @@ internal sealed class ReplayAudio : IDisposable
                 _endedNumber = number;
                 _look.Set();
             });
-            _openedAt = SynchApi.Now;
+            _openedAt = _now();
             _open = true;
             return true;
         }

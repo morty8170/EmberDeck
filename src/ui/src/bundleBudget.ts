@@ -23,8 +23,11 @@
  * inputStates.ts; measured 529,597). Not raised for the three kinds of 0.36 (HDR, capture, "Vom Handy": names, symbols and
  * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,850 after, CSS 529,680 and 529,755. CSS
  * +500 (0.36: the capture card stands in three shared lists, it has no title row and no pane of its own, 66 bytes on top of the
- * reworked mixer; measured 530,546). */
-export const startBudget = { js: 1_571_000, css: 531_000 };
+ * reworked mixer; measured 530,546). JS +2,500 (0.36: clips and captures from a device. Their cards, words and layers and the
+ * sign in the menu bar load when they are first needed; what the start has to carry are the host's messages about them in the one
+ * catalog for all such messages (839 bytes), the bar's look at whether seconds are being kept, and the loaders; measured
+ * JS 1,572,374, 1,570,421 before, CSS 530,076). */
+export const startBudget = { js: 1_573_500, css: 531_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
@@ -109,10 +112,10 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * JS +4,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
  * about 2.3 kB, and the way back to the page and the view of before, and when it steps aside; measured JS 2,225,113,
  * 2,221,502 without it; the panel's start 1,570,421 and 1,566,803, within its budget).
- * JS +11,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and word of
+ * JS +18,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and word of
  * the PC's keys, captureKeys.ts and captureWords.ts, with their English texts, so both say the same. What only the PC shows of
- * captures stays out, notOnPhoneParts, captureWhy.ts and en-capture-pc.ts; measured JS 2,235,631, CSS 728,426). */
-export const remoteBudget = { js: 2_237_500, css: 736_000 };
+ * captures stays out, notOnPhoneParts, captureWhy.ts and en-capture-pc.ts; measured JS 2,242,956, CSS 728,013). */
+export const remoteBudget = { js: 2_244_500, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -146,6 +149,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
+  { module: "capture/ClipSign.tsx", why: "the sign for the last seconds in the PC's menu bar (shell/Dock.tsx): a device has no such bar, its card says it" },
   { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },

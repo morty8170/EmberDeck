@@ -7,6 +7,7 @@ export const enCapturePc: Record<string, string> = {
   // ---- the keys and the place of the last picture (KeyTile.tsx, captureWords.ts, CaptureParts.tsx) ----
   "Alle zeigen: {count} Tasten, {more} weitere": "Show all: {count} keys, {more} more",
   "Letzte Aufnahme ansehen: {what}": "Look at the last capture: {what}", "Aufnahme ansehen: {what}": "Look at the capture: {what}", "Aufnahme zeigen: {what}": "Show the capture: {what}",
+  "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“": "The last seconds are being kept ready. To the settings “Capture”",
   "Letzte Sekunden bereithalten: ein- oder ausschalten": "Keep the last seconds ready: switch on or off", "Gedrückt halten: ein- oder ausschalten": "Hold: switch on or off",
   // ---- how a capture ended, for a screen reader (captureSaid.ts) ----
   "Screenshot gespeichert und kopiert": "Screenshot saved and copied",
