@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using EmberDeck.Services;
 using EmberDeck.Services.Remote;
 
 namespace EmberDeck.Tests;
@@ -484,14 +485,14 @@ public sealed class RemoteReceivedTests : IDisposable
         var received = await Shown(_ => [7, 8, 9]);
         await received.AddAsync(Write("a.jpg", [1]));
         var file = Assert.Single(received.List());
-        var pictures = new RemoteReceivedPictures(received);
-        static string At(string id) => $"https://{RemoteReceivedPictures.Host}/{id}";
+        var pictures = new ReceivedPictures(received);
+        static string At(string id) => $"https://{ReceivedPictures.Host}/{id}";
         const string deck = "https://emberdeck.local/";
         Assert.Equal([7, 8, 9], pictures.Serve(At(file.Id), deck));
         foreach (var referrer in new[] { null, "", "https://wallpaper.emberdeck.local/1/index.html", "https://emberdeck.local.example.com/", "http://emberdeck.local/" }) Assert.Null(pictures.Serve(At(file.Id), referrer));
         foreach (var id in new[] { "", "a.jpg", "x/a.jpg", file.Id + "/", file.Id + "x", _root }) Assert.Null(pictures.Serve(At(id), deck));
         Assert.Null(pictures.Serve($"https://cover.emberdeck.local/{file.Id}", deck));
         // The page may load it: its policy names the host.
-        Assert.Contains($"https://{RemoteReceivedPictures.Host}", Repository.Read("src/ui/index.html"), StringComparison.Ordinal);
+        Assert.Contains($"https://{ReceivedPictures.Host}", Repository.Read("src/ui/index.html"), StringComparison.Ordinal);
     }
 }

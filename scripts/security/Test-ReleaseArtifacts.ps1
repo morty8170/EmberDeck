@@ -66,7 +66,12 @@ try {
         '^android/EmberDeck\.apk$'
     )
     $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }
-    foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
+    # The pictures an iPhone or iPad shows while the phone page opens (scripts/make-start-images.mjs): exactly the ones the
+    # published remote.html names, no other name, and each of them has to be there.
+    $phonePage = Join-Path $pub 'wwwroot\remote.html'
+    $startPictures = @(if (Test-Path -LiteralPath $phonePage) { [regex]::Matches([IO.File]::ReadAllText($phonePage), '<link rel="apple-touch-startup-image"[^>]* href="\./(icons/start-\d{3,4}x\d{3,4}\.png)"') | ForEach-Object { "wwwroot/$($_.Groups[1].Value)" } })
+    foreach ($f in $files) { if ($startPictures -cnotcontains $f -and -not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
+    foreach ($f in $startPictures) { if ($files -cnotcontains $f) { $problems.Add("Pflichtdatei fehlt im Programmordner: $f") } }
     # 1a. Both pages ship complete: the panel and the phone page with their entry scripts, the phone page's manifest and
     #     icons, and the licences of ASP.NET Core (Kestrel, the local server), which ships in the same folder.
     $required = '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/remote\.html$', '^wwwroot/assets/remote-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/assets/boot\.js$',

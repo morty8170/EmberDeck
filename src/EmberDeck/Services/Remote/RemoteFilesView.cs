@@ -6,7 +6,7 @@ namespace EmberDeck.Services.Remote;
 /// The state key "files" for the card "Vom Handy" (<see cref="PhoneState"/>): what arrived, what is on its way, how much there is
 /// in all, and whether the folder takes anything. Every part of it asks the drive, so it is read on the thread pool, and only
 /// while a card shows it (<see cref="Want"/>). It holds names and sizes, never a path; the pictures of the newest photos come
-/// by their id (<see cref="RemoteReceivedPictures"/>).
+/// by their id (<see cref="ReceivedPictures"/>).
 /// <para><c>{ way, running: [{ id, name, kind, size, received }], list: [{ id, name, kind, size, at, picture }], count, photos,
 /// videos, more, folder }</c>: <c>list</c> names the newest <see cref="Listed"/>, the numbers count all received files that are
 /// still in the folder (<c>more</c>: there are more than EmberDeck counts). A file is in <c>running</c> or in <c>list</c>, with the same

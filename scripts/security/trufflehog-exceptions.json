@@ -9,7 +9,7 @@
     },
     {
       "detector": "URI",
-      "file": "\\.test\\.ts$|Tests\\.cs$",
+      "file": "\\.test\\.tsx?$|Tests\\.cs$",
       "raw": "^https?://[^/@\\s]+@example\\.(com|org|net)(:\\d{1,5})?(/|$)",
       "reason": "Test files that prove user:password URLs are refused use the documentation domains example.com/.org/.net (RFC 2606), which can never hold a real account. Only URI findings on exactly those hosts, with or without a port (the widget export test proves that user, password and port are handled separately)."
     },

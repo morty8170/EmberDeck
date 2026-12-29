@@ -44,7 +44,7 @@ public sealed class PictureHostTests
     [InlineData("GameArtStore.cs")]
     [InlineData("IconStore.cs")]
     [InlineData("Capture/CaptureLibrary.cs")]
-    [InlineData("Remote/RemoteReceivedPictures.cs")]
+    [InlineData("ReceivedPictures.cs")]
     public void EveryPictureStoreTakesAllRequestsForItsName(string file)
     {
         var source = Repository.Read($"src/EmberDeck/Services/{file}");

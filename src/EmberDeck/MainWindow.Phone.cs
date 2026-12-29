@@ -12,7 +12,7 @@ public partial class MainWindow
     private PhoneInbox _phoneInbox = null!;
     private RemoteNotices _phoneNotices = null!;
     private RemoteFilesView _filesView = null!;
-    private RemoteReceivedPictures _filePictures = null!;
+    private ReceivedPictures _filePictures = null!;
     /// <summary>Counts the pushes of the notifications (PollCarry).</summary>
     private long _phoneVersion;
     /// <summary><see cref="PhonesOn"/> when it was looked at last.</summary>

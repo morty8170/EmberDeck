@@ -19,7 +19,7 @@ export function shownFiles({ running, list }: State): { photos: Shown[]; others:
   const all: Shown[] = [...running.map(({ id, name, kind, size, received }) => ({ id, name, kind, part: size > 0 ? received / size : 1 })), ...list];
   return { photos: all.filter(({ kind }) => kind === "photo"), others: all.filter(({ kind }) => kind !== "photo") };
 }
-/** The small picture of a received photo; only this page gets it (host RemoteReceivedPictures.cs). */
+/** The small picture of a received photo; only this page gets it (host ReceivedPictures.cs). */
 export const phonePicture = (id: string) => `https://phone.emberdeck.local/${id}`;
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 

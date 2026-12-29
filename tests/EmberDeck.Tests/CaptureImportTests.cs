@@ -79,7 +79,7 @@ public sealed class CaptureImportTests : IAsyncLifetime
         Assert.Equal(CaptureMode.Always, _config.Current.LastMode);
         // A template or a page put to use later still starts nothing.
         Save(Profile(Card));
-        Assert.Equal(0, _engine.Replays.Count);
+        Assert.Empty(_engine.Replays);
         // It stands in the file, so it holds after a restart.
         Assert.Equal((CaptureMode.Off, false), (new CaptureConfig(Path.Combine(_folders.Data, "capture.json")).Current.Mode, new CaptureConfig(Path.Combine(_folders.Data, "capture.json")).Current.Asked));
         // The person's yes.

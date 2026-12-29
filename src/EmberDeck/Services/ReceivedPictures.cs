@@ -1,14 +1,17 @@
+using EmberDeck.Services.Remote;
 using Microsoft.Web.WebView2.Core;
 
-namespace EmberDeck.Services.Remote;
+namespace EmberDeck.Services;
 
 /// <summary>
 /// The small pictures of received photos for the card "Vom Handy": <c>https://phone.emberdeck.local/&lt;id&gt;</c>. An address is
 /// the id the state "files" names (<see cref="RemoteFilesView"/>), nothing of a path or a name. Only the dashboard gets one,
 /// never a wallpaper in its frame, and only what <see cref="RemoteReceived"/> holds right now: EmberDeck's own small JPEG, never
 /// the file itself. Nothing is kept by the browser, so a deleted picture is gone.
+/// <para>It serves the PC's own page and therefore does not live in Services/Remote: nothing there may trust the dashboard's origin
+/// (Test-BuildPolicy.ps1, SR-18).</para>
 /// </summary>
-internal sealed class RemoteReceivedPictures(RemoteReceived received)
+internal sealed class ReceivedPictures(RemoteReceived received)
 {
     public const string Host = "phone.emberdeck.local";
     private const string Area = "phone-picture";
