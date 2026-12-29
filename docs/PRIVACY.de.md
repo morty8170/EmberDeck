@@ -95,7 +95,7 @@ Nachrichten auf diesem Bildschirm und Stimmen aus Gesprächen. Das Mikrofon wird
 solange das Spiel läuft, auch wenn es minimiert ist, und bis zu zwei Sekunden länger. Solange Sekunden bereitliegen, steht auf jeder
 Seite ein Zeichen in der Menüleiste, das zum Schalter führt; mit der Nutzung **Handy & Tablet** allein steht es oben im Fenster. Auf die Platte schreibt EmberDeck erst, wenn du tippst; Windows selbst kann Arbeitsspeicher in seine Auslagerungsdatei verschieben.
 Sperren, Standby und Benutzerwechsel verwerfen, was bereitliegt; nur ein Clip, für den du getippt hast und der sich nicht speichern ließ, etwa weil
-das Laufwerk voll ist, wartet bis zu zehn Minuten, auch über eine Sperre hinweg, bis du Clips ausschaltest. Ein gespeicherter Clip ist eine gewöhnliche Videodatei im gewählten Ordner und
+das Laufwerk voll ist, wartet bis zu zehn Minuten, auch über eine Sperre hinweg, bis du Clips am PC ausschaltest. Ein gespeicherter Clip ist eine gewöhnliche Videodatei im gewählten Ordner und
 bleibt dort, wenn du EmberDeck deinstallierst. EmberDeck lädt nichts hoch; einen Ordner, der mit OneDrive abgeglichen wird, lädt
 Windows hoch. Die Wahl gehört zu diesem PC und ist nie Teil eines Profils, eine fremde Datei kann sie also nicht einschalten. Das erste Ja gibst du immer am PC; danach kann ein gekoppeltes Gerät mit dem Recht **PC-Steuerung** sie aus- und wieder einschalten. Bringt eine
 Datei eine Clip-Taste mit, während du keine eigene nutzt, geht eine von früher eingeschaltete Wahl aus, und das nächste Tippen fragt dich wieder.
