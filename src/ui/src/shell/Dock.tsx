@@ -1,13 +1,15 @@
 // The menu bar at the bottom: the chosen entries (dialogs and PC actions), or the layout editor's tools while editing.
 // It reads the save state and the undo history itself, so App does not render for every save.
 import { useRef, useState } from "react";
-import { Activity, Bell, Bot, Check, Gamepad2, Grid2x2Plus, LayoutDashboard, Music2, Pencil, Plus, QrCode, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
-import { useDeckActions, useHistory, useInbox, useSaving } from "../DeckContext";
+import { Activity, Bell, Bot, Check, Gamepad2, Grid2x2Plus, History, LayoutDashboard, Music2, Pencil, Plus, QrCode, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
+import { captureState, keepsSeconds } from "../capture/captureTypes";
+import { useDeckActions, useHistory, useInbox, useSaving, useSnapshot } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { openPairing } from "../devices/openDeviceCenter";
 import { useDockNames } from "../dockFit";
 import { GlassSurface } from "../GlassSurface";
 import { t } from "../i18n";
+import { openSettingsTab } from "../IntegrationGuide";
 import { powerActions } from "../PowerWidget";
 import { dockLabels, dockPowerItems } from "../types";
 import type { Panel } from "./panels";
@@ -48,11 +50,14 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
   const profile = history.present;
   const saving = useSaving();
   const { notifications } = useInbox();
+  // Whether seconds of a screen lie in memory ("kept"); "on": they may at any time, so the sign's place stays free and nothing in the bar moves
+  // when it comes and goes.
+  const clips = useSnapshot((s) => { const state = captureState(s.capture); return state && keepsSeconds(state) ? "kept" : state && state.replay.mode !== "off" && state.replay.holds > 0 ? "on" : ""; });
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
   const names = useDockNames(dockRef, `${editTitle}|${center}|${pageCount}|${singlePage}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`, editing);
-  return <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container ${editing ? "edit-bar" : ""} ${names}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
+  return <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container ${editing ? "edit-bar" : ""} ${names}${clips && " clips-on"}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
     {editing ? <>
       {/* What this is, and that nothing has to be saved. */}
       <span className="edit-title"><Pencil size={18} aria-hidden="true"/><span><strong>{editTitle ?? t("Layout anpassen")}</strong><span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span></span></span>
@@ -86,5 +91,7 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
         {item === "settings" && saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
       </button>;
     })}
+    {/* Everybody at the deck can see that something is being kept, on every page; the settings have the switch. */}
+    {clips === "kept" && <button className="clip-sign" aria-label={t("Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“")} onClick={() => openSettingsTab("capture")}><History aria-hidden="true" /></button>}
   </GlassSurface>;
 }

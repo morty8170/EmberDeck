@@ -29,8 +29,8 @@ export const captureWords = {
   failed: () => [t("Hat nicht geklappt"), t("Fehler"), "!"],
   impossible: () => [t("Geht hier nicht"), t("Nicht hier"), t("Nein")],
   // ---- the last seconds ----
-  ready: () => [t("Bereit"), t("An")],
-  readyAt: (place: string) => [t("Bereit · {place}", { place }), t("Bereit"), t("An")],
+  // That something is being kept, not only that a tap would work.
+  ready: (length: string, place?: string | null) => [...(place ? [t("Hebt {length} auf · {place}", { length, place })] : []), t("Hebt {length} auf", { length }), t("Bereit"), t("An")],
   off: () => [t("Aus · Einschalten"), t("Einschalten"), t("Aus")],
   crashed: () => [t("Aus nach Absturz"), t("Aus")],
   starting: () => [t("Startet …"), "…"],
@@ -39,7 +39,7 @@ export const captureWords = {
   battery: () => [t("Pause im Akkubetrieb"), t("Akkubetrieb"), t("Pause"), "…"],
   pause: () => [t("Pause"), "…"],
   noPicture: () => [t("Kein Bild vom Spiel"), t("Kein Bild"), t("Fehler"), "!"],
-  busy: () => [t("Videochip belegt"), tIn("capture", "Belegt"), t("Pause"), "…"],
+  busy: () => [t("Grafikkarte belegt"), tIn("capture", "Belegt"), t("Pause"), "…"],
   wait: () => [t("Einen Moment …"), "…"],
   // ---- on a phone or tablet ----
   onPc: () => [t("Am PC"), "PC"],

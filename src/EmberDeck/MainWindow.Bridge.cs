@@ -218,6 +218,7 @@ public partial class MainWindow
         { "capture.clip", args => _captureCommands.Clip(args) },
         { "capture.replay", async args => await _captureCommands.ReplayAsync(args) },
         { "capture.retry", async _ => await _captureCommands.RetryAsync() },
+        { "capture.discard", args => Task.FromResult<object?>(_captureCommands.Discard(args)) },
         { "capture.list", async _ => await _captureCommands.ListAsync() },
         { "capture.open", async args => await _captureCommands.OpenAsync(args) },
         { "capture.copy", async args => await _captureCommands.CopyAsync(args) },

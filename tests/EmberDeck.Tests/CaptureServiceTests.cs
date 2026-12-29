@@ -201,21 +201,31 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task What_waits_is_thrown_away_after_ten_minutes_and_the_newest_wins()
+    public async Task Three_moments_wait_together_the_next_one_pushes_out_the_oldest_and_all_go_after_ten_minutes()
     {
         _free = 5;
-        _engine.Take = _ => Task.FromResult(FakeEngine.Plain(20, 10, 1, 1, 1));
-        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
-        _clock.Forward(TimeSpan.FromMinutes(6));
-        _engine.Take = _ => Task.FromResult(FakeEngine.Plain(30, 10, 1, 1, 1));
-        var first = Shown();
-        await _service.ShotAsync("screen:main", CaptureOrigin.Key);
-        Assert.Null(Preview(first)); // the replaced picture leaves the memory
-        _clock.Forward(TimeSpan.FromMinutes(6)); // the first one's time is over, the second one's is not
-        Assert.NotNull(_service.State()["waiting"]);
+        var shown = new List<string>();
+        async Task Take(int width, CaptureOrigin origin = CaptureOrigin.Card)
+        {
+            _engine.Take = _ => Task.FromResult(FakeEngine.Plain(width, 10, 1, 1, 1));
+            await _service.ShotAsync("screen:main", origin);
+            shown.Add(Shown());
+            _clock.Forward(TimeSpan.FromMinutes(6)); // every new one gives all of them their time again
+        }
+        await Take(20);
+        Assert.Null(At(_service.State(), "waiting.more")); // one alone is not counted
+        await Take(30, CaptureOrigin.Key);
+        await Take(40);
+        Assert.Equal((2, "full"), ((int)At(_service.State(), "waiting.more")!, (string?)At(_service.State(), "waiting.error")));
+        Assert.All(shown, id => Assert.NotNull(Preview(id)));
+        await Take(50);
+        Assert.Equal((2, 3), ((int)At(_service.State(), "waiting.more")!, shown.Count(id => Preview(id) != null)));
+        Assert.Null(Preview(shown[0])); // it has left the memory
         _free = null; // nobody knows how much is free: it is tried
         Assert.True(await _service.RetryAsync());
-        Assert.Equal(30, Assert.Single(_library.List()).Width);
+        Assert.Null(_service.State()["waiting"]);
+        Assert.Equal([50, 40, 30], _library.List().Select(i => i.Width));
+        Assert.Equal(50, (int)At(_service.State(), "last.width")!);
 
         _free = 5;
         await _service.ShotAsync("screen:main", CaptureOrigin.Card);
@@ -226,7 +236,45 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Assert.Null(_service.State()["waiting"]); Assert.Null(_service.State()["result"]);
         _free = 1L << 40;
         Assert.False(await _service.RetryAsync());
-        Assert.Single(_library.List());
+        Assert.Equal(3, _library.List().Count);
+    }
+
+    /// <summary>Some of them can be saved and some not: those stay.</summary>
+    [Fact]
+    public async Task What_still_cannot_be_saved_waits_on_alone()
+    {
+        _free = 5;
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        _clock.Forward(TimeSpan.FromSeconds(2));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        var looks = 0;
+        _drive = () => _free = looks++ == 0 ? 1L << 40 : 5;
+        Assert.False(await _service.RetryAsync());
+        _drive = null;
+        Assert.Equal((1, "full", null), (_library.Count, (string?)At(_service.State(), "waiting.error"), At(_service.State(), "waiting.more")));
+        _free = 1L << 40;
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal(["Screenshot 2026-12-28 20-14-05.png", "Screenshot 2026-12-28 20-14-07.png"], Files());
+    }
+
+    /// <summary>The next newest one, but never one from before a lock.</summary>
+    [Fact]
+    public async Task Deleting_the_newest_one_shows_the_one_before_it()
+    {
+        var old = await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        _clock.Forward(TimeSpan.FromSeconds(2));
+        _session = SessionPresence.LockedHere; _world.Session();
+        _session = SessionPresence.Unlocked; _world.Session();
+        _clock.Forward(TimeSpan.FromSeconds(2));
+        var first = await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        _clock.Forward(TimeSpan.FromSeconds(2));
+        var second = await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.Equal(second.Id, (string?)At(_service.State(), "last.id"));
+        Assert.True(_library.Delete(second.Id!, permanent: false));
+        Assert.Equal(first.Id, (string?)At(_service.State(), "last.id"));
+        Assert.True(_library.Delete(first.Id!, permanent: false));
+        Assert.Null(_service.State()["last"]);
+        Assert.Equal(old.Id, Assert.Single(_library.List()).Id);
     }
 
     /// <summary>The id of the picture that was shown last while it was not saved yet, and what the dashboard gets for it.</summary>

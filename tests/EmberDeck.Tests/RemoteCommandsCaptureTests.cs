@@ -63,7 +63,7 @@ public sealed class RemoteCommandsCaptureTests
     private JsonObject State() => JsonSerializer.SerializeToNode(new CaptureState(CaptureAbility.Ok, CaptureAbility.Ok,
         [new(@"\\?\DISPLAY#AAA1111#1", CapturePlace.Left, 1, Left, false), new(@"\\?\DISPLAY#BBB2222#2", CapturePlace.Right, 2, null, true), new(@"\\?\DISPLAY#CCC3333#3", CapturePlace.Deck, 3, "00000000000000bb", false)],
         [Gone], _replay, Game: true, new CaptureBusy(CaptureKind.Shot, "screen:main", 5, new string('a', 32)), new CaptureResult("screen:main", 5, new string('b', 32), true),
-        new CaptureWaiting(CaptureKind.Clip, "clip:30", 9, CaptureError.Full), new CaptureItem(new string('c', 32), CaptureKind.Shot, 5, 10, 10, 99, null, false, true, false), 1, 7), JsonOptions.Default)!.AsObject();
+        new CaptureWaiting(CaptureKind.Clip, "clip:30", 9, CaptureError.Full, 1), new CaptureItem(new string('c', 32), CaptureKind.Shot, 5, 10, 10, 99, null, false, true, false), 1, 7), JsonOptions.Default)!.AsObject();
 
     private Task<JsonNode?> Run(IRemoteCaller caller, string method, object args) => _table.RunAsync(caller, method, JsonSerializer.SerializeToNode(args));
     private async Task<string> Refused(IRemoteCaller caller, string method, object args) => (await Assert.ThrowsAsync<RemoteRefused>(() => Run(caller, method, args))).Message;
@@ -135,7 +135,7 @@ public sealed class RemoteCommandsCaptureTests
             Assert.Equal(NotGranted, await Refused(caller, "capture.read", new { widget = "w-cap" }));
         }
         // Whether they are kept at all, an area, the list, the settings: only at the PC, whatever the device's rights.
-        foreach (var method in new[] { "capture.replay", "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.settings", "capture.configure", "capture.folder" })
+        foreach (var method in new[] { "capture.replay", "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.discard", "capture.settings", "capture.configure", "capture.folder" })
             Assert.Equal("Nur am PC möglich.", await Refused(phone, method, new { }));
         _locked = true;
         Assert.Equal("Der PC ist gesperrt.", await Refused(phone, "capture.shot", new { widget = "w-cap", key = "screen:main" }));

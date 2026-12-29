@@ -202,7 +202,7 @@ internal static partial class CategoryChecks
             ["shots"] = Of<Capture.CaptureAbility>("shots"), ["clips"] = Of<Capture.CaptureAbility>("clips"),
             ["mode"] = Of<Capture.CaptureMode>("mode"), ["state"] = Of<Capture.ReplayState>("state"), ["reason"] = Of<Capture.ReplayReason>("reason"),
             ["quality"] = Of<Capture.CaptureQuality>("quality"), ["used"] = Of<Capture.CaptureQuality>("used"), ["sound"] = Yes("sound"),
-            ["seconds"] = Count("seconds"), ["encoderOk"] = Yes("encoderOk"), ["screens"] = Count("screens"), ["kept"] = Count("kept"), ["waiting"] = Yes("waiting"),
+            ["seconds"] = Count("seconds"), ["encoderOk"] = Yes("encoderOk"), ["screens"] = Count("screens"), ["kept"] = Count("kept"), ["waiting"] = Count("waiting"),
             ["shotFolder"] = Folder("shotFolder"), ["clipFolder"] = Folder("clipFolder"), ["spaceLow"] = Yes("spaceLow"), ["lastError"] = Of<Capture.CaptureError>("lastError"),
         };
     }

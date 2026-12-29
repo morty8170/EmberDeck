@@ -83,6 +83,28 @@ describe("a capture that went wrong while no capture card is on the page", () =>
     expect(toast.mock.calls.map(([text, action]) => [text, action?.label])).toEqual([["Der Screenshot ist noch nicht gespeichert. Das Laufwerk ist voll.", "Anderer Ordner (verlässt das Spiel)"], ["Der Screenshot hat nicht geklappt", undefined]]);
   });
 
+  it("says why the shortcut for clips saves nothing now, once for each press, also with a card on the page", async () => {
+    vi.useRealTimers();
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const toast = deck(), replay = (more: Partial<CaptureState["replay"]>) => ({ clips: "ok" as const, replay: { mode: "games" as const, asked: true, state: "waiting" as const, holds: 30, memory: 200, ...more } });
+    const press = (at: number, more: Partial<CaptureState["replay"]>) => tell({ ...replay(more), result: { key: "clip:30", at, error: "notReady" } });
+    await render(<><Watch /><CaptureCard widget={{ id: "w", kind: "capture", x: 0, y: 0, w: 4, h: 3, config: { captureKeys: ["screen:main", "clip:30"] } }} /></>);
+    const said = async (texts: string[]) => { await vi.waitFor(() => expect(toast.mock.calls.map(([text]) => text)).toEqual(texts)); };
+    press(NOW, { mode: "off", state: "off" });
+    await said(["Clips sind aus"]);
+    // The key goes on saying how it stands, and a screen reader hears it once.
+    expect([document.querySelectorAll(".cap-key")[1].textContent, [...document.querySelectorAll("[role=status]")].map((s) => s.textContent)]).toEqual(["Letzte 30 sAus · Einschalten", [""]]);
+    tell({ ...replay({ mode: "off", state: "off" }), result: { key: "clip:30", at: NOW, error: "notReady" }, game: true }); // something else has changed
+    press(NOW + 1, {});
+    await said(["Clips sind aus", "Clips warten auf ein Spiel"]);
+    press(NOW + 2, { state: "paused", reason: "battery" });
+    await said(["Clips sind aus", "Clips warten auf ein Spiel", "Clips: Pause im Akkubetrieb"]);
+    // On their way: the key says it, and nobody else.
+    press(NOW + 3, { state: "starting" });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect([toast.mock.calls.length, document.querySelectorAll(".cap-key")[1].textContent]).toEqual([3, "Letzte 30 sEinen Moment …"]);
+  });
+
   it("is left to a card on the page, and nothing old is said when the deck starts", async () => {
     vi.useRealTimers();
     const now = vi.spyOn(Date, "now").mockReturnValue(NOW + 60_000);

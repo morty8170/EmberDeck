@@ -2,12 +2,13 @@
 // in the capture settings and in the list of all shortcuts with the same field, and an imported profile never brings one.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, isHotkeyAction, typedCharacter } from "../hotkeys";
 import { t } from "../i18n";
 import "../locales/en-capture-pc";
 import "../locales/en-settings35";
-import type { CaptureSettings } from "./captureTypes";
+import { clipsRest } from "./captureSaid";
+import { captureState, type CaptureSettings } from "./captureTypes";
 
 /** The settings of this PC as the host has them; `set` asks it to change them and takes what it answers. */
 export function useCaptureSettings() {
@@ -23,6 +24,8 @@ const kinds = { shot: { action: "captureShot", suggested: "Ctrl+Alt+F9" }, clip:
 
 export function CaptureHotkeyField({ what, settings, onSet }: { what: "shot" | "clip"; settings: CaptureSettings | null; onSet: (answer: Promise<CaptureSettings | null | undefined>) => void }) {
   const { run, toast } = useDeckActions(), own = useProfile().settings.hotkeys ?? defaultHotkeys, [recording, setRecording] = useState(false), [typed, setTyped] = useState<string | null>(null);
+  // The key itself works; what it would do now is another thing.
+  const rests = useSnapshot((s) => { const capture = what === "clip" ? captureState(s.capture) : null; return capture ? clipsRest(capture) : ""; });
   const { action, suggested } = kinds[what], combo = settings?.hotkeys[what] ?? null, state = settings?.hotkeyStatus[what], name = hotkeyActions[action];
   const save = (key: string | null) => { onSet(Promise.resolve(run("capture.configure", { hotkeys: { [what]: key } }))); };
   // One combination, one action: a key EmberDeck uses for something else is said by its name.
@@ -55,9 +58,9 @@ export function CaptureHotkeyField({ what, settings, onSet }: { what: "shot" | "
       {recording ? t("Tasten drücken … (Esc bricht ab)") : combo ? comboLabel(combo) : "—"}</button>
     {combo && (typed || state) && <span className="hotkey-states">
       {typed && <small className="hotkey-state">{t("tippt auf diesem Layout „{character}“", { character: typed })}</small>}
-      {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
+      {state && <small className="hotkey-state">{state === "ok" ? rests || <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
     </span>}
-    {!combo && !recording && settings && <button type="button" className="text-button" onClick={() => { if (free(suggested)) { setTyped(null); save(suggested); } }}>{t("Vorschlag: {combo}", { combo: comboLabel(suggested) })}</button>}
+    {!combo && !recording && settings && <button type="button" className="text-button hotkey-suggestion" onClick={() => { if (free(suggested)) { setTyped(null); save(suggested); } }}>{t("Vorschlag: {combo}", { combo: comboLabel(suggested) })}</button>}
     {combo && <button type="button" className="icon-button small" aria-label={t("{action} entfernen", { action: name })} onClick={() => { setTyped(null); save(null); }}><X size={16} /></button>}
   </div>;
 }

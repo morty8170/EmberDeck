@@ -6,6 +6,7 @@ import "../../locales/en-steps";
 import type { LucideIcon } from "lucide-react";
 import { catalogue, entryOf, readyKeys, type Entry, type GroupId } from "../../actions/catalogue";
 import { stepProblem, type StepFields } from "../../actions/stepCheck";
+import { captureState } from "../../capture/captureTypes";
 import type { InstalledProgram } from "../../commands";
 import { msg, t } from "../../i18n";
 import { available } from "../../themePacks";
@@ -46,10 +47,6 @@ export interface Deed {
 /** What is set up here: only that is offered. */
 export interface Can { discord: boolean; home: boolean; spotify: boolean; claude: boolean; codex: boolean }
 
-/** What is in the table already but does nothing yet: the shelf offers it once it does. */
-export const notYet: ReadonlySet<string> = new Set(["capture:replay"]);
-const works = ({ type, target }: Pick<StepFields, "type" | "target">) => !notYet.has(`${type}:${target}`);
-
 const boards = {
   open: msg("Gerade offen"), games: msg("Spiele"), apps: msg("Alle Apps"), others: msg("Von deinen anderen Karten"), places: msg("Webseiten, Ordner und Dateien"), tools: msg("Windows-Werkzeuge"), windows: msg("Windows-Einstellungen"), front: msg("Fenster nach vorn holen"),
   own: msg("Selbst festlegen"), ready: msg("Fertige Tasten"), capture: msg("Aufnahme"), sound: msg("Musik und Ton"), screen: msg("Bildschirm"), pc: msg("PC"), deck: msg("EmberDeck"), discord: msg("Discord"), home: msg("Zuhause"), ai: msg("KI"), wait: msg("Zwischen Schritten"), several: msg("Fertige Abläufe"),
@@ -88,9 +85,10 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   for (const { name, keys } of readyKeys) made.push({ id: `keys:${keys}`, area: "keys", board: boards.ready, name: t(name), line: sayKeys(keys), words: `${row("hotkey").words} ${keys.toLowerCase().replaceAll("+", " ")}`, icon: say({ type: "hotkey", target: keys }, known).icon, make: () => ({ type: "hotkey", target: keys }) });
 
   /* ---------- everything the PC and EmberDeck do ---------- */
+  const ability = captureState(known.snapshot.capture)?.clips ?? "unchecked", clips = ability === "ok" || ability === "unchecked"; // not every PC can make clips
   for (const e of catalogue) {
     const board = boardOf[e.group];
-    if (!board || !e.target || (e.group === "discord" && (!can.discord || e.target === "join"))) continue;
+    if (!board || !e.target || (e.group === "discord" && (!can.discord || e.target === "join")) || (e.id === "capture:replay" && !clips)) continue;
     put(e.id, e.group === "capture" ? "capture" : "pc", board, { type: e.kind, target: e.target, ...(first[e.id] === undefined ? {} : { value: first[e.id] }) }, { words: e.words, meant: meant[e.id], ...(["switch"].includes(e.value) ? { line: undefined } : {}), ...(e.group === "discord" ? { line: t("Discord"), later: 1.1 } : {}) });
   }
   for (const p of known.settings.audioProfiles ?? []) put(`audio:${p.id}`, "pc", "sound", { type: "audio", target: p.id });
@@ -115,7 +113,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   chain("talk", t("Besprechung"), "anruf meeting ruhe call", row("dnd", "deck").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "mic", target: "default", value: "off" }, { type: "volume", target: "output", value: 20 }]);
   chain("night", t("Gute Nacht"), "schlafen abend einschlafen sleep night", row("sleeptimer", "toggle").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "sleeptimer", target: "start", value: 30 }, { type: "view", target: "standby" }]);
 
-  return made.filter((deed) => deed.asks || deed.several || deed.shortcut || deed.steps ? true : works(deed.make()) && stepProblem(deed.make()) === null);
+  return made.filter((deed) => deed.asks || deed.several || deed.shortcut || deed.steps ? true : stepProblem(deed.make()) === null);
 }
 /** "folder\ntask": what an AI agent gets to do, and where. */
 const task = (type: "claude" | "codex", input: string): StepFields => { const [target = "", ...rest] = input.split("\n"); return { type, target, arguments: rest.join("\n"), ...(type === "claude" ? { value: "terminal" } : {}) }; };

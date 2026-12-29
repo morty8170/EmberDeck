@@ -7,7 +7,7 @@ import { language, setLanguage } from "../../i18n";
 import type { Shortcut } from "../../types";
 import { signs, signNameOf } from "../signs";
 import { signNames } from "../signNames";
-import { deedBoards, deedsOf, findDeeds, notYet, playlistOf, type Can, type DeedArea } from "./deeds";
+import { deedBoards, deedsOf, findDeeds, playlistOf, type Can, type DeedArea } from "./deeds";
 import { asStep, buttonOf, dressed, endsSession, labelOf, ownPicture, say, signOf, stepsOf, withSteps, type Known } from "./steps";
 
 const known = (): Known => ({
@@ -32,9 +32,12 @@ describe("the shelf", () => {
     for (const deed of deeds) if (deed.steps) expect([deed.id, chainProblem(deed.steps())]).toEqual([deed.id, null]);
     // Every fixed target as well, not only one of each kind.
     const targets = new Set(deeds.map((deed) => { const step = deed.make(deed.asks && inputs[deed.asks]); return `${step.type}:${step.target}`; }));
-    expect(catalogue.filter((e) => e.target && !notYet.has(e.id)).map((e) => e.id).filter((id) => !targets.has(id))).toEqual([]);
-    // Taken out of the list above once it works.
-    expect([...targets].filter((id) => notYet.has(id))).toEqual([]);
+    expect(catalogue.filter((e) => e.target).map((e) => e.id).filter((id) => !targets.has(id))).toEqual([]);
+  });
+  it("has both captures on one board, and the last seconds only where this PC can make clips", () => {
+    const names = (clips: string) => deedBoards(deedsOf({ ...known(), snapshot: { ...known().snapshot, capture: { shots: "ok", clips, screens: [], missing: [], replay: {} } } } as unknown as Known, all), "capture").map(({ title, things }) => [title, things.map(({ name }) => name)]);
+    expect([names("ok"), names("unchecked"), names("noEncoder")]).toEqual([[["Aufnahme", ["Screenshot", "Letzte Sekunden"]]], [["Aufnahme", ["Screenshot", "Letzte Sekunden"]]], [["Aufnahme", ["Screenshot"]]]]);
+    expect(deedsOf(known(), all).find(({ id }) => id === "capture:replay")!.make()).toEqual({ type: "capture", target: "replay" });
   });
   it("offers nothing that is not set up, and nothing that does not work yet", () => {
     const deeds = deedsOf(known(), none), kinds = deeds.map((deed) => deed.make("x").type);

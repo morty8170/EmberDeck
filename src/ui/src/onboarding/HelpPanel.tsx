@@ -216,7 +216,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
       </div>
       {asking === "uninstall" && <ConfirmDialog title={t("EmberDeck vollständig entfernen?")} label={t("Entfernen")} onCancel={() => setAsking(null)}
         detail={(removeData ? t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten werden gelöscht.") : t("Einstellungen und Dashboards bleiben im Datenordner erhalten."))
-          + " " + t("Bewusst erhalten bleiben der Treiber PawnIO für die CPU-Temperatur, falls er installiert wurde (entfernen unter Einstellungen → Apps), und die FPS-Freigabe in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du sie eingerichtet hast (entfernen in der Computerverwaltung → Lokale Benutzer und Gruppen).")}
+          + " " + t("Bewusst erhalten bleiben der Treiber PawnIO für die CPU-Temperatur, falls er installiert wurde (entfernen unter Einstellungen → Apps), und die FPS-Freigabe in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du sie eingerichtet hast (entfernen in der Computerverwaltung → Lokale Benutzer und Gruppen).")
+          + " " + t("Screenshots und Clips bleiben in ihren Ordnern.")}
         onConfirm={() => void uninstall()} />}
     </>}
   </>;

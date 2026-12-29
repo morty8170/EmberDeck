@@ -5,7 +5,9 @@ import "../../locales/en-shortcut-editor";
 import { useId, type ReactNode } from "react";
 import { FolderOpen } from "lucide-react";
 import type { StepFields } from "../../actions/stepCheck";
+import { clipsRest } from "../../capture/captureSaid";
 import { captureState, type CaptureScreen } from "../../capture/captureTypes";
+import { lengthText } from "../../capture/captureWords";
 import { ScreenMap } from "../../capture/ScreenMap";
 import "../../capture/captureSettings.css";
 import { useDeckActions } from "../../DeckContext";
@@ -45,6 +47,14 @@ function ShotScreen({ value, known, onChange }: { value: string | undefined; kno
     {value !== undefined && !screens.some(chosen) && <p className="we-hint">{t("Der gewählte Bildschirm ist gerade nicht da.")}</p>}</div>;
 }
 
+/** What the last seconds are for this button, and why it would save nothing now. There is nothing to choose: how much is kept follows the longest
+ * key anywhere, which screen and which sound stand in the settings. */
+function ClipHint({ known }: { known: Known }) {
+  const state = captureState(known.snapshot.capture), rests = state && clipsRest(state);
+  return <><p className="we-hint">{state && state.replay.holds > 0 ? t("Speichert, was gerade bereitliegt, höchstens {length}.", { length: lengthText(state.replay.holds) }) : t("Speichert, was gerade bereitliegt.")}</p>
+    {rests && <p className="we-hint">{rests}. {t("Das stellst du in den Einstellungen unter „Aufnahme“ ein.")}</p>}</>;
+}
+
 /** A script or scene only starts; a thermostat on a button from before 0.36 keeps the one thing it has. */
 const onlyOne = (entity: string) => /^(script|scene|climate)\./.test(entity);
 export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFields; known: Known; /** Seconds of the other pauses of the chain. */ pauses?: number; onChange: (step: StepFields) => void }): ReactNode {
@@ -76,7 +86,7 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
       return <>{levels ? <Choices label={t("Was der Knopf macht")} value={level ? "level" : String(value)} onChange={(next) => set({ value: next === "level" ? 50 : next })} options={[...(["toggle", "on", "off"] as const).map((id) => ({ id: id as string, label: switchWords(step)[id] })), { id: "level", label: t("Stufe") }]} /> : switches()}
         {level && <Amount label={t("Welche Stufe")} value={value} min={0} max={100} say={percent} onChange={(n) => set({ value: n })} />}</>;
     }
-    case "capture": return target === "screenshot" ? <ShotScreen value={typeof value === "string" ? value : undefined} known={known} onChange={(screen) => { const { value: _old, ...rest } = step; onChange(screen ? { ...rest, value: screen } : rest); }} /> : null;
+    case "capture": return target === "replay" ? <ClipHint known={known} /> : target === "screenshot" ? <ShotScreen value={typeof value === "string" ? value : undefined} known={known} onChange={(screen) => { const { value: _old, ...rest } = step; onChange(screen ? { ...rest, value: screen } : rest); }} /> : null;
     case "claude": case "codex": return <>
       <TypedArea label={t("Diese Aufgabe bekommt die KI")} value={step.arguments ?? ""} max={2000} onWrite={(text) => set({ arguments: text })} />
       <div className="we-group"><h4>{t("In diesem Ordner")}</h4><button type="button" className="we-quiet" onClick={() => void run("project.pick").then((path) => { if (typeof path === "string" && path) set({ target: path }); })}><FolderOpen size={19} aria-hidden="true" /><span className="we-path">{target}</span></button></div>
@@ -85,4 +95,4 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
   }
 }
 /** Whether StepValue has anything to show. */
-export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => (type === "capture" && target === "screenshot") || ["hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !onlyOne(target));
+export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => ["capture", "hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !onlyOne(target));

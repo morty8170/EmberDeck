@@ -164,17 +164,52 @@ public sealed class CaptureClipTests : IAsyncLifetime
         var first = _engine.Last.Cuts[0];
         _clock.Forward(TimeSpan.FromSeconds(2));
         await _service.ClipAsync(30, CaptureOrigin.Card);
-        Assert.True(first.Gone);
-        Assert.False(_engine.Last.Cuts[1].Gone);
+        Assert.False(first.Gone);
         // A phone never pushes out what the person still wants.
         _clock.Forward(TimeSpan.FromSeconds(2));
         await _service.ClipAsync(30, CaptureOrigin.Device);
         Assert.True(_engine.Last.Cuts[2].Gone);
-        Assert.False(_engine.Last.Cuts[1].Gone);
+        Assert.Equal((false, false), (first.Gone, _engine.Last.Cuts[1].Gone));
+        for (var more = 0; more < 2; more++) { _clock.Forward(TimeSpan.FromSeconds(2)); await _service.ClipAsync(30, CaptureOrigin.Card); }
+        Assert.Equal([true, false, true, false, false], _engine.Last.Cuts.Select(cut => cut.Gone));
         _clock.Forward(CaptureService.Waits);
         Assert.Null(At("waiting"));
-        Assert.True(_engine.Last.Cuts[1].Gone);
+        Assert.All(_engine.Last.Cuts, cut => Assert.True(cut.Gone));
         Assert.Empty(Files());
+    }
+
+    /// <summary>"Verwerfen": the memory is free at once, and the key stops saying that something is wrong.</summary>
+    [Fact]
+    public async Task What_the_person_does_not_want_is_gone_at_once()
+    {
+        await Keep("clip:30");
+        _free = 0;
+        for (var i = 0; i < 2; i++) { await _service.ClipAsync(30, CaptureOrigin.Card); _clock.Forward(TimeSpan.FromSeconds(2)); }
+        Assert.Equal((1, "full"), ((int)At("waiting.more")!, (string?)At("result.error")));
+        _service.Discard();
+        Assert.Equal((null, null), (At("waiting"), At("result")));
+        Assert.All(_engine.Last.Cuts, cut => Assert.True(cut.Gone));
+        _free = 1L << 40;
+        Assert.False(await _service.RetryAsync());
+        _service.Discard(); // nothing there: nothing happens
+        // The next one waits its own full time.
+        _free = 0;
+        await _service.ClipAsync(30, CaptureOrigin.Card);
+        _clock.Forward(CaptureService.Waits - TimeSpan.FromSeconds(5));
+        Assert.NotNull(At("waiting"));
+        Assert.Empty(Files());
+    }
+
+    /// <summary>Five minutes in the largest quality are nearly a gigabyte: several of them must not fill the memory.</summary>
+    [Fact]
+    public async Task Clips_that_wait_never_take_more_memory_than_one_of_the_largest()
+    {
+        await Keep("clip:30");
+        _free = 0;
+        _engine.Last.CutBytes = 700_000_000;
+        for (var i = 0; i < 2; i++) { await _service.ClipAsync(30, CaptureOrigin.Card); _clock.Forward(TimeSpan.FromSeconds(2)); }
+        Assert.Equal([true, false], _engine.Last.Cuts.Select(cut => cut.Gone));
+        Assert.Null(At("waiting.more"));
     }
 
     [Fact]

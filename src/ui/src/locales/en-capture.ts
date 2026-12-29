@@ -15,12 +15,12 @@ export const enCapture: Record<string, string> = {
   "Bild ist schwarz": "Picture is black", "Nur Schwarz": "All black",
   "Geht hier nicht": "Not possible here", "Nicht hier": "Not here", "Nein": "No",
   "Bereich": "Area", "oder ein Fenster": "or a window", "oder Fenster": "or window", "Im Spiel: ganzer Bildschirm": "In a game: whole screen",
-  "Tippen bricht ab": "Tap to cancel", "Stopp": "Stop", "Ende": "End", "Bereich oder Fenster am PC auswählen": "Choose an area or a window on the PC",
+  "Tippen bricht ab": "Tap to cancel", "Ende": "End", "Bereich oder Fenster am PC auswählen": "Choose an area or a window on the PC",
   "Letzte Minute": "Last minute", "Letzte {length}": "Last {length}", "{length} gespeichert": "{length} saved",
-  "Bereit · {place}": "Ready · {place}", "Aus · Einschalten": "Off · Switch on", "Aus nach Absturz": "Off after a crash", "Erst {n} s": "Only {n} s yet",
+  "Hebt {length} auf": "Keeping {length}", "Hebt {length} auf · {place}": "Keeping {length} · {place}", "Aus · Einschalten": "Off · Switch on", "Aus nach Absturz": "Off after a crash", "Erst {n} s": "Only {n} s yet",
   "Wartet auf ein Spiel": "Waiting for a game", "Wartet auf Spiel": "Waiting for game", "Kein Spiel": "No game", "Ruht": "Waits",
   "Pause im Akkubetrieb": "Paused on battery", "Akkubetrieb": "On battery", "Kein Bild vom Spiel": "No picture from the game",
-  "Videochip belegt": "Video chip busy", "Belegt@capture": "Busy",
+  "Grafikkarte belegt": "Graphics card busy", "Belegt@capture": "Busy",
   "Letzte Aufnahmen": "Recent captures", "Aufnahmen": "Captures",
   "Noch nichts aufgenommen": "Nothing captured yet", "Noch nichts": "Nothing yet",
   // ---- on a phone or tablet (deviceKeys.ts, DeviceCapture.tsx) ----
@@ -28,6 +28,7 @@ export const enCapture: Record<string, string> = {
   "Clips schaltest du am PC ein.": "Clips are switched on at the PC.", "Dieser Bildschirm ist am PC nicht angeschlossen.": "This screen is not connected to the PC.",
   "Die letzten Sekunden werden gerade nicht bereitgehalten.": "The last seconds are not being kept right now.", "Nicht gespeichert. Am PC wartet noch eine Aufnahme.": "Not saved. A capture is still waiting at the PC.",
   "Der PC speichert noch.": "The PC is still saving.", "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.": "This device has just captured a lot. It can go on later.",
+  "Am PC läuft gerade kein Spiel.": "No game is running on the PC.", "Das geht am PC gerade nicht. Warum, steht dort auf der Karte.": "The PC cannot do that right now. The card there says why.",
   "Einen Bereich oder ein Fenster wählst du mit der Maus am PC.": "You choose an area or a window with the mouse on the PC.",
   // ---- what a screen reader hears (captureSpoken.ts) ----
   "Screenshot aufnehmen": "Take a screenshot",
@@ -36,19 +37,6 @@ export const enCapture: Record<string, string> = {
   "Screenshot vom unteren Bildschirm": "Screenshot of the bottom screen", "Screenshot von Bildschirm {n}": "Screenshot of screen {n}",
   "Screenshot von EmberDeck": "Screenshot of EmberDeck",
   "Letzte Minute speichern": "Save the last minute", "Letzte {n} Minuten speichern": "Save the last {n} minutes", "Letzte {n} Sekunden speichern": "Save the last {n} seconds",
-  // ---- why a key does nothing right now (captureWhy.ts) ----
-  "Gerade läuft kein Spiel.": "No game is running.", "Sobald eins startet, geht es von selbst los.": "As soon as one starts, this begins by itself.", "Immer bereithalten": "Always keep ready",
-  "Pause im Akkubetrieb.": "Paused on battery.", "Am Netzteil geht es von selbst weiter.": "It continues by itself on mains power.",
-  "Der Bildschirm für Clips fehlt.": "The screen for clips is missing.", "Schließ ihn an, oder nimm in den Einstellungen einen anderen.": "Connect it, or choose another one in the settings.",
-  "Das Spiel gibt kein Bild her.": "The game shares no picture.", "Stell es auf „Randloses Fenster“, dann klappt es meistens.": "Set it to “Borderless window”, that usually helps.",
-  "Der Videochip ist belegt.": "The video chip is busy.", "Ein anderes Programm nutzt ihn gerade. EmberDeck versucht es weiter.": "Another program is using it. EmberDeck keeps trying.",
-  "Clips sind aus.": "Clips are off.", "Beim letzten Einschalten ist EmberDeck abgestürzt.": "EmberDeck crashed the last time it switched them on.", "Nochmal versuchen": "Try again",
-  "Clips laufen gerade nicht.": "Clips are not running.", "Es ist mehrmals abgebrochen.": "It stopped several times.",
-  "Clips brauchen Windows 11.": "Clips need Windows 11.", "Screenshots gehen auch hier.": "Screenshots work here too.",
-  "Kein passender Videochip.": "No suitable video chip.", "Clips würden diesen PC bremsen. Screenshots gehen.": "Clips would slow this PC down. Screenshots work.",
-  "Windows fehlt ein Baustein.": "Windows is missing a part.", "Installier das „Media Feature Pack“ unter „Optionale Features“.": "Install the “Media Feature Pack” under “Optional features”.",
-  "Nicht über Remotedesktop.": "Not over Remote Desktop.", "Direkt am PC geht es wieder.": "It works again at the PC itself.",
-  "Testkopie.": "Test copy.", "Diese Kopie nimmt nichts auf.": "This copy captures nothing.",
 };
 
 for (const [german, english] of Object.entries(enCapture)) if (!(german in en)) en[german] = english;

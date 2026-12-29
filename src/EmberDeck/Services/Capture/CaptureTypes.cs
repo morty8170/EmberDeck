@@ -89,7 +89,8 @@ internal sealed record CaptureResult(string Key, long At,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Seconds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaptureError? Error = null);
 
-internal sealed record CaptureWaiting(CaptureKind Kind, string Key, long Until, CaptureError Error);
+internal sealed record CaptureWaiting(CaptureKind Kind, string Key, long Until, CaptureError Error,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int More);
 
 /// <param name="Shots">Only ok, remoteSession or testCopy.</param>
 /// <param name="Missing">Known keys whose screen is not connected.</param>

@@ -19,7 +19,7 @@ import { ScreenMap } from "./ScreenMap";
 export function CaptureCardSettings({ keys, onChange }: { keys: readonly string[] | undefined; onChange: (keys: string[]) => void }) {
   const { run, toast } = useDeckActions(), state = captureState(useSnapshot((s) => s.capture));
   if (!state) return <p className="muted">{t("Wird gelesen …")}</p>;
-  const off = (gone: CaptureScreen | string) => { const next = withoutKey(keys, gone); if (next === "last") toast(t("Eine Taste braucht die Karte.")); else onChange(next); };
+  const off = (gone: CaptureScreen | string) => { const next = withoutKey(keys, gone); if (next === "last") toast(t("Die Karte braucht mindestens eine Taste.")); else onChange(next); };
   const on = (key: string) => { const next = withKey(keys, key); if (next === "full") toast(t("Höchstens sechs Tasten. Nimm erst eine weg.")); else onChange(next); };
   const pick = async (screen: CaptureScreen) => {
     if (isChosen(keys, screen)) return off(screen);

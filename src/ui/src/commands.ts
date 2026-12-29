@@ -449,6 +449,8 @@ export type Commands = {
   "capture.replay": { args: { mode: CaptureMode | "last" }; result: true };
   /** Saves what could not be saved; false: still not. */
   "capture.retry": { args: None; result: boolean };
+  /** Throws away what could not be saved. */
+  "capture.discard": { args: None; result: true };
   /** The last 24, newest first. */
   "capture.list": { args: None; result: { items: CaptureItem[] } };
   /** "open": with the program Windows uses for it; "folder": in Explorer. */

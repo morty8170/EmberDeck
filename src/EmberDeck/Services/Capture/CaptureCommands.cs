@@ -57,6 +57,8 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
 
     /// <summary>"capture.retry".</summary>
     public Task<bool> RetryAsync() => service.RetryAsync();
+    /// <summary>"capture.discard": what waits is not wanted.</summary>
+    public object Discard(JsonNode args) { Only(args); service.Discard(); return true; }
 
     /// <summary>"capture.list".</summary>
     public async Task<object> ListAsync() => new { items = await Task.Run(library.List) };

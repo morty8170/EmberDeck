@@ -19,9 +19,10 @@ import { useUnsaved } from "./useUnsaved";
 
 /** A capture that could not be saved is still there: here too, for whoever took it with a key and has no card on the page. */
 function Unsaved({ state }: { state: CaptureState }) {
-  const { cause, left, working, retry, elsewhere } = useUnsaved(state);
+  const { cause, left, working, sure, retry, elsewhere, discard } = useUnsaved(state);
   return <div className="cap-folder cap-unsaved">
     <span role="status"><strong>{t("Noch nicht gespeichert")}</strong><small>{cause} {left}</small></span>
+    <button type="button" className="secondary-button" disabled={working} onClick={discard}>{sure ? t("Wirklich?") : t("Verwerfen")}</button>
     <button type="button" className="secondary-button" disabled={working} onClick={retry}>{t("Nochmal")}</button>
     <button type="button" className="secondary-button" disabled={working} onClick={elsewhere}>{t("Anderer Ordner")}</button>
   </div>;
@@ -54,7 +55,7 @@ export function CaptureSettings() {
     <h3>{t("Speicherort")}</h3>
     {place("shot", t("Screenshots"))}{place("clip", t("Clips"))}
     <p className="muted">{t("Screenshots sind PNG-Dateien in voller Größe, Clips MP4. Ein anderer Ordner verschiebt keine vorhandenen.")}{cloud ? ` ${t("Ein Ordner wird mit OneDrive abgeglichen.")}` : ""}</p>
-    <h3>{t("Tasten")}</h3>
+    <h3>{t("Tastenkürzel")}</h3>
     <div className="hotkey-list">{(["shot", "clip"] as const).map((what) => <CaptureHotkeyField key={what} what={what} settings={settings} onSet={(answer) => void set(answer)} />)}</div>
     <p className="muted">{t("Der Screenshot nimmt den Bildschirm, an dem du gerade arbeitest. Beide gehen auch im Spiel.")}</p>
     <button type="button" className="secondary-button cap-recent" disabled={!state} onClick={() => setViewing(true)}><Images size={18} aria-hidden="true" />{t("Letzte Aufnahmen ansehen")}</button>

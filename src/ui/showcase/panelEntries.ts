@@ -45,7 +45,7 @@ function clipEntries(state: CaptureState, items: DemoBundle["captures"]["items"]
   return [
     one("ready", {}), one("off", replay({ mode: "off", state: "off", asked: false })), one("waiting", replay({ mode: "games", state: "waiting" })), one("filling", replay({ state: "held", held: 27 })), one("starting", replay({ state: "starting" })),
     one("battery", replay({ state: "paused", reason: "battery" })), one("no-picture", replay({ state: "failed", reason: "noPicture" })), one("busy", replay({ state: "failed", reason: "busy" })), one("crashed", replay({ mode: "off", state: "off", reason: "crashed" })),
-    one("impossible", { clips: "noEncoder" }), one("saved", { result: { key: "clip:30", at: later, id: clip.id, seconds: 30 }, last }), one("unsaved", { waiting: { kind: "clip", key: "clip:30", until: later, error: "full" } }),
+    one("impossible", { clips: "noEncoder" }), one("saved", { result: { key: "clip:30", at: later, id: clip.id, seconds: 30 }, last }), one("unsaved", { waiting: { kind: "clip", key: "clip:30", until: later, error: "full" } }), one("empty", { last: null, count: 0 }),
     one("every", {}, ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"]), one("only", {}, ["clip:30"]),
   ];
 }

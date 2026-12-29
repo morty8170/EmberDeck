@@ -73,6 +73,9 @@ export function gridStyle(g: EvenGrid): CSSProperties {
     "--tile-spare": px(g.spare), "--tile-top": px(g.top), "--tile-corner": px(g.round) } as CSSProperties;
 }
 
+/** Which of these take the person out of a game in front, once for both: under two of four names there is no room for it on a small screen. */
+export const leavesGame = (item: Pick<CaptureItem, "kind">) => item.kind === "clip" ? [t("Abspielen und Ordner verlassen das Spiel"), t("Abspielen verlässt das Spiel"), ""] : [t("Öffnen und Ordner verlassen das Spiel"), t("Öffnen verlässt das Spiel"), ""];
+
 /** Copy, open, find, delete. `item` null: nothing to do anything with, they rest; `soon`: only for a moment, so they do not look like it. */
 export function CaptureActions({ item, soon = false, game, scale, onAsk }: { item: CaptureItem | null; soon?: boolean; game: boolean; scale: number; onAsk: (item: CaptureItem) => void }) {
   const { run } = useDeckActions(), box = useRef<HTMLDivElement>(null), { width, height } = useElementSize(box), remove = useRemoveCapture(onAsk);
@@ -86,21 +89,21 @@ export function CaptureActions({ item, soon = false, game, scale, onAsk }: { ite
     setCopied({ id, well });
     timer.current = window.setTimeout(() => setCopied(null), 2000);
   };
-  const clip = item?.kind === "clip", leaves = game ? [t("verlässt das Spiel"), ""] : null;
-  const actions: { id: string; names: string[]; icon: ReactNode; act: (item: CaptureItem) => void; line?: string[] | null }[] = [
+  const clip = item?.kind === "clip";
+  const actions: { id: string; names: string[]; icon: ReactNode; act: (item: CaptureItem) => void; leaves?: true }[] = [
     { id: "copy", names: [t("Kopieren")], icon: said ? said.well ? <Check /> : <TriangleAlert /> : <Copy />, act: (one) => void copy(one) },
-    { id: "open", names: [clip ? t("Abspielen") : t("Öffnen")], icon: clip ? <Play /> : <SquareArrowOutUpRight />, act: ({ id }) => void run("capture.open", { id, how: "open" }), line: leaves },
-    { id: "folder", names: [t("Im Ordner zeigen"), t("Im Ordner"), t("Ordner")], icon: <FolderOpen />, act: ({ id }) => void run("capture.open", { id, how: "folder" }), line: leaves },
+    { id: "open", names: [clip ? t("Abspielen") : t("Öffnen")], icon: clip ? <Play /> : <SquareArrowOutUpRight />, act: ({ id }) => void run("capture.open", { id, how: "open" }), leaves: true },
+    { id: "folder", names: [t("Im Ordner zeigen"), t("Im Ordner"), t("Ordner")], icon: <FolderOpen />, act: ({ id }) => void run("capture.open", { id, how: "folder" }), leaves: true },
     { id: "delete", names: [t("Löschen")], icon: <Trash2 />, act: remove },
   ];
-  // By the names they usually have, so nothing moves when one says "Kopiert".
-  const em = emWidth(620, 14), g = evenGrid(actions, { width, height, gap: 8, scale, em }, game);
+  // By the names they usually have, so nothing moves when one says "Kopiert" or a game comes to the front (leavesGame).
+  const em = emWidth(620, 14), g = evenGrid(actions, { width, height, gap: 8, scale, em });
   // Side by side each one stands in the middle of its button; what copying says has the room to its right.
   const inside = (width - 8 * (g.cols - 1)) / g.cols - 2 - 2 * g.side - g.icon - g.space;
-  const middle = (name: string) => { if (game || g.rows > 1 || g.look !== "row") return undefined; const text = Math.min(g.text, em(name) * g.font + 1); return { "--tile-template": `"i n"/auto minmax(0,${px(text + 1)})`, "--tile-spare": px(Math.max(0, inside - text) / 2) } as CSSProperties; };
+  const middle = (name: string) => { if (g.rows > 1 || g.look !== "row") return undefined; const text = Math.min(g.text, em(name) * g.font + 1); return { "--tile-template": `"i n"/auto minmax(0,${px(text + 1)})`, "--tile-spare": px(Math.max(0, inside - text) / 2) } as CSSProperties; };
   return <div ref={box} className="cap-actions cap-tiles" data-soon={!item && soon ? "" : undefined} data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} style={gridStyle(g)}>
-    {actions.map(({ id, names, icon, act, line }, i) => <button key={id} type="button" className="deck-tile cap-act" style={middle(names[g.wording[i] ?? 0])} disabled={!item || item.away} aria-label={line ? `${names[0]}, ${line[0]}` : names[0]} onClick={() => item && act(item)}>
-      {icon}<span>{!i && said ? <FitLabel options={said.well ? [t("Kopiert")] : [t("Nicht kopiert"), t("Fehler")]} /> : names[g.wording[i] ?? 0]}</span><small>{line && <FitLabel options={line} />}</small></button>)}
+    {actions.map(({ id, names, icon, act, leaves }, i) => <button key={id} type="button" className="deck-tile cap-act" style={middle(names[g.wording[i] ?? 0])} disabled={!item || item.away} aria-label={leaves && game ? `${names[0]}, ${t("verlässt das Spiel")}` : names[0]} onClick={() => item && act(item)}>
+      {icon}<span>{!i && said ? <FitLabel options={said.well ? [t("Kopiert")] : [t("Nicht kopiert"), t("Fehler")]} /> : names[g.wording[i] ?? 0]}</span></button>)}
     <span className="sr-only" role="status">{said ? said.well ? t("Kopiert") : t("Nicht kopiert") : ""}</span>
   </div>;
 }

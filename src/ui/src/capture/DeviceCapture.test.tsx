@@ -54,7 +54,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); asRole("p
 describe("the capture card on a device", () => {
   it("has a tile for every key of the card, the area not among them, and names only its widget to the PC", async () => {
     await show(widget(["clip:30", "area", "screen:main", LEFT]));
-    expect(names()).toEqual(["Links, Screenshot vom linken Bildschirm, Screenshot", "Rechts, Screenshot vom rechten Bildschirm, Screenshot", "Letzte 30 s, Letzte 30 Sekunden speichern, Bereit"]);
+    expect(names()).toEqual(["Links, Screenshot vom linken Bildschirm, Screenshot", "Rechts, Screenshot vom rechten Bildschirm, Screenshot", "Letzte 30 s, Letzte 30 Sekunden speichern, Hebt 30 s auf"]);
     expect(sent("capture.read")[0]).toEqual({ widget: "w-cap" });
     expect(fakeDeck.actions.run.mock.calls.every((call) => ((call as unknown[])[2] as { quiet?: boolean } | undefined)?.quiet)).toBe(true);
     // One screen: where the picture goes instead of what everybody knows.
@@ -91,7 +91,7 @@ describe("the capture card on a device", () => {
     // Refused, or no connection: the PC's own words came as a message already, the key stands as before.
     answers["capture.clip"] = () => undefined;
     await click(key("30 Sekunden"));
-    expect(nameOf(key("30 Sekunden"))).toContain("Bereit");
+    expect(nameOf(key("30 Sekunden"))).toContain("Hebt 30 s auf");
   });
 
   it("switches nothing on and sends nothing while a key rests", async () => {
@@ -106,14 +106,14 @@ describe("the capture card on a device", () => {
   it("does not go on counting seconds nobody has confirmed", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });
     await show(widget(["clip:30"]));
-    expect(text()).toContain("Bereit");
+    expect(text()).toContain("Hebt 30 s auf");
     answers["capture.read"] = () => undefined;
     await act(async () => { await vi.advanceTimersByTimeAsync(15_100); });
     expect(text()).toContain("PC antwortet nicht");
     expect(allByRole("button")).toEqual([]);
     answers["capture.read"] = () => read();
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    expect(text()).toContain("Bereit");
+    expect(text()).toContain("Hebt 30 s auf");
   });
 
   it("with an area only has nothing to tap and asks nobody", async () => {

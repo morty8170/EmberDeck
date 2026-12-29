@@ -342,6 +342,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
         return true;
       }
       case "capture.retry": return false;
+      case "capture.discard": captureNow({ waiting: null, result: null }); return true;
       case "capture.folder": return null;
       case "capture.openFolder": return true;
       case "capture.settings": return structuredClone(captures.settings);

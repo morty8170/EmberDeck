@@ -254,10 +254,10 @@ public sealed class CategoryChecksTests
     {
         var good = CategoryChecks.CaptureCheck(JsonNode.Parse("""
             { "shots": "ok", "clips": "noEncoder", "mode": "games", "state": "paused", "reason": "battery", "quality": "full", "used": "normal", "sound": false, "seconds": 60,
-              "encoderOk": true, "screens": 3, "kept": 24, "waiting": false, "shotFolder": "own", "clipFolder": "cloud", "spaceLow": true, "lastError": "gone" }
+              "encoderOk": true, "screens": 3, "kept": 24, "waiting": 2, "shotFolder": "own", "clipFolder": "cloud", "spaceLow": true, "lastError": "gone" }
             """)!.AsObject());
         AssertFixedFields(good);
-        Assert.Equal("""{"shots":"ok","clips":"noEncoder","mode":"games","state":"paused","reason":"battery","quality":"full","used":"normal","sound":false,"seconds":60,"encoderOk":true,"screens":3,"kept":24,"waiting":false,"shotFolder":"own","clipFolder":"cloud","spaceLow":true,"lastError":"gone"}""", good.ToJsonString());
+        Assert.Equal("""{"shots":"ok","clips":"noEncoder","mode":"games","state":"paused","reason":"battery","quality":"full","used":"normal","sound":false,"seconds":60,"encoderOk":true,"screens":3,"kept":24,"waiting":2,"shotFolder":"own","clipFolder":"cloud","spaceLow":true,"lastError":"gone"}""", good.ToJsonString());
         var names = new JsonObject();
         foreach (var (field, _) in good) names[field] = @"D:\Privat\Skyline Drift";
         foreach (var other in new[] { "title", "game", "folder" }) names[other] = "Skyline Drift";

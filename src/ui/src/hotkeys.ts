@@ -23,7 +23,7 @@ export const hotkeyActions = labels({
   sleepTimer: msg("Sleep-Timer 30 Minuten an/aus"),
   powerPlanNext: msg("Nächster Energiesparplan"),
   captureShot: msg("Screenshot"),
-  captureClip: msg("Letzte Sekunden sichern"),
+  captureClip: msg("Letzte Sekunden speichern"),
 });
 export type HotkeyAction = keyof typeof hotkeyActions;
 export type HotkeySettings = { enabled: boolean; bindings: Partial<Record<HotkeyAction, string>> };

@@ -55,7 +55,7 @@ describe("the keys that stand on a card", () => {
 describe("the name of a key", () => {
   it("is what it does while there is one of them, with its place where there are several screens", () => {
     // A clip beside it changes nothing about that.
-    expect(names(undefined, state())).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"], ["Letzte 30 s", "Bereit", "clip"]]);
+    expect(names(undefined, state())).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"], ["Letzte 30 s", "Hebt 30 s auf", "clip"]]);
     expect(names(["screen:main"], state({ screens: screens("only", "deck") }))).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"]]);
     expect(names([`screen:${hex(2)}`], state({ screens: screens("left", "right", "deck") }))).toEqual([["Screenshot", "Rechts", "screens"]]);
     expect(names(["screen:main"], state({ screens: screens("number", "number", "number", "number") }))).toEqual([["Screenshot", "Bildschirm 1", "monitor"]]);
@@ -185,22 +185,22 @@ describe("what a clip key says", () => {
     expect(face({ ...replay(), result: saved({ seconds: 8 }) })).toEqual({ ...done, says: "8 s gespeichert" });
     expect(face({ ...replay(), result: saved({ key: "clip:300", seconds: 300 }) }, { seconds: 300 })).toEqual({ ...done, says: "5 Min gespeichert" });
     expect(face({ ...replay(), result: saved(), last: { id: id(1), kind: "clip", at: NOW, width: 8, height: 8, bytes: 1, seconds: 30, bin: true, black: true } })).toEqual({ ...done, says: "Bild ist schwarz", flaw: true });
-    expect(face({ ...replay(), result: saved({ at: NOW - SAID }) }).says).toBe("Bereit");
+    expect(face({ ...replay(), result: saved({ at: NOW - SAID }) }).says).toBe("Hebt 30 s auf");
   });
 
   it("is ready only once every second is there, never a moment before", () => {
     const at = (ms: number) => face(replay({ since: NOW - ms }));
-    expect([at(29_999), at(30_000)]).toEqual([{ ...calm, says: "Erst 29 s", level: 29 / 30, tap: "save" }, { ...calm, tone: "on", says: "Bereit", tap: "save" }]);
-    expect([face(replay({ state: "held", since: undefined, held: 29.9 })).says, face(replay({ state: "held", since: undefined, held: 30 })).says]).toEqual(["Erst 29 s", "Bereit"]);
+    expect([at(29_999), at(30_000)]).toEqual([{ ...calm, says: "Erst 29 s", level: 29 / 30, tap: "save" }, { ...calm, tone: "on", says: "Hebt 30 s auf", tap: "save" }]);
+    expect([face(replay({ state: "held", since: undefined, held: 29.9 })).says, face(replay({ state: "held", since: undefined, held: 30 })).says]).toEqual(["Erst 29 s", "Hebt 30 s auf"]);
   });
 
   it("4 and 5: one moment, saving, and what went wrong for a while; then again how it stands", () => {
     expect(face({ ...replay({ state: "starting", since: undefined }), result: saved({ id: undefined, error: "notReady" }) })).toEqual({ ...calm, says: "Einen Moment …", tap: "save", answer: true });
     expect(face({ ...replay({ state: "starting", since: undefined }), result: saved({ id: undefined, error: "notReady", at: NOW - MOMENT }) }).says).toBe("Startet …");
     expect(face({ ...replay(), result: saved({ id: undefined, error: "failed" }) })).toEqual({ ...calm, tone: "wrong", says: "Hat nicht geklappt", tap: "save", answer: true });
-    expect(face({ ...replay(), result: saved({ id: undefined, error: "failed", at: NOW - SAID }) }).says).toBe("Bereit");
+    expect(face({ ...replay(), result: saved({ id: undefined, error: "failed", at: NOW - SAID }) }).says).toBe("Hebt 30 s auf");
     const busy = (ms: number, more: object = {}) => ({ ...replay(), busy: { kind: "clip" as const, key: "clip:30", at: NOW - ms, ...more } });
-    expect(face(busy(100, { id: id(2) }))).toEqual({ ...calm, tone: "on", says: "Bereit", picture: id(2), tap: "save", answer: true });
+    expect(face(busy(100, { id: id(2) }))).toEqual({ ...calm, tone: "on", says: "Hebt 30 s auf", picture: id(2), tap: "save", answer: true });
     expect(face(busy(SLOW + 1, { id: id(2) }))).toEqual({ ...calm, tone: "on", says: "Speichert …", picture: id(2), tap: "none", answer: true });
   });
 
@@ -216,13 +216,13 @@ describe("what a clip key says", () => {
   });
 
   it("8 and 9: ready, on which screen where there are several, and before that how many there are, with a level", () => {
-    expect(face(replay())).toEqual({ ...calm, tone: "on", says: "Bereit", tap: "save" });
-    expect(face({ ...replay(), screens: screens("left", "right") }).says).toBe("Bereit · Links");
-    expect(face({ ...replay({ place: "number", number: 4 }), screens: screens("number", "number", "number", "number") }).says).toBe("Bereit · Bildschirm 4");
+    expect(face(replay())).toEqual({ ...calm, tone: "on", says: "Hebt 30 s auf", tap: "save" });
+    expect(face({ ...replay(), screens: screens("left", "right") }).says).toBe("Hebt 30 s auf · Links");
+    expect(face({ ...replay({ place: "number", number: 4 }), screens: screens("number", "number", "number", "number") }).says).toBe("Hebt 30 s auf · Bildschirm 4");
     expect(face(replay({ since: NOW - 12_400 }))).toEqual({ ...calm, says: "Erst 12 s", level: .4, tap: "save" });
     expect(face(replay({ since: NOW - 300 })).says).toBe("Erst 1 s");
     expect(face(replay({ state: "held", held: 9.8, since: undefined }))).toEqual({ ...calm, says: "Erst 9 s", level: .3, tap: "save" });
-    expect(face(replay({ state: "held", held: 41, since: undefined })).says).toBe("Bereit");
+    expect(face(replay({ state: "held", held: 41, since: undefined })).says).toBe("Hebt 30 s auf");
     // Never more than is kept, however long it has been running.
     expect(face(replay({ since: NOW - 3_600_000, holds: 60 }), { seconds: 300 })).toMatchObject({ says: "Erst 60 s", level: .2 });
   });
@@ -232,7 +232,7 @@ describe("what a clip key says", () => {
     expect(face(replay({ state: "paused", reason: "battery" }))).toEqual(rest("Pause im Akkubetrieb", "battery"));
     expect(face(replay({ state: "paused", reason: "noScreen" }))).toEqual(rest("Bildschirm fehlt", "noScreen"));
     expect(face(replay({ state: "paused", reason: "locked" }))).toEqual(rest("Pause"));
-    expect(face(replay({ state: "failed", reason: "busy" }))).toEqual(rest("Videochip belegt", "busy"));
+    expect(face(replay({ state: "failed", reason: "busy" }))).toEqual(rest("Grafikkarte belegt", "busy"));
     expect(face(replay({ state: "failed", reason: "noPicture" }))).toEqual({ ...rest("Kein Bild vom Spiel", "noPicture"), tone: "wrong" });
     expect(face(replay({ state: "failed", reason: "failed" }))).toEqual({ ...rest("Hat nicht geklappt", "failed"), tone: "wrong" });
   });
@@ -250,7 +250,7 @@ describe("what a clip key says", () => {
     const now = state(replay()), all = keysOf(["clip:15", "clip:60", "clip:300"], now);
     expect(all.map((key) => spokenKey(key, all, now.screens, keyName(key, all, now.screens).names[1], "Bereit", "Bereit"))).toEqual(["15 s, Letzte 15 Sekunden speichern, Bereit", "1 Min, Letzte Minute speichern, Bereit", "5 Min, Letzte 5 Minuten speichern, Bereit"]);
     const end = (more: object, rest: Partial<CaptureState> = {}) => said(state({ result: { key: "clip:30", at: NOW, ...more }, ...rest }));
-    expect([end({ id: id(1), seconds: 30 }), end({ id: id(1), seconds: 60 }), end({ id: id(1), seconds: 300 }), end({ error: "notReady" }), end({ error: "failed" }), end({ error: "full" }, { waiting: { kind: "clip", key: "clip:30", until: NOW, error: "full" } })])
+    expect([end({ id: id(1), seconds: 30 }), end({ id: id(1), seconds: 60 }), end({ id: id(1), seconds: 300 }), end({ error: "notReady" }, replay({ state: "starting" })), end({ error: "failed" }), end({ error: "full" }, { waiting: { kind: "clip", key: "clip:30", until: NOW, error: "full" } })])
       .toEqual(["Clip gespeichert, 30 Sekunden", "Clip gespeichert, eine Minute", "Clip gespeichert, 5 Minuten", "Einen Moment …", "Der Clip hat nicht geklappt", "Der Clip ist noch nicht gespeichert"]);
   });
 });

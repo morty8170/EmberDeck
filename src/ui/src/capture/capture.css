@@ -98,8 +98,9 @@
   & :is(.quiet-layer,.cap-browser) .cap-view-note {margin:6px 0 0;color:var(--u-dim)}
   & .cap-browser > .quiet-actions {margin-top:14px}
   & .cap-view-acts {height:max(60px,calc(58px*var(--font-scale)));margin-top:12px}
-  /* The switch below the view takes its height from the picture. */
-  & .cap-view-keeps {--view-rest:388px}
+  /* The switch below the view and the note about a game take their height from the picture. */
+  & .cap-view:has(.cap-view-leaves) {--view-rest:360px}
+  & .cap-view-keeps {--view-rest:388px;&:has(.cap-view-leaves) {--view-rest:418px}}
   & .cap-view-keep {
     display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;margin-top:8px;padding:4px 12px;box-sizing:border-box;border:0;border-radius:14px;background:none;color:var(--u-ink);
     font-size:max(14px,min(15px*var(--font-scale),20px));text-align:start;
@@ -130,6 +131,7 @@
   :root[data-ultra] .app .cap-card .cap-key[data-tone=wrong], :root[data-ultra] .app :is(.cap-card,.quiet-layer) .cap-key.on {border:2px solid Highlight}
   /* The words say how full it is; a level in the colours of the theme could take them away. */
   :root[data-ultra] .app .cap-key[data-fills] {background:ButtonFace}
-  :root[data-ultra] .app .cap-view-keep > i {border:1px solid ButtonText;background:ButtonFace;&::after {forced-color-adjust:none;background:ButtonText}}
+  :root[data-ultra] .app .cap-view-keep > i {box-sizing:border-box;border:1px solid ButtonText;background:ButtonFace;&::after {top:3px;inset-inline-start:3px;forced-color-adjust:none;background:ButtonText}}
+  :root[data-ultra] .app .cap-view-keep[aria-checked=true] > i {border-color:Highlight;background:Highlight;forced-color-adjust:none;&::after {inset-inline-start:21px;background:HighlightText}}
   :root[data-ultra] .app .cap-strip-row > [aria-pressed=true] {border:2px solid Highlight}
 }

@@ -4,7 +4,7 @@ import type { DeckActions, ToastAction } from "../DeckContext";
 import { t } from "../i18n";
 import "../locales/en-capture-pc";
 import type { SnapshotStore } from "../snapshotStore";
-import { said } from "./captureSaid";
+import { said, shortcutRests } from "./captureSaid";
 import { captureCardShown } from "./captureStage";
 import { captureState } from "./captureTypes";
 import { unsavedCause } from "./captureCause";
@@ -16,7 +16,11 @@ const LONGEST = 12_000;
 /** What went wrong with the last capture, why, and the way to another folder while it still waits. */
 export function sayTrouble(store: SnapshotStore, { run, toast }: Pick<DeckActions, "run" | "toast">): void {
   const state = captureState(store.get().capture);
-  if (!state?.result?.error || captureCardShown()) return;
+  if (!state?.result?.error) return;
+  // A card says it all the time: nobody would see that the press was heard.
+  const rests = shortcutRests(state);
+  if (rests) { toast(rests); return; }
+  if (captureCardShown()) return;
   const { waiting, game } = state;
   if (!waiting) { toast(said(state)); return; }
   toast(`${said(state)}. ${unsavedCause(waiting.error)}`, { label: game ? `${t("Anderer Ordner")} (${t("verlässt das Spiel")})` : t("Anderer Ordner"), run: () => {

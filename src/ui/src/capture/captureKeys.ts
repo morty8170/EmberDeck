@@ -40,7 +40,7 @@ const toChoose = (screens: readonly CaptureScreen[]) => screens.filter(({ place 
 
 /** One key says what it does, and where if there are several screens; several say where each one looks. */
 export function keyName({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): KeyName {
-  if (seconds) return { names: words.clip(seconds), line: words.ready(), symbol: "clip" };
+  if (seconds) return { names: words.clip(seconds), line: words.ready(lengthText(seconds)), symbol: "clip" };
   if (key === AREA) return { names: words.area(), line: words.orWindow(), symbol: "area" };
   const count = toChoose(screens), placed = !!screen && screen.place !== "deck" && screen.place !== "number";
   const symbol = placed && count > 1 ? "screens" : "monitor";
@@ -84,7 +84,7 @@ function clipStands(seconds: number, state: CaptureState, now: number): KeyFace 
   switch (replay.state) {
     case "running": case "held": {
       const have = kept(state, now), place = toChoose(screens) > 1 && replay.place ? screenNames({ place: replay.place, number: replay.number ?? 0 })[0] : null;
-      return have >= seconds ? { ...calm, tone: "on", words: place ? words.readyAt(place) : words.ready(), tap: "save" } : { ...calm, words: words.filling(Math.max(1, have)), level: have / seconds, tap: "save" };
+      return have >= seconds ? { ...calm, tone: "on", words: words.ready(lengthText(seconds), place), tap: "save" } : { ...calm, words: words.filling(Math.max(1, have)), level: have / seconds, tap: "save" };
     }
     case "waiting": return rest(words.waiting(), "waiting");
     case "paused": return replay.reason === "battery" ? rest(words.battery(), "battery") : replay.reason === "noScreen" ? rest(words.noScreen(), "noScreen") : rest(words.pause());
@@ -103,7 +103,8 @@ export function captureFace({ key, lost, seconds }: CaptureKey, state: CaptureSt
   if (waiting && answers(waiting.key)) return { ...answer, tone: "wrong", words: words.unsaved(), tap: "unsaved" };
   const ended = result && answers(result.key) ? result : null, age = ended ? now - ended.at : 0;
   if (ended?.id && age < SAID) return { ...answer, tone: seconds ? "on" : "calm", words: savedWords(state), picture: ended.id, done: true, flaw: isBlack(state) || ended.copied === false, tap };
-  if (ended?.error === "notReady") { if (age < MOMENT) return { ...answer, words: words.wait(), tap }; }
+  // Off or waiting: the key says so anyway, and whoever pressed a keyboard shortcut hears it as a message (captureAnswer.ts).
+  if (ended?.error === "notReady") { if (age < MOMENT && !["off", "waiting", "paused"].includes(state.replay.state)) return { ...answer, words: words.wait(), tap }; }
   // A screen's key says it until the next tap; one for clips has to say again how it stands.
   else if (ended?.error && (!seconds || age < SAID)) return { ...answer, tone: "wrong", words: words.failed(), tap };
   // With a game in front nothing may lie over it: the key says before that it takes the whole screen of the game.

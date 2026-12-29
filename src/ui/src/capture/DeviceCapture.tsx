@@ -19,7 +19,7 @@ import { cardKeys, keyName, type CaptureKey } from "./captureKeys";
 import { spokenKey } from "./captureSpoken";
 import type { DeviceCaptured } from "./captureTypes";
 import { captureWords as words } from "./captureWords";
-import { deviceFace, deviceRead, deviceSays, nextDeviceChange, type DeviceRead, type Told } from "./deviceKeys";
+import { deviceFace, deviceRead, deviceSays, endedWords, nextDeviceChange, type DeviceRead, type Told } from "./deviceKeys";
 
 const READ_MS = 5000;
 /** So many reads in a row without an answer: nobody knows any more whether the last seconds are being kept. */
@@ -81,6 +81,6 @@ export function DeviceCapture({ widget }: { widget: Widget }) {
   });
   return <>
     <EvenTiles title={t("Aufnahme")} icon={<Camera size={20} />} live tiles={tiles} />
-    <span className="sr-only" role="status">{told?.ended ? told.error ? words.failed()[0] : words.savedPc()[0] : ""}</span>
+    <span className="sr-only" role="status">{told?.ended ? endedWords(told.error)[0] : ""}</span>
   </>;
 }

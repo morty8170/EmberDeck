@@ -12,6 +12,7 @@ import { withOther } from "./captureChoice";
 import "./captureSettings.css";
 import type { WhyTopic } from "./captureKeys";
 import type { CaptureMode, CaptureScreen, CaptureState } from "./captureTypes";
+import { onEveryClip, staysInMemory } from "./captureSaid";
 import { CaptureView } from "./CaptureView";
 import { whyWords } from "./captureWhy";
 import { KeyTile, type ShownKey } from "./KeyTile";
@@ -52,9 +53,10 @@ function Ask({ memory, onClose }: { memory: number; onClose: () => void }) {
     <button type="button" onClick={() => say("always")}>{t("Immer")}</button>
     <button type="button" className="main" onClick={() => say("games")}>{t("Nur in Spielen")}</button></>}>
     <p>{t("Dann speichert ein Tipp, was gerade passiert ist.")}</p>
-    <p>{t("Bis du tippst, bleibt alles im Arbeitsspeicher. EmberDeck lädt nichts hoch.")}</p>
-    <p>{t("Mit Ton vom PC, also auch mit Stimmen aus Gesprächen. Sag den anderen Bescheid.")}</p>
-    <p>{t("Braucht etwa {n} MB Arbeitsspeicher und den Videochip.", { n: memory })}</p>
+    <p>{onEveryClip()}</p>
+    <p>{t("Mit Ton vom PC, auch mit Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.")}</p>
+    <p>{staysInMemory(memory)}</p>
+    <p>{t("Ein Zeichen in der Leiste unten zeigt, wann Sekunden bereitliegen. Tipp darauf, um es auszuschalten.")}</p>
   </QuietLayer>;
 }
 
@@ -73,11 +75,12 @@ function OtherScreen({ state, lost, onClose }: { state: CaptureState; lost: stri
   </QuietLayer>;
 }
 
-/** A picture that could not be saved is still there for a while: once more, or into another folder. */
+/** A picture that could not be saved is still there for a while: once more, into another folder, or not at all. */
 function Unsaved({ state, onClose }: { state: CaptureState; onClose: () => void }) {
-  const { cause, left, working, retry, elsewhere } = useUnsaved(state);
+  const { cause, left, working, sure, retry, elsewhere, discard } = useUnsaved(state);
   if (!state.waiting) return null; // the card closes the layer now
   return <QuietLayer title={t("Noch nicht gespeichert")} onClose={onClose} actions={<>
+    <button type="button" disabled={working} onClick={discard}>{sure ? t("Wirklich?") : t("Verwerfen")}</button>
     <button type="button" disabled={working} onClick={retry}>{t("Nochmal")}</button>
     <button type="button" className="main" disabled={working} onClick={elsewhere}>{t("Anderer Ordner")}{state.game && <small>{t("verlässt das Spiel")}</small>}</button></>}>
     <p>{cause}</p>

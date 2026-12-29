@@ -108,6 +108,7 @@ internal sealed class FakeReplay(ReplayPlan plan, bool game, Action<ReplayNews> 
     public int Seconds = plan.Seconds, Outputs;
     /// <summary>How many seconds there are at a tap.</summary>
     public double Have = plan.Seconds;
+    public long CutBytes = 5000;
     public Func<Task>? BeforeCut;
     public readonly List<FakeCut> Cuts = [];
     /// <summary>What happens when the file is written; the path is the half file's.</summary>
@@ -134,7 +135,7 @@ internal sealed class FakeCut(FakeReplay from, double seconds) : IReplayCut
     public double Seconds => seconds;
     public CapturedPicture Picture { get; } = FakeEngine.Plain(800, 400, 40, 120, 200);
     public (int Width, int Height) Size => (640, 320);
-    public long Bytes => 5000;
+    public long Bytes { get; } = from.CutBytes;
     public Task WriteAsync(string partPath, CancellationToken cancel) { ObjectDisposedException.ThrowIf(Gone, this); Written++; from.Write(partPath); return Task.CompletedTask; }
     public void Dispose() => Gone = true;
 }

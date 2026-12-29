@@ -116,7 +116,7 @@ public static partial class StepTable
         new("text", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Text eintippen", "Type a text"),
         // ---- capture ----
         new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.Screen, "Screenshot machen", "Take a screenshot"),
-        new("capture", "replay", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Letzte Sekunden sichern", "Save the last seconds"),
+        new("capture", "replay", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Letzte Sekunden speichern", "Save the last seconds"),
         // ---- music and sound ----
         new("media", "toggle", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Wiedergabe / Pause", "Play / pause"),
         new("media", "next", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Nächster Titel", "Next track"),

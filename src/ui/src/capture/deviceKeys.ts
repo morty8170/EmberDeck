@@ -3,9 +3,8 @@
 // there is put right there. Pure (deviceKeys.test.ts).
 import { t } from "../i18n";
 import "../locales/en-capture";
-import { captureFace, MOMENT, nextChange, SAID, SLOW, type CaptureKey } from "./captureKeys";
+import { captureFace, MOMENT, nextChange, SAID, SLOW, type CaptureKey, type WhyTopic } from "./captureKeys";
 import type { CaptureScreen, CaptureState, DeviceCaptured, DeviceCaptures } from "./captureTypes";
-import { whyWords } from "./captureWhy";
 import { captureWords as words } from "./captureWords";
 
 /** `ahead`: how many ms the PC's clock is ahead of the one here. */
@@ -32,18 +31,33 @@ export interface Told { key: string; at: number; ended?: number; error?: DeviceC
 /** `rests`: a tap captures nothing. `says`: what it answers instead. */
 export interface DeviceFace { words: string[] | null; tone: "calm" | "on" | "wrong"; done: boolean; rests: boolean; says?: string; level?: number }
 
+/** What the key of a tap says once it has ended. */
+export function endedWords(error: DeviceCaptured["error"]): string[] {
+  switch (error) {
+    case undefined: return words.savedPc();
+    case "tooFast": case "notReady": case "slow": return words.wait();
+    case "often": return words.later();
+    default: return words.failed();
+  }
+}
+/** What a tap on a key that cannot do anything answers. What would help is at the PC, and so is the longer reason (captureWhy.ts). */
+function why(topic: WhyTopic): string {
+  switch (topic) {
+    case "waiting": return t("Am PC läuft gerade kein Spiel.");
+    case "noScreen": return t("Dieser Bildschirm ist am PC nicht angeschlossen.");
+    case "battery": case "noPicture": case "busy": case "crashed": case "failed": return t("Die letzten Sekunden werden gerade nicht bereitgehalten.");
+    default: return t("Das geht am PC gerade nicht. Warum, steht dort auf der Karte.");
+  }
+}
+
 /** `now`: the clock here. */
 export function deviceFace(key: CaptureKey, { state, locked, ahead }: DeviceRead, now: number, told: Told | null): DeviceFace {
   const face = (said: string[] | null, more: Partial<DeviceFace> = {}): DeviceFace => ({ words: said, tone: "calm", done: false, rests: false, ...more });
   if (locked) return face(words.deviceLocked(), { rests: true });
   const mine = told?.key === key.key ? told : null;
   if (mine?.ended && now - mine.ended < (mine.error === "tooFast" || mine.error === "notReady" ? MOMENT : SAID)) {
-    switch (mine.error) {
-      case undefined: return face(words.savedPc(), { tone: "on", done: true });
-      case "tooFast": case "notReady": case "slow": return face(words.wait());
-      case "often": return face(words.later());
-      default: return face(words.failed(), { tone: "wrong" });
-    }
+    const done = !mine.error;
+    return face(endedWords(mine.error), { done, tone: done ? "on" : mine.error === "unsaved" || mine.error === "failed" ? "wrong" : "calm" });
   }
   const at = captureFace(key, state, now + ahead);
   if (mine && !mine.ended) return face(now - mine.at > SLOW ? words.saving() : at.words, { tone: "on", rests: true });
@@ -51,11 +65,7 @@ export function deviceFace(key: CaptureKey, { state, locked, ahead }: DeviceRead
     case "shoot": case "save": return face(at.words, { tone: at.tone === "on" ? "on" : "calm", level: at.level });
     case "ask": case "start": return face(words.deviceOff(), { rests: true, says: t("Clips schaltest du am PC ein.") });
     case "screen": return face(words.noScreen(), { rests: true, says: t("Dieser Bildschirm ist am PC nicht angeschlossen.") });
-    case "why": {
-      const { title, text } = whyWords(at.why!);
-      // What helps is at the PC; "in den Einstellungen" would be looked for here.
-      return face(at.words, { rests: true, says: at.why === "noScreen" ? title : `${title} ${text}` });
-    }
+    case "why": return face(at.words, { rests: true, says: why(at.why!) });
     // Starting is over in a moment; a pause says at least that it is one.
     default: return face(at.words, { rests: true, says: state.replay.state === "paused" ? t("Die letzten Sekunden werden gerade nicht bereitgehalten.") : undefined });
   }

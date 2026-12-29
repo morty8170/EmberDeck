@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import "../locales/en-capture-pc";
 import { screenName } from "../screens/screenNames";
 import type { WhyTopic } from "./captureKeys";
+import { onEveryClip, staysInMemory } from "./captureSaid";
 import type { CaptureMode, CaptureQuality, CaptureSettings, CaptureState } from "./captureTypes";
 import { whyWords } from "./captureWhy";
 import { captureWords, lengthText } from "./captureWords";
@@ -40,15 +41,16 @@ export function ClipSettings({ state, settings, set }: { state: CaptureState; se
   return <>
     <h3>{t("Clips")}</h3>
     <ChoiceChips<CaptureMode> label={t("Letzte Sekunden bereithalten")} value={replay.mode} options={[["off", t("Aus")], ["games", t("Nur in Spielen")], ["always", t("Immer")]]} onChange={(mode) => void run("capture.replay", { mode })} />
-    <p className="muted">{now && <span role="status">{now} </span>}{t("Bis du tippst, bleibt alles im Arbeitsspeicher, etwa {n} MB. EmberDeck lädt nichts hoch.", { n: replay.memory })}</p>
+    <p className="muted">{now && <span role="status">{now} </span>}{staysInMemory(replay.memory)}</p>
+    <p className="muted">{onEveryClip()}</p>
     {own.length > 1 && <>
       <ChoiceChips label={t("Bildschirm für Clips")} value={from === "auto" ? "auto" : chosen?.monitor ?? "gone"} columns={own.length > 3 ? 3 : undefined}
         options={[["auto", t("Automatisch")], ...own.map((screen): [string, string] => [screen.monitor, screenName(screen)])]} onChange={(monitor) => void pick(monitor)} />
-      <p className="muted">{from !== "auto" && !chosen ? t("Der gewählte Bildschirm ist nicht angeschlossen.") : t("Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm. Wechselst du kurz zum Desktop, ist er auch im Clip.")}</p></>}
+      <p className="muted">{from !== "auto" && !chosen ? t("Der gewählte Bildschirm ist nicht angeschlossen.") : t("Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm.")}</p></>}
     {settings && <>
       <ChoiceChips<CaptureQuality> label={t("Qualität der Clips")} value={settings.quality} options={qualities()} onChange={(quality) => change({ quality })} />
       <p className="muted">{t("30 s sind etwa {a} MB, mit „Klein“ etwa {b} MB.", { a: settings.megabytes[settings.quality], b: settings.megabytes.small })}
         {settings.used !== settings.quality && ` ${t("Für {length} nimmt EmberDeck „{quality}“, sonst reicht der Speicher nicht.", { length: lengthText(settings.seconds), quality: qualityName(settings.used) })}`}</p>
-      <Toggle label={t("Ton vom PC")} detail={t("Auch Stimmen aus Gesprächen. Sag den anderen Bescheid.")} checked={settings.sound} onChange={(sound) => change({ sound })} /></>}
+      <Toggle label={t("Ton vom PC")} detail={t("Auch Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.")} checked={settings.sound} onChange={(sound) => change({ sound })} /></>}
   </>;
 }

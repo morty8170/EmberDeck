@@ -12,7 +12,7 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>The key of a capture that no key of a card stands for (a keyboard shortcut on a screen without one).</summary>
     public const string NoKey = "shot";
     /// <summary>A finger that drums must not fill the memory: a picture of a large screen has 30 MB.</summary>
-    private const int MostAtOnce = 4;
+    private const int MostAtOnce = 4, MostWaiting = 3;
     /// <summary>So many of them for all devices together: while a drive hangs, a phone must not take every place from the person.</summary>
     private const int MostByDevices = 2;
     private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
@@ -31,7 +31,7 @@ internal sealed class CaptureService : IAsyncDisposable
         public CapturedPicture Picture() => Cut?.Picture ?? CaptureImages.Read(Png!);
         public void Dispose() => Cut?.Dispose();
     }
-    private sealed record Unsaved(Finished Capture, DateTimeOffset Until, CaptureError Error);
+    private sealed record Unsaved(Finished Capture, CaptureError Error);
 
     /// <summary>A second tap on the same clip key within this time is a finger that bounced.</summary>
     internal static readonly TimeSpan Bounce = TimeSpan.FromSeconds(1);
@@ -59,7 +59,10 @@ internal sealed class CaptureService : IAsyncDisposable
     private readonly List<Running> _running = [];
     private readonly HashSet<Task> _work = [];
     private CaptureResult? _result;
-    private Unsaved? _waiting;
+    /// <summary>What could not be saved, the newest last; all of them wait until the same moment.</summary>
+    private readonly List<Unsaved> _waiting = [];
+    private DateTimeOffset _until;
+    private int _turn;
     private ITimer? _over;
     private CaptureItem? _last;
     private bool _closed;
@@ -400,21 +403,28 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /* ---------------- not saved yet ---------------- */
 
-    /// <summary>A moment is never thrown away because of a drive or a folder. One at a time, the newest wins, but a device never
-    /// pushes out what the person still wants to save.</summary>
+    /// <summary>A moment is never thrown away because of a drive or a folder: the last three wait together, as long as they do not take more
+    /// memory than the seconds themselves may. A device never pushes out what the person still wants to save, and its own makes room.</summary>
     /// <returns>False: it does not wait and is lost.</returns>
     private bool Wait(Finished one, CaptureError error)
     {
-        Unsaved? before; ITimer? timer;
-        var waiting = new Unsaved(one, _clock.GetUtcNow() + Waits, error);
+        var most = CaptureSizes.RingLimit(_world.InstalledMemory);
+        List<Finished> gone = [];
+        ITimer? timer;
         lock (_gate)
         {
-            if (_closed || (one.ByDevice && _waiting is { Capture.ByDevice: false })) return false;
-            (before, _waiting, timer) = (_waiting, waiting, _over);
-            _over = _clock.CreateTimer(_ => Over(one.Id), null, Waits, Timeout.InfiniteTimeSpan);
+            if (_closed || (one.ByDevice && _waiting.Exists(w => !w.Capture.ByDevice))) return false;
+            gone.AddRange(_waiting.Where(w => w.Capture.ByDevice).Select(w => w.Capture));
+            _waiting.RemoveAll(w => w.Capture.ByDevice);
+            _waiting.Add(new Unsaved(one, error));
+            while (_waiting.Count > MostWaiting || (_waiting.Count > 1 && _waiting.Sum(w => w.Capture.Bytes) > most)) { gone.Add(_waiting[0].Capture); _waiting.RemoveAt(0); }
+            // The newest one gives all of them their time again.
+            var turn = ++_turn;
+            (timer, _until) = (_over, _clock.GetUtcNow() + Waits);
+            _over = _clock.CreateTimer(_ => Drop(turn), null, Waits, Timeout.InfiniteTimeSpan);
         }
         timer?.Dispose();
-        if (before != null) Forget(before.Capture);
+        foreach (var old in gone) Forget(old);
         return true;
     }
     /// <summary>It does not wait any more.</summary>
@@ -425,40 +435,71 @@ internal sealed class CaptureService : IAsyncDisposable
         one.Dispose();
     }
 
-    private void Over(string id)
+    /// <summary>The person does not want what waits.</summary>
+    public void Discard() => Drop(null);
+    /// <param name="turn">The time of these is over; null: the person said so.</param>
+    private void Drop(int? turn)
     {
-        Finished over;
+        List<Finished> gone;
+        ITimer? timer;
         lock (_gate)
         {
-            if (_waiting?.Capture.Id != id) return;
-            over = _waiting.Capture;
+            if (_waiting.Count == 0 || (turn != null && turn != _turn)) return;
+            gone = [.. _waiting.Select(w => w.Capture)];
             // "Did not work" on the key belonged to it.
-            if (_result is { Error: not null } said && said.Key == over.Key) _result = null;
-            _waiting = null;
+            if (_result is { Error: not null } said && gone.Exists(w => w.Key == said.Key)) _result = null;
+            _waiting.Clear();
+            (timer, _over) = (_over, null);
         }
-        Forget(over);
+        timer?.Dispose();
+        foreach (var one in gone) Forget(one);
         Touch();
     }
+    /// <summary>Saved: it does not wait any more.</summary>
+    private void Saved(Finished one)
+    {
+        ITimer? timer = null;
+        lock (_gate) if (_waiting.RemoveAll(w => w.Capture == one) > 0 && _waiting.Count == 0) (timer, _over) = (_over, null);
+        timer?.Dispose();
+    }
 
-    /// <summary>Saves what waits now, also into a folder that was chosen meanwhile. True when it is saved.</summary>
+    /// <summary>Saves what waits now, the oldest first, also into a folder that was chosen meanwhile. True when all of it is saved.</summary>
     public async Task<bool> RetryAsync()
     {
         var breaks = _world.Breaks;
         if (Refusal() != null) return false;
-        Unsaved waiting; Running one;
         Task<bool> task;
         lock (_gate)
         {
-            if (_waiting == null || _again != null || _closed) return false;
-            waiting = _waiting;
-            _again = waiting.Capture;
-            one = new Running(_again.Id, _again.Kind, _again.Key, Now(), breaks, byDevice: false) { Seen = true };
-            Begin(one);
-            task = Task.Run(() => AgainAsync(waiting.Capture, one));
+            if (_waiting.Count == 0 || _again != null || _closed) return false;
+            List<Finished> all = [.. _waiting.Select(w => w.Capture)];
+            var first = AgainBegins(all[0], breaks);
+            task = Task.Run(async () =>
+            {
+                var saved = await AgainAsync(all[0], first).ConfigureAwait(false);
+                foreach (var next in all.Skip(1))
+                {
+                    Running? one = null;
+                    // Thrown away meanwhile, or somebody else is at it.
+                    lock (_gate) if (!_closed && _again == null && _waiting.Exists(w => w.Capture == next)) one = AgainBegins(next, breaks);
+                    if (one == null) continue;
+                    Touch();
+                    saved &= await AgainAsync(next, one).ConfigureAwait(false);
+                }
+                return saved;
+            });
             Track(task);
         }
         Touch();
         return await task.ConfigureAwait(false);
+    }
+    /// <summary>Under <see cref="_gate"/>.</summary>
+    private Running AgainBegins(Finished waiting, long breaks)
+    {
+        _again = waiting;
+        var one = new Running(waiting.Id, waiting.Kind, waiting.Key, Now(), breaks, byDevice: false) { Seen = true };
+        Begin(one);
+        return one;
     }
 
     private async Task<bool> AgainAsync(Finished waiting, Running one)
@@ -469,49 +510,41 @@ internal sealed class CaptureService : IAsyncDisposable
         {
             picture = waiting.Picture();
             var (item, error) = await SaveAsync(waiting, byDevice: false, OwnFolder(waiting.Kind)).ConfigureAwait(false); // now the person at the PC wants it
-            if (item != null)
-            {
-                result = Done(waiting, item, picture, one.Breaks);
-                ITimer? timer = null;
-                lock (_gate) if (_waiting?.Capture == waiting) (_waiting, timer, _over) = (null, _over, null);
-                timer?.Dispose();
-            }
+            if (item != null) { result = Done(waiting, item, picture, one.Breaks); Saved(waiting); }
             else
             {
-                lock (_gate) if (_waiting?.Capture == waiting) _waiting = _waiting with { Error = error };
+                lock (_gate) if (_waiting.FindIndex(w => w.Capture == waiting) is >= 0 and var at) _waiting[at] = _waiting[at] with { Error = error };
                 result = Result(waiting, error: error);
             }
         }
         catch (Exception ex) { Log.Error("capture", ex); result = Result(waiting, error: CaptureError.Failed); }
         bool gone;
-        lock (_gate) { _running.Remove(one); _again = null; gone = _waiting?.Capture != waiting; }
+        lock (_gate) { _running.Remove(one); _again = null; gone = !_waiting.Exists(w => w.Capture == waiting); }
         Say(result, one.Breaks);
         if (result.Error == null && picture != null) Large(waiting.Id, picture);
-        if (gone) waiting.Dispose(); // saved, or its time is over
+        if (gone) waiting.Dispose(); // saved, thrown away, or its time is over
         return result.Error == null;
     }
 
-    /// <summary>Something could not be saved and is still there.</summary>
-
     /// <summary>EmberDeck ends, and with it what waits. So it is saved now: where the person wants it, or else in EmberDeck's own folder.
     /// Nobody is asked any more, so it does not matter whether Windows is locked.</summary>
-    /// <param name="limit">For each of the two: a drive that hangs must not hold the end.</param>
+    /// <param name="limit">For each folder: a drive that hangs must not hold the end, and is asked only once.</param>
     public async Task RescueAsync(TimeSpan limit)
     {
-        Unsaved? waiting;
-        lock (_gate) waiting = _waiting;
-        if (waiting == null) return;
-        foreach (var own in OwnFolder(waiting.Capture.Kind) is { } chosen ? new[] { chosen, null } : [null])
-        {
-            try { if ((await Task.Run(() => SaveAsync(waiting.Capture, byDevice: false, own, inTurn: false)).WaitAsync(limit).ConfigureAwait(false)).Item == null) continue; }
-            catch (TimeoutException ex) { Log.Swallow("capture-rescue", ex); continue; }
-            ITimer? timer = null;
-            lock (_gate) if (_waiting?.Capture == waiting.Capture) (_waiting, timer, _over) = (null, _over, null);
-            timer?.Dispose();
-            Forget(waiting.Capture);
-            Touch();
-            return;
-        }
+        List<Finished> all;
+        lock (_gate) all = [.. _waiting.Select(w => w.Capture)];
+        var hangs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var one in all)
+            foreach (var own in OwnFolder(one.Kind) is { } chosen ? new[] { chosen, null } : [null])
+            {
+                if (hangs.Contains(own ?? "")) continue;
+                try { if ((await Task.Run(() => SaveAsync(one, byDevice: false, own, inTurn: false)).WaitAsync(limit).ConfigureAwait(false)).Item == null) continue; }
+                catch (TimeoutException ex) { Log.Swallow("capture-rescue", ex); hangs.Add(own ?? ""); continue; }
+                Saved(one);
+                Forget(one);
+                Touch();
+                break;
+            }
     }
 
     /* ---------------- the world ---------------- */
@@ -542,9 +575,14 @@ internal sealed class CaptureService : IAsyncDisposable
 
     private void LibraryChanged()
     {
-        CaptureItem? last;
-        lock (_gate) last = _last;
-        if (last != null && !_library.Has(last.Id)) lock (_gate) if (_last == last) _last = null;
+        CaptureItem? last; long since;
+        lock (_gate) (last, since) = (_last, _since);
+        if (last != null && !_library.Has(last.Id))
+        {
+            // The one before it, but nothing from before a lock.
+            var next = _library.List().FirstOrDefault(item => item.At >= since);
+            lock (_gate) if (_last == last && _since == since) _last = next;
+        }
         Touch();
     }
 
@@ -622,7 +660,7 @@ internal sealed class CaptureService : IAsyncDisposable
             state = new CaptureState(ability, ability == CaptureAbility.Ok ? kept.Clips : ability,
                 CaptureScreens.View(monitors, deck, choices.Screens), CaptureScreens.Missing(monitors, choices.Screens), Replay(kept, choices, monitors, deck, game?.MonitorId), game?.InFront == true,
                 newest == null ? _choosing is { } choosing && unlocked ? new CaptureBusy(CaptureKind.Area, AreaKey, choosing.At) : null : new CaptureBusy(newest.Kind, newest.Key, newest.At, newest.Seen && unlocked && newest.Breaks == breaks ? newest.Id : null), _result,
-                _waiting is { } w && unlocked ? new CaptureWaiting(w.Capture.Kind, w.Capture.Key, w.Until.ToUnixTimeMilliseconds(), w.Error) : null, _last, _since, count);
+                _waiting.Count > 0 && _waiting[^1] is var (waits, why) && unlocked ? new CaptureWaiting(waits.Kind, waits.Key, _until.ToUnixTimeMilliseconds(), why, _waiting.Count - 1) : null, _last, _since, count);
         }
         return JsonSerializer.SerializeToNode(state, JsonOptions.Default)!.AsObject();
     }
@@ -673,7 +711,7 @@ internal sealed class CaptureService : IAsyncDisposable
         var (shots, clips) = (_files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder));
         static string Kind(CaptureFolder folder) => !folder.Ok ? "missing" : folder.Cloud ? "cloud" : folder.Own ? "own" : "default";
         var (state, used) = (State(), Settings(new CaptureHotkeyStatus()).Used);
-        CaptureError? last; bool waiting; lock (_gate) (last, waiting) = (_lastError, _waiting != null);
+        CaptureError? last; int waiting; lock (_gate) (last, waiting) = (_lastError, _waiting.Count);
         return new JsonObject
         {
             ["shots"] = state["shots"]!.DeepClone(), ["clips"] = state["clips"]!.DeepClone(),
@@ -713,8 +751,8 @@ internal sealed class CaptureService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        ITimer? timer; Finished? waiting;
-        lock (_gate) { if (_closed) return; _closed = true; (timer, _over, waiting, _waiting) = (_over, null, _waiting?.Capture, null); }
+        ITimer? timer; List<Finished> waiting;
+        lock (_gate) { if (_closed) return; _closed = true; (timer, _over, waiting) = (_over, null, [.. _waiting.Select(w => w.Capture)]); _waiting.Clear(); }
         _world.Changed -= WorldChanged;
         _library.Changed -= LibraryChanged;
         timer?.Dispose();
@@ -722,7 +760,7 @@ internal sealed class CaptureService : IAsyncDisposable
         await IdleAsync(CloseLimit).ConfigureAwait(false);
         await _ending.CancelAsync().ConfigureAwait(false);
         await kept.WaitAsync(CloseLimit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        waiting?.Dispose();
+        foreach (var one in waiting) one.Dispose();
         _engine.Dispose();
     }
 }

@@ -1,5 +1,5 @@
 // What the PC says about captures: the state key "capture" and the answers of its commands. The other side is
-// src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the reader at the end.
+// src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the two readers at the end.
 import type { ScreenPlace } from "../screens/screenNames";
 
 /** Where a screen stands, seen from the others; "deck": the one EmberDeck is shown on. */
@@ -34,8 +34,8 @@ export interface CaptureState {
   busy: { kind: "shot" | "clip" | "area"; key: string; at: number; id?: string } | null;
   /** How the last one ended: `id`, or `error`. */
   result: { key: string; at: number; id?: string; copied?: boolean; seconds?: number; error?: CaptureError } | null;
-  /** Taken, but not saved yet; it is kept until then. */
-  waiting: { kind: "shot" | "clip"; key: string; until: number; error: CaptureError } | null;
+  /** Taken, but not saved yet; it is kept until then. The newest one, and how many `more` wait with it. */
+  waiting: { kind: "shot" | "clip"; key: string; until: number; error: CaptureError; more?: number } | null;
   /** The newest one since `since`. */
   last: CaptureItem | null;
   /** The last start of EmberDeck, lock, unlock or change of user (ms). A picture from before it never lies open on a card. */
@@ -62,6 +62,10 @@ export interface CaptureSettings {
   megabytes: Record<CaptureQuality, number>; memory: number; shotFolder: CaptureFolder; clipFolder: CaptureFolder;
   hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string };
 }
+
+/** Whether seconds lie in the PC's memory right now, as CaptureService.Tray says it for the icon in the notification area: also while a game
+ * shares no picture. */
+export const keepsSeconds = ({ replay: { state, reason } }: CaptureState) => state === "running" || state === "held" || (state === "failed" && reason === "noPicture");
 
 /** The state as a card can draw it. Null: not there yet, or in a shape this version does not know. */
 export function captureState(value: unknown): CaptureState | null {
