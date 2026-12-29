@@ -155,8 +155,9 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
   dnd: live([], ["dnd.set"], []),
   // Which screens there are, by place, and HDR on or off (hdr/useHdr.ts); the state key "hdr" stays on the PC.
   hdr: live([], ["display.list", "display.hdr"], []),
-  // The keys of the card (capture/DeviceCapture.tsx): a tap captures at the PC and the file stays there; an area is chosen at the PC.
-  capture: live([], ["capture.read", "capture.shot", "capture.clip"], ["captureKeys"]),
+  // The keys of the card (capture/DeviceCapture.tsx): a tap captures at the PC and the file stays there; an area is chosen at the PC. Clips
+  // are switched off, and on again once the PC has allowed them (DeviceClips.tsx).
+  capture: live([], ["capture.read", "capture.shot", "capture.clip", "capture.replay"], ["captureKeys"]),
   powerplan: live(["system"], ["demand.set", "power.setPlan"], ["powerPlans"]),
 };
 

@@ -15,7 +15,7 @@ public sealed class CaptureTypesTests
         Assert.Equal(["ok", "unchecked", "windows11", "noEncoder", "mediaPack", "remoteSession", "testCopy"], Enum.GetValues<CaptureAbility>().Select(CaptureWords.Word));
         Assert.Equal(["full", "gone", "refused", "noScreen", "noPicture", "locked", "tooFast", "notReady", "failed"], Enum.GetValues<CaptureError>().Select(CaptureWords.Word));
         Assert.Equal(["locked", "screensOff", "battery", "noScreen", "noPicture", "busy", "driver", "crashed", "failed"], Enum.GetValues<ReplayReason>().Select(CaptureWords.Word));
-        Assert.Equal(["only", "left", "middle", "right", "top", "bottom", "number", "deck"], Enum.GetValues<CapturePlace>().Select(CaptureWords.Word));
+        Assert.Equal(["only", "left", "middle", "right", "top", "bottom", "number"], Enum.GetValues<CapturePlace>().Select(CaptureWords.Word));
         Assert.Equal(["off", "waiting", "starting", "running", "held", "paused", "failed"], Enum.GetValues<ReplayState>().Select(CaptureWords.Word));
         Assert.Equal("\"noEncoder\"", Json(CaptureAbility.NoEncoder));
     }
@@ -35,6 +35,7 @@ public sealed class CaptureTypesTests
         Assert.Equal("""{"id":"x","kind":"clip","at":5,"width":2,"height":1,"bytes":9,"seconds":30.5,"black":true,"bin":false,"away":true}""",
             Json(new CaptureItem("x", CaptureKind.Clip, 5, 2, 1, 9, 30.5, true, false, true)));
         Assert.Equal("""{"monitor":"m","place":"left","number":2,"key":null,"main":false}""", Json(new CaptureScreen("m", CapturePlace.Left, 2, null, false)));
+        Assert.Equal("""{"monitor":"m","place":"right","number":1,"key":"k","main":true,"primary":true,"deck":true}""", Json(new CaptureScreen("m", CapturePlace.Right, 1, "k", true, true, true)));
         Assert.Equal("""{"key":"area","at":7,"error":"tooFast"}""", Json(new CaptureResult("area", 7, Error: CaptureError.TooFast)));
         var state = JsonOptions.Node(new CaptureState(CaptureAbility.Ok, CaptureAbility.Unchecked, [], [],
             new CaptureReplay(CaptureMode.Off, false, ReplayState.Off, null, null, null, 30, null, null, 200), false, null, null, null, null, 7, 0));

@@ -10,11 +10,11 @@ const says = (names: string[], ...all: string[][]): SoloText[] => all.map((state
 const switches = {
   de: [
     ...says(["Mikrofon", "Mikro"], ["Offen"], ["Stumm"], ["Nicht gefunden", "Fehlt"]), ...says(["Nicht stören", "Stille"], ["Aus"], ["Ein"]),
-    ...says(["OLED-Schutz", "OLED"], ["Aus · Display 2", "Aus"], ["Läuft auf Display 2", "Ein"], ["2. Monitor fehlt", "Kein Ziel"], ["Ziel am PC wählen", "Kein Ziel"]),
+    ...says(["OLED-Schutz", "OLED"], ["Aus · Monitor 2", "Aus"], ["Läuft auf Monitor 2", "Ein"], ["2. Monitor fehlt", "Kein Ziel"], ["Ziel am PC wählen", "Kein Ziel"]),
   ],
   en: [
     ...says(["Microphone", "Mic"], ["Live"], ["Muted"], ["Not found", "Missing"]), ...says(["Do not disturb", "Quiet"], ["Off"], ["On"]),
-    ...says(["OLED protection", "OLED"], ["Off · Display 2", "Off"], ["Running on Display 2", "On"], ["No second monitor", "No target"], ["Choose target on PC", "No target"]),
+    ...says(["OLED protection", "OLED"], ["Off · Monitor 2", "Off"], ["Running on Monitor 2", "On"], ["No second monitor", "No target"], ["Choose target on PC", "No target"]),
   ],
 };
 const widths = [93, 104, 130, 145, 162, 197, 220, 278, 302, 336, 407, 512, 616, 800], heights = [65, 90, 100, 103, 141, 157, 180, 213, 269, 325, 437, 662];

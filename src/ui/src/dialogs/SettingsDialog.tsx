@@ -14,6 +14,7 @@ import { defaultProfile, loadRepairedProfile, uid, widgetCatalog } from "../prof
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "../profileShare";
 import { pagesForColumns } from "../layoutEdit";
 import { confirmWindowMs, removalStep } from "../twoStep";
+import { monitorName } from "../screens/monitorName";
 import { modes, type Mode, type Page, type Profile } from "../types";
 import { BackgroundSources, LookSettings, ThemeSettings } from "../ThemeSettings";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "../MoreSettings";
@@ -131,7 +132,7 @@ export function SettingsDialog({
   // The window can be elsewhere although nothing was changed here (the monitor was plugged in again): then the button
   // puts it back.
   const elsewhere = !!monitor && !!snapshot.dashboardDeviceName && monitor.deviceName !== snapshot.dashboardDeviceName;
-  const monitorName = monitor?.deviceName.replace(/^.*DISPLAY/i, "Display ") ?? "";
+  const chosenMonitor = monitor ? monitorName(monitor.number) : "";
   // DDC/CI is read automatically for the chosen monitor when this page opens (no extra button press).
   const [ddc, setDdc] = useState<"idle" | "reading" | "none">("idle");
   useEffect(() => {
@@ -444,7 +445,7 @@ export function SettingsDialog({
               {devicesOnly && <p className="info-box">{t("Nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p>}
               {!devicesOnly && <section className="display-target">
               {snapshot.monitors.length ? <ChoiceList label={t("Dashboard-Monitor")} value={displayId}
-                options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
+                options={snapshot.monitors.map((m) => ({ value: m.id, label: monitorName(m.number), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
                 onChange={(id) => { if (id !== displayId) { setDisplayId(id); setBrightness(null); } }} />
                 : <p className="muted">{t("Keine Monitore erkannt.")}</p>}
               <Toggle
@@ -473,7 +474,7 @@ export function SettingsDialog({
               {!devicesOnly && <section className="display-brightness">
                 <h3>{t("Hardwarehelligkeit")}</h3>
                 {!monitor ? <p className="muted">{t("Wähle oben den Dashboard-Monitor. Er muss DDC/CI unterstützen.")}</p> : <>
-                  <p className="muted">{brightness === null ? monitorName : t("Die Helligkeit ändert sich sofort auf {display}.", { display: monitorName })}
+                  <p className="muted">{brightness === null ? chosenMonitor : t("Die Helligkeit ändert sich sofort auf {display}.", { display: chosenMonitor })}
                     {displayId !== profile.settings.displayId && <> {t("Mit „Monitorzuordnung übernehmen“ speicherst du die Auswahl.")}</>}</p>
                   {ddc === "reading" && <p className="muted" role="status"><LoaderCircle className="spin" size={15} /> {" "}{t("Helligkeit wird gelesen …")}</p>}
                   {ddc === "none" && <p className="info-box" role="status">{t("Dieser Monitor stellt keine DDC/CI-Helligkeitssteuerung bereit (oder sie ist im Monitormenü ausgeschaltet).")}</p>}

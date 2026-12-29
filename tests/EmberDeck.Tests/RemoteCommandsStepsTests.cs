@@ -204,7 +204,7 @@ public sealed class RemoteCommandsStepsTests
         foreach (var row in rows)
         {
             var step = new JsonObject { ["type"] = row.Kind, ["target"] = row.Target ?? cases.First(c => c!["type"]!.GetValue<string>() == row.Kind)!["target"]!.GetValue<string>() };
-            JsonNode? value = row.Value switch { StepValue.None or StepValue.Screen => null, StepValue.Percent => 40, StepValue.TimerMinutes => 10, StepValue.Channel => "123456789012345678", _ => "on" };
+            JsonNode? value = row.Value switch { StepValue.None or StepValue.Screen => null, StepValue.Percent => 40, StepValue.TimerMinutes or StepValue.ClipSeconds => 10, StepValue.Channel => "123456789012345678", _ => "on" };
             if (value != null) step["value"] = value;
             _reports.Clear();
             await Start(Chain(Next, step.ToJsonString()));
@@ -273,7 +273,7 @@ public sealed class RemoteCommandsStepsTests
         var sent = question!.ToJsonString();
         Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
         var values = RowsOf(question).Select(r => r[(r.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToList();
-        Assert.All(["Display 1", "Headset (Example USB)", "Leise", "Abend", "Lounge (Demo-Server)", "Lantern Woods"], name => Assert.Contains(name, values));
+        Assert.All(["Monitor 1", "Headset (Example USB)", "Leise", "Abend", "Lounge (Demo-Server)", "Lantern Woods"], name => Assert.Contains(name, values));
         Assert.Contains(Loc.T("Alle Bildschirme", "All screens"), string.Join('\n', RowsOf(await Start("""{"type":"hdr","target":"all","value":"on","confirm":true}"""))));
         // Without the game library's answer the question still comes.
         _library = null; _tables.Clear();
@@ -358,7 +358,7 @@ public sealed class RemoteCommandsStepsTests
         foreach (var row in StepTable.Rows.Where(r => !r.Needs.HasFlag(StepNeeds.PcOnly) && r.Kind is not ("wait" or "text")))
         {
             var step = new JsonObject { ["type"] = row.Kind, ["target"] = row.Target ?? cases.First(c => c!["type"]!.GetValue<string>() == row.Kind)!["target"]!.GetValue<string>(), ["confirm"] = true };
-            JsonNode? value = row.Value switch { StepValue.None or StepValue.Screen or StepValue.DeviceName => null, StepValue.Percent or StepValue.Change or StepValue.SleepMinutes or StepValue.TimerMinutes => 10, StepValue.Channel => "123456789012345678", _ => "on" };
+            JsonNode? value = row.Value switch { StepValue.None or StepValue.Screen or StepValue.DeviceName => null, StepValue.Percent or StepValue.Change or StepValue.SleepMinutes or StepValue.TimerMinutes or StepValue.ClipSeconds => 10, StepValue.Channel => "123456789012345678", _ => "on" };
             if (value != null) step["value"] = value;
             var ask = (await Start(step.ToJsonString()))!["ask"]!;
             Assert.Equal(row.Kind, ask["kind"]!.GetValue<string>());

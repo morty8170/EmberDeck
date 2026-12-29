@@ -31,7 +31,7 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
     {
         Only(args, "seconds");
         int? seconds = args["seconds"] == null ? null : Arg.Int(args, "seconds", 0);
-        if (seconds is { } asked && !CaptureService.Lengths.Contains(asked)) throw Arg.Invalid("seconds");
+        if (seconds is { } asked && !CaptureNeeds.IsLength(asked)) throw Arg.Invalid("seconds");
         service.ClipAsync(seconds, CaptureOrigin.Card).Forget("capture");
         return true;
     }
@@ -90,16 +90,18 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
     /// <summary>"capture.settings".</summary>
     public CaptureSettings Settings() => service.Settings(_status);
 
-    /// <summary>"capture.configure": whether a picture is copied right away, quality, sound and screen of clips, and the two keys. What is
-    /// not named stays. Whether seconds are kept is no setting beside others: that has a command of its own.</summary>
+    /// <summary>"capture.configure": whether a picture is copied right away, quality, sound and screen of clips, the two keys and how much
+    /// the one for clips saves (null: everything that is kept). What is not named stays. Whether seconds are kept is no setting beside others: that has a command of its own.</summary>
     public async Task<CaptureSettings> ConfigureAsync(JsonNode args)
     {
-        Only(args, "copy", "clipScreen", "quality", "sound", "hotkeys");
+        Only(args, "copy", "clipScreen", "quality", "sound", "hotkeys", "clipLength");
         var now = config.Current;
         var (copy, sound) = (args["copy"] == null ? now.Copy : Arg.Bool(args, "copy"), args["sound"] == null ? now.Sound : Arg.Bool(args, "sound"));
         var quality = args["quality"] == null ? now.Quality : CaptureWords.Read<CaptureQuality>(Arg.Str(args, "quality")) ?? throw Arg.Invalid("quality");
         var screen = args["clipScreen"] == null ? now.ClipScreen : Arg.Str(args, "clipScreen");
         if (screen != "auto" && !now.Screens.ContainsKey(screen)) throw Arg.Invalid("clipScreen");
+        int? length = !args.AsObject().ContainsKey("clipLength") ? now.ClipLength : args["clipLength"] == null ? null : Arg.Int(args, "clipLength", 0);
+        if (length is { } asked && !CaptureNeeds.IsLength(asked)) throw Arg.Invalid("clipLength");
         var keys = now.Hotkeys;
         var wanted = args["hotkeys"];
         if (wanted != null)
@@ -114,7 +116,7 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
             keys = new CaptureHotkeys(Key("shot", keys.Shot), Key("clip", keys.Clip));
             if (world.TestCopy) throw new CaptureException(CaptureError.Failed);
         }
-        var kept = await Task.Run(() => config.Update(c => c with { Copy = copy, Sound = sound, Quality = quality, ClipScreen = screen, Hotkeys = keys }));
+        var kept = await Task.Run(() => config.Update(c => c with { Copy = copy, Sound = sound, Quality = quality, ClipScreen = screen, Hotkeys = keys, ClipLength = length }));
         if (wanted != null) RegisterKeys();
         changed();
         return kept ? Settings() : throw NotKept();

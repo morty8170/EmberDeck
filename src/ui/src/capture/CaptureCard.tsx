@@ -70,8 +70,8 @@ function Card({ chosen, state, held }: { chosen?: readonly string[]; state: Capt
 
   const all = cardKeys(chosen, state), now = useNow(state, Math.max(0, ...all.map(({ seconds }) => seconds ?? 0))), answers = useCaptureStage(all.map(({ key }) => key), still);
   const keys = all.map((one): ShownKey => {
-    const name = keyName(one, all, state.screens), face = captureFace(one, state, now, answers(one.key));
-    return { at: one, name, face, spoken: (short, line) => spokenKey(one, all, state.screens, short, line, face.words?.[0]) };
+    const name = keyName(one, all), face = captureFace(one, state, now, answers(one.key));
+    return { at: one, name, face, spoken: (short, line) => spokenKey(one, short, line, face.words?.[0]) };
   });
   const plan = capturePlan(keys.map(({ name }) => ({ names: name.names })), { width, height, gap, scale, em: emWidth(620, 14) }), g = plan.grid, view = plan.view;
 
@@ -95,7 +95,7 @@ function Card({ chosen, state, held }: { chosen?: readonly string[]; state: Capt
         // The key still does what stands on it, or the next moment would be lost to the trouble with the one before. Not when as much waits as
         // there is room for: a further one would push out the oldest.
         if (key !== AREA && (state.waiting?.more ?? 0) < 2) void (seconds ? run("capture.clip", { seconds }) : run("capture.shot", { key }));
-        return screen?.place === "deck" ? setSoon(true) : setLayer({ about: "unsaved" });
+        return screen?.deck ? setSoon(true) : setLayer({ about: "unsaved" });
       case "screen": return setLayer({ about: "screen", key });
       case "ask": return setLayer({ about: "ask" });
       case "start": return void run("capture.replay", { mode: "last" });

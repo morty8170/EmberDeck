@@ -84,17 +84,17 @@ describe("choice list", () => {
   function List() {
     const [value, setValue] = useState("");
     return <ChoiceList label="Zu schützender Monitor" value={value} onChange={setValue}
-      options={[{ value: "", label: "Automatisch" }, { value: "a", label: "Display 2" }, { value: "b", label: "Display 3" }]} />;
+      options={[{ value: "", label: "Automatisch" }, { value: "a", label: "Monitor 2" }, { value: "b", label: "Monitor 3" }]} />;
   }
   it("is one Tab stop and chooses with the arrow keys", async () => {
     await render(<List />);
     expect(stops()).toEqual(["Automatisch"]);
     radios()[0].focus();
     await press("ArrowDown");
-    expect(checked()).toBe("Display 2");
+    expect(checked()).toBe("Monitor 2");
     await press("ArrowUp");
     await press("ArrowUp");
-    expect(checked()).toBe("Display 3");
+    expect(checked()).toBe("Monitor 3");
   });
 });
 

@@ -54,6 +54,7 @@ public partial class MainWindow
             state["sensorsAt"] = _sensorsAt == default ? null : _sensorsAt.ToUnixTimeMilliseconds();
             state["sensorsStale"] = HostSchedule.SensorsStale(_sensorsAt, DateTimeOffset.UtcNow, sensorsShown);
             state["dashboardDeviceName"] = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, null);
+            state["deckMonitor"] = DeckScreenId();
             state["haCheck"] = Try("ha-check", () => JsonOptions.Node(_ha.LastCheck), null);
             // The window's frame (also pushed when it changes, SetFrame): the drag strip only without a title bar.
             state["titleBar"] = _titleBar;

@@ -52,7 +52,7 @@ const asked = () => [...new Set(fakeDeck.actions.run.mock.calls.filter(([method]
 
 const request = (agent: string, detail: string) => ({ id: `h-${agent}`, agent, project: "app", kind: "command", tool: null, detail, reason: null, where: null,
   files: [], moreFiles: 0, complete: true, external: false, confirm: false, choices: ["accept", "decline"], at: null });
-const displays = (count: number, target: string | null) => ({ monitors: Array.from({ length: count }, (_, i) => ({ id: `h${i + 1}`, label: `Display ${i + 1}`, primary: i === 0, panel: i === 0 })),
+const displays = (count: number, target: string | null) => ({ monitors: Array.from({ length: count }, (_, i) => ({ id: `h${i + 1}`, label: `Monitor ${i + 1}`, primary: i === 0, panel: i === 0 })),
   oledActive: false, oledTarget: target });
 const home = (haStatus: string, calendars = 1): Partial<Snapshot> => ({ haStatus, haControls: Array.from({ length: calendars }, (_, i) => ({ id: `calendar.demo_${i}`, domain: "calendar", state: "off", name: "Familie" })) } as Partial<Snapshot>);
 
@@ -144,7 +144,7 @@ describe("the cards of the fixed pages on the PC", () => {
   it.each(["gaming", "standby"] as const)("the OLED protection on %s works with a second monitor and says what is missing without", async (view) => {
     const tile = () => getByRole("button", /^OLED-Schutz/) as HTMLButtonElement;
     await show(view);
-    expect(tile().textContent).toContain("Aus · Display 2");
+    expect(tile().textContent).toContain("Aus · Monitor 2");
     expect(tile().disabled).toBe(false);
     await click(tile());
     expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method === "oled.toggle")).toEqual([["oled.toggle", { widget: "view-oled" }]]);

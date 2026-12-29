@@ -30,6 +30,8 @@ internal sealed record CaptureChoices
     public string? ShotFolder { get; init; }
     public string? ClipFolder { get; init; }
     public CaptureHotkeys Hotkeys { get; init; } = new(null, null);
+    /// <summary>How many seconds the keyboard shortcut for clips saves; null: everything that is kept.</summary>
+    public int? ClipLength { get; init; }
     /// <summary>How often the line that explains the area was shown.</summary>
     public int AreaHints { get; init; }
     public IReadOnlyDictionary<string, SavedScreen> Screens { get; init; } = ImmutableDictionary<string, SavedScreen>.Empty;
@@ -165,6 +167,7 @@ internal sealed class CaptureConfig
             Sound = Flag("sound", usual.Sound), Copy = Flag("copy", usual.Copy),
             ShotFolder = Folder("shotFolder"), ClipFolder = Folder("clipFolder"),
             Hotkeys = Field("hotkeys", usual.Hotkeys, n => (n is JsonObject, new CaptureHotkeys(Text((n as JsonObject)?["shot"]), Text((n as JsonObject)?["clip"])))),
+            ClipLength = Field<int?>("clipLength", null, n => n == null ? (true, null) : n is JsonValue v && v.TryGetValue<int>(out var value) ? (true, value) : (false, null)),
             AreaHints = Field("areaHints", usual.AreaHints, n => n is JsonValue v && v.TryGetValue<int>(out var value) ? (true, value) : (false, 0)),
             Screens = Field("screens", usual.Screens, n => (n is JsonObject, Saved(n as JsonObject))),
             Encoder = Field("encoder", usual.Encoder, n => (n is null or JsonObject, Check(n as JsonObject))),
@@ -188,6 +191,7 @@ internal sealed class CaptureConfig
             Quality = Enum.IsDefined(c.Quality) ? c.Quality : CaptureQuality.Normal,
             ShotFolder = CaptureFiles.Whole(c.ShotFolder), ClipFolder = CaptureFiles.Whole(c.ClipFolder),
             Hotkeys = new CaptureHotkeys(Combination(c.Hotkeys.Shot), Combination(c.Hotkeys.Clip)),
+            ClipLength = c.ClipLength is { } length && CaptureNeeds.IsLength(length) ? length : null,
             AreaHints = Math.Clamp(c.AreaHints, 0, MostHints),
             Encoder = c.Encoder is { Card.Length: > 0 and <= LongestText, Size.Length: > 0 and <= LongestText } ? c.Encoder : null,
             Screens = screens,
@@ -203,7 +207,7 @@ internal sealed class CaptureConfig
         {
             ["version"] = 1, ["mode"] = CaptureWords.Word(c.Mode), ["lastMode"] = CaptureWords.Word(c.LastMode), ["asked"] = c.Asked, ["crashed"] = c.Crashed,
             ["clipScreen"] = c.ClipScreen, ["quality"] = CaptureWords.Word(c.Quality), ["sound"] = c.Sound, ["copy"] = c.Copy,
-            ["shotFolder"] = c.ShotFolder, ["clipFolder"] = c.ClipFolder, ["hotkeys"] = new JsonObject { ["shot"] = c.Hotkeys.Shot, ["clip"] = c.Hotkeys.Clip }, ["areaHints"] = c.AreaHints,
+            ["shotFolder"] = c.ShotFolder, ["clipFolder"] = c.ClipFolder, ["hotkeys"] = new JsonObject { ["shot"] = c.Hotkeys.Shot, ["clip"] = c.Hotkeys.Clip }, ["clipLength"] = c.ClipLength, ["areaHints"] = c.AreaHints,
             ["screens"] = new JsonObject(c.Screens.OrderBy(s => s.Value.Added).Select(s => KeyValuePair.Create<string, JsonNode?>(s.Key,
                 new JsonObject { ["monitor"] = s.Value.Monitor, ["added"] = s.Value.Added.ToString("O", CultureInfo.InvariantCulture) }))),
             ["encoder"] = c.Encoder is { } e ? new JsonObject { ["card"] = e.Card, ["size"] = e.Size, ["ok"] = e.Ok } : null,

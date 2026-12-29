@@ -79,7 +79,10 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         Assert.Equal(true, _commands.Clip(Args(new { })));
         Assert.True(await _service.IdleAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal([15d, 30d], _library.List().Select(i => i.Seconds!.Value).Order());
-        foreach (var seconds in new[] { 0, 14, 31, 600 }) Assert.Throws<InvalidDataException>(() => _commands.Clip(Args(new { seconds })));
+        Assert.Equal(true, _commands.Clip(Args(new { seconds = 23 })));
+        Assert.True(await _service.IdleAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(23d, _library.List()[0].Seconds);
+        foreach (var seconds in new[] { 0, 4, 301, 600, -30 }) Assert.Throws<InvalidDataException>(() => _commands.Clip(Args(new { seconds })));
         Assert.Throws<InvalidDataException>(() => _commands.Clip(Args(new { path = "a" })));
 
         await _commands.ReplayAsync(Args(new { mode = "games" }));
@@ -117,6 +120,27 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         await _commands.ConfigureAsync(Args(new { hotkeys = new { shot = (string?)null } }));
         Assert.Equal(new CaptureHotkeys(null, "Ctrl+Alt+F10"), _config.Current.Hotkeys);
         await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(new { hotkeys = new { clip = "C" } })));
+    }
+
+    /// <summary>How much the keyboard shortcut saves: everything that is kept, or a length of its own, which then has to be kept.</summary>
+    [Fact]
+    public async Task The_shortcut_for_clips_can_have_a_length_of_its_own()
+    {
+        Assert.Null(Json(_commands.Settings())["clipLength"]);
+        Assert.Equal(45, (int?)Json(await _commands.ConfigureAsync(Args(new { clipLength = 45 })))["clipLength"]);
+        Assert.Equal(30, (int)Json(_commands.Settings())["seconds"]!); // without a key nothing needs them
+        await Keep();
+        Assert.Equal(45, (int)Json(_commands.Settings())["seconds"]!);
+        Assert.Equal(("clip:45", 45d), (await _service.ClipAsync(null, CaptureOrigin.Key)) is var saved ? (saved.Key, saved.Seconds!.Value) : default);
+        // Only the keyboard: a shortcut's step without a length still takes everything.
+        Assert.Equal("clip:45", (await _service.ClipAsync(null, CaptureOrigin.Step)).Key);
+        foreach (var wrong in new object[] { 4, 301, 45.5, "45", true }) await Assert.ThrowsAnyAsync<Exception>(() => _commands.ConfigureAsync(Args(new { clipLength = wrong })));
+        Assert.Equal(45, _config.Current.ClipLength);
+        // Naming other settings leaves it; null means everything that is kept again.
+        await _commands.ConfigureAsync(Args(new { copy = false }));
+        Assert.Equal(45, _config.Current.ClipLength);
+        Assert.Null(Json(await _commands.ConfigureAsync(Args(new { clipLength = (int?)null })))["clipLength"]);
+        Assert.Null(_config.Current.ClipLength);
     }
 
     [Fact]
@@ -222,7 +246,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     {
         var settings = Json(_commands.Settings());
         Assert.Equal((true, "Bilder › EmberDeck"), ((bool)settings["copy"]!, Loc.English ? "Bilder › EmberDeck" : (string?)settings["shotFolder"]!["label"]));
-        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus"], settings.AsObject().Select(p => p.Key));
+        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus", "clipLength"], settings.AsObject().Select(p => p.Key));
         Assert.Equal(["small", "normal", "full"], settings["megabytes"]!.AsObject().Select(p => p.Key));
 
         Assert.False((bool)Json(await _commands.ConfigureAsync(Args(new { copy = false })))["copy"]!);
@@ -283,12 +307,12 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     public async Task A_shortcut_takes_the_screen_chosen_for_it()
     {
         var step = new CaptureStep(_service, _world);
-        await step.CaptureAsync("screenshot", "screen:main", StepOrigin.Panel, CancellationToken.None);
+        await step.CaptureAsync("screenshot", "screen:main", null, StepOrigin.Panel, CancellationToken.None);
         Assert.Equal([Left.Id], _engine.Asked);
         var right = Json(await _commands.ScreenAsync(Args(new { monitorId = Right.Id })))["key"]!.GetValue<string>();
-        await step.CaptureAsync("screenshot", "screen:" + right, StepOrigin.Panel, CancellationToken.None);
+        await step.CaptureAsync("screenshot", "screen:" + right, null, StepOrigin.Panel, CancellationToken.None);
         Assert.Equal([Left.Id, Right.Id], _engine.Asked);
-        Assert.Equal(CaptureError.NoScreen, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", "screen:0123456789abcdef", StepOrigin.Panel, CancellationToken.None))).Error);
+        Assert.Equal(CaptureError.NoScreen, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", "screen:0123456789abcdef", null, StepOrigin.Panel, CancellationToken.None))).Error);
         Assert.Equal(2, _engine.Asked.Count);
     }
     /// <summary>The step "capture" of a shortcut: from the PC like the keyboard shortcut, from a device without the PC's clipboard.</summary>
@@ -297,29 +321,31 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     {
         var step = new CaptureStep(_service, _world);
         Assert.Null(step.Unavailable("screenshot", StepOrigin.Panel));
-        await step.CaptureAsync("screenshot", null, StepOrigin.Panel, CancellationToken.None);
+        await step.CaptureAsync("screenshot", null, null, StepOrigin.Panel, CancellationToken.None);
         Assert.Equal((1, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
-        await step.CaptureAsync("screenshot", null, StepOrigin.Device, CancellationToken.None);
+        await step.CaptureAsync("screenshot", null, null, StepOrigin.Device, CancellationToken.None);
         Assert.Equal((2, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
 
         // The last seconds: a shortcut never switches them on, it says that they are off.
         Assert.Equal(CaptureStep.Off, step.Unavailable("replay", StepOrigin.Panel));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => step.CaptureAsync("replay", null, StepOrigin.Panel, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => step.CaptureAsync("replay", null, null, StepOrigin.Panel, CancellationToken.None));
         Assert.Equal(CaptureMode.Off, _config.Current.Mode);
         await Keep();
         Assert.Null(step.Unavailable("replay", StepOrigin.Panel));
-        await step.CaptureAsync("replay", null, StepOrigin.Device, CancellationToken.None);
-        Assert.Equal((3, CaptureKind.Clip), (_library.Count, _library.List()[0].Kind));
+        await step.CaptureAsync("replay", null, null, StepOrigin.Device, CancellationToken.None);
+        Assert.Equal((3, CaptureKind.Clip, 30d), (_library.Count, _library.List()[0].Kind, _library.List()[0].Seconds));
+        await step.CaptureAsync("replay", null, 12, StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal((4, 12d), (_library.Count, _library.List()[0].Seconds));
         await _commands.ReplayAsync(Args(new { mode = "games" }));
         Assert.Null(step.Unavailable("replay", StepOrigin.Panel)); // what is there can still be saved for a minute
         _clock.Forward(TimeSpan.FromSeconds(61));
         Assert.Equal((CaptureStep.NoGame, CaptureStep.Paused), (step.Unavailable("replay", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Device))); // a device does not learn whether a game runs
         Assert.Equal(StepTable.NotThereYet, step.Unavailable("something newer", StepOrigin.Panel));
         _free = 0;
-        Assert.Equal(CaptureError.Full, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", null, StepOrigin.Panel, CancellationToken.None))).Error);
+        Assert.Equal(CaptureError.Full, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", null, null, StepOrigin.Panel, CancellationToken.None))).Error);
         _remote = true;
         Assert.Equal((CaptureStep.NotRemote, CaptureStep.NoClipsRemote), (step.Unavailable("screenshot", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Panel)));
-        Assert.Equal(3, _library.Count);
+        Assert.Equal(4, _library.Count);
     }
 
     [Theory]

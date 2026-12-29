@@ -3,7 +3,7 @@ using EmberDeck.Services.Steps;
 namespace EmberDeck.Services.Capture;
 
 /// <summary>The step "capture" of a shortcut: a screenshot of the screen of the window in front, as with the keyboard shortcut, or of the one
-/// chosen for it; or the last seconds as a clip. A shortcut never switches the last seconds on: it says that they are off. From a device the
+/// chosen for it; or the last seconds as a clip, all that is kept or as many as the shortcut says. A shortcut never switches the last seconds on: it says that they are off. From a device the
 /// file stays on the PC, nothing of it goes back and the clipboard stays as it is.</summary>
 internal sealed class CaptureStep(CaptureService service, ICaptureWorld world) : IStepCapture
 {
@@ -25,11 +25,11 @@ internal sealed class CaptureStep(CaptureService service, ICaptureWorld world) :
         _ => StepTable.NotThereYet,
     };
 
-    public async Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel)
+    public async Task CaptureAsync(string what, string? screen, int? seconds, StepOrigin origin, CancellationToken cancel)
     {
         if (Unavailable(what, origin) is { } why) throw new InvalidOperationException(why);
         var from = origin == StepOrigin.Device ? CaptureOrigin.Device : CaptureOrigin.Step;
-        var result = await (what == "replay" ? service.ClipAsync(null, from) : service.ShotAsync(screen, from)).WaitAsync(cancel);
+        var result = await (what == "replay" ? service.ClipAsync(seconds, from) : service.ShotAsync(screen, from)).WaitAsync(cancel);
         if (result.Error == CaptureError.NotReady) throw new InvalidOperationException(NotYet);
         if (result.Error is { } error) throw new CaptureException(error);
     }

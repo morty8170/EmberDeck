@@ -20,6 +20,7 @@ import { lazyPart } from "./lazyPart";
 import { notOnPhone } from "./notOnPhone";
 import { stepLabel, AgentBadge, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import { LargeMixer } from "./widgets/Audio";
+import { monitorName } from "./screens/monitorName";
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -797,7 +798,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
         <li>{t("„Stream zurücklegen“ bringt es an seinen alten Platz.")}</li>
       </ol>
       <ChoiceList label={t("Zielmonitor")} value={monitorId}
-        options={monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
+        options={monitors.map((m) => ({ value: m.id, label: monitorName(m.number), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
         onChange={setMonitorId} />
       <div className="discord-windows">
         {windows.map((window) => (

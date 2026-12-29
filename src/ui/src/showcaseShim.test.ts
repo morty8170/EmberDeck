@@ -38,7 +38,7 @@ it("answers as a demo PC where there is no page", async () => {
 });
 
 it("has an answer of its own for every capture command, so no picture shows an error or nothing by accident", () => {
-  const names = [...readFileSync(join(__dirname, "commands.ts"), "utf8").matchAll(/^ {2}"(capture\.\w+)":/gm)].map((m) => m[1]);
+  const names = [...readFileSync(join(__dirname, "commands.ts"), "utf8").matchAll(/^ {2}"(capture\.\w+)": \{ args:/gm)].map((m) => m[1]);
   const shim = readFileSync(join(__dirname, "../showcase/shim.ts"), "utf8");
   expect(names.length).toBeGreaterThan(10);
   expect(names.filter((name) => !shim.includes(`case "${name}":`))).toEqual([]);

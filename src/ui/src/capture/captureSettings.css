@@ -21,6 +21,7 @@
 .app .cap-settings > .cap-folder + .cap-folder { margin-top: 8px; }
 .cap-choice > .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .app .cap-settings > h3 { margin: 24px 0 10px; }
+.app .cap-settings > .cap-key-length { margin-top: 16px; }
 .app .cap-settings > .cap-folder + .muted, .app .cap-settings > .hotkey-list + .muted { margin-top: 10px; }
 .app .cap-folder {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--u-tile, var(--u-well));

@@ -1,6 +1,7 @@
 // An own length for the kitchen timer and the music sleep timer ("Eigene Zeit"): hours, minutes and seconds typed or
 // stepped, checked against 1 second … 24 hours (the kitchen timer; the host checks it again, TimerService.SetSeconds) or
-// 12 hours in whole minutes (the sleep timer). Pure functions; the dialog is OwnDuration.tsx.
+// 12 hours in whole minutes (the sleep timer); for clips 5 seconds … 5 minutes (capture/ClipLengths.tsx). Pure functions; the dialog
+// is OwnDuration.tsx.
 import { t } from "./i18n";
 
 /** The longest own length of the kitchen timer: a day (TimerService.MaxSeconds). */
@@ -30,8 +31,8 @@ export function textOf(seconds: number): OwnText {
 }
 
 export type OwnProblem = "zero" | "toolong" | null;
-/** Why `seconds` cannot start a timer: nothing set, or more than `max`. */
-export const ownProblem = (seconds: number, max: number): OwnProblem => seconds < 1 ? "zero" : seconds > max ? "toolong" : null;
+/** Why `seconds` cannot be taken: nothing set (or less than `min`), or more than `max`. */
+export const ownProblem = (seconds: number, max: number, min = 1): OwnProblem => seconds < min ? "zero" : seconds > max ? "toolong" : null;
 
 /** `seconds` after one step of `field` up or down, kept between 0 and `max` (a step carries: 55 s + 5 s = 1 min). */
 export const stepped = (seconds: number, field: OwnField, direction: 1 | -1, max: number): number =>

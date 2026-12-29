@@ -1,11 +1,11 @@
-// "Eigene Zeit": the picker for an own length of the kitchen timer (hours, minutes, seconds) and of the music sleep timer
-// (hours, minutes). Each field is typed (a number keyboard on a phone) or stepped with − and + (touch targets of 44 px and
+// "Eigene Zeit": the picker for an own length of the kitchen timer (hours, minutes, seconds), of the music sleep timer
+// (hours, minutes) and of a clip (minutes, seconds; capture/ClipLengths.tsx). Each field is typed (a number keyboard on a phone) or stepped with − and + (touch targets of 44 px and
 // more); the stepping carries (55 s + 5 s = 1 min). Below it the last own lengths, one tap starts one. Start begins the timer
 // with the length, Escape or "Abbrechen" leave it unchanged. The PC shows it as a dialog, a phone or tablet as a sheet
 // (widgets/sheet/WidgetSheet.tsx); the text and the controls are the same. Start and Abbrechen stay in view at every size
 // (the body scrolls, the buttons do not); wide dialogs put the fields left and the history right. Invented values only in tests.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Clock3, Minus, Play, Plus, Timer } from "lucide-react";
+import { Check, Clock3, Minus, Play, Plus, Timer } from "lucide-react";
 import { Dialog } from "./dialogs/Dialog";
 import { t } from "./i18n";
 import { hostRole } from "./transport";
@@ -17,16 +17,21 @@ export interface OwnDurationProps {
   /** Window title and the line under it (German source; the caller says kitchen timer or sleep timer). */
   title: string;
   subtitle?: string;
-  /** The fields shown: "hms" (kitchen timer) or "hm" (sleep timer: whole minutes). */
-  fields?: "hms" | "hm";
-  /** The longest length in seconds. */
+  /** The fields shown: "hms" (kitchen timer), "hm" (sleep timer: whole minutes) or "ms" (a clip). */
+  fields?: "hms" | "hm" | "ms";
+  /** The longest length in seconds, and the shortest. */
   max: number;
+  min?: number;
+  /** What is said below and above them, where it is not the timers' own. */
+  limits?: { short: string; long: string };
   /** What the fields start with (seconds). */
   initial: number;
-  /** The last own lengths in seconds, the newest first. */
-  recent: readonly number[];
+  /** The last own lengths in seconds, the newest first; missing: nothing remembers them. */
+  recent?: readonly number[];
   /** The Start button's name (it starts the timer with the length). */
   startLabel: string;
+  /** The length is only taken over, nothing starts: a check mark instead of the play symbol. */
+  takes?: boolean;
   /** A length was chosen: typed, stepped or from the history. The caller starts and closes. */
   onStart: (seconds: number) => void;
   onClose: () => void;
@@ -63,11 +68,11 @@ function RecentChip({ seconds, onStart }: { seconds: number; onStart: (seconds: 
 const FIELD_NAME: Record<OwnField, () => string> = { h: () => t("Stunden"), m: () => t("Minuten"), s: () => t("Sekunden") };
 const FIELD_SHORT: Record<OwnField, () => string> = { h: () => t("Std"), m: () => t("Min"), s: () => t("Sek") };
 
-export function OwnDuration({ title, subtitle, fields = "hms", max, initial, recent, startLabel, onStart, onClose, extra }: OwnDurationProps) {
+export function OwnDuration({ title, subtitle, fields = "hms", max, min = 1, limits, initial, recent, startLabel, takes = false, onStart, onClose, extra }: OwnDurationProps) {
   const [text, setText] = useState<OwnText>(() => textOf(Math.min(max, Math.max(0, initial))));
   const total = secondsOf(text) - (fields === "hm" ? Number(text.s) || 0 : 0);
-  const problem = ownProblem(total, max);
-  const shown: OwnField[] = fields === "hm" ? ["h", "m"] : ["h", "m", "s"];
+  const problem = ownProblem(total, max, min);
+  const shown = [...fields] as OwnField[];
   const ids = { h: useId(), m: useId(), s: useId() };
   const noteId = useId();
   const minutes = useRef<HTMLInputElement>(null);
@@ -86,7 +91,7 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
   const body = <div className="own-duration">
     <div className="own-scroll">
     <div className="own-main">
-    <div className="own-fields" role="group" aria-label={t("Eigene Zeit")}>
+    <div className="own-fields" role="group" aria-label={title}>
       {shown.map((field) => <div key={field} className="own-field">
         <button type="button" className="own-step" aria-label={t("{label} erhöhen", { label: FIELD_NAME[field]() })} disabled={total >= max} onClick={() => step(field, 1)}><Plus size={22} aria-hidden="true" /></button>
         <input ref={field === "m" ? minutes : undefined} id={ids[field]} data-field={field} className="own-input" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
@@ -97,23 +102,23 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
       </div>)}
     </div>
     <p id={noteId} className="own-note" role={problem ? "alert" : "status"} data-problem={problem || undefined}>
-      {problem === "zero" ? t("Stelle mindestens eine Sekunde ein.")
-        : problem === "toolong" ? (fields === "hm" ? t("Höchstens 12 Stunden.") : t("Höchstens 24 Stunden."))
+      {problem === "zero" ? limits?.short ?? t("Stelle mindestens eine Sekunde ein.")
+        : problem === "toolong" ? limits?.long ?? (fields === "hm" ? t("Höchstens 12 Stunden.") : t("Höchstens 24 Stunden."))
           : t("Dauer: {time}", { time: ownWords(total) })}
     </p>
     </div>
-    <div className="own-side">
+    {(extra || recent) && <div className="own-side">
     {extra}
-    <section className="own-recent" aria-labelledby={`${noteId}-recent`}>
+    {recent && <section className="own-recent" aria-labelledby={`${noteId}-recent`}>
       <h3 id={`${noteId}-recent`}>{t("Zuletzt benutzt")}</h3>
       {recent.length ? <ul>{recent.map((seconds) => <li key={seconds}><RecentChip seconds={seconds} onStart={onStart} /></li>)}</ul>
         : <p className="own-empty">{t("Hier erscheinen deine letzten eigenen Zeiten.")}</p>}
-    </section>
-    </div>
+    </section>}
+    </div>}
     </div>
     <div className="own-actions">
       <button type="button" className="secondary-button" onClick={onClose}>{t("Abbrechen")}</button>
-      <button type="button" className="primary-button" disabled={problem !== null} onClick={go}><Play size={18} aria-hidden="true" />{startLabel}</button>
+      <button type="button" className="primary-button" disabled={problem !== null} onClick={go}>{takes ? <Check size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}{startLabel}</button>
     </div>
   </div>;
   // A phone or tablet (and the device centre's preview of one): a sheet from the bottom; the PC: a dialog.

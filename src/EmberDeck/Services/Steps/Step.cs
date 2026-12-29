@@ -185,6 +185,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
             case StepValue.TimerMinutes: return Whole(1, 1440);
             case StepValue.SleepMinutes: return Whole(1, 720);
             case StepValue.Seconds: return number is >= 0.5 and <= 30 ? (null, number) : throw Incomplete();
+            case StepValue.ClipSeconds: return node is null ? (null, null) : Whole(Capture.CaptureNeeds.Shortest, Capture.CaptureNeeds.Longest);
             case StepValue.Channel: return word is not null && Snowflake().IsMatch(word) ? (word, null) : throw Incomplete();
             case StepValue.DeviceName: return node is null ? (null, null) : word is { Length: > 0 and <= 200 } ? (word, null) : throw Incomplete();
             case StepValue.Terminal: return node is null ? (null, null) : word == "terminal" ? (word, null) : throw Incomplete();

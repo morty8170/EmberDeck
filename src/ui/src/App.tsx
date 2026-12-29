@@ -54,6 +54,7 @@ import { openHardwareDetail } from "./widgets/hardware/detailTarget";
 import { PanelDialogs } from "./shell/PanelDialogs";
 import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
+import { ClipAsk } from "./capture/ClipAsk";
 import { useCaptureTrouble } from "./capture/shotAnswer";
 import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { overWallpaper } from "./shell/theme";
@@ -698,6 +699,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
       {/* Pairing a phone or tablet, from "Handy & Tablet", the settings or the notification area. */}
       {center.pairing && !setupOpen && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />
+      <ClipAsk />
       {removal && <ConfirmDialog icon={<Trash2 size={22} />}
         title={t("Widget „{name}“ entfernen?", { name: removal.config.title || t(widgetCatalog[removal.kind].name) })}
         detail={t("Das Widget und seine Inhalte verschwinden von dieser Seite. Im Editor kannst du das rückgängig machen.")}

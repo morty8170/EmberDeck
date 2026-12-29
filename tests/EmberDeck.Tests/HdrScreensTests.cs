@@ -3,8 +3,8 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
-/// <summary>The screens of the HDR card (HdrScreens): each with its place, its number and which one is the main one, in the
-/// order they stand; never a last known state for a phone or tablet when Windows does not answer. Invented screens, no real one
+/// <summary>The screens of the HDR card (HdrScreens): each with its number, where it stands and which one is the main one, in the
+/// order of the numbers; never a last known state for a phone or tablet when Windows does not answer. Invented screens, no real one
 /// is asked.</summary>
 public sealed class HdrScreensTests
 {
@@ -26,23 +26,62 @@ public sealed class HdrScreensTests
     {
         var hdr = Usual();
         await hdr.ReadAsync();
-        // Left to right, EmberDeck's own last, whatever order Windows lists them in.
+        // By their numbers, whatever order Windows lists them in.
         Assert.Equal("""
+            {"id":"id-1","state":"on","place":"middle","number":1,"main":true}
             {"id":"id-2","state":"blocked","reason":"policy","place":"left","number":2}
-            {"id":"id-1","state":"on","place":"right","number":1,"main":true}
-            {"id":"id-3","state":"unsupported","place":"deck","number":3}
+            {"id":"id-3","state":"unsupported","place":"right","number":3,"deck":true}
             """.ReplaceLineEndings("\n"), Lines(HdrScreens.View([Right, Left, Deck], Deck.Id, hdr.State)));
     }
 
     [Fact]
-    public async Task TheOnlyScreenBesidesEmberDecksIsTheMainOneAndWithoutAVisibleDeckNoneIsEmberDecks()
+    public async Task TheMainScreenIsAlwaysAndOnlyWindowsMainOneAndEmberDecksIsNeverIt()
     {
         var hdr = Usual();
         await hdr.ReadAsync();
-        string[] Places(string? deck, params MonitorInfo[] monitors) => [.. HdrScreens.View(monitors, deck, hdr.State)!.Select(s => $"{s!["id"]} {s["place"]}")];
-        Assert.Equal(["id-1 only", "id-3 deck"], Places(Deck.Id, Right, Deck));
-        Assert.Equal(["id-1 left", "id-3 right"], Places(null, Right, Deck));
-        Assert.Equal(["id-1 only"], Places(Right.Id, Right));
+        string[] Said(string? deck, params MonitorInfo[] monitors) => [.. HdrScreens.View(monitors, deck, hdr.State)!.Select(s => $"{s!["number"]} {s["id"]}{(s["main"] != null ? " main" : "")}{(s["deck"] != null ? " deck" : "")}")];
+        Assert.Equal(["1 id-1 main", "3 id-3 deck"], Said(Deck.Id, Right, Deck));
+        Assert.Equal(["1 id-1 main", "3 id-3"], Said(null, Right, Deck));
+        // The deck fills the main screen: the other one does not become the main one by that.
+        Assert.Equal(["1 id-1 main deck", "3 id-3"], Said(Right.Id, Right, Deck));
+        Assert.Equal(["1 id-1 main"], Said(Right.Id, Right));
+    }
+
+    /// <summary>What the owner saw: the test version stood in a window on the large main screen, the panel beside it. The card called the panel the
+    /// main screen, the main screen "EmberDeck", and the switch went to the panel. A window takes no screen, and a name is only the number.</summary>
+    [Fact]
+    public async Task ADeckInAWindowOnTheMainScreenChangesNoName()
+    {
+        MonitorInfo big = Screen(4, 0, true, 3440, 1440) with { Number = 1 }, panel = Screen(2, 3440, width: 1540, height: 720);
+        var hdr = Service(new(big.Id, HdrState.Off), new(panel.Id, HdrState.Unsupported));
+        await hdr.ReadAsync();
+        var inAWindow = DeckScope.TakenScreen(hidden: false, panelFullscreen: false, panelMissing: false, windowScreen: big.Id);
+        Assert.Null(inAWindow);
+        Assert.Equal("""
+            {"id":"id-4","state":"off","place":"left","number":1,"main":true}
+            {"id":"id-2","state":"unsupported","place":"right","number":2}
+            """.ReplaceLineEndings("\n"), Lines(HdrScreens.View([panel, big], inAWindow, hdr.State)));
+        // In full screen there: the same names on the same screens, and it is said that EmberDeck is on it.
+        var full = DeckScope.TakenScreen(false, true, false, big.Id);
+        Assert.Equal(big.Id, full);
+        Assert.Equal(["id-4 1 main deck", "id-2 2"], HdrScreens.View([panel, big], full, hdr.State)!.Select(s => $"{s!["id"]} {s["number"]}{(s["main"] != null ? " main" : "")}{(s["deck"] != null ? " deck" : "")}"));
+    }
+
+    /// <summary>Captures and HDR once had a way of their own to tell the deck's screen, and one of them was wrong. There is one answer now, and nobody
+    /// asks Windows for it again.</summary>
+    [Fact]
+    public void EverybodyGetsTheDecksScreenFromTheSameAnswer()
+    {
+        const string answer = "private string? DeckScreenId() => DeckScope.TakenScreen(DeckHidden, PanelFullscreen, _panelMissing, CaptureMonitor(new WindowInteropHelper(this).Handle));";
+        var parts = Directory.EnumerateFiles(Path.Combine(Repository.Root, "src/EmberDeck"), "MainWindow*.cs").ToDictionary(file => Path.GetFileName(file), File.ReadAllText);
+        Assert.Equal("MainWindow.Capture.cs", Assert.Single(parts, part => part.Value.Contains("string? DeckScreenId()", StringComparison.Ordinal)).Key);
+        Assert.Contains(answer, parts["MainWindow.Capture.cs"]);
+        Assert.Contains("_captureWorld.Deck(DeckScreenId());", parts["MainWindow.Capture.cs"]);
+        Assert.Contains("_hdrDesk.Seen(monitors, DeckScreenId(), calm, _hdr.Calm);", parts["MainWindow.Window.cs"]);
+        Assert.Contains("state[\"deckMonitor\"] = DeckScreenId();", parts["MainWindow.Poll.cs"]);
+        // No other question to the rule, and none about the window's screen where screens are named.
+        Assert.Single(parts, part => part.Value.Contains("DeckScope.TakenScreen(", StringComparison.Ordinal));
+        foreach (var part in new[] { "MainWindow.Capture.cs", "MainWindow.Hdr.cs" }) Assert.DoesNotContain("Screen.FromHandle", parts[part]);
     }
 
     [Fact]
@@ -102,9 +141,9 @@ public sealed class HdrScreensTests
         var hdr = new HdrService(slow, _ => Task.CompletedTask, limit);
         return (slow, hdr, new HdrDesk());
     }
-    /// <summary>What the card is told: id, place and state of each screen in its order.</summary>
+    /// <summary>What the card is told: id, number, state and whether EmberDeck is on it, for each screen in its order.</summary>
     private static string Card(HdrService hdr, HdrDesk desk) =>
-        string.Join(", ", HdrScreens.View(desk.Monitors, desk.DeckId, hdr.State)!.Select(s => $"{s!["id"]} {s["place"]} {s["state"]}{(s["busy"] != null ? " busy" : "")}"));
+        string.Join(", ", HdrScreens.View(desk.Monitors, desk.DeckId, hdr.State)!.Select(s => $"{s!["id"]} {s["number"]} {s["state"]}{(s["busy"] != null ? " busy" : "")}{(s["deck"] != null ? " deck" : "")}"));
     /// <summary>A look at the screens as the window takes one every 2 s, disturbed by nothing.</summary>
     private static string Look(HdrService hdr, HdrDesk desk, string? deck, params MonitorInfo[] monitors)
     {
@@ -117,21 +156,21 @@ public sealed class HdrScreensTests
     {
         var (slow, hdr, desk) = Dark();
         await hdr.ReadAsync();
-        Assert.Equal("id-2 left on, id-1 right off, id-3 deck unsupported", Look(hdr, desk, Deck.Id, Right, Left, Deck));
+        Assert.Equal("id-1 1 off, id-2 2 on, id-3 3 unsupported deck", Look(hdr, desk, Deck.Id, Right, Left, Deck));
         var change = hdr.SetAsync("id-1", true);
         Assert.True(slow.Started.Wait(TimeSpan.FromSeconds(20)));
-        const string dark = "id-2 left on, id-1 right off busy, id-3 deck unsupported";
-        // Windows leaves the dark screen out, then all but EmberDeck's, then that one as well (nobody knows where it is).
-        foreach (var (left, deck) in new[] { (new[] { Left, Deck }, (string?)Deck.Id), ([Deck], Deck.Id), ([Left], null), ([], null) })
+        const string dark = "id-1 1 off busy, id-2 2 on, id-3 3 unsupported deck";
+        // Windows leaves the dark screen out and counts the others anew, then all but EmberDeck's, then that one as well (nobody knows where it is).
+        foreach (var (left, deck) in new[] { (new[] { Left with { Number = 1 }, Deck with { Number = 2 } }, (string?)Deck.Id), ([Deck with { Number = 1 }], Deck.Id), ([Left], null), ([], null) })
             Assert.Equal(dark, Look(hdr, desk, deck, left));
         var before = hdr.Calm; // a list whose reading began while it was dark …
         slow.Go.Set();
         await change.WaitAsync(TimeSpan.FromSeconds(20));
-        const string done = "id-2 left on, id-1 right on, id-3 deck unsupported";
+        const string done = "id-1 1 on, id-2 2 on, id-3 3 unsupported deck";
         for (var i = 0; i < 20; i++) desk.Seen([Left], null, before, hdr.Calm); // … and ended afterwards says nothing either
         Assert.Equal(done, Card(hdr, desk));
         // One with every screen counts at once, also with one more.
-        Assert.Equal("id-2 left on, id-4 middle unknown, id-1 right on, id-3 deck unsupported", Look(hdr, desk, Deck.Id, Right, Left, Deck, Screen(4, -1280)));
+        Assert.Equal("id-1 1 on, id-2 2 on, id-3 3 unsupported deck, id-4 4 unknown", Look(hdr, desk, Deck.Id, Right, Left, Deck, Screen(4, -1280)));
     }
 
     [Fact]
@@ -140,18 +179,18 @@ public sealed class HdrScreensTests
         var (slow, hdr, desk) = Dark();
         await hdr.ReadAsync();
         // Nothing was switched yet: what is missing is gone, at once.
-        Assert.Equal("id-1 only off, id-3 deck unsupported", Look(hdr, desk, Deck.Id, Right, Deck));
+        Assert.Equal("id-1 1 off, id-3 3 unsupported deck", Look(hdr, desk, Deck.Id, Right, Deck));
         Look(hdr, desk, Deck.Id, Right, Left, Deck);
         slow.Go.Set();
         await hdr.SetAsync("id-1", true).WaitAsync(TimeSpan.FromSeconds(20));
-        const string all = "id-2 left on, id-1 right on, id-3 deck unsupported";
+        const string all = "id-1 1 on, id-2 2 on, id-3 3 unsupported deck";
         Assert.Equal(all, Look(hdr, desk, Deck.Id, Right, Left, Deck)); // Windows still names every screen …
         Assert.Equal(all, Look(hdr, desk, Deck.Id, Left, Deck)); // … then the switched one is dark …
         Assert.Equal(all, Look(hdr, desk, Left.Id, Right, Left)); // … or EmberDeck's own, and Windows moved the deck …
         Assert.Equal(all, Look(hdr, desk, Left.Id, Right, Left, Deck)); // … where it stays for a moment.
         // Still missing after that: unplugged.
-        Assert.Equal("id-2 only on, id-3 deck unsupported", Look(hdr, desk, Deck.Id, Left, Deck));
-        Assert.Equal("id-2 left on, id-1 right on", Look(hdr, desk, null, Right, Left));
+        Assert.Equal("id-2 2 on, id-3 3 unsupported deck", Look(hdr, desk, Deck.Id, Left, Deck));
+        Assert.Equal("id-1 1 on, id-2 2 on", Look(hdr, desk, null, Right, Left));
     }
 
     [Fact]
@@ -162,7 +201,7 @@ public sealed class HdrScreensTests
         Look(hdr, desk, Deck.Id, Right, Left, Deck);
         await Assert.ThrowsAsync<HdrException>(() => hdr.SetAsync("id-1", true));
         for (var i = 0; i < HdrDesk.Settling; i++) Look(hdr, desk, Deck.Id, Left, Deck);
-        Assert.Equal("id-2 only on, id-3 deck unsupported", Look(hdr, desk, Deck.Id, Left, Deck));
+        Assert.Equal("id-2 2 on, id-3 3 unsupported deck", Look(hdr, desk, Deck.Id, Left, Deck));
         slow.Go.Set();
     }
 

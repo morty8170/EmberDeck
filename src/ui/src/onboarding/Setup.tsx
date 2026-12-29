@@ -18,6 +18,7 @@ import { ChoiceChips, DiscordApplicationFields, PlaceSearch, Toggle, useWeatherS
 import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
+import { monitorName } from "../screens/monitorName";
 import { applyScheme, applyStyle } from "../themes";
 import { availablePacks, resolveDecor } from "../themePacks";
 import { brandCells } from "../Splash";
@@ -78,7 +79,6 @@ const densities = [
   { id: "balanced", name: msg("Ausgewogen"), gap: 12, radius: 22 },
   { id: "airy", name: msg("Luftig"), gap: 18, radius: 26 },
 ] as const;
-const monitorName = (m: MonitorInfo) => m.deviceName.replace(/^.*DISPLAY/i, t("Bildschirm") + " ");
 /** The panel is usually the smallest secondary display; with only one display it is that one. */
 function recommendedMonitor(monitors: MonitorInfo[]) {
   const others = monitors.filter((m) => !m.primary);
@@ -373,17 +373,17 @@ function DisplayPage({ monitors, beforeNext, ...page }: Omit<ComponentProps<type
     <div className="display-step">
       <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }} onKeyDown={screens.onKeyDown}>
         {monitors.map((m, index) => <button key={m.id} role="radio" aria-checked={selected === m.id} tabIndex={screens.tabIndex(index)} className={selected === m.id ? "active" : ""}
-          aria-label={`${monitorName(m)}, ${m.width} × ${m.height}${m.primary ? t(", Hauptbildschirm") : ""}`}
+          aria-label={`${monitorName(m.number)}, ${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}`}
           style={{ left: `${((m.x - bounds.x) / bounds.w) * 100}%`, top: `${((m.y - bounds.y) / bounds.h) * 100}%`, width: `${(m.width / bounds.w) * 100}%`, height: `${(m.height / bounds.h) * 100}%` }}
           onClick={() => setSelected(m.id)}>
-          <strong>{monitorName(m)}</strong>
+          <strong>{monitorName(m.number)}</strong>
           <small>{m.width} × {m.height}{m.scale && m.scale !== 1 ? ` · ${percent(m.scale * 100, 0)}` : ""}{m.portrait ? t(" · Hochformat") : ""}</small>
           {m.id === recommended?.id && <em>{t("Empfohlen")}</em>}
           {m.deviceName === snapshot.dashboardDeviceName && <em className="here">{t("EmberDeck ist hier")}</em>}
         </button>)}
       </div>
       <div className="display-choices">
-        <Toggle label={t("Als Fenster nutzen")} detail={t("EmberDeck läuft dann als normales Fenster auf dem Hauptbildschirm.")} checked={windowed} onChange={setWindowed} />
+        <Toggle label={t("Als Fenster nutzen")} detail={t("EmberDeck läuft dann als normales Fenster auf dem Hauptmonitor.")} checked={windowed} onChange={setWindowed} />
         <OrientationChoice />
       </div>
     </div>
@@ -630,7 +630,7 @@ function SummaryStep({ preset, chosen, path, usage, device, kind, known, steps, 
   const likes = chosen.map((i) => interestLabels[i].name);
   const rows: [SetupStep, string, string][] = ([
     ["usage", t("Nutzung"), t(usageLabels[usage][0])],
-    ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
+    ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor.number)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
     // The kind of device and how it connects ("Gerätetyp"), then the device paired by QR code or by cable.
     ...(steps.includes("device") ? [["device", t("Gerätetyp"), kind ? `${kindName(kind)} · ${t(viaSummary[setupVia(o ?? {})])}` : t("Nicht gewählt")] as [SetupStep, string, string]] : []),
     ...(usage !== "panel" ? [[steps.includes("pair") ? "pair" : "usb", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),

@@ -1,9 +1,11 @@
-// The desk in small: two or three screens beside or above each other, the one that is meant filled. Drawn like every other
+// The desk in small: two or three screens beside or above each other as they really stand, the one that is meant filled. Drawn like every other
 // symbol of the app (24 × 24, one line).
-import type { CaptureScreen } from "./captureTypes";
+import type { CapturePlace, CaptureScreen } from "./captureTypes";
+
+const order: readonly CapturePlace[] = ["left", "top", "middle", "right", "bottom"];
 
 export function ScreensGlyph({ screens, screen }: { screens: readonly CaptureScreen[]; screen: CaptureScreen }) {
-  const all = screens.filter(({ place }) => place !== "deck"), upright = all.some(({ place }) => place === "top"), count = all.length;
+  const all = [...screens].sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place)), upright = all.some(({ place }) => place === "top"), count = all.length;
   const gap = count > 2 ? 1.6 : 2.2, long = (21 - gap * (count - 1)) / count, cross = upright ? 13.5 : count > 2 ? 8.4 : 8.8;
   return <svg className="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {all.map((one, i) => {

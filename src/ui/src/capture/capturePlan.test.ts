@@ -14,12 +14,12 @@ const GAP = 12;
 const cellsOf = ([width, height, cols, rows]: (typeof panels)[number]) => ({ x: (width - 32 + GAP) / cols, y: (height - 108 + GAP) / rows });
 
 /** Keys as a card may have them, today's and those the design plans (area, last seconds). */
-const de = { one: [["Screenshot", "Bild"]], places: [["Links"], ["Mitte"], ["Rechts"]], numbers: [1, 2, 3, 4, 5].map((n) => [`Bildschirm ${n}`, `Nr. ${n}`]), deck: [["EmberDeck", "Deck"]], area: [["Bereich"]],
-  clips: [["Letzte 15 s", "15 s"], ["Letzte 30 s", "30 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"]] };
-const en: typeof de = { one: [["Screenshot", "Shot"]], places: [["Left"], ["Middle"], ["Right"]], numbers: [1, 2, 3, 4, 5].map((n) => [`Screen ${n}`, `No. ${n}`]), deck: [["EmberDeck", "Deck"]], area: [["Area"]],
-  clips: [["Last 15 s", "15 s"], ["Last 30 s", "30 s"], ["Last minute", "1 min"], ["Last 2 min", "2 min"], ["Last 5 min", "5 min"]] };
-const sets = (w: typeof de) => [w.one, [...w.one, w.clips[1]], [w.places[0], w.places[2]], w.places, [...w.places, ...w.deck], w.numbers.slice(0, 4), w.numbers, [...w.numbers, ...w.deck],
-  [w.places[0], w.places[2], ...w.area, w.clips[1], w.clips[3]], [...w.places, ...w.area, w.clips[0], w.clips[4]]].map((names) => names.map((all) => ({ names: all })));
+const de = { one: [["Screenshot", "Bild"]], places: [1, 2, 3].map((n) => [`Monitor ${n}`, `Nr. ${n}`]), numbers: [1, 2, 3, 4, 5].map((n) => [`Monitor ${n}`, `Nr. ${n}`]), more: [["Monitor 12", "Nr. 12"]], area: [["Bereich"]],
+  clips: [["Letzte 15 s", "15 s"], ["Letzte 30 s", "30 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"], ["Letzte 1:30 Min", "1:30 Min", "1:30"], ["Letzte 4:59 Min", "4:59 Min", "4:59"]] };
+const en: typeof de = { one: [["Screenshot", "Shot"]], places: [1, 2, 3].map((n) => [`Monitor ${n}`, `No. ${n}`]), numbers: [1, 2, 3, 4, 5].map((n) => [`Monitor ${n}`, `No. ${n}`]), more: [["Monitor 12", "No. 12"]], area: [["Area"]],
+  clips: [["Last 15 s", "15 s"], ["Last 30 s", "30 s"], ["Last minute", "1 min"], ["Last 2 min", "2 min"], ["Last 5 min", "5 min"], ["Last 1:30 min", "1:30 min", "1:30"], ["Last 4:59 min", "4:59 min", "4:59"]] };
+const sets = (w: typeof de) => [w.one, [...w.one, w.clips[1]], [w.places[0], w.places[2]], w.places, [...w.places, ...w.more], w.numbers.slice(0, 4), w.numbers, [...w.numbers, ...w.more],
+  [w.places[0], w.places[2], ...w.area, w.clips[1], w.clips[3]], [...w.places, ...w.area, w.clips[0], w.clips[4]], [...w.one, w.clips[5]], [...w.one, ...w.area, w.clips[1], w.clips[5], w.clips[6]]].map((names) => names.map((all) => ({ names: all })));
 
 function* cards() {
   for (const panel of panels) {
@@ -72,7 +72,7 @@ describe("the places in a capture card", () => {
     const wrong: string[] = [];
     for (const language of ["de", "en"] as const) {
       setLanguage(language);
-      const states = Object.entries(captureWords).filter(([name]) => !["older", "nothing", "shot", "whole", "clip", "area", "orWindow"].includes(name)).map(([name, words]) => [name, (words as (known: unknown) => string[])(name === "filling" ? 299 : "Rechts").at(-1)!] as const);
+      const states = Object.entries(captureWords).filter(([name]) => !["older", "nothing", "shot", "whole", "clip", "area", "orWindow"].includes(name)).map(([name, words]) => [name, (words as (known: unknown) => string[])(name === "filling" ? 299 : name === "onPc" ? ["Monitor 2", "Nr. 2"] : "Monitor 2").at(-1)!] as const);
       for (const keys of sets(language === "de" ? de : en)) for (const scale of [.8, 1, 1.4]) for (const { panel, w, h, width, height } of cards()) {
         const { grid } = capturePlan(keys, { width, height, gap: GAP, scale, em });
         // Beside the symbol a state may be a little wider than the name (evenGrid.ts); else it has the tile inside its margins.

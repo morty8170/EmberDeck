@@ -9,11 +9,13 @@ import { entryOf, readyKeys } from "../../actions/catalogue";
 import { chainProblem, stepProblem, type StepFields } from "../../actions/stepCheck";
 import type { InstalledGame, InstalledProgram } from "../../commands";
 import { captureState } from "../../capture/captureTypes";
+import { captureWords } from "../../capture/captureWords";
 import type { HaControl } from "../../haControls";
 import { msg, t } from "../../i18n";
 import { unitText } from "../../numberFormat";
 import { bareName as bare, fileName, longestName } from "../../pathNames";
-import { screenInText } from "../../screens/screenNames";
+import { monitorName } from "../../screens/monitorName";
+import { screenName as nameOfScreen } from "../../screens/screenNames";
 import { findTheme } from "../../themes";
 import type { Profile, Shortcut, ShortcutStep, Snapshot } from "../../types";
 import { siteName } from "../custom/things";
@@ -39,13 +41,13 @@ const short: Record<string, string> = {
 const keySigns: Record<string, string> = { "CTRL+C": "copy", "CTRL+V": "paste", "CTRL+X": "cut", "CTRL+Z": "undo", "CTRL+Y": "redo", "CTRL+A": "text", "CTRL+S": "save", "CTRL+F": "search", "CTRL+T": "add", "CTRL+W": "cross", "CTRL+SHIFT+T": "history", "CTRL+TAB": "arrow", F5: "refresh", "ALT+TAB": "swap", "ALT+F4": "cross",
   "WIN+D": "monitor", "WIN+TAB": "grid", "WIN+LEFT": "arrowLeft", "WIN+RIGHT": "arrow", F11: "full" };
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-export const screenName = (known: Known, id: string): string | undefined => { const one = known.snapshot.monitors?.find((m) => m.id === id); return one && one.deviceName.replace(/^.*DISPLAY/i, `${t("Bildschirm")} `); };
+export const screenName = (known: Known, id: string): string | undefined => { const one = known.snapshot.monitors?.find((m) => m.id === id); return one && monitorName(one.number); };
 
 /** Which screen a screenshot takes; nothing for the one the person works on. */
 function shotScreen({ snapshot }: Known, value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const key = value.slice("screen:".length), screen = captureState(snapshot.capture)?.screens.find((one) => (key === "main" ? one.main : one.key === key));
-  return screen ? screenInText(screen) : key === "main" ? t("Hauptbildschirm") : t("Gerade nicht da");
+  return screen ? nameOfScreen(screen) : key === "main" ? t("Hauptmonitor") : t("Gerade nicht da");
 }
 export interface Said { name: string; line?: string; icon: LucideIcon; /** What it names is not there now. */ gone?: boolean }
 const percent = (value: unknown) => `${Number(value)}${unitText("%")}`;
@@ -77,7 +79,7 @@ export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value
     case "hotkey": { const ready = readyKeys.find(({ keys }) => keys === target.toUpperCase()); return { name: ready ? t(ready.name) : sayKeys(target), line: ready ? sayKeys(target) : undefined, icon: signIcon(keySigns[ready?.keys ?? ""]) ?? icon }; }
     case "text": return plain(target.replace(/\s+/g, " ").trim());
     case "spotify": return plain();
-    case "capture": return plain(shotScreen(known, value));
+    case "capture": return target === "replay" && typeof value === "number" ? { name: captureWords.clip(value)[0]!, icon } : plain(shotScreen(known, value));
     case "volume": return target === "output" ? plain(percent(value)) : target === "mute" ? plain(switchWords(step as StepFields)[value as "on"]) : plain(percent(value));
     case "mic": return { ...plain(switchWords(step as StepFields)[value as "on"]), name: value === "on" ? t("Mikro an") : value === "off" ? t("Mikro aus") : t("Mikro stumm"), icon: value === "on" ? signIcon("mic")! : signIcon("micOff")! };
     case "audiodevice": return { name: known.snapshot.audio?.devices.find((d) => d.id === target)?.name ?? (typeof value === "string" ? value : t("Audiogerät")), line: t("Audiogerät"), icon };

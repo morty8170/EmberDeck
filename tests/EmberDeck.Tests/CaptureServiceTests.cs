@@ -70,6 +70,28 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(_folders.Data, "captures", item.Id + ".large.jpg")));
     }
 
+    /// <summary>The number the key shows is the one of the screen that is photographed, whatever the deck covers and whatever Windows calls the
+    /// device: a large main screen with the panel beside it, the deck in a window, full screen on the panel, and full screen on the main one.</summary>
+    [Fact]
+    public async Task The_picture_is_of_the_screen_whose_number_stands_on_the_key()
+    {
+        MonitorInfo big = new(@"\\?\DISPLAY#BIG0001#1#{x}", @"\\.\DISPLAY4", true, 0, 0, 3440, 1440, Number: 1), panel = new(@"\\?\DISPLAY#PAN0002#2#{x}", @"\\.\DISPLAY2", false, 3440, 0, 1540, 720);
+        _world.Screens([panel, big]);
+        foreach (var (deck, taken) in new[] { ((string?)null, big), (panel.Id, big), (big.Id, panel) })
+        {
+            _world.Deck(deck);
+            var shown = _service.State()["screens"]!.AsArray().Single(s => (bool)s!["main"]!)!;
+            Assert.Equal((taken.Number, taken.Id, taken.Primary), ((int)shown["number"]!, (string?)shown["monitor"], shown["primary"] != null));
+            Assert.Null((await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+            Assert.Equal(taken.Id, _engine.Asked[^1]);
+            // The same through a phone: what its key says, and what its tap takes.
+            var read = CaptureForDevices.Read(_service.State(), ["screen:main"], games: false, locked: false, 0);
+            Assert.Equal(taken.Number, (int)read["screens"]!["screen:main"]!["number"]!);
+            Assert.True((bool)(await CaptureForDevices.TakeAsync(_service, "screen:main", _clock))["ok"]!);
+            Assert.Equal(taken.Id, _engine.Asked[^1]);
+        }
+    }
+
     [Fact]
     public async Task The_clipboard_is_left_alone_when_nobody_wants_it_or_a_device_asked()
     {
@@ -656,7 +678,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Assert.Equal((version + 1, sent + 1), (_service.Version, _states.Count));
         Assert.Equal(["only"], _service.State()["screens"]!.AsArray().Select(s => (string?)s!["place"]));
         _world.Deck(Left.Id); _world.Screens([Left, Right]);
-        Assert.Equal(["only", "deck"], _service.State()["screens"]!.AsArray().Select(s => (string?)s!["place"]));
+        Assert.Equal(["true", null], _service.State()["screens"]!.AsArray().Select(s => s!["deck"]?.ToJsonString()));
         File.Delete(Directory.EnumerateFiles(_folders.Pictures, "*.png", SearchOption.AllDirectories).Single());
         _library.List();
         Assert.Equal(0, (int)_states[^1]["count"]!);

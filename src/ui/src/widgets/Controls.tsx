@@ -12,6 +12,7 @@ import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { PowerPlanTile } from "../SystemWidgets";
 import { FitLabel } from "../FitLabel";
 import { inCard, lazyPart } from "../lazyPart";
+import { monitorName } from "../screens/monitorName";
 import { hostRole } from "../transport";
 import type { ControlTile, Widget, WidgetKind } from "../types";
 import { t, tIn } from "../i18n";
@@ -20,6 +21,7 @@ import { percent } from "../numberFormat";
 import { useWidgetArgs } from "../widgetContext";
 import { micNormalSize, MixerSheet, VolumeCard } from "./audioDirectParts";
 import { useControlStyle, type CardSize } from "./direct/controlStyle";
+import type { DirectSurfaceProps } from "./direct/useDirectGesture";
 import { Nothing } from "./Nothing";
 import { faint, noAudioState, useFirstAudio } from "./firstAudio";
 import { useTapTarget } from "./tapTarget";
@@ -41,6 +43,8 @@ export interface DeckTileProps {
   shortState?: string[]; busy?: boolean; locked?: boolean;
   /** What a long press does there. */
   onHold?: () => void;
+  /** The same for a tile among others (useDirectGesture's surface). */
+  surface?: Partial<DirectSurfaceProps> & { "aria-description"?: string };
   /** Which device it switches, where that can change: a tap counts only for the one the finger came down on. */
   target?: string;
 }
@@ -50,15 +54,15 @@ export function DeckTile(props: DeckTileProps) {
   return props.solo && hostRole() !== "panel" ? <SoloTile {...props} /> : <PlainTile {...props} />;
 }
 const SoloTile = lazyPart(() => import("./SoloTile").then((m) => m.SoloTile), inCard);
-function PlainTile({ icon: Icon, title, short, tight, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "", target }: DeckTileProps) {
+function PlainTile({ icon: Icon, title, short, tight, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "", target, surface }: DeckTileProps) {
   // The name contains what the tile shows (WCAG 2.5.3): the title and the state, and a short wording that is no part of
   // them ("Neustart" for "Neu starten") in front, so voice control finds the tile by the word on it.
   const [shown, setShown] = useState(title), finger = useTapTarget(target);
   const full = label ?? (short?.length || shown !== title && tight?.length ? `${title}, ${state}` : undefined);
   const name = full && (short ?? tight)?.length && !full.toLowerCase().includes(shown.toLowerCase()) ? `${shown}, ${full}` : full;
   return (
-    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={name}
-      title={`${title} · ${state}`} disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onPointerDown={finger.down} onClick={finger.tap(onClick)}>
+    <button {...surface} className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={name}
+      title={`${title} · ${state}`} disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onPointerDown={(event) => { finger.down(); surface?.onPointerDown?.(event); }} onClick={finger.tap(onClick)}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
         <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} onShown={setShown} /> : tight?.length ? <FitLabel wraps options={[title, ...tight]} onShown={setShown} /> : title}</strong>
@@ -252,8 +256,8 @@ function PanelOled({ widget, compact }: { widget: Widget; compact: boolean }) {
   const target = widget.config.monitorId ? eligible.find(m => m.id === widget.config.monitorId)
     : snapshot.dashboardDeviceName && eligible.length === 1 ? eligible[0] : undefined;
   const active = snapshot.oledActive;
-  const detail = target?.deviceName.replace(/^.*DISPLAY/i, t("Bildschirm") + " ")
-    ?? (snapshot.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel wählen"));
+  const detail = target ? monitorName(target.number)
+    : (snapshot.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel wählen"));
   const button = (
     <DeckTile className="oled-toggle" icon={OledIcon} title={active ? t("Wiederherstellen") : t("OLED-Schutz")}
       short={[active ? t("OLED aus") : "OLED"]} state={detail} pressed={active}

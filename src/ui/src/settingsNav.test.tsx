@@ -148,7 +148,7 @@ describe("settings sections", () => {
 describe("settings follow the usage", () => {
   const withUsage = (usage: "panel" | "devices" | "both") => {
     (deck.value as { run: unknown }).run = vi.fn(async (method: string) => (method === "remote.status" ? { usage, devices: [], enabled: true } : undefined));
-    (deck.value as { snapshot: Snapshot }).snapshot.monitors = [{ id: "m1", deviceName: "\\\\.\\DISPLAY1", width: 1920, height: 1080, primary: true }] as Snapshot["monitors"];
+    (deck.value as { snapshot: Snapshot }).snapshot.monitors = [{ id: "m1", deviceName: "\\\\.\\DISPLAY4", number: 1, width: 1920, height: 1080, primary: true }] as Snapshot["monitors"];
   };
   const pane = () => document.querySelector(".settings-pane")!.textContent ?? "";
   const panelOnly = ["Dashboard-Monitor", "Vollbild ohne Titelleiste", "Monitorzuordnung übernehmen", "Mauszeiger bleibt auf dem Hauptmonitor",
@@ -165,7 +165,7 @@ describe("settings follow the usage", () => {
     expect(run).not.toHaveBeenCalledWith("display.brightness", expect.anything());
     await click(document.querySelector('.display-target [role="radio"]')!);
     expect(run).toHaveBeenCalledWith("display.brightness", { id: "m1" });
-    expect(section.textContent).toContain("Display 1");
+    expect(section.textContent).toContain("Monitor 1");
     expect(section.textContent).toContain("Monitorzuordnung übernehmen");
     expect(section.querySelector<HTMLInputElement>('input[type="range"]')?.value).toBe("62");
     expect(run).not.toHaveBeenCalledWith("display.apply", expect.anything());
@@ -177,7 +177,7 @@ describe("settings follow the usage", () => {
     const shot = (deck.value as { snapshot: Snapshot }).snapshot;
     shot.monitors = [...shot.monitors, { id: "m2", deviceName: "\\\\.\\DISPLAY2", width: 1280, height: 800, primary: false }] as Snapshot["monitors"];
     const apply = () => [...document.querySelectorAll<HTMLButtonElement>(".display-target button")].find((b) => b.textContent?.includes("Monitorzuordnung übernehmen"))!;
-    shot.dashboardDeviceName = "\\\\.\\DISPLAY1";
+    shot.dashboardDeviceName = "\\\\.\\DISPLAY4";
     await render(settings("display"));
     expect(apply().disabled).toBe(true);
     act(() => root.render(<div />));
@@ -193,7 +193,7 @@ describe("settings follow the usage", () => {
     (deck.value.profile as Profile).settings.displayId = "m1";
     await render(settings("display"));
     const section = document.querySelector(".display-brightness")!;
-    expect(section.textContent).toContain("Display 1");
+    expect(section.textContent).toContain("Monitor 1");
     expect(section.textContent).toContain("keine DDC/CI-Helligkeitssteuerung");
     expect(section.textContent).not.toContain("ändert sich sofort");
     expect(section.querySelector("input")).toBeNull();

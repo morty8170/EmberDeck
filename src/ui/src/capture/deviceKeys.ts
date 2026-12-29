@@ -1,6 +1,6 @@
 // What the keys of a capture card say on a phone or tablet. The PC tells only how these keys stand ("capture.read"), so the words are
-// the ones of the PC's card (captureKeys.ts), with what is different from afar: the file stays at the PC, and what is off or missing
-// there is put right there. Pure (deviceKeys.test.ts).
+// the ones of the PC's card (captureKeys.ts), with what is different from afar: the file stays at the PC, and what is missing there is put
+// right there. Pure (deviceKeys.test.ts).
 import { t } from "../i18n";
 import "../locales/en-capture";
 import { captureFace, MOMENT, nextChange, SAID, SLOW, type CaptureKey, type WhyTopic } from "./captureKeys";
@@ -22,14 +22,14 @@ export function deviceRead(value: unknown, now: number): DeviceRead | null {
     else screens.push({ monitor: String(number), place, number, key: main ? null : own, main });
   }
   return { locked: v.locked === true, ahead: v.now - now, state: { shots: v.shots ?? "ok", clips: v.clips ?? "ok", screens, missing, game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
-    replay: { ...v.replay, mode: v.replay.state === "off" ? "off" : "always", asked: true, holds: v.replay.holds ?? 0, memory: 0 } } };
+    replay: { ...v.replay, mode: v.replay.state === "off" ? "off" : "always", asked: v.replay.asked === true, holds: v.replay.holds ?? 0, memory: 0 } } };
 }
 
 /** The tap that was sent last: when, and what became of it. */
 export interface Told { key: string; at: number; ended?: number; error?: DeviceCaptured["error"] }
 
-/** `rests`: a tap captures nothing. `says`: what it answers instead. */
-export interface DeviceFace { words: string[] | null; tone: "calm" | "on" | "wrong"; done: boolean; rests: boolean; says?: string; level?: number }
+/** `rests`: a tap captures nothing. `says`: what it answers instead. `clips`: it leads to the switch for the last seconds (DeviceClips.tsx). */
+export interface DeviceFace { words: string[] | null; tone: "calm" | "on" | "wrong"; done: boolean; rests: boolean; says?: string; level?: number; clips?: true }
 
 /** What the key of a tap says once it has ended. */
 export function endedWords(error: DeviceCaptured["error"]): string[] {
@@ -45,7 +45,7 @@ function why(topic: WhyTopic): string {
   switch (topic) {
     case "waiting": return t("Am PC läuft gerade kein Spiel.");
     case "noScreen": return t("Dieser Bildschirm ist am PC nicht angeschlossen.");
-    case "battery": case "noPicture": case "busy": case "crashed": case "failed": return t("Die letzten Sekunden werden gerade nicht bereitgehalten.");
+    case "battery": case "noPicture": case "busy": case "failed": return t("Die letzten Sekunden werden gerade nicht bereitgehalten.");
     default: return t("Das geht am PC gerade nicht. Warum, steht dort auf der Karte.");
   }
 }
@@ -63,9 +63,9 @@ export function deviceFace(key: CaptureKey, { state, locked, ahead }: DeviceRead
   if (mine && !mine.ended) return face(now - mine.at > SLOW ? words.saving() : at.words, { tone: "on", rests: true });
   switch (at.tap) {
     case "shoot": case "save": return face(at.words, { tone: at.tone === "on" ? "on" : "calm", level: at.level });
-    case "ask": case "start": return face(words.deviceOff(), { rests: true, says: t("Clips schaltest du am PC ein.") });
+    case "ask": case "start": return face(at.words, { clips: true });
     case "screen": return face(words.noScreen(), { rests: true, says: t("Dieser Bildschirm ist am PC nicht angeschlossen.") });
-    case "why": return face(at.words, { rests: true, says: why(at.why!) });
+    case "why": return face(at.words, at.why === "crashed" ? { clips: true } : { rests: true, says: why(at.why!) });
     // Starting is over in a moment; a pause says at least that it is one.
     default: return face(at.words, { rests: true, says: state.replay.state === "paused" ? t("Die letzten Sekunden werden gerade nicht bereitgehalten.") : undefined });
   }

@@ -13,7 +13,7 @@ public sealed class CaptureSizesTests
         var largest = 0L;
         foreach (var (width, height) in new[] { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 1600), (3840, 2160), (5120, 1440), (5120, 2880), (7680, 4320), (2160, 3840) })
             foreach (var quality in Enum.GetValues<CaptureQuality>())
-                foreach (var seconds in CaptureService.Lengths)
+                foreach (var seconds in new[] { 5, 15, 30, 45, 60, 90, 120, 299, 300 })
                     largest = Math.Max(largest, CaptureSizes.RingBytes(CaptureSizes.For(width, height, CaptureSizes.Used(width, height, quality, seconds, 128L << 30)), seconds));
         Assert.InRange(largest, 900_000_000, 1_100_000_000);
         Assert.Equal((30, 120), (CaptureAllowance.ClipsPerHour, CaptureAllowance.ShotsPerHour));

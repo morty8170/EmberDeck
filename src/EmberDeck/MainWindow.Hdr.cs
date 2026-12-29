@@ -44,14 +44,6 @@ public partial class MainWindow
     /// gets it.</summary>
     private async Task<JsonNode?> SwitchHdrForDeviceAsync(string id, bool on, Action still) => (await _hdr.SetAsync(id, on, still)).ToJson();
 
-    /// <summary>The screen the deck is visible on right now (<see cref="MonitorInfo.Id"/>), or null while it is hidden.</summary>
-    private string? DeckScreenId()
-    {
-        if (!IsVisible || WindowState == System.Windows.WindowState.Minimized) return null;
-        var name = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).DeviceName, null);
-        return _lastMonitors.FirstOrDefault(m => m.DeviceName == name)?.Id;
-    }
-
     /// <summary>"display.hdr" <c>{ id, on }</c>: exactly this monitor, on or off; the answer is what was read afterwards.</summary>
     private async Task<object> SetHdrAsync(JsonNode args) => (await _hdr.SetAsync(Arg.Str(args, "id"), Arg.Bool(args, "on"))).ToJson();
 }
