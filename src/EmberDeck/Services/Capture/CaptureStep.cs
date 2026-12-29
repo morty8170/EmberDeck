@@ -2,18 +2,35 @@ using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Services.Capture;
 
-/// <summary>The step "capture" of a shortcut: a screenshot of the screen of the window in front, as with the keyboard shortcut. The last
-/// seconds come with the clips. From a device the file stays on the PC, nothing of it goes back and the clipboard stays as it is.</summary>
+/// <summary>The step "capture" of a shortcut: a screenshot of the screen of the window in front, or the last seconds as a clip, as with
+/// the keyboard shortcuts. A shortcut never switches the last seconds on: it says that they are off. From a device the file stays on the
+/// PC, nothing of it goes back and the clipboard stays as it is.</summary>
 internal sealed class CaptureStep(CaptureService service, ICaptureWorld world) : IStepCapture
 {
-    internal const string NotRemote = "Über Remotedesktop gibt es keine Screenshots.";
+    internal const string NotRemote = "Über Remotedesktop gibt es keine Screenshots.", NoClipsRemote = "Über Remotedesktop gibt es keine Clips.",
+        Off = "Clips sind aus. Schalte sie in den Einstellungen unter „Aufnahme“ ein.", NoGame = "Gerade läuft kein Spiel. Clips sind nur in Spielen an.", Paused = "Die letzten Sekunden werden gerade nicht bereitgehalten.",
+        NotYet = "Einen Moment, die letzten Sekunden sind gleich da.", NotHere = "Clips gehen auf diesem PC nicht.";
 
-    public string? Unavailable(string target) => target != "screenshot" ? StepTable.NotThereYet : world.RemoteSession ? NotRemote : null;
+    public string? Unavailable(string target) => target switch
+    {
+        "screenshot" => world.RemoteSession ? NotRemote : null,
+        "replay" => world.RemoteSession ? NoClipsRemote : service.Clips switch
+        {
+            { Clips: not (CaptureAbility.Ok or CaptureAbility.Unchecked) } => NotHere,
+            { State: ReplayState.Off } => Off,
+            { State: ReplayState.Waiting } => NoGame,
+            { State: ReplayState.Paused or ReplayState.Failed } => Paused,
+            _ => null,
+        },
+        _ => StepTable.NotThereYet,
+    };
 
     public async Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel)
     {
         if (Unavailable(what) is { } why) throw new InvalidOperationException(why);
-        var result = await service.ShotAsync(null, origin == StepOrigin.Device ? CaptureOrigin.Device : CaptureOrigin.Step).WaitAsync(cancel);
+        var from = origin == StepOrigin.Device ? CaptureOrigin.Device : CaptureOrigin.Step;
+        var result = await (what == "replay" ? service.ClipAsync(null, from) : service.ShotAsync(null, from)).WaitAsync(cancel);
+        if (result.Error == CaptureError.NotReady) throw new InvalidOperationException(NotYet);
         if (result.Error is { } error) throw new CaptureException(error);
     }
 }

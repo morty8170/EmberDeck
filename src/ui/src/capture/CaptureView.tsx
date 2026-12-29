@@ -31,14 +31,14 @@ function useBrowser({ state, start, ask = false, scale }: Browse): { title: stri
   const go = (step: number) => { const next = items![index + step]; if (next) { setAsking(undefined); setId(next.id); } return true; };
   const question = asking === item.id, last = items!.length - 1;
   return {
-    title: captureTitle(), empty: false,
+    title: captureTitle(item), empty: false,
     onKey: (key) => key === "ArrowLeft" ? go(-1) : key === "ArrowRight" ? go(1) : key === "Delete" && !question && !item.away ? (remove(item), true) : false,
     answers: question ? <><button type="button" onClick={() => setAsking(undefined)}>{t("Behalten")}</button>
       <button type="button" className="main" onClick={() => { setAsking(undefined); void run("capture.delete", { id: item.id, permanent: true }); }}>{t("Löschen")}</button></> : undefined,
     body: <>
       <div className="cap-view-stage">
         <button type="button" className="cap-view-go" aria-label={t("Neuere Aufnahme")} disabled={index === 0} onClick={() => go(-1)}><ChevronLeft aria-hidden="true" /></button>
-        <CapturePicture id={item.id} large alt={`${captureTitle()}, ${day(item.at)} ${time(item.at)}`} />
+        <CapturePicture id={item.id} large alt={`${captureTitle(item)}, ${day(item.at)} ${time(item.at)}`} />
         <button type="button" className="cap-view-go" aria-label={t("Ältere Aufnahme")} disabled={index >= last} onClick={() => go(1)}><ChevronRight aria-hidden="true" /></button>
       </div>
       <p className="cap-view-info"><span>{item.away ? t("Ordner nicht erreichbar") : `${day(item.at)} ${time(item.at)} · ${captureSize(item.bytes)}`}</span>{last > 0 && <span>{t("{n} von {count}", { n: index + 1, count: last + 1 })}</span>}</p>
@@ -49,9 +49,19 @@ function useBrowser({ state, start, ask = false, scale }: Browse): { title: stri
   };
 }
 
-export function CaptureView({ onClose, ...browse }: Browse & { onClose: () => void }) {
-  const { title, empty, body, answers, onKey } = useBrowser(browse);
-  return <QuietLayer title={title} className="cap-view" onClose={onClose} onKey={({ key }) => onKey(key)} actions={empty ? <button type="button" onClick={onClose}>{t("Schließen")}</button> : answers}>{body}</QuietLayer>;
+/** The way out of keeping the last seconds without leaving a game, and back in. `onQuestion`: nobody has said yes yet, so it is asked first. */
+function KeepSwitch({ replay, onQuestion }: { replay: CaptureState["replay"]; onQuestion: () => void }) {
+  const { run } = useDeckActions(), on = replay.mode !== "off";
+  return <button type="button" role="switch" aria-checked={on} className="cap-view-keep" onClick={() => { if (!on && !replay.asked) onQuestion(); else void run("capture.replay", { mode: on ? "off" : "last" }); }}>
+    <span>{t("Letzte Sekunden bereithalten")}</span><i aria-hidden="true" /></button>;
+}
+
+export function CaptureView({ onClose, onQuestion, ...browse }: Browse & { onClose: () => void; onQuestion: () => void }) {
+  const { title, empty, body, answers, onKey } = useBrowser(browse), { replay, clips } = browse.state;
+  // Only where something on this PC can ask for clips: for everybody else it would be a riddle.
+  const keeps = (clips === "ok" || clips === "unchecked") && (replay.holds > 0 || replay.mode !== "off");
+  return <QuietLayer title={title} className={`cap-view${keeps ? " cap-view-keeps" : ""}`} onClose={onClose} onKey={({ key }) => onKey(key)} actions={empty ? <button type="button" onClick={onClose}>{t("Schließen")}</button> : answers}>
+    {body}{keeps && <KeepSwitch replay={replay} onQuestion={onQuestion} />}</QuietLayer>;
 }
 
 /** The same in a window that somebody opened from the settings. */

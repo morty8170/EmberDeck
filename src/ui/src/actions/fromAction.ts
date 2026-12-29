@@ -12,7 +12,7 @@ const deck: Record<HotkeyAction, StepFields> = {
   viewStandard: { type: "view", target: "standard" }, viewGaming: { type: "view", target: "gaming" }, viewMedia: { type: "view", target: "media" }, viewDiscord: { type: "view", target: "discord" },
   viewDevelopment: { type: "view", target: "development" }, viewStandby: { type: "view", target: "standby" }, toggleWindow: { type: "emberdeck", target: "toggle" },
   lock: { type: "power", target: "lock" }, displayOff: { type: "power", target: "displayoff" }, sleepTimer: { type: "sleeptimer", target: "toggle", value: 30 }, powerPlanNext: { type: "powerplan", target: "next" },
-  captureShot: { type: "capture", target: "screenshot" },
+  captureShot: { type: "capture", target: "screenshot" }, captureClip: { type: "capture", target: "replay" },
 };
 /** The step that does what a keyboard shortcut action does (hotkeys.ts). */
 export const fromDeckAction = (action: HotkeyAction): StepFields => deck[action];

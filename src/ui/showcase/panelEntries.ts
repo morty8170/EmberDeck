@@ -37,6 +37,19 @@ export interface Entry {
   extra?: true;
 }
 
+/** The card as it comes, a screenshot and the last 30 seconds, in every state of the clip key; and a card with every length. A level
+ * that rises would never look the same twice, so it stands still here ("held"). */
+function clipEntries(state: CaptureState, items: DemoBundle["captures"]["items"], screens: CaptureScreen[], later: number): Omit<Entry, "extra">[] {
+  const clip = items[1], replay = (more: Partial<CaptureState["replay"]>): Partial<CaptureState> => ({ replay: { ...state.replay, since: undefined, ...more } as CaptureState["replay"] }), last = { ...clip, at: later };
+  const one = (name: string, more: Partial<CaptureState>, captureKeys?: string[]): Omit<Entry, "extra"> => ({ label: `capture:clip-${name}`, kind: "capture", config: captureKeys ? { captureKeys } : {}, state: () => ({ patch: { capture: { ...state, screens, ...more } }, answers: { "capture.list": { items } } }) });
+  return [
+    one("ready", {}), one("off", replay({ mode: "off", state: "off", asked: false })), one("waiting", replay({ mode: "games", state: "waiting" })), one("filling", replay({ state: "held", held: 27 })), one("starting", replay({ state: "starting" })),
+    one("battery", replay({ state: "paused", reason: "battery" })), one("no-picture", replay({ state: "failed", reason: "noPicture" })), one("busy", replay({ state: "failed", reason: "busy" })), one("crashed", replay({ mode: "off", state: "off", reason: "crashed" })),
+    one("impossible", { clips: "noEncoder" }), one("saved", { result: { key: "clip:30", at: later, id: clip.id, seconds: 30 }, last }), one("unsaved", { waiting: { kind: "clip", key: "clip:30", until: later, error: "full" } }),
+    one("every", {}, ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"]), one("only", {}, ["clip:30"]),
+  ];
+}
+
 /** The capture card with one screen to five, EmberDeck's own among them, and in every state a key or the last picture can have. */
 function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry, "extra">[] {
   const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i }));
@@ -55,7 +68,7 @@ function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry,
     // The last of five, which small cards show only behind "+2" or their door: that tile answers for it.
     ...([["five-saved", { result: { key: fifth, at: later, id, copied: true } }], ["five-not-copied", { result: { key: fifth, at: later, id, copied: false } }], ["five-failed", { result: { key: fifth, at: 1, error: "failed" } }]] as [string, Partial<CaptureState>][])
       .map(([name, more]) => entry(name, ["number", "number", "number", "number", "number"], 5, more)),
-    on("game", { game: true }), { label: "capture:loading", kind: "capture", config: {}, state: () => ({ patch: { capture: null } }) },
+    ...clipEntries(state, items, two, later), on("game", { game: true }), { label: "capture:loading", kind: "capture", config: {}, state: () => ({ patch: { capture: null } }) },
   ];
 }
 

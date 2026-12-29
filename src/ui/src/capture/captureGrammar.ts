@@ -30,11 +30,16 @@ export function shownCaptureKeys(keys: readonly string[] | undefined): readonly 
   return shown.length ? shown : defaultCaptureKeys;
 }
 
-/** What this version can take: whole screens. The area and the last seconds may stand in a profile already; a card leaves
- * them out until EmberDeck can take them, like a key it does not know, and they stay in the profile. */
-export const takesCaptureKey = (key: string) => key.startsWith("screen:");
+/** The seconds a clip key saves; null: another key. */
+export const clipSeconds = (key: string): number | null => isCaptureKey(key) && key.startsWith("clip:") ? Number(key.slice("clip:".length)) : null;
+/** The lengths a clip can have. */
+export const clipLengths = [15, 30, 60, 120, 300] as const;
+
+/** What this version can take: whole screens and the last seconds. The area may stand in a profile already; a card leaves it out until
+ * EmberDeck can take it, like a key it does not know, and it stays in the profile. */
+export const takesCaptureKey = (key: string) => isCaptureKey(key) && key !== "area";
 /** The keys that stand on a card. */
 export function cardCaptureKeys(keys: readonly string[] | undefined): readonly string[] {
   const shown = shownCaptureKeys(keys).filter(takesCaptureKey);
-  return shown.length ? shown : defaultCaptureKeys.filter(takesCaptureKey);
+  return shown.length ? shown : defaultCaptureKeys;
 }

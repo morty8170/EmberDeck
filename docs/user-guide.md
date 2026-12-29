@@ -650,7 +650,28 @@ out. If you quit EmberDeck in the meantime, it saves the picture to its own fold
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
 of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
 
-Protected videos stay black in a screenshot, and there are none over Remote Desktop. On phones and tablets the card stays on
+#### The last seconds as a clip
+
+A key such as **Last 30 s** (**Letzte 30 s**) saves what has just happened as a video with the PC's sound. In the card's
+settings you choose 15 or 30 seconds, 1, 2 or 5 minutes, several of them if you like.
+
+For that EmberDeck has to keep the last seconds ready all the time, so **this is off until you say yes**. The first tap asks
+once: **Only in games** (**Nur in Spielen**), **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Until you tap, everything
+stays in memory; nothing is written and nothing is uploaded. Voices from calls are part of the PC's sound, so let the others
+know, or switch **PC sound** (**Ton vom PC**) off.
+
+The key always says how it stands: how many seconds there are already, **Ready** (**Bereit**), or why nothing is being kept, for
+example **Waiting for a game** (**Wartet auf ein Spiel**) or **Paused on battery** (**Pause im Akkubetrieb**). After a game you can
+still save its end for a minute. Locking Windows, sleep and switching users throw the kept seconds away at once.
+
+To switch it off, use the switch below the last captures, the entry **Keep clips ready** (**Clips bereithalten**) of the icon
+in the notification area, or the settings. There you also choose the screen for clips, the quality, the folder and a keyboard
+shortcut.
+
+Clips need Windows 11 and a graphics card with a video encoder. A clip can be up to a second longer than its name says. Some
+older games in exclusive full screen share no picture; **Borderless window** usually helps.
+
+Protected videos stay black in a capture, and there are none over Remote Desktop. On phones and tablets the card stays on
 the PC.
 
 ## Game library
@@ -957,7 +978,7 @@ The groups and their sections:
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
-| System | Capture | [Screenshots](#screenshots): copy right away, folder, keyboard shortcut, recent captures |
+| System | Capture | [Screenshots](#screenshots) and [clips](#the-last-seconds-as-a-clip): copy right away, keep the last seconds ready, screen, quality and sound of clips, folders, keyboard shortcuts, recent captures |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |

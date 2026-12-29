@@ -99,7 +99,7 @@ describe("a capture that went wrong while no capture card is on the page", () =>
   });
 });
 
-it("belongs to every button that takes a screenshot, and to none that failed or does something else", async () => {
+it("belongs to every button that captures, and to none that failed or does something else", async () => {
   fakeDeck.reset({ snapshot: { ...emptySnapshot, capture: state() } });
   const answers: ReturnType<typeof useShotAnswer>[] = [], Button = () => { answers.push(useShotAnswer()); return null; };
   await render(<Button />);
@@ -107,7 +107,6 @@ it("belongs to every button that takes a screenshot, and to none that failed or 
   const tell = (more: Partial<CaptureState>) => fakeDeck.actions.patchSnapshot({ capture: state(more) });
   vi.useRealTimers();
   vi.spyOn(Date, "now").mockReturnValue(NOW);
-  answers.at(-1)!({ type: "capture", target: "replay" }, Promise.resolve(true));
   answers.at(-1)!({ type: "url", target: "https://example.com" }, Promise.resolve(true));
   answers.at(-1)!({ type: "capture", target: "screenshot" }, Promise.resolve(undefined));
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -116,5 +115,8 @@ it("belongs to every button that takes a screenshot, and to none that failed or 
   answers.at(-1)!({ type: "multi", steps: [{ type: "url", target: "https://example.com" }, { type: "capture", target: "screenshot" }] }, Promise.resolve(true));
   // The answer comes with a part that loads now; the end of the capture is told again until it listens.
   await vi.waitFor(() => { tell({ result: { key: "shot", at: NOW + 60_000, id } }); expect(toast.mock.calls).toEqual([["Screenshot gespeichert"]]); });
-  expect([keyInProfile("captureShot"), keyInProfile("dnd")]).toEqual([false, true]);
+  toast.mockClear();
+  answers.at(-1)!({ type: "capture", target: "replay" }, Promise.resolve(true));
+  await vi.waitFor(() => { tell({ result: { key: "clip:30", at: NOW + 60_000, id, seconds: 30 } }); expect(toast.mock.calls).toEqual([["Clip gespeichert, 30 Sekunden"]]); });
+  expect([keyInProfile("captureShot"), keyInProfile("captureClip"), keyInProfile("dnd")]).toEqual([false, false, true]);
 });

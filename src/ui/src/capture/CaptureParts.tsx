@@ -1,6 +1,6 @@
 // What the capture card and the view of the last captures share: a picture, its words, and the four things to do with one.
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, Copy, FolderOpen, ImageOff, SquareArrowOutUpRight, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Copy, FolderOpen, ImageOff, Play, SquareArrowOutUpRight, Trash2, TriangleAlert } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
@@ -12,6 +12,7 @@ import { emWidth } from "../textWidth";
 import { StillPreviewContext } from "../widgetContext";
 import { evenGrid, type EvenGrid } from "../widgets/direct/evenGrid";
 import type { CaptureItem, CaptureState } from "./captureTypes";
+import { lengthText } from "./captureWords";
 import "./capture.css";
 
 /** Never rounded up: a name fills its line exactly where it decides about the letters' size. */
@@ -23,8 +24,10 @@ export function CapturePicture({ id, large = false, alt = "" }: { id: string; la
   return missing === url ? <ImageOff className="cap-picture" strokeWidth={1.6} aria-hidden="true" /> : <img className="cap-picture" src={url} alt={alt} draggable={false} onError={() => setMissing(url)} />;
 }
 
-/** What a capture is called. */
-export const captureTitle = () => t("Screenshot");
+/** What a capture is called: "Screenshot", "Clip · 30 s". */
+export const captureTitle = (item: { kind: CaptureItem["kind"]; seconds?: number } | null | undefined) => item?.kind !== "clip" ? t("Screenshot") : item.seconds ? `${t("Clip")} · ${lengthText(item.seconds)}` : t("Clip");
+/** The same with a shorter wording. */
+export const captureTitles = (item: Parameters<typeof captureTitle>[0]) => { const title = captureTitle(item); return item?.kind === "clip" && item.seconds ? [title, t("Clip")] : [title]; };
 /** "14:03", as the settings write the time. */
 export function useCaptureTime() {
   const { clock24 } = useProfile().settings;
@@ -82,10 +85,10 @@ export function CaptureActions({ item, soon = false, game, scale, onAsk }: { ite
     setCopied({ id, well });
     timer.current = window.setTimeout(() => setCopied(null), 2000);
   };
-  const leaves = game ? [t("verlässt das Spiel"), ""] : null;
+  const clip = item?.kind === "clip", leaves = game ? [t("verlässt das Spiel"), ""] : null;
   const actions: { id: string; names: string[]; icon: ReactNode; act: (item: CaptureItem) => void; line?: string[] | null }[] = [
     { id: "copy", names: [t("Kopieren")], icon: said ? said.well ? <Check /> : <TriangleAlert /> : <Copy />, act: (one) => void copy(one) },
-    { id: "open", names: [t("Öffnen")], icon: <SquareArrowOutUpRight />, act: ({ id }) => void run("capture.open", { id, how: "open" }), line: leaves },
+    { id: "open", names: [clip ? t("Abspielen") : t("Öffnen")], icon: clip ? <Play /> : <SquareArrowOutUpRight />, act: ({ id }) => void run("capture.open", { id, how: "open" }), line: leaves },
     { id: "folder", names: [t("Im Ordner zeigen"), t("Im Ordner"), t("Ordner")], icon: <FolderOpen />, act: ({ id }) => void run("capture.open", { id, how: "folder" }), line: leaves },
     { id: "delete", names: [t("Löschen")], icon: <Trash2 />, act: remove },
   ];

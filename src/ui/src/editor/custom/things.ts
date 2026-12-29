@@ -147,6 +147,7 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   { ...deck("powerPlanNext", boards.pc, "zap", "strom energiesparplan nächster leistung power plan next"), ...called(t("Energieplan wechseln"), "zap", "powerPlanNext") },
   { ...deck("micMute", boards.pc, "micOff", "mikrofon microphone mute"), twin: "switch:mic" },
   deck("captureShot", boards.pc, "camera", "bildschirmfoto aufnahme bild aufnehmen print screen snip picture capture"),
+  deck("captureClip", boards.pc, "timer", "clip video aufnahme rückblick highlight letzte 30 sekunden replay record instant capture"),
   { ...deck("dnd", boards.deck, "bellOff", "ruhe meldungen aus do not disturb quiet"), twin: "switch:dnd" },
   { ...deck("sleepTimer", boards.deck, "timer", "einschlafen schlafen dreißig 30 minuten an aus sleep minutes"), ...called(t("Sleep-Timer"), "timer", "sleepTimer"), line: t("30 Minuten") },
   deck("oled", boards.deck, "monitor", "einbrennen schwarz bildschirm burn-in black screen"),

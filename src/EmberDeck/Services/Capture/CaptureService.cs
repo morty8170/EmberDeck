@@ -237,8 +237,8 @@ internal sealed class CaptureService : IAsyncDisposable
         return written;
     }
 
-    /// <summary>Quality, sound, the screen for clips: what is kept follows at once.</summary>
-    public void ChoicesChanged() { _keeper.Look(); Touch(); }
+    /// <summary>What there is of the last seconds right now.</summary>
+    public ReplayStatus Clips => _keeper.Status;
 
     /// <summary>Windows may play on another output now (any thread).</summary>
     public void OutputChanged() => _keeper.OutputChanged();

@@ -28,7 +28,7 @@ export function sayTrouble(store: SnapshotStore, { run, toast }: Pick<DeckAction
 export function answerCapture(store: SnapshotStore, since: number, toast: (text: string, action?: ToastAction) => unknown): void {
   const look = () => {
     const state = captureState(store.get().capture);
-    if (state && state.shots !== "ok") { stop(); toast(captureWords.impossible()[0]); return; }
+    if (state && state.shots !== "ok" && !state.result?.key.startsWith("clip:")) { stop(); toast(captureWords.impossible()[0]); return; }
     if (!state?.result || state.result.at < since) return;
     stop();
     if (!state.result.error && !captureCardShown()) toast(said(state));

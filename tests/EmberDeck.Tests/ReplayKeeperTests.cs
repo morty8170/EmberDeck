@@ -116,6 +116,15 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         _clock.Forward(TimeSpan.FromSeconds(61));
         await Until(() => _engine.Last.Dropped);
         Assert.Equal((ReplayState.Waiting, (double?)null), (_keeper.Status.State, _keeper.Status.Held));
+        // "Always" needs no search for games, also when nothing else changes by it.
+        _world.Playing(("Skyline Drift", Right.Id, true));
+        await Until(ReplayState.Running);
+        _config.Update(c => c.With(CaptureMode.Always));
+        _keeper.Look();
+        Assert.Equal((ReplayState.Running, 0), (_keeper.Status.State, _leases));
+        _config.Update(c => c.With(CaptureMode.Games));
+        _keeper.Look();
+        Assert.Equal(1, _leases);
         // Off gives the search for games back.
         _config.Update(c => c with { Mode = CaptureMode.Off });
         _keeper.Look();

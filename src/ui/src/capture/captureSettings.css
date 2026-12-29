@@ -16,6 +16,8 @@
   border: 1px dashed var(--u-edge); border-radius: 14px; background: none; color: var(--u-dim); text-align: start; & > strong { flex: none; color: var(--accent); font-weight: 600; }
 }
 :root[data-ultra] .app .quiet-layer .cap-other { margin: 0 0 12px; }
+.app .cap-choice > .field-label:not(:first-child) { margin-top: 18px; }
+.app .cap-settings > .cap-folder + .cap-folder { margin-top: 8px; }
 .cap-choice > .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .app .cap-settings > h3 { margin: 24px 0 10px; }
 .app .cap-settings > .cap-folder + .muted, .app .cap-settings > .hotkey-list + .muted { margin-top: 10px; }

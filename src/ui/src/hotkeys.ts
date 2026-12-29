@@ -23,6 +23,7 @@ export const hotkeyActions = labels({
   sleepTimer: msg("Sleep-Timer 30 Minuten an/aus"),
   powerPlanNext: msg("Nächster Energiesparplan"),
   captureShot: msg("Screenshot"),
+  captureClip: msg("Letzte Sekunden sichern"),
 });
 export type HotkeyAction = keyof typeof hotkeyActions;
 export type HotkeySettings = { enabled: boolean; bindings: Partial<Record<HotkeyAction, string>> };
@@ -41,9 +42,9 @@ export function typedCharacter(e: { key: string; code: string; ctrlKey: boolean;
   return plain && e.key.toUpperCase() === plain ? null : e.key;
 }
 export const isHotkeyAction = (v: string): v is HotkeyAction => Object.hasOwn(hotkeyActions, v);
-/** Whether its key stands in the profile. The one for a screenshot belongs to this PC (capture/CaptureHotkey.tsx); one that a profile
- * brings along takes no key from Windows. */
-export const keyInProfile = (v: string): v is HotkeyAction => isHotkeyAction(v) && v !== "captureShot";
+/** Whether its key stands in the profile. Those for captures belong to this PC (capture/CaptureHotkey.tsx); one that a profile brings
+ * along takes no key from Windows. */
+export const keyInProfile = (v: string): v is HotkeyAction => isHotkeyAction(v) && v !== "captureShot" && v !== "captureClip";
 
 const named: Record<string, string> = { " ": "Space", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Pause: "Pause",
   Insert: "Insert", Delete: "Delete", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ScrollLock: "ScrollLock" };

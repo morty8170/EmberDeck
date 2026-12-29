@@ -241,7 +241,7 @@ public sealed class CaptureClipTests : IAsyncLifetime
         Assert.Equal("always", (string?)At("replay.mode"));
         // After a crash it stays off until the person tries again.
         _config.Update(c => c with { Crashed = true });
-        _service.ChoicesChanged();
+        _service.ProfileChanged(Card("clip:30"));
         Assert.Equal(("off", "crashed"), ((string?)At("replay.state"), (string?)At("replay.reason")));
         _service.SetMode(null);
         await Until(() => (string?)At("replay.state") == "running");

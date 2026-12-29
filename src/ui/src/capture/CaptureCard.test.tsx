@@ -52,10 +52,10 @@ describe("the keys", () => {
     expect(document.querySelector(".quiet-layer, [role=dialog]")).toBeNull();
   });
 
-  it("leave out what EmberDeck cannot take yet, so no key promises something", async () => {
+  it("are a screenshot and the last 30 seconds before anybody has chosen; what EmberDeck cannot take yet is left out", async () => {
     start({ screens: [{ ...base().screens[0], place: "only" }] });
-    await render(<CaptureCard widget={card()} />);
-    expect(names()).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm"]);
+    await render(<><CaptureCard widget={card()} /><CaptureCard widget={card(["screen:main", "area"], "two")} /></>);
+    expect(names()).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm", "Letzte 30 s, Letzte 30 Sekunden speichern, Aus · Einschalten", "Screenshot aufnehmen, Ganzer Bildschirm"]);
   });
 
   it("say what became of the capture, once more for a screen reader, and are quiet again after a moment", async () => {
@@ -186,6 +186,125 @@ describe("the keys", () => {
     for (const button of allByRole("button")) await click(button);
     expect(fakeDeck.actions.run).not.toHaveBeenCalled();
     expect(queryByRole("region")).toBeNull();
+  });
+});
+
+describe("a clip key", () => {
+  const replay = (more: Partial<CaptureState["replay"]> = {}) => ({ clips: "ok" as const, replay: { mode: "always" as const, asked: true, state: "running" as const, since: NOW - 45_000, holds: 30, microphone: false, memory: 200, place: "left" as const, number: 1, ...more } });
+  const key = () => allByRole("button").find((b) => nameOf(b).includes("Letzte 30 Sekunden"))!;
+
+  it("asks once at the first tap; nothing is kept before a yes, and no is no answer for ever", async () => {
+    start({ replay: { ...replay().replay, mode: "off", asked: false, state: "off", since: undefined, memory: 200 } });
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    await click(key());
+    const layer = getByRole("region", "Die letzten Sekunden bereithalten?");
+    expect(layer.textContent).toContain("Bis du tippst, bleibt alles im Arbeitsspeicher. EmberDeck lädt nichts hoch.");
+    expect(layer.textContent).toContain("Mit Ton vom PC, also auch mit Stimmen aus Gesprächen. Sag den anderen Bescheid.");
+    expect(layer.textContent).toContain("Braucht etwa 200 MB Arbeitsspeicher und den Videochip.");
+    expect(allByRole("button", layer).map(nameOf)).toEqual(["Schließen", "Nicht jetzt", "Immer", "Nur in Spielen"]);
+    expect(getByRole("button", "Nur in Spielen", layer).className).toBe("main");
+    await click(getByRole("button", "Nicht jetzt", layer));
+    expect([queryByRole("region"), asked("capture.replay"), asked("capture.clip")]).toEqual([null, [], []]);
+    await click(key());
+    await click(getByRole("button", "Nur in Spielen"));
+    expect([queryByRole("region"), asked("capture.replay")]).toEqual([null, [{ mode: "games" }]]);
+  });
+
+  it("fills in front of one's eyes, then saves with one tap, and shows that it is on", async () => {
+    start(replay({ since: NOW - 27_500 }));
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    const level = () => key().style.getPropertyValue("--level");
+    expect([key().classList.contains("on"), level(), nameOf(key())]).toEqual([false, "80%", "Letzte 30 s, Letzte 30 Sekunden speichern, Erst 27 s"]); // five steps where little is to move
+    await later(600);
+    expect(nameOf(key())).toContain("Erst 28 s");
+    await later(2100);
+    expect([key().classList.contains("on"), level(), nameOf(key())]).toEqual([true, "", "Letzte 30 s, Letzte 30 Sekunden speichern, Bereit · Links"]);
+    const timers = vi.getTimerCount();
+    await later(5000);
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(timers); // full: nothing ticks any more
+    await click(key());
+    expect([asked("capture.clip"), asked("capture.shot")]).toEqual([[{ seconds: 30 }], []]);
+    // The picture of the moment, then the length; the key of the screen says nothing about it.
+    await tell({ ...replay(), busy: { kind: "clip", key: "clip:30", at: NOW, id: id(1) } });
+    expect(pictures()).toEqual([url(1)]);
+    await tell({ ...replay(), result: { key: "clip:30", at: Date.now(), id: id(1), seconds: 30 }, last: item(1, { kind: "clip", seconds: 30, at: NOW }), count: 1 });
+    expect([nameOf(key()), names()[0], allByRole("status").at(-1)!.textContent]).toEqual(["Letzte 30 s, Letzte 30 Sekunden speichern, 30 s gespeichert", "Screenshot vom linken Bildschirm, Links", "Clip gespeichert, 30 Sekunden"]);
+    expect(names().at(-1)).toBe("Letzte Aufnahme ansehen: Clip · 30 s, 09:00 · 3,4 MB".replace("09:00", new Date(NOW).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })));
+  });
+
+  it("rises in steps of a second where the person wants things to move", async () => {
+    start(replay({ since: NOW - 27_500 }));
+    fakeDeck.actions.update((p) => { p.settings.reducedMotion = false; });
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    expect(key().style.getPropertyValue("--level")).toBe("90%");
+  });
+
+  it("says why nothing is kept, and the one thing that helps", async () => {
+    start(replay({ mode: "games", state: "waiting", since: undefined }));
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    expect(nameOf(key())).toContain("Wartet auf ein Spiel");
+    await click(key());
+    await click(getByRole("button", "Immer bereithalten", getByRole("region", "Gerade läuft kein Spiel.")));
+    expect(asked("capture.replay")).toEqual([{ mode: "always" }]);
+    await tell(replay({ state: "off", reason: "crashed", since: undefined }));
+    await click(key());
+    await click(getByRole("button", "Nochmal versuchen", getByRole("region", "Clips sind aus.")));
+    expect(asked("capture.replay")).toEqual([{ mode: "always" }, { mode: "last" }]);
+    await tell({ ...replay(), clips: "windows11" });
+    await click(key());
+    expect(allByRole("button", getByRole("region", "Clips brauchen Windows 11.")).map(nameOf)).toEqual(["Schließen", "Schließen"]);
+    expect(asked("capture.clip")).toEqual([]);
+  });
+
+  it("switches on again with one tap what the person had before", async () => {
+    start(replay({ mode: "off", state: "off", since: undefined }));
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    await click(key());
+    expect([asked("capture.replay"), queryByRole("region")]).toEqual([[{ mode: "last" }], null]);
+  });
+
+  it("answers for a clip of another length that has no key on the page, and leaves screenshots to the screen's key", async () => {
+    start(replay());
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    await tell({ ...replay(), result: { key: "clip:300", at: NOW, id: id(1), seconds: 300 } });
+    expect(names().slice(0, 2).map((name) => /gespeichert/.test(name))).toEqual([false, true]);
+    await tell({ ...replay(), result: { key: "shot", at: NOW, id: id(1) } });
+    expect(names().slice(0, 2).map((name) => /[Gg]espeichert/.test(name))).toEqual([true, false]);
+  });
+
+  it("can be switched off in the view of the last captures, without leaving a game", async () => {
+    start({ ...replay(), last: item(1, { kind: "clip", seconds: 30 }), count: 1, game: true }, { "capture.list": { items: [item(1, { kind: "clip", seconds: 30 })] } });
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    await click(getByRole("button", /Letzte Aufnahme ansehen/));
+    const layer = getByRole("region", "Clip · 30 s"), keep = () => getByRole("switch", "Letzte Sekunden bereithalten", layer);
+    expect(allByRole("button", layer).map(nameOf)).toContain("Abspielen, verlässt das Spiel");
+    expect(keep().getAttribute("aria-checked")).toBe("true");
+    await click(keep());
+    await tell({ ...replay({ mode: "off", state: "off", since: undefined }), last: item(1, { kind: "clip", seconds: 30 }), count: 1 });
+    await click(keep());
+    expect(asked("capture.replay")).toEqual([{ mode: "off" }, { mode: "last" }]);
+    // Never asked: the question comes first.
+    await tell({ ...replay({ mode: "off", state: "off", asked: false, since: undefined }), last: item(1, { kind: "clip", seconds: 30 }), count: 1 });
+    await click(keep());
+    expect(getByRole("region", "Die letzten Sekunden bereithalten?")).toBeTruthy();
+    expect(asked("capture.replay")).toHaveLength(2);
+  });
+
+  it("is no part of the view where nothing can ask for clips", async () => {
+    start({ last: item(1), count: 1 }, { "capture.list": { items: [item(1)] } });
+    await render(<CaptureCard widget={card(two)} />);
+    await click(getByRole("button", /Letzte Aufnahme ansehen/));
+    expect(queryByRole("switch")).toBeNull();
+  });
+
+  it("keeps the seconds of a clip that could not be saved, and says it is a clip", async () => {
+    start({ ...replay(), waiting: { kind: "clip", key: "clip:30", until: NOW + 9 * 60_000 - 5000, error: "gone" } });
+    await render(<CaptureCard widget={card(["screen:main", "clip:30"])} />);
+    await click(key());
+    const layer = getByRole("region", "Noch nicht gespeichert");
+    expect(layer.textContent).toContain("Dein Clip ist noch da, 9 Minuten lang.");
+    await click(getByRole("button", "Anderer Ordner", layer));
+    expect(asked("capture.folder")).toEqual([{ kind: "clip" }]);
   });
 });
 

@@ -203,6 +203,8 @@ public partial class MainWindow
         { "power.setPlan", args => SetPowerPlan(args) },
         // Captures (MainWindow.Capture.cs): ids and fixed words only, no command takes a path.
         { "capture.shot", args => _captureCommands.Shot(args) },
+        { "capture.clip", args => _captureCommands.Clip(args) },
+        { "capture.replay", async args => await _captureCommands.ReplayAsync(args) },
         { "capture.retry", async _ => await _captureCommands.RetryAsync() },
         { "capture.list", async _ => await _captureCommands.ListAsync() },
         { "capture.open", async args => await _captureCommands.OpenAsync(args) },

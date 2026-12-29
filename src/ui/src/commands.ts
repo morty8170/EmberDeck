@@ -8,7 +8,7 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
-import type { CaptureItem, CaptureSettings } from "./capture/captureTypes";
+import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
@@ -414,7 +414,11 @@ export type Commands = {
   /** Takes a screenshot; answers at once, the state key "capture" says the rest. `key`: "screen:…" of a card, else the screen of
    * the window in front. */
   "capture.shot": { args: { key?: string }; result: true };
-  /** Saves the picture that could not be saved; false: still not. */
+  /** Saves the seconds until now as a clip; answers at once like a screenshot. `seconds`: 15, 30, 60, 120 or 300, else the longest kept. */
+  "capture.clip": { args: { seconds?: number }; result: true };
+  /** Whether the last seconds are kept: the person's answer, only here on the PC. "last": as it was before it was switched off. */
+  "capture.replay": { args: { mode: CaptureMode | "last" }; result: true };
+  /** Saves what could not be saved; false: still not. */
   "capture.retry": { args: None; result: boolean };
   /** The last 24, newest first. */
   "capture.list": { args: None; result: { items: CaptureItem[] } };
@@ -432,7 +436,8 @@ export type Commands = {
   "capture.screen": { args: { monitorId: string }; result: { key: string } };
   /** What holds for every capture on this PC (capture.json, never the profile). */
   "capture.settings": { args: None; result: CaptureSettings };
-  "capture.configure": { args: { copy?: boolean; hotkeys?: { shot: string | null } }; result: CaptureSettings };
+  /** What is not named stays. `clipScreen`: "auto" or the key of a screen (capture.screen). */
+  "capture.configure": { args: { copy?: boolean; clipScreen?: string; quality?: CaptureQuality; sound?: boolean; hotkeys?: { shot?: string | null; clip?: string | null } }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };

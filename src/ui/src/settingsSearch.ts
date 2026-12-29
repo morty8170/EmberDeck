@@ -102,6 +102,8 @@ export const settingIndex: SettingEntry[] = [
   { tab: "hotkeys", label: msg("Tastenkürzel"), words: "Hotkey Tasten global keyboard keys", keys: ["hotkeys"] },
   { tab: "capture", label: msg("Gleich kopieren"), words: "Aufnahme Screenshot Bildschirmfoto Zwischenablage einfügen clipboard copy paste capture record" },
   { tab: "capture", label: msg("Speicherort"), words: "Aufnahme Screenshot Bildschirmfoto Ordner speichern Aufzeichnung folder save location capture" },
+  { tab: "capture", label: msg("Letzte Sekunden bereithalten"), words: "Aufnahme Clip Video Replay Rückblick aufnehmen Aufzeichnung record capture" },
+  { tab: "capture", label: msg("Qualität der Clips"), words: "Aufnahme Clip Video Größe Bildrate quality record capture" },
   { tab: "capture", label: msg("Letzte Aufnahmen ansehen"), words: "Screenshot Bildschirmfoto aufnehmen Galerie recent captures" },
   { tab: "hotkeys", label: msg("Tastenkürzel aktiv"), words: "Hotkey einschalten ausschalten AltGr" },
   { tab: "weather", label: msg("Wetter"), words: "Dein Wetter your weather Ort Standort Einheit Celsius Fahrenheit location place city unit", keys: ["weather"] },

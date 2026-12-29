@@ -1,29 +1,33 @@
-// The quiet layers of the capture card: why something does not work, what is not saved yet, another screen for a key, the last captures,
-// and all keys of a small card. Loaded when the first one opens.
+// The quiet layers of the capture card: the one question about the last seconds, why something does not work, what is not saved yet,
+// another screen for a key, the last captures, and all keys of a small card. Loaded when the first one opens.
 import { useContext } from "react";
 import { useDeckActions } from "../DeckContext";
 import { useWidgetEdit } from "../featureHooks";
 import { t } from "../i18n";
+import { openSettingsTab } from "../IntegrationGuide";
 import "../locales/en-capture";
 import { QuietLayer } from "../shell/QuietLayer";
 import { WidgetIdContext } from "../widgetContext";
 import { withOther } from "./captureChoice";
 import "./captureSettings.css";
-import type { CaptureScreen, CaptureState } from "./captureTypes";
+import type { WhyTopic } from "./captureKeys";
+import type { CaptureMode, CaptureScreen, CaptureState } from "./captureTypes";
 import { CaptureView } from "./CaptureView";
+import { whyWords } from "./captureWhy";
 import { KeyTile, type ShownKey } from "./KeyTile";
 import { ScreenMap } from "./ScreenMap";
 import { useUnsaved } from "./useUnsaved";
 
 /** What a layer is about. "view": the last captures, from `id` on; `ask`: with the question whether to delete it for good. */
-export type CaptureLayer = { about: "why" } | { about: "keys" } | { about: "unsaved" } | { about: "screen"; key: string } | { about: "view"; id?: string; ask?: boolean };
+export type CaptureLayer = { about: "why"; topic: WhyTopic } | { about: "ask" } | { about: "keys" } | { about: "unsaved" } | { about: "screen"; key: string } | { about: "view"; id?: string; ask?: boolean };
 
-export function CaptureLayers({ layer, state, keys, scale, onTap, onClose }: { layer: CaptureLayer; state: CaptureState; keys: ShownKey[]; scale: number; onTap: (key: ShownKey) => void; onClose: () => void }) {
+export function CaptureLayers({ layer, state, keys, scale, onTap, onLayer, onClose }: { layer: CaptureLayer; state: CaptureState; keys: ShownKey[]; scale: number; onTap: (key: ShownKey) => void; onLayer: (layer: CaptureLayer) => void; onClose: () => void }) {
   switch (layer.about) {
-    case "why": return <Why state={state} onClose={onClose} />;
+    case "why": return <Why topic={layer.topic} onClose={onClose} />;
+    case "ask": return <Ask memory={state.replay.memory} onClose={onClose} />;
     case "unsaved": return <Unsaved state={state} onClose={onClose} />;
     case "screen": return <OtherScreen state={state} lost={layer.key} onClose={onClose} />;
-    case "view": return <CaptureView state={state} start={layer.id} ask={layer.ask} scale={scale} onClose={onClose} />;
+    case "view": return <CaptureView state={state} start={layer.id} ask={layer.ask} scale={scale} onQuestion={() => onLayer({ about: "ask" })} onClose={onClose} />;
     case "keys": return <QuietLayer title={t("Aufnahme")} onClose={onClose}>
       <div className="cap-all cap-tiles" data-look="stack" data-lines="1" data-state="">
         {keys.map((key) => <KeyTile key={key.at.key} shown={key} state={state} wording={0} inside onTap={() => { onClose(); onTap(key); }} />)}
@@ -32,10 +36,26 @@ export function CaptureLayers({ layer, state, keys, scale, onTap, onClose }: { l
   }
 }
 
-/** Screenshots cannot be taken here at all: what it is, in one sentence. */
-function Why({ state, onClose }: { state: CaptureState; onClose: () => void }) {
-  const [title, text] = state.shots === "remoteSession" ? [t("Nicht über Remotedesktop."), t("Direkt am PC geht es wieder.")] : [t("Testkopie."), t("Diese Kopie nimmt nichts auf.")];
-  return <QuietLayer title={title} onClose={onClose} actions={<button type="button" onClick={onClose}>{t("Schließen")}</button>}><p>{text}</p></QuietLayer>;
+/** Why a key does nothing right now, in one sentence, and the one thing that can be done about it. */
+function Why({ topic, onClose }: { topic: WhyTopic; onClose: () => void }) {
+  const { run } = useDeckActions(), { title, text, way } = whyWords(topic);
+  const go = () => { if (way!.settings) openSettingsTab("capture"); else void run("capture.replay", { mode: way!.mode! }); onClose(); };
+  return <QuietLayer title={title} onClose={onClose} actions={<><button type="button" onClick={onClose}>{t("Schließen")}</button>{way && <button type="button" className="main" onClick={go}>{way.name}</button>}</>}><p>{text}</p></QuietLayer>;
+}
+
+/** The one question, at the first tap on a clip key: nothing of the PC is kept before somebody has said yes here. "Nicht jetzt" changes
+ * nothing, so the next tap asks again. */
+function Ask({ memory, onClose }: { memory: number; onClose: () => void }) {
+  const { run } = useDeckActions(), say = (mode: CaptureMode) => { void run("capture.replay", { mode }); onClose(); };
+  return <QuietLayer title={t("Die letzten Sekunden bereithalten?")} className="cap-ask" onClose={onClose} actions={<>
+    <button type="button" onClick={onClose}>{t("Nicht jetzt")}</button>
+    <button type="button" onClick={() => say("always")}>{t("Immer")}</button>
+    <button type="button" className="main" onClick={() => say("games")}>{t("Nur in Spielen")}</button></>}>
+    <p>{t("Dann speichert ein Tipp, was gerade passiert ist.")}</p>
+    <p>{t("Bis du tippst, bleibt alles im Arbeitsspeicher. EmberDeck lädt nichts hoch.")}</p>
+    <p>{t("Mit Ton vom PC, also auch mit Stimmen aus Gesprächen. Sag den anderen Bescheid.")}</p>
+    <p>{t("Braucht etwa {n} MB Arbeitsspeicher und den Videochip.", { n: memory })}</p>
+  </QuietLayer>;
 }
 
 /** A key whose screen is not there: which one instead? A tap on one takes its place on the card. */

@@ -282,25 +282,38 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       // Newer widgets: demo answers only; nothing reaches the internet, the disk or Windows settings.
       // Captures: a tap takes one of the demo's own pictures; nothing is captured, copied, opened or deleted on this PC.
       case "capture.list": return { items: structuredClone(captures.items) };
-      case "capture.shot": {
-        const key = args?.key ?? "shot", at = Date.now(), from = captures.items.length ? captures.items[captures.items.length - 1] : demo.captures.items[0], id = at.toString(16).padStart(32, "0");
+      case "capture.shot": case "capture.clip": {
+        const clip = method === "capture.clip", seconds = args?.seconds ?? 30, key = clip ? `clip:${seconds}` : args?.key ?? "shot", kind: "clip" | "shot" = clip ? "clip" : "shot", at = Date.now(), from = captures.items.length ? captures.items[captures.items.length - 1] : demo.captures.items[0], id = at.toString(16).padStart(32, "0");
         demo.captures.art[id] = demo.captures.art[from.id];
-        captureNow({ busy: { kind: "shot", key, at }, result: null });
-        setTimeout(() => captureNow({ busy: { kind: "shot", key, at, id } }), 90);
+        captureNow({ busy: { kind, key, at }, result: null });
+        setTimeout(() => captureNow({ busy: { kind, key, at, id } }), 90);
         setTimeout(() => {
-          const item = { ...from, id, at };
+          const item = { ...from, id, at, kind, ...(clip ? { seconds } : {}) };
           captures.items = [item, ...captures.items].slice(0, 24);
-          captureNow({ busy: null, last: item, result: { key, at: Date.now(), id, copied: true } });
+          captureNow({ busy: null, last: item, result: { key, at: Date.now(), id, ...(clip ? { seconds } : { copied: true }) } });
         }, 320);
         return true;
       }
       case "capture.delete": captures.items = captures.items.filter((item) => item.id !== args?.id); captureNow({ last: captures.state.last?.id === args?.id ? null : captures.state.last }); return true;
       case "capture.copy": case "capture.open": return true;
+      // The last seconds switched off and on again: nothing is kept, only the state says so.
+      case "capture.replay": {
+        const mode = args?.mode === "last" ? "always" : args?.mode, { since: _, ...before } = captures.state.replay;
+        captures.settings.mode = mode;
+        captureNow({ replay: { ...before, asked: true, mode, state: mode === "off" ? "off" : mode === "games" && !state.gaming ? "waiting" : "starting" } });
+        if (mode !== "off" && (mode !== "games" || state.gaming)) setTimeout(() => captureNow({ replay: { ...captures.state.replay, state: "running", since: Date.now() } }), 400);
+        return true;
+      }
       case "capture.retry": return false;
       case "capture.folder": return null;
       case "capture.openFolder": return true;
       case "capture.settings": return structuredClone(captures.settings);
-      case "capture.configure": Object.assign(captures.settings, { copy: args?.copy ?? captures.settings.copy }, args?.hotkeys ? { hotkeys: { shot: args.hotkeys.shot, clip: null }, hotkeyStatus: args.hotkeys.shot ? { shot: "ok" } : {} } : {}); return structuredClone(captures.settings);
+      case "capture.configure": {
+        const { hotkeys, ...rest } = args ?? {};
+        Object.assign(captures.settings, rest, rest.quality ? { used: rest.quality } : {});
+        if (hotkeys) { Object.assign(captures.settings.hotkeys, hotkeys); captures.settings.hotkeyStatus = Object.fromEntries(Object.entries(captures.settings.hotkeys).filter(([, key]) => key).map(([what]) => [what, "ok"])); }
+        return structuredClone(captures.settings);
+      }
       case "capture.screen": return { key: captures.state.screens.find((screen) => screen.monitor === args?.monitorId)?.key };
       case "photos.list": return demo.features.photos;
       case "photos.info": return { name: demo.features.photos.items.find((p: any) => p.url === args?.url)?.name ?? "", taken: null };
