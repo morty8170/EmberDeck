@@ -88,6 +88,32 @@ describe("useAutoMode", () => {
     expect(auto.mode).toBe("standard");
   });
 
+  it("comes back to the view of before, picked by hand or by itself (the what's-new tour shows Start meanwhile)", async () => {
+    // Music plays, so Media came by itself.
+    fakeDeck.reset({ snapshot: music });
+    await render(<Probe s={settings()} />);
+    await later(10_000);
+    await host({ ...music });
+    expect(auto.mode).toBe("media");
+    let back = auto.keepView();
+    await pick("standard");
+    await act(async () => back());
+    expect(auto.mode).toBe("media");
+    // Still by itself: it goes when the music has stopped.
+    await host(quiet);
+    await later(10_000);
+    await host({ ...quiet });
+    expect(auto.mode).toBe("standard");
+    // Picked by hand, it stays until the activity changes, as before.
+    await pick("gaming");
+    back = auto.keepView();
+    await pick("standard");
+    await act(async () => back());
+    await host({ ...quiet });
+    await later(10_000);
+    await host({ ...quiet });
+    expect(auto.mode).toBe("gaming");
+  });
   it("rests while the layout editor is open and without the automatic change", async () => {
     await render(<Probe s={settings()} editing />);
     await host(music);

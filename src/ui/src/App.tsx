@@ -40,7 +40,7 @@ import {ModePage} from "./ModePages";
 import { RequestDialog, StreamReturnButton } from "./AgentDialogs";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
-import { modes, type Mode, type Page, type Widget } from "./types";
+import { modes, type Mode, type Page, type Widget, type WidgetKind } from "./types";
 import { usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
@@ -78,6 +78,7 @@ import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
 import { CommunityCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
+import { isNewsRun } from "./shell/tourRuns";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { dotInSight, usePages } from "./shell/usePages";
@@ -190,7 +191,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // (the PC no longer answers their cards, RemoteDashboard.Views.cs).
   const autoViews = deviceLayout?.autoViews !== false;
   const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
-  const { mode: ownMode, selectMode: showMode } = useAutoMode(viewSettings, arranging || onStage);
+  const { mode: ownMode, selectMode: showMode, keepView } = useAutoMode(viewSettings, arranging || onStage);
   const mode: Mode = onStage || !autoViews ? "standard" : ownMode;
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
@@ -458,8 +459,24 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   }, [work, shownWork, everywhere]);
   const [guide, setGuide] = useGuideRequest();
   const centerIsMain = center.main;
-  const tourAction = useCallback((action: TourAction) => {
-    if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
+  // A step about a kind of card: the first Start page with one, unless the page shown has it.
+  const showCard = useRef<(kind: WidgetKind) => void>(() => undefined);
+  showCard.current = (kind) => {
+    const has = (pg: Page) => pg.widgets.some((w) => w.kind === kind), index = startTarget.pages.findIndex(has);
+    if (mode === "standard" && !has(page) && index >= 0) goToPage(index);
+  };
+  // What's new shows the Start view and turns its pages: at its end the person's own view and page are back. Not Standby:
+  // whoever ends the tour is there.
+  const touring = isNewsRun(tour.tourRun), foundAt = useRef<{ mode: Mode; page: number; view: () => void } | null>(null);
+  const keepPlace = useEffectEvent(() => {
+    const was = foundAt.current;
+    foundAt.current = touring ? { mode, page: safePageIndex, view: keepView() } : null;
+    if (touring || !was) return;
+    if (was.mode !== mode && was.mode !== "standby") was.view(); else goToPage(was.page);
+  });
+  useEffect(() => { keepPlace(); }, [touring]);
+  const tourAction = useCallback((action: TourAction, card?: WidgetKind) => {
+    if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); if (card) showCard.current(card); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
     if (action === "leave-edit") setEditing(false);
     // The tour shows the section list or the overview: at the beginning, not where the settings were left.
@@ -474,6 +491,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     if (action === "settings-pages") { setEditing(false); openSettings("pages"); }
     if (action === "settings-display") { setEditing(false); openSettings("display"); }
     if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
+    if (action === "settings-capture") { setEditing(false); openSettings("capture"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }

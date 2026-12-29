@@ -1,37 +1,42 @@
 // The guided tour in the real host, with the demo devices of shim.ts: the first tour of every use of EmberDeck ("first"),
-// what's new in 0.35 ("news"), and from Hilfe & Info the chapter about phones and tablets ("help"), the tour of 0.31
+// what's new in 0.36 ("news"), and from Hilfe & Info the chapter about phones and tablets ("help"), the tour of 0.31
 // ("earlier") and those of the other versions before, one after the other ("older"), in German and English, with and without
 // a paired device. For every step it checks what a person needs – the card lies inside the window and off the control it
 // explains, its buttons stand in one line, no text is cut off, the control can be touched, nothing German is left in
 // English – and takes a picture to look at. "again" uses Hilfe & Info a second time: its links, and a chapter seen before
 // that is paused and goes on. Needs a Debug host with an empty --data-dir and --inspect-ui (EMBERDECK_SHOWCASE_PORT); the
-// pictures go to EMBERDECK_SHOWCASE_OUT. TOUR_RUNS picks "tour:usage:devices:lang:size", any part may be empty (all of
-// them), several separated by spaces: "first:devices:3:en:800x480 news::0". TOUR_MINUTES starts no further one after that
-// time and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
+// pictures go to EMBERDECK_SHOWCASE_OUT. TOUR_RUNS picks "tour:usage:devices:lang:size:cards", any part may be empty (all of
+// them), several separated by spaces: "first:devices:3:en:800x480 news::0". Cards, what's new only: the shortcuts and the
+// mixer card on the page shown ("here", also when left empty), on another one ("away"), nowhere ("none"), or a mixer card
+// without its title row ("plain"). TOUR_LOOKS is the design, the brightness and the text size, "classic-dark-100
+// glass-light-140", TOUR_SCALE the pictures' scale. After what's new the dashboard has to be as before. TOUR_MINUTES starts
+// no further one after that time and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
 // turn, add a page), with the tour running.
 import { test, expect, chromium, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile, profileSchema } from "../src/profile";
+import { defaultProfile, newWidget, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
 import { tours } from "../src/onboarding/newsTour";
 import { chapters as allChapters } from "../src/onboarding/tourChapters";
 import { setLanguage } from "../src/i18n";
-import type { Profile } from "../src/types";
+import { applyScheme } from "../src/themes";
+import type { Profile, Widget } from "../src/types";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9850", out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/tour");
-const version = "0.35.0", tries = process.env.TOUR_TRY === "1", until = Date.now() + Number(process.env.TOUR_MINUTES || 1440) * 60_000;
+const version = "0.36.0", tries = process.env.TOUR_TRY === "1", until = Date.now() + Number(process.env.TOUR_MINUTES || 1440) * 60_000;
 const parts = [["first", "news", "help", "earlier", "older", "again"], ["devices", "both", "panel"], ["3", "0"], ["de", "en"], ["1540x720", "800x480"]] as const;
-interface Run { tour: string; usage: string; devices: number; lang: "de" | "en"; size: string }
+const looks = (process.env.TOUR_LOOKS || "classic-dark-100").split(/\s+/), scale = Number(process.env.TOUR_SCALE || 1);
+interface Run { tour: string; usage: string; devices: number; lang: "de" | "en"; size: string; cards: string; look: string }
 const runs: Run[] = (process.env.TOUR_RUNS ?? ":").split(/\s+/).filter(Boolean).flatMap((text) => {
   const wanted = text.split(":");
   const [tour, usage, devices, lang, size] = parts.map((all, i) => (wanted[i] ? [wanted[i]] : [...all]));
-  return lang.flatMap((l) => size.flatMap((s) => tour.flatMap((t) => usage.flatMap((u) => devices
+  return looks.flatMap((look) => lang.flatMap((l) => size.flatMap((s) => tour.flatMap((t) => usage.flatMap((u) => devices
     // Without phones and tablets there is nothing to pair.
     .filter((d) => u !== "panel" || d === devices[0])
-    .map((d) => ({ tour: t, usage: u, devices: Number(d), lang: l as Run["lang"], size: s }))))));
+    .map((d) => ({ tour: t, usage: u, devices: Number(d), lang: l as Run["lang"], size: s, cards: wanted[5] || "here", look })))))));
 });
 
 let page: Page, cdp: CDPSession;
@@ -73,16 +78,32 @@ function watchCard() {
   requestAnimationFrame(look);
 }
 
-function profileOf({ tour, lang }: Run): Profile {
+/** The Start pages for what's new: the shortcuts and the mixer card, two of its steps are about them, where `cards` says. */
+function placeCards(p: Profile, cards: string) {
+  const [first] = p.layouts.standard, card = (kind: Widget["kind"], x: number): Widget => ({ ...newWidget(kind), id: `demo-${kind}`, x, y: 3, w: 3, h: 3 });
+  first.widgets = first.widgets.filter((w) => w.kind !== "shortcuts" && w.kind !== "controls");
+  const mixer = card("mixer", 6), both = [cards === "plain" ? { ...mixer, config: { hideTitle: true } } : mixer, card("shortcuts", 9)];
+  if (cards === "here" || cards === "plain") first.widgets.push(...both); else first.widgets.push(card("timer", 6), card("volume", 9));
+  if (cards === "away") p.layouts.standard.push({ id: "demo-clock", name: "Demo", widgets: [newWidget("clock")] }, { id: "demo-own", name: "Demo", widgets: both });
+}
+function profileOf({ tour, lang, cards, look }: Run): Profile {
   setLanguage(lang); // the names a template gives its pages and tiles
-  const p = applyPreset(defaultProfile(), presetById("balanced")!, allCapabilities(), "replace");
-  Object.assign(p.settings, { language: lang, autoMode: false, reducedMotion: false, schema: profileSchema, interfaceDesign: tour === "news" ? undefined : "classic", scheme: "dark",
+  const p = applyPreset(defaultProfile(), presetById("balanced")!, allCapabilities(), "replace"), [design, scheme, size] = look.split("-");
+  if (tour === "news") placeCards(p, cards);
+  Object.assign(p.settings, { language: lang, autoMode: false, reducedMotion: false, schema: profileSchema, interfaceDesign: design, fontScale: Number(size) / 100,
     weather: { enabled: true, name: "Berlin", latitude: 52.52, longitude: 13.405, unit: "celsius" },
-    onboarding: { setup: "done", community: { done: true }, remoteOffer: { done: true }, designAsked: tour !== "news", toursOffered: tour === "older" ? ["0.31.0", version] : Object.keys(tours).filter((key) => key !== (tour === "earlier" ? "0.31.0" : version)),
-      ...(tour === "first" ? { seenVersion: version, tourOffer: true } : { seenVersion: tour === "news" ? "0.34.0" : version, tour: { done: tour === "news" ? ["basics", "edit", "devices"] : tour === "again" ? allChapters.map((c) => c.id) : [], dismissed: true } }) } });
+    onboarding: { setup: "done", community: { done: true }, remoteOffer: { done: true }, designAsked: true, toursOffered: tour === "older" ? ["0.31.0", version] : Object.keys(tours).filter((key) => key !== (tour === "earlier" ? "0.31.0" : version)),
+      ...(tour === "first" ? { seenVersion: version, tourOffer: true } : { seenVersion: tour === "news" ? "0.35.3" : version, tour: { done: tour === "news" ? ["basics", "edit", "devices"] : tour === "again" ? allChapters.map((c) => c.id) : [], dismissed: true } }) } });
+  applyScheme(p.settings, scheme as "dark" | "light");
   return p;
 }
 type Shot = (what?: string) => Promise<void>;
+/** What a person sees before and after what's new: the page, the cards, open windows, the editor, and the saved pages. */
+let before = "";
+const deck = async () => JSON.stringify([await page.evaluate(() => ({ view: document.querySelector(".workspace")?.getAttribute("data-view"), page: [...document.querySelectorAll(".page-dots button")].findIndex((dot) => dot.getAttribute("aria-current") === "page"),
+  cards: [...document.querySelectorAll(".dashboard .grid-stack-item")].map((card) => [card.getAttribute("gs-id"), ...["left", "top", "width", "height"].map((side) => Math.round(card.getBoundingClientRect()[side as "left"]))]),
+  windows: document.querySelectorAll("[role=dialog]:not(.hint-card, .tour-card)").length, editing: !!document.querySelector(".edit-bar"), studio: document.querySelector<HTMLElement>("[data-tour=device-studio]")?.dataset.half })),
+(await native("init")).profile.layouts]);
 /** In the settings: to Hilfe & Info. */
 async function toHelp() {
   // A small window goes back to the overview, which has every section; a wide one shows those of one group, the help's is the last.
@@ -158,7 +179,7 @@ async function again(run: Run, shot: Shot) {
 }
 async function open(run: Run, shot: Shot) {
   const [width, height] = run.size.split("x").map(Number);
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
   await page.waitForTimeout(700); // the profile of the run before is saved
   await native("profile.save", profileOf(run));
   const devices = demoBundle().remote.devices.slice(0, run.devices);
@@ -172,9 +193,8 @@ async function open(run: Run, shot: Shot) {
     const start = page.locator(".hint-card .primary-button");
     await start.waitFor({ timeout: 30_000 });
     await page.waitForTimeout(700);
-    // After an update EmberDeck asks for the design before it says what is new.
-    if (await page.locator(".hint-card.asking").count()) { await shot("design"); await start.click(); await page.waitForTimeout(500); }
     await shot("card");
+    before = await deck();
     await start.click();
   }
   await expect(page.locator(".tour-card")).toBeVisible();
@@ -230,7 +250,7 @@ const germanLeft = () => page.evaluate(() => {
   return left.size ? [`German: ${[...left].join(" | ")}`] : [];
 });
 
-/** A card before the tour (the question about the design, what's new, the offer) shows all it says without scrolling. */
+/** A card before the tour (the question about the design, what's new, the offer) shows all it says without scrolling, at the usual text size. */
 const scrolls = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".hint-card-body")].filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => `${el.scrollHeight - el.clientHeight} px to scroll to`));
 
 /** Does what the card says, while it is there. */
@@ -285,13 +305,13 @@ test("the tour", async () => {
   const problems: string[] = [];
   let steps = 0;
   for (const run of runs) {
-    const name = [run.tour, run.usage, run.devices, run.lang, run.size].join("-");
-    if (Date.now() > until) { console.log(`left out: ${name.replaceAll("-", ":")}`); continue; }
+    const name = [run.tour, run.usage, run.devices, run.lang, run.size, ...(run.tour === "news" ? [run.cards] : []), ...(looks.length > 1 ? [run.look] : [])].join("-");
+    if (Date.now() > until) { console.log(`left out: ${name}`); continue; }
     console.log(`\n== ${name}`);
     let n = 0;
     const shot: Shot = async (what = "") => {
       await page.screenshot({ path: path.join(out, `${name}-${String(n).padStart(2, "0")}${what && `-${what}`}.png`), animations: "allow" });
-      if (!n) problems.push(...[...await germanLeft(), ...await scrolls()].map((left) => `${name} ${what}: ${left}`));
+      if (!n) problems.push(...[...await germanLeft(), ...(run.look.endsWith("-100") ? await scrolls() : [])].map((left) => `${name} ${what}: ${left}`));
     };
     await open(run, shot);
     if (run.tour === "again") { problems.push(...(await again(run, shot)).map((what) => `${name}: ${what}`)); continue; }
@@ -324,8 +344,14 @@ test("the tour", async () => {
     for (const [i, state] of seen.entries()) {
       const next = seen[i + 1];
       if (next?.title === state.title && next.text !== state.text) console.log(`   text changed after ${next.time - state.time} ms in "${state.title}"`);
+      // The same card at another place without a tap in between: it jumped.
+      if (next?.title === state.title && next.at !== state.at) {
+        console.log(`   moved after ${next.time - state.time} ms in "${state.title}": ${state.at} -> ${next.at}`);
+        if (run.tour === "news" && !tries) problems.push(`${name} "${state.title}": the card moved from ${state.at} to ${next.at}`);
+      }
     }
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(700);
+    if (run.tour === "news") { const after = await deck(); if (after !== before) problems.push(`${name}: not as before:\n  ${before}\n  ${after}`); }
     await page.screenshot({ path: path.join(out, `${name}-end.png`), animations: "allow" });
   }
   console.log(`\n${steps} steps, ${problems.length} problems\n${problems.join("\n")}`);

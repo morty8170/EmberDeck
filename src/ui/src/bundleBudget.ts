@@ -102,8 +102,11 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * action's name and, in App.tsx, the deck's message about a capture that went wrong.
  * JS +3,000 (0.36, "Vom Handy" on the PC merged on top: its card, sheet, message and settings never load on a phone; what does is
  * its option in the shared settings, its place in the search and a banner that leaves a text as it is; measured JS 2,211,064,
- * CSS 728,468). */
-export const remoteBudget = { js: 2_213_000, css: 736_000 };
+ * CSS 728,468).
+ * JS +3,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
+ * about 2.3 kB, and the way back to the page and the view of before; measured JS 2,211,736 before and 2,214,947 after; the
+ * panel's start 1,563,550 and 1,566,761, within its budget). */
+export const remoteBudget = { js: 2_216_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
