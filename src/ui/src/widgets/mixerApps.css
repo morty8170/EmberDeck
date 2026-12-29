@@ -22,6 +22,11 @@
 .mixer-apps-list > [data-state="hidden"] > i { color: var(--u-dim); }
 .app .mixer-apps > .mixer-apps-reset { flex: none; min-height: 44px; padding: 0 12px; border-radius: 12px; background: none; color: var(--accent); font-size: max(13px, calc(15px * var(--text-user, 1))); font-weight: 600; }
 .app .mixer-apps > .mixer-apps-reset:disabled { color: var(--u-dim); opacity: .6; }
+/* Among the settings beside a small phone, with large text: the words need the room between the parts. */
+@container (width < 260px) {
+  .app .mixer-apps-modes > button { padding-inline: 5px; }
+  .app .mixer-apps-list > button { gap: 7px; padding-inline: 7px; }
+}
 
 /* Nothing gets darker behind the panel: one sees the card change. */
 .mixer-apps-layer { position: fixed; inset: 0; z-index: var(--z-dialog); }

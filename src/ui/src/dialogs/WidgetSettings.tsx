@@ -9,7 +9,7 @@ import { showing } from "../editor/shortcuts/shows";
 import { LivePreview, useDashboardArea } from "./LibraryPreview";
 import "./widgetLibrary.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, MousePointer2, Move, Palette, Plus, Trash2, X } from "lucide-react";
+import { Blocks, Check, ChevronRight, Copy, MousePointer2, Move, Palette, Trash2 } from "lucide-react";
 import { controlTiles, type CardStyle, type ControlTile, type Mode, type Widget } from "../types";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { freePosition, minSize, overlaps, uid, widgetCatalog } from "../profile";
@@ -21,20 +21,17 @@ import { deferredWriter, type DeferredWriter } from "../deferredWrite";
 import { useFlushOnExit } from "../exitFlush";
 import { withEntriesOf, withOwnEntries } from "../sharedEntries";
 import { defaultControlTiles, WidgetIcon } from "../widgets";
-import { controlState } from "../extraWidgets";
 import { cardStyleLabels, cardStyles } from "../themes";
 import { powerActions } from "../PowerWidget";
 import { useRadioGroup } from "../radioGroup";
 import { SleepFadeSetting } from "../SleepTimer";
 import { ActionPicker } from "../CustomWidget";
 import { editorKind, editWidget } from "../editor/entrances";
-import { useHaCatalog } from "../haInterest";
 import { labels, msg, t } from "../i18n";
 import { shownTiles } from "../newer";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
-import { IntegrationGuide } from "../IntegrationGuide";
-import { FeatureSettings, type DeviceCard } from "../FeatureSettings";
+import { FeatureSettings, late, type DeviceCard } from "../FeatureSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Dialog } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
@@ -47,10 +44,11 @@ import { visualizerLabels, visualizerStyles } from "../bars";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 
-const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx", () => import("../capture/CaptureCardSettings").then((m) => m.CaptureCardSettings)));
-/** The hardware card's own options, for the same reason in a file of their own. */
+const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx", () => import("../capture/CaptureCardSettings").then((m) => m.CaptureCardSettings)), late);
+/** The options of the hardware card and of the home switches, for the same reason in files of their own. */
 const sensorOptions = notOnPhone("dialogs/SensorOptions.tsx", () => import("./SensorOptions"));
-const SensorLook = lazyPart(() => sensorOptions().then((m) => m.SensorLook)), SensorChoice = lazyPart(() => sensorOptions().then((m) => m.SensorChoice));
+const SensorLook = lazyPart(() => sensorOptions().then((m) => m.SensorLook), late), SensorChoice = lazyPart(() => sensorOptions().then((m) => m.SensorChoice));
+const HomeEntityPicker = lazyPart(notOnPhone("dialogs/HomeEntities.tsx", () => import("./HomeEntities").then((m) => m.HomeEntityPicker)), late);
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -284,7 +282,8 @@ function WidgetOptions({ widget, draft, setDraft, preview, place, device }: {
 export function WidgetOptionsPanel({ widget, phone = false, device, lead, tail, write }: { widget: Widget; phone?: boolean; device: DeviceCard; lead?: ReactNode; tail?: ReactNode; write: (config: Config) => void }) {
   useSettingsCrumb(widget.kind);
   const root = useRef<HTMLDivElement>(null);
-  // A kind with nothing of its own to set: what every card has is open at once, instead of two closed rows.
+  // A kind with nothing of its own to set: what every card has is open at once, instead of two closed rows. A part that is still on its
+  // way holds its place (`late`, FeatureSettings.tsx), so such a kind never counts as one without.
   useLayoutEffect(() => { const look = root.current?.querySelector<HTMLDetailsElement>(".card-config-own:empty + .card-config-more > details"); if (look) look.open = true; }, []);
   const { draft, setDraft, flush } = useConfigDraft(widget, phone, write, true);
   return <div ref={root} className="dialog card-options" onBlur={flush}>{lead}<WidgetOptions widget={widget} draft={draft} setDraft={setDraft} device={device} />{tail}</div>;
@@ -480,36 +479,4 @@ export function WidgetSettings({
         onCancel={() => setAskRemove(false)} onConfirm={remove} />}
     </Dialog>
   );
-}
-/** Multi-select of controllable Home Assistant entities with search and order. `beside` the device a line above it says
- * already that Home Assistant is not connected, and what can be added begins short. */
-function HomeEntityPicker({ beside, value, onChange }: { beside: boolean; value: string[]; onChange: (ids: string[]) => void }) {
-  const snapshot = useSnapshotOf("haStatus");
-  // Every controllable entity (the live data carries only those widgets show).
-  const catalog = useHaCatalog();
-  const [search, setSearch] = useState("");
-  const all = catalog.filter((c) => c.domain !== "calendar");
-  const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
-  if (snapshot.haStatus !== "Verbunden") return <>
-    {!beside && <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>}
-    <IntegrationGuide topic="ha" place="elsewhere" />
-  </>;
-  const filtered = all.filter((c) => `${c.name} ${c.id}`.toLowerCase().includes(search.toLowerCase()));
-  const move = (id: string, by: number) => { const next = [...value]; const i = next.indexOf(id); const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
-  return <div className="field">
-    <span className="field-label">{t("Ausgewählt (")}{value.length}/24)</span>
-    {value.length ? <div className="ha-selected">{value.map((id, i) => { const name = all.find((c) => c.id === id)?.name ?? id; return <div key={id}>
-      <span><strong>{name}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
-      {/* Each button names its device: a list of ten "Remove" says nothing to a screen reader. */}
-      <button className="icon-button" aria-label={t("{name} nach vorn", { name })} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
-      <button className="icon-button" aria-label={t("{name} nach hinten", { name })} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
-      <button className="icon-button" aria-label={t("{name} entfernen", { name })} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
-    </div>; })}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
-    <span className="field-label">{t("Hinzufügen")}</span>
-    <input aria-label={t("Geräte suchen")} placeholder={t("Licht, Steckdose, Szene …")} value={search} onChange={(e) => setSearch(e.target.value)} />
-    <LongList className="ha-available" short={beside} items={filtered.filter((c) => !value.includes(c.id)).slice(0, 40)} none={!filtered.length && <p className="muted">{t("Keine passenden Geräte.")}</p>}>{(c) =>
-      <button key={c.id} disabled={value.length >= 24} onClick={() => onChange([...value, c.id])}>
-        <Plus size={18} /><span><strong>{c.name}</strong><small>{domainName[c.domain] ?? c.domain} · {controlState(c)}</small></span></button>}
-    </LongList>
-  </div>;
 }

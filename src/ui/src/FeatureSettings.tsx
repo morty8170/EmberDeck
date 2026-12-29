@@ -15,11 +15,15 @@ import { evenRow } from "./evenRow";
 import { labels, locale, msg, t } from "./i18n";
 import { percentChange } from "./numberFormat";
 import { appRepository } from "./appRepository";
-import { lazyPart } from "./lazyPart";
+import { lazyPart, type PartState } from "./lazyPart";
 import { notOnPhone } from "./notOnPhone";
 
+/** For what a kind has of its own to set and loads late: it holds its place meanwhile, and what stands beside or below it is not seen until it
+ * is there (dialogs/widgetLibrary.css), so nothing opens for its lack and nothing is pushed away. */
+export const late = { frame: (content: ReactNode, state: PartState) => (state === "failed" ? content : <div className="own-late">{content}</div>) };
+
 /** Only on the PC: a phone's card "Vom Handy" has no settings (phone/PhoneSettings.tsx). */
-const PhoneSettings = lazyPart(notOnPhone("phone/PhoneSettings.tsx", () => import("./phone/PhoneSettings").then((m) => m.PhoneSettings)));
+const PhoneSettings = lazyPart(notOnPhone("phone/PhoneSettings.tsx", () => import("./phone/PhoneSettings").then((m) => m.PhoneSettings)), late);
 
 type Config = Widget["config"];
 /** A card of a phone or tablet. `buttons`: it shows the PC's controls where they fit, `titled`: it can have a title line. */
