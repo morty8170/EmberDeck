@@ -77,6 +77,11 @@ export function outputChannel(output: AudioDevice, devices: readonly AudioDevice
     volume: output.volume, mute: output.mute, deviceId: output.id };
 }
 export const microphoneChannel = (mic: AudioDevice): MixChannel => ({ key: mic.id, kind: "input", name: t("Mikro"), spoken: t("Mikro"), whole: t("Mikrofon"), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id });
+/** The two channels before the PC has said anything about them: only their names count. */
+export function waitingChannels(): [MixChannel, MixChannel] {
+  const unknown = { id: "", name: "", flow: "Render", volume: 0, mute: false, active: true } as AudioDevice;
+  return [outputChannel(unknown, []), microphoneChannel(unknown)];
+}
 export function programChannel(program: Program, touch: Touch, usual?: string, detail?: string): MixChannel {
   const spoken = spokenName(program);
   return { key: program.key, kind: "app", name: programName(program), spoken, whole: detail ? `${spoken}, ${detail}` : spoken, detail, label: t("{name} Lautstärke", { name: spoken }), ...level(program.sessions, usual), program, starts: touch.starts };

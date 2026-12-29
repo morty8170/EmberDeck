@@ -17,6 +17,15 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   const forward = new Set(["init", "profile.save", "profile.preserve", "profiles.list", "profiles.create", "profiles.switch",
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
+  // Previews of captures come from a host of their own, which has none here: the page gets the demo's drawn pictures instead.
+  // (React sets a picture's address as an attribute and once more as a property.)
+  const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/";
+  const drawn = (value: unknown) => (String(value).startsWith(captureHost) ? demo.captures.art[String(value).slice(captureHost.length).split("/")[0]] : undefined) ?? String(value);
+  Element.prototype.setAttribute = function (name: string, value: string) { attribute.call(this, name, name === "src" ? drawn(value) : value); };
+  Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
+  const captures = structuredClone(demo.captures);
+  /** Captures change as the host tells it: the state as a patch. */
+  const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
   const pendingInit = new Set<string>();
   const state = { version: "", stopped: false, gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
@@ -108,6 +117,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     if (base.storage.drives[0]) base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
     base.batteries = structuredClone(demo.features.batteries);
     base.powerPlan = { ...structuredClone(demo.features.powerPlan), active: state.plan };
+    base.capture = { ...structuredClone(captures.state), game: state.gaming };
     // The hardware detail views: the demo top programs (the host reads them only while a detail view is open) and the
     // speed test's demo run once one was started.
     base.processes = { ...structuredClone(demo.hardware.processes), at: Date.now() };
@@ -290,6 +300,28 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "security.open": return { opened: true };
       case "project.pick": case "file.pick": case "icon.pick": case "icon.fromFile": case "background.pick": case "background.pickFolder": return null;
       // Newer widgets: demo answers only; nothing reaches the internet, the disk or Windows settings.
+      // Captures: a tap takes one of the demo's own pictures; nothing is captured, copied, opened or deleted on this PC.
+      case "capture.list": return { items: structuredClone(captures.items) };
+      case "capture.shot": {
+        const key = args?.key ?? "shot", at = Date.now(), from = captures.items.length ? captures.items[captures.items.length - 1] : demo.captures.items[0], id = at.toString(16).padStart(32, "0");
+        demo.captures.art[id] = demo.captures.art[from.id];
+        captureNow({ busy: { kind: "shot", key, at }, result: null });
+        setTimeout(() => captureNow({ busy: { kind: "shot", key, at, id } }), 90);
+        setTimeout(() => {
+          const item = { ...from, id, at };
+          captures.items = [item, ...captures.items].slice(0, 24);
+          captureNow({ busy: null, last: item, result: { key, at: Date.now(), id, copied: true } });
+        }, 320);
+        return true;
+      }
+      case "capture.delete": captures.items = captures.items.filter((item) => item.id !== args?.id); captureNow({ last: captures.state.last?.id === args?.id ? null : captures.state.last }); return true;
+      case "capture.copy": case "capture.open": return true;
+      case "capture.retry": return false;
+      case "capture.folder": return null;
+      case "capture.openFolder": return true;
+      case "capture.settings": return structuredClone(captures.settings);
+      case "capture.configure": Object.assign(captures.settings, { copy: args?.copy ?? captures.settings.copy }, args?.hotkeys ? { hotkeys: { shot: args.hotkeys.shot, clip: null }, hotkeyStatus: args.hotkeys.shot ? { shot: "ok" } : {} } : {}); return structuredClone(captures.settings);
+      case "capture.screen": return { key: captures.state.screens.find((screen) => screen.monitor === args?.monitorId)?.key };
       case "photos.list": return demo.features.photos;
       case "photos.info": return { name: demo.features.photos.items.find((p: any) => p.url === args?.url)?.name ?? "", taken: null };
       case "photos.pickFolder": case "photos.pickFiles": case "games.pick": return null;
@@ -440,6 +472,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetGaming = (on: boolean) => { state.gaming = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Pauses or resumes the demo track. */
   w.__showcaseSetPlaying = (on: boolean) => { state.playing = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** Changes the demo's capture state (a running capture, one that is not saved, other screens …), as the host would tell it. */
+  w.__showcaseSetCapture = (more: Record<string, unknown>) => captureNow(more);
   /** Removes or restores the media session (no session: no music island). */
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */

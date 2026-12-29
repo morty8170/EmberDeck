@@ -147,7 +147,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     }
 
     // ---------- Controls (switch widget) and calendar ----------
-    private static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script", "cover", "climate", "media_player"];
+    internal static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script", "cover", "climate", "media_player"];
     private readonly object _controlsGate = new();
     private readonly SortedDictionary<string, JsonObject> _controls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _excludedControls = new(StringComparer.Ordinal);
@@ -211,7 +211,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         var (serviceDomain, service) = domain switch
         {
             "scene" => ("scene", "turn_on"), "script" => ("script", "turn_on"), "cover" => ("cover", "toggle"), "media_player" => ("media_player", "media_play_pause"),
-            "climate" => throw new InvalidOperationException("Thermostate lassen sich nicht einfach umschalten. Temperatur und Modus über die Feinsteuerung einstellen."),
+            "climate" => throw new InvalidOperationException(NoPlainSwitch),
             _ => ("homeassistant", "toggle"),
         };
         var result = await CallServiceAsync(socket, serviceDomain, service, entity);

@@ -4,8 +4,11 @@ import type { Profile } from "./types";
 
 /** Longest message the host reads (WebMessageLimit.MaxLength in the host). */
 export const maxMessageLength = 2_500_000;
-/** Largest profile the host saves (ProfileStore.Validate: UTF-8 bytes of its JSON). */
+/** How large what the person has may grow, in the host's bytes, and with it a profile file. Marks of an import and of "Jedes Mal fragen"
+ * (actions/asking.ts) do not count: a file that fits is taken over although it gets marks. */
 export const maxProfileBytes = 2_000_000;
+/** The room the host has for the marks beyond that (ProfileStore.MaxSaveBytes). */
+const roomForMarks = 200_000;
 
 export function messageTooLarge(message: unknown): boolean {
   try { return JSON.stringify(message).length > maxMessageLength; } catch { return true; }
@@ -28,7 +31,9 @@ export function hostJsonBytes(text: string): number {
   return bytes;
 }
 
-/** True when the host would refuse to save this profile. */
+/** True when the profile is larger than it may grow, or the host would refuse to save it. */
 export function profileTooLarge(profile: Profile): boolean {
-  return hostJsonBytes(JSON.stringify(profile)) > maxProfileBytes;
+  const all = hostJsonBytes(JSON.stringify(profile));
+  if (all <= maxProfileBytes) return false;
+  return all > maxProfileBytes + roomForMarks || hostJsonBytes(JSON.stringify(profile, (field, value: unknown) => field === "confirm" || field === "imported" ? undefined : value)) > maxProfileBytes;
 }

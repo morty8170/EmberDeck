@@ -9,7 +9,8 @@
 import { LINK_LOST } from "../bridgeCore";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
-import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { newId } from "../ids";
+import { authMac, b64u, closeMac, commandMac, fromB64u, linkSession, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION, type KeptSession, type LinkSession } from "./protocol";
 import type { Credentials } from "./credentials";
 import { sizeReporter } from "./screenReport";
 import { backoffMs, buildVersion, deviceHello, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
@@ -65,6 +66,8 @@ export type HttpTransport = HostTransport & {
   close(): void; visibilityChanged(): void;
   /** A control frame without MAC over /api/cmd ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
+  /** As SocketTransport.session. */
+  session(): LinkSession | null;
 };
 
 type Listens = (name: string, handler: (event: { persisted?: boolean }) => void) => void;
@@ -74,7 +77,7 @@ type Env = {
 };
 
 type Outgoing = { cmd: HostRequest } | { frame: Record<string, unknown> };
-interface Session { id: string; Ks: Uint8Array; seq: number }
+interface Session extends KeptSession { id: string; Ks: Uint8Array; seq: number }
 
 /** The page's origin for the socket URL (ws://host/ws -> http://host). */
 export function httpBase(socketUrl: string): string {
@@ -175,9 +178,15 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     }).catch(() => undefined); // unreachable: the PC ends the session after the grace anyway
   }
 
+  /** The session is over: its key goes with it. */
+  function dropSession() {
+    session?.end();
+    session = null;
+  }
+
   function endSession() {
     const s = session;
-    session = null;
+    dropSession();
     if (s) sendBye(s.id);
   }
 
@@ -186,7 +195,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     stopped = true;
     clearTimeout(retryTimer);
     detach();
-    session = null;
+    dropSession();
     setState("unpaired");
     options.onUnpaired?.(undefined, true);
   }
@@ -195,14 +204,14 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     stopped = true;
     clearTimeout(retryTimer);
     detach();
-    session = null;
+    dropSession();
     setState("outdated");
   }
 
   /** The host ended the session (close frame or a refused sign-in) with the socket's close code. `proven`: the session
    * it ends was opened by a host that proved itself with the device's key (its ready MAC). */
   function onClose(code: number, proven = false) {
-    session = null;
+    dropSession();
     detach();
     if (stopped) return;
     if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed) {
@@ -258,7 +267,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     const { session: id, ...rest } = ready;
     const info = rest as ReadyInfo;
     if (pageVersion && info.appVersion !== pageVersion) { outdated(); return null; } // a reload loads the matching page
-    session = { id: id as string, Ks, seq: 0 };
+    session = { id: id as string, Ks, seq: 0, ...linkSession(Ks) };
     return info;
   }
 
@@ -301,7 +310,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
           if (!info) return;
         }
         if (await attach(current, info) === "done") return;
-        session = null;
+        dropSession();
       }
       throw new Error("no session");
     } catch {
@@ -393,7 +402,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
         // 202 taken; 409 (seq) and 429 (rate) dropped like on the socket (no answer comes); a closing session sends its
         // close frame on the stream. 401: the session ended on the PC.
         if ((status === 409 || status === 429) && "cmd" in item) options.onDropped?.(item.cmd.id);
-        if (status === 401) { session = null; lost(); return; }
+        if (status === 401) { dropSession(); lost(); return; }
       }
     } finally { if (pumping === current) pumping = -1; }
   }
@@ -435,6 +444,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       enqueue({ frame: { ...frame } });
       return true;
     },
+    session: () => (open && session ? session.link : null),
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {
@@ -455,9 +465,20 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
   };
 }
 
+/** What became of a command asked with `ask`, told apart by where it comes from and never by its text:
+ * - answered: by the PC, over the link of `session` (the one that signed it; another may be in charge by now);
+ * - refused: the PC answered with an error (a right that is missing, arguments it does not take, a command it does not know);
+ * - lost: no answer from the PC. The link went down, it took too long, or the PC dropped the command. It may have run all the same. */
+export type Asked = { outcome: "answered"; result: unknown; session: LinkSession } | { outcome: "refused" } | { outcome: "lost" };
+
 export type DeviceTransport = SocketTransport & {
   /** The link in charge goes to the PC's VPN address although the page has the one of home. */
   readonly onRoad: boolean;
+  /** A command beside the bridge, for what has to know whether the PC refused it or never answered (photos and files for the PC,
+   * remote/send). The bridge's call() gives an Error with a text for both. Lost at once while the link is not open. */
+  ask(method: string, args: object): Promise<Asked>;
+  /** On the road: looks right now whether the PC is there at home again (otherwise it does so by itself every HOME_EVERY_MS). */
+  lookHome(): void;
 };
 
 export interface DeviceTransportOptions extends SocketOptions {
@@ -502,7 +523,7 @@ export const RETURN_HTTP_MS = 600;
 /** How often the clock is looked at: a jump says that the page slept without a visibility change. */
 const CLOCK_MS = 5_000;
 
-type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; hurry?(): boolean; wake?(): void };
+type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; session(): LinkSession | null; hurry?(): boolean; wake?(): void };
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up
  * on it) and how to stop listening. */
 interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout>;
@@ -587,6 +608,10 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   let hiddenAt = 0, cameBack = 0;
   /** When the clock was looked at last, and what looks at it. */
   let looked = 0, clock: ReturnType<typeof setInterval> | undefined;
+  /** The questions of `ask` on their way, by the id of their command. */
+  const asks = new Map<string, { slot: Slot; session: LinkSession; end: (outcome: Asked) => void }>();
+  /** This link brings no answer any more. */
+  const loseAsks = (slot: Slot) => { for (const asked of [...asks.values()]) if (asked.slot === slot) asked.end({ outcome: "lost" }); };
 
   const setState = (s: TransportState) => {
     if (state === s) return;
@@ -641,7 +666,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
         onUnpaired: (code, forget) => { if (mine()) options.onUnpaired?.(code, forget); },
         // Refused by the PC (seq, rate): no answer will come for it.
-        onDropped: (id) => { slot.inflight.delete(id); drainCheck(slot); },
+        onDropped: (id) => { slot.inflight.delete(id); asks.get(id)?.end({ outcome: "lost" }); drainCheck(slot); },
       });
       slot.t = h;
       slot.http = h;
@@ -657,13 +682,15 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     slot.stop();
     clearTimeout(slot.drainTimer);
     draining.delete(slot);
+    loseAsks(slot);
     slot.t.close();
   }
 
   /** The calls a link can no longer answer fail at once (instead of waiting for the bridge's timeout). */
   function failInflight(slot: Slot) {
-    const ids = [...slot.inflight.keys()];
+    const ids = [...slot.inflight.keys()].filter((id) => !asks.has(id));
     slot.inflight.clear();
+    loseAsks(slot);
     for (const id of ids) messageHandler({ id, result: null, error: LINK_LOST });
   }
 
@@ -687,14 +714,22 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     drainCheck(slot);
   }
 
+  /** The PC's answer goes to whoever asked: `ask`, or the bridge. */
+  function deliver(id: string | null, data: unknown) {
+    const asked = id ? asks.get(id) : undefined;
+    if (!asked) { messageHandler(data); return; }
+    const { error, result } = data as { error?: unknown; result?: unknown };
+    asked.end(error == null ? { outcome: "answered", result, session: asked.session } : { outcome: "refused" });
+  }
+
   function onSlotMessage(slot: Slot, data: unknown) {
     const id = answerId(data);
     if (slot === primary) {
       if (id) slot.inflight.delete(id);
-      messageHandler(data);
+      deliver(id, data);
     } else if (draining.has(slot) && id && slot.inflight.delete(id)) {
       // Only answers: the link in charge brings its own events.
-      messageHandler(data);
+      deliver(id, data);
       drainCheck(slot);
     }
   }
@@ -733,6 +768,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
       // The bridge rejects every pending call on this state, so nothing waits here any more; no socket try is due.
       queue = [];
       slot.inflight.clear();
+      loseAsks(slot);
       clearTimeout(probeTimer);
       if (s !== "closed") drop(candidate);
     }
@@ -951,6 +987,19 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     control(frame) {
       return state === "open" && !!primary && primary.t.control(frame);
     },
+    session: () => primary?.t.session() ?? null,
+    ask(method, args) {
+      const slot = primary, session = slot?.t.session();
+      if (state !== "open" || !slot || !session) return Promise.resolve({ outcome: "lost" });
+      const r: HostRequest = { id: newId(), method, args };
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => end({ outcome: "lost" }), timeoutFor(method));
+        const end = (outcome: Asked) => { if (!asks.delete(r.id)) return; clearTimeout(timer); resolve(outcome); };
+        asks.set(r.id, { slot, session, end });
+        sendOver(slot, r);
+      });
+    },
+    lookHome() { if (state === "open" && primary && primary.url !== url) tryOther([url], true); },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {

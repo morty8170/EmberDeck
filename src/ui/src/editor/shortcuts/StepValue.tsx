@@ -30,6 +30,8 @@ function Amount({ label, value, step = 5, min, max, say, onChange }: { label: st
   return <div className="we-group"><h4>{label}</h4><StepRow label={label} text={say(value)} less={value > min} more={value < max} onLess={() => go(false)} onMore={() => go(true)} /></div>;
 }
 
+/** A script or scene only starts; a thermostat on a button from before 0.36 keeps the one thing it has. */
+const onlyOne = (entity: string) => /^(script|scene|climate)\./.test(entity);
 export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFields; known: Known; /** Seconds of the other pauses of the chain. */ pauses?: number; onChange: (step: StepFields) => void }): ReactNode {
   const { run } = useDeckActions(), { type, target, value } = step, set = (patch: Partial<StepFields>) => onChange({ ...step, ...patch });
   const percent = (n: number) => `${n}${unitText("%")}`, minutes = (n: number) => (n === 1 ? t("1 Minute") : t("{n} Minuten", { n })), number = Number(value);
@@ -54,7 +56,7 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
     case "wait": { const say = t("{n} s", { n: decimalText(number) }), most = Math.min(30, 60 - pauses); return <div className="we-group"><h4>{t("Wie lange")}</h4><StepRow label={t("Wie lange")} text={say} less={number > .5} more={number < most} onLess={() => set({ value: Math.max(.5, number - .5) })} onMore={() => set({ value: Math.min(most, number + .5) })} /></div>; }
     case "ha": {
       const domain = target.split(".")[0]!;
-      if (domain === "script" || domain === "scene") return null;
+      if (onlyOne(target)) return null;
       const level = typeof value === "number", levels = ["light", "fan", "cover", "media_player"].includes(domain);
       return <>{levels ? <Choices label={t("Was der Knopf macht")} value={level ? "level" : String(value)} onChange={(next) => set({ value: next === "level" ? 50 : next })} options={[...(["toggle", "on", "off"] as const).map((id) => ({ id: id as string, label: switchWords(step)[id] })), { id: "level", label: t("Stufe") }]} /> : switches()}
         {level && <Amount label={t("Welche Stufe")} value={value} min={0} max={100} say={percent} onChange={(n) => set({ value: n })} />}</>;
@@ -67,4 +69,4 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
   }
 }
 /** Whether StepValue has anything to show. */
-export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => ["hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !/^(script|scene)\./.test(target));
+export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => ["hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !onlyOne(target));

@@ -73,6 +73,7 @@ public partial class MainWindow
             },
             OledActive = () => _oled.Active,
             Hdr = new StepHdr(_hdr),
+            Capture = new Services.Capture.CaptureStep(_capture, _captureWorld),
         };
     }
 

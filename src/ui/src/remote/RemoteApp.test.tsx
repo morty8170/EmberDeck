@@ -13,9 +13,10 @@ import { setTransport } from "../transport";
 import { setLanguage } from "../i18n";
 import { partsLoading } from "../lazyPart";
 import { defaultProfile } from "../profile";
-import { cleanup, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
+import { setSendLine } from "./send/sendLine";
 import type { LinkState, RemoteLink } from "./remoteLink";
-import { RemoteApp, startRemote } from "./RemoteApp";
+import { connectAgain, RemoteApp, startRemote } from "./RemoteApp";
 
 function fakeLink(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "closed", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
@@ -75,6 +76,55 @@ describe("phone page around the dashboard", () => {
     // Connected: nothing covers the dashboard.
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(false);
     expect(rule(".remote-sheet-open:not(:focus-visible)")).toContain("clip-path: inset(50%)");
+  });
+
+  it("leads from the menu to sending files, and no card of a PC that is away covers that sheet: it says itself that it goes on", async () => {
+    let state: Partial<LinkState> = { state: "open", everOpen: true, attemptsFailed: 0, tier: "launch", files: true };
+    const listeners = new Set<() => void>(), base = fakeLink({}).get();
+    let now = { ...base, ...state } as LinkState;
+    const link: RemoteLink = { ...fakeLink({}), get: () => now, subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+      files: { base: "http://192.0.2.10:47823", ask: async () => ({ outcome: "lost" }), session: () => null, open: () => false, onRoad: () => false, lookHome: () => undefined, onChange: () => () => undefined, onForgotten: () => () => undefined } };
+    vi.useRealTimers();
+    const profile = defaultProfile();
+    profile.settings.language = "de";
+    profile.settings.onboarding = { setup: "done" };
+    let toPage: (data: unknown) => void = () => undefined;
+    setTransport({ kind: "socket", ready: () => true, onState: () => () => undefined, onMessage: (listener) => { toPage = listener; }, send: (message) => {
+      const { id, method } = message as { id: string; method: string };
+      queueMicrotask(() => toPage({ id, result: method === "init" ? { profile, snapshot: {}, layoutId: null, requests: [], notifications: [], version: "1.2.2" } : true }));
+    } }, "remote");
+    await render(<RemoteApp link={link} pairSecret={null} device={device} />);
+    await settle();
+    await click(getByRole("button", "Dieses Gerät"));
+    // The first thing in the menu, so it is always at the same place.
+    const menu = getByRole("dialog", "Dieses Gerät"), entry = menu.querySelector(".send-entry")!;
+    expect(menu.querySelector("header")!.nextElementSibling).toBe(entry);
+    await click(entry);
+    expect(queryByRole("dialog", "Dieses Gerät")).toBeNull();
+    expect(getByRole("dialog", "An den PC senden")).toBeTruthy();
+    state = { state: "closed", attemptsFailed: 3, awaySince: Date.now() - 60_000 };
+    await act(async () => { now = { ...now, ...state }; for (const fn of [...listeners]) fn(); });
+    expect(document.querySelector(".remote-overlay")).toBeNull();
+    expect(document.querySelector(".remote-hold")!.hasAttribute("inert")).toBe(false);
+    await click(getByRole("button", "Schließen", getByRole("dialog", "An den PC senden")));
+    expect(document.querySelector(".remote-overlay")?.textContent).toContain("PC schläft oder ist aus");
+  });
+
+  it("\"Neu verbinden\" loads the page anew only when no file would be lost by it", () => {
+    const reload = vi.fn(), reconnect = vi.fn();
+    const link = (road: boolean) => ({ get: () => ({ road }) as LinkState, reconnect });
+    setSendLine("1 von 3 gesendet", true);
+    connectAgain(link(false), reload);
+    expect([reload.mock.calls.length, reconnect.mock.calls.length]).toEqual([0, 1]);
+    // Everything has arrived, or nothing was ever picked.
+    setSendLine("Angekommen", false);
+    connectAgain(link(false), reload);
+    setSendLine(null, false);
+    connectAgain(link(false), reload);
+    expect([reload.mock.calls.length, reconnect.mock.calls.length]).toEqual([2, 1]);
+    // On the road the page's own address does not answer.
+    connectAgain(link(true), reload);
+    expect([reload.mock.calls.length, reconnect.mock.calls.length]).toEqual([2, 2]);
   });
 
   it("a pairing that waited for this page pairs once: whoever forgets the device later is not paired again by it", async () => {

@@ -1,0 +1,61 @@
+// What the PC says about captures: the state key "capture" and the answers of its commands. The other side is
+// src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the reader at the end.
+import type { ScreenPlace } from "../screens/screenNames";
+
+/** Where a screen stands, seen from the others; "deck": the one EmberDeck is shown on. */
+export type CapturePlace = ScreenPlace;
+export type CaptureMode = "off" | "games" | "always";
+export type CaptureQuality = "small" | "normal" | "full";
+/** Whether this PC can do it, and if not, why. */
+export type CaptureAbility = "ok" | "unchecked" | "windows11" | "noEncoder" | "mediaPack" | "remoteSession" | "testCopy";
+export type CaptureError = "full" | "gone" | "refused" | "noScreen" | "noPicture" | "locked" | "tooFast" | "notReady" | "failed";
+export type ReplayReason = "locked" | "screensOff" | "battery" | "noScreen" | "noPicture" | "busy" | "driver" | "crashed" | "failed";
+
+/** `id`: 32 hex, the only name of a capture here; no path ever comes. `at`: when it was asked for (ms). `bin`: its drive has a
+ * recycle bin. `away`: the drive is missing right now. */
+export interface CaptureItem { id: string; kind: "shot" | "clip"; at: number; width: number; height: number; bytes: number; seconds?: number; black?: true; bin: boolean; away?: true }
+/** `number`: as Windows counts. `key`: 16 hex, null while no card has chosen this screen. `main`: what "screen:main" takes. */
+export interface CaptureScreen { monitor: string; place: CapturePlace; number: number; key: string | null; main: boolean }
+
+export interface CaptureState {
+  shots: "ok" | "remoteSession" | "testCopy";
+  clips: CaptureAbility;
+  /** The connected ones, in the order of the card. */
+  screens: CaptureScreen[];
+  /** Keys this PC knows whose screen is not connected. */
+  missing: string[];
+  replay: {
+    mode: CaptureMode; asked: boolean; state: "off" | "waiting" | "starting" | "running" | "held" | "paused" | "failed"; reason?: ReplayReason;
+    since?: number; held?: number; holds: number; place?: CapturePlace; number?: number; microphone: boolean; memory: number;
+  };
+  /** A game is in front. */
+  game: boolean;
+  /** What is being taken right now; `id` as soon as there is a picture of it. */
+  busy: { kind: "shot" | "clip" | "area"; key: string; at: number; id?: string } | null;
+  /** How the last one ended: `id`, or `error`. */
+  result: { key: string; at: number; id?: string; copied?: boolean; seconds?: number; error?: CaptureError } | null;
+  /** Taken, but not saved yet; it is kept until then. */
+  waiting: { kind: "shot" | "clip"; key: string; until: number; error: CaptureError } | null;
+  /** The newest one since `since`. */
+  last: CaptureItem | null;
+  /** The last start of EmberDeck, lock, unlock or change of user (ms). A picture from before it never lies open on a card. */
+  since: number;
+  /** How many the list has. */
+  count: number;
+}
+
+/** `label`: "Bilder › EmberDeck", never a whole path. `own`: chosen by the person. `cloud`: synced by OneDrive. */
+export interface CaptureFolder { label: string; own: boolean; cloud: boolean; ok: boolean }
+/** `used`: the quality after the memory limit. `megabytes`: of a clip of 30 s. `hotkeyStatus`: what Windows said, "ok", "belegt" or
+ * "ungültig". */
+export interface CaptureSettings {
+  mode: CaptureMode; clipScreen: string; quality: CaptureQuality; used: CaptureQuality; sound: boolean; microphone: boolean; copy: boolean; seconds: number;
+  megabytes: Record<CaptureQuality, number>; memory: number; shotFolder: CaptureFolder; clipFolder: CaptureFolder;
+  hotkeys: { shot: string | null; clip: string | null }; hotkeyStatus: { shot?: string; clip?: string };
+}
+
+/** The state as a card can draw it. Null: not there yet, or in a shape this version does not know. */
+export function captureState(value: unknown): CaptureState | null {
+  const state = value as Partial<CaptureState> | null | undefined;
+  return state && Array.isArray(state.screens) && Array.isArray(state.missing) && state.replay && typeof state.replay === "object" ? state as CaptureState : null;
+}

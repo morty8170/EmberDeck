@@ -23,8 +23,18 @@ export const isCaptureKey = (key: string) => known.test(key);
 export const validCaptureKeys = (keys: unknown) => keys === undefined || (Array.isArray(keys) && keys.length >= 1 && keys.length <= captureKeyLimit
   && keys.every((key) => typeof key === "string" && key.length <= longest) && new Set(keys).size === keys.length);
 
-/** The keys a card shows, as they were chosen; the usual ones where none was chosen or this version knows none of them. */
+/** The keys of a card this version knows, as they were chosen; the usual ones where none was chosen or it knows none of them.
+ * CaptureNeeds.Keys in the host reads them the same way (captureContract.test.ts). */
 export function shownCaptureKeys(keys: readonly string[] | undefined): readonly string[] {
   const shown = keys?.filter(isCaptureKey) ?? [];
   return shown.length ? shown : defaultCaptureKeys;
+}
+
+/** What this version can take: whole screens. The area and the last seconds may stand in a profile already; a card leaves
+ * them out until EmberDeck can take them, like a key it does not know, and they stay in the profile. */
+export const takesCaptureKey = (key: string) => key.startsWith("screen:");
+/** The keys that stand on a card. */
+export function cardCaptureKeys(keys: readonly string[] | undefined): readonly string[] {
+  const shown = shownCaptureKeys(keys).filter(takesCaptureKey);
+  return shown.length ? shown : defaultCaptureKeys.filter(takesCaptureKey);
 }

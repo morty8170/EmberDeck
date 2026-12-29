@@ -27,6 +27,7 @@ import { BrightnessSheet, BrightnessTile, useBrightnessTile } from "./Brightness
 import { DndTile, MicTile, OledWidget, RefusedPowerTile, usePcActionsHeld, VolumeTile } from "./Controls";
 import { EvenTiles, type EvenTile } from "./direct/EvenTiles";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { noAudioState, useFirstAudio } from "./firstAudio";
 import { useDirectGuard } from "./pcDirect";
 import { useUnderSheet } from "./pcDirectCover";
 import { planNames } from "./powerPlanNames";
@@ -113,10 +114,10 @@ function DirectVolumeTile({ onOpen }: { onOpen?: () => void }) {
     return () => window.clearTimeout(timer);
   }, [draft]);
   const pct = draft ?? (output ? Math.round(output.volume * 100) : null);
-  const muted = draft === null && !!output?.mute;
-  const state = !output || pct === null ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
+  const muted = draft === null && !!output?.mute, wait = useFirstAudio();
+  const [first, ...shorter] = noAudioState(wait), state = wait ? first : !output || pct === null ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
   return <>
-    <DirectLevelTile target={output?.id} icon={muted ? VolumeX : Volume2} title={t("Lautstärke")} short={t("Audio")} state={state} shortState={output ? [] : [t("Fehlt")]} value={output ? pct : null}
+    <DirectLevelTile target={output?.id} icon={muted ? VolumeX : Volume2} title={t("Lautstärke")} short={t("Audio")} state={state} shortState={wait ? shorter : output ? [] : [t("Fehlt")]} value={output ? pct : null}
       label={t("Lautstärke {state}, Mixer öffnen", { state })} sliderLabel={t("Lautstärke")}
       allowed={guard.may("control")} onRefused={() => guard.refuse("audio.set")}
       onOpen={() => (onOpen ? onOpen() : setSheet(true))}

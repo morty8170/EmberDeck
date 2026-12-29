@@ -42,8 +42,9 @@ export interface Deed {
 /** What is set up here: only that is offered. */
 export interface Can { discord: boolean; home: boolean; spotify: boolean; claude: boolean; codex: boolean }
 
-/** Kinds that are in the table already but do nothing yet: the shelf offers them once their card is there. */
-export const notYet: ReadonlySet<string> = new Set(["capture"]);
+/** What is in the table already but does nothing yet: the shelf offers it once it does. */
+export const notYet: ReadonlySet<string> = new Set(["capture:replay"]);
+const works = ({ type, target }: Pick<StepFields, "type" | "target">) => !notYet.has(`${type}:${target}`);
 
 const boards = {
   open: msg("Gerade offen"), games: msg("Spiele"), apps: msg("Alle Apps"), others: msg("Von deinen anderen Karten"), places: msg("Webseiten, Ordner und Dateien"), tools: msg("Windows-Werkzeuge"), windows: msg("Windows-Einstellungen"), front: msg("Fenster nach vorn holen"),
@@ -95,7 +96,8 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   put("timer", "pc", "deck", { type: "timer", target: "auto", value: 10 });
   for (const theme of [...presetThemes.filter(({ values }) => available(values)), ...known.settings.themes ?? []]) put(`theme:${theme.id}`, "pc", "deck", { type: "theme", target: theme.id });
   if (can.discord) for (const c of known.settings.discordFavorites ?? []) put(`channel:${c.id}`, "pc", "discord", { type: "discord", target: "join", value: c.id }, { name: c.name, line: t("Kanal beitreten") });
-  if (can.home) for (const c of known.ha) put(`ha:${c.id}`, "pc", "home", { type: "ha", target: c.id, value: /^(script|scene)\./.test(c.id) ? "on" : "toggle" }, { line: undefined, words: `${words("ha")} ${c.domain}` });
+  // Not a thermostat: it takes a temperature, no on and off.
+  if (can.home) for (const c of known.ha) if (!c.id.startsWith("climate.")) put(`ha:${c.id}`, "pc", "home", { type: "ha", target: c.id, value: /^(script|scene)\./.test(c.id) ? "on" : "toggle" }, { line: undefined, words: `${words("ha")} ${c.domain}` });
   if (can.claude) asks("pick:claude", "pc", "ai", row("claude"), "claude", (input) => task("claude", input));
   if (can.codex) asks("pick:codex", "pc", "ai", row("codex"), "codex", (input) => task("codex", input));
 
@@ -106,7 +108,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   chain("talk", t("Besprechung"), "anruf meeting ruhe call", row("dnd", "deck").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "mic", target: "default", value: "off" }, { type: "volume", target: "output", value: 20 }]);
   chain("night", t("Gute Nacht"), "schlafen abend einschlafen sleep night", row("sleeptimer", "toggle").icon, [{ type: "dnd", target: "deck", value: "on" }, { type: "sleeptimer", target: "start", value: 30 }, { type: "view", target: "standby" }]);
 
-  return made.filter((deed) => deed.asks || deed.several || deed.shortcut || deed.steps ? true : !notYet.has(deed.make().type) && stepProblem(deed.make()) === null);
+  return made.filter((deed) => deed.asks || deed.several || deed.shortcut || deed.steps ? true : works(deed.make()) && stepProblem(deed.make()) === null);
 }
 /** "folder\ntask": what an AI agent gets to do, and where. */
 const task = (type: "claude" | "codex", input: string): StepFields => { const [target = "", ...rest] = input.split("\n"); return { type, target, arguments: rest.join("\n"), ...(type === "claude" ? { value: "terminal" } : {}) }; };

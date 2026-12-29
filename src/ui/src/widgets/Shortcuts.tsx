@@ -2,6 +2,7 @@
 // or tablet behind "+N", ShortcutsDevice.tsx).
 import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Plus, Settings2 } from "lucide-react";
+import { useShotAnswer } from "../capture/shotAnswer";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { editWidget } from "../editor/entrances";
@@ -96,7 +97,7 @@ export function ShortcutsWidget(props: ShortcutTilesProps) {
   return on && late ? <late.ProgramTiles {...props} Tiles={ShortcutTiles} /> : <ShortcutTiles {...props} />;
 }
 function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: ShortcutTilesProps) {
-  const { run } = useDeckActions();
+  const { run } = useDeckActions(), answer = useShotAnswer();
   const profile = useProfile();
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
@@ -154,7 +155,7 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
           data-id={shortcut.id}
           title={shortcut.label}
           aria-label={shortcut.label}
-          onClick={() => { if (!fresh?.()) void runShortcut(run, shortcut); }}
+          onClick={() => { if (!fresh?.()) answer(shortcut, runShortcut(run, shortcut)); }}
         >
           <ShortcutIcon shortcut={shortcut} />
           <span style={grid?.font ? nameFit(shortcut.label, grid.w, grid.h, grid.font, grid.beside, emWidth(grid.weight, grid.font)) : undefined}>{shortcut.label}</span>

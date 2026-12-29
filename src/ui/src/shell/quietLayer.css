@@ -1,0 +1,36 @@
+/* The quiet layer (QuietLayer.tsx): a calm sheet in the middle of the deck. Loads with the first card that opens one. Head and
+   buttons stay whole, only the middle gives way. */
+:root[data-ultra] .app {
+  & .quiet-backdrop {position:fixed;inset:0;z-index:var(--z-sheet);background:#07060aa6 /* keep-color */}
+  & .quiet-layer {
+    position:fixed;inset:0;z-index:var(--z-sheet);margin:auto;box-sizing:border-box;width:min(560px,calc(100% - 24px));height:fit-content;max-height:calc(100% - 24px);
+    display:flex;flex-direction:column;gap:14px;padding:16px;overflow:hidden;border:1px solid var(--u-edge);border-radius:clamp(16px,calc(var(--card-radius)*1.25),34px);
+    background:var(--u-base);color:var(--u-ink);box-shadow:0 18px 60px #0009 /* keep-color */;
+    & > header {flex:none;display:flex;align-items:center;gap:12px;min-height:44px}
+    & h2 {flex:1 1 auto;min-width:0;margin:0;font-size:max(17px,min(19px*var(--font-scale),24px));font-weight:660;line-height:1.2;letter-spacing:-.01em;overflow-wrap:break-word}
+    & p {margin:0;font-size:max(14px,min(15px*var(--font-scale),20px));line-height:1.4;overflow-wrap:break-word;& + p {margin-top:6px;color:var(--u-dim)}}
+  }
+  & .quiet-close {flex:none;display:grid;place-items:center;width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:14px;background:var(--u-tile,var(--u-well));color:var(--u-ink)}
+  & .quiet-body {flex:0 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain}
+  /* Two or three answers beside each other, equally wide; the last one is the one most people want. */
+  & .quiet-actions {
+    flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;
+    & > button {
+      box-sizing:border-box;min-width:0;min-height:56px;padding:6px 10px;border:0;border-radius:max(10px,min(var(--card-radius),18px));background:var(--u-tile,var(--u-well));color:var(--u-ink);
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:max(13px,min(15px*var(--font-scale),19px));font-weight:620;line-height:1.2;text-align:center;overflow-wrap:break-word;
+      & > small {font-size:max(12px,.82em);font-weight:480}
+      &.main {background:var(--accent);color:var(--accent-ink)}
+      &:disabled {opacity:.55}
+      &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:2px}
+    }
+  }
+}
+/* What the deck says stands above a layer in the middle (or the last captures from the settings), not on its buttons. */
+.app:has(:is(.quiet-layer,.cap-browser)) .toast-stack:not(.timer-alarm-banner) {top:6px;bottom:auto}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not(.reduce-motion) :is(.quiet-backdrop,.quiet-layer) {animation:quiet-in .16s ease-out}
+  @keyframes quiet-in {from {opacity:0}}
+}
+@media (forced-colors:active) {
+  :root[data-ultra] .app :is(.quiet-layer,.quiet-close,.quiet-actions > button) {border:1px solid ButtonText}
+}

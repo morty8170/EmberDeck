@@ -156,13 +156,84 @@ describe("the mixer card on the PC", () => {
     expect(row().querySelector(".kind-output .mix-app")).toBeNull();
   });
 
-  it("says so when there is no output, and nothing at all before the PC has told anything", async () => {
+  it("says so when there is no output", async () => {
     await show({ devices: [], sessions: [] });
     expect(document.querySelector(".widget-body")?.textContent).toContain("Audio nicht verfügbar");
-    await act(async () => { fakeDeck.actions.patchSnapshot({ audio: undefined }); });
-    expect(document.querySelector(".widget-body")?.textContent).toBe("");
-    await act(async () => { fakeDeck.actions.patchSnapshot({ audioError: "Der Dienst antwortet nicht." }); });
+    await act(async () => { fakeDeck.actions.patchSnapshot({ audio: undefined, audioError: "Der Dienst antwortet nicht." }); });
     expect(document.querySelector(".widget-body")?.textContent).toContain("Der Dienst antwortet nicht.");
+  });
+});
+
+describe("before the PC has said anything about its sound", () => {
+  const silent = () => act(async () => { fakeDeck.actions.patchSnapshot({ audio: undefined }); }), pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+  const sentence = "Dein PC meldet seinen Ton noch nicht.";
+  /** Nothing to set, nothing to tap and no number that nobody knows. */
+  const calm = (el: Element) => { expect(el.querySelector("[role=slider], button:not(:disabled):not(.volume-tile-open)")).toBeNull(); expect(el.textContent).not.toMatch(/\d|%|Kein Gerät|nicht verfügbar/); };
+
+  it("the mixer has the faint seats of the output and the microphone, after a few seconds one sentence between them, and nothing moves when the state comes", async () => {
+    fake();
+    await show({ devices: plain, sessions: [] });
+    const quiet = places(), slots = row().style.getPropertyValue("--slots");
+    cleanup();
+    await show({ devices: [], sessions: [] });
+    await silent();
+    calm(row());
+    expect(places()).toEqual(["Ausgabe", "", "Mikro"]);
+    expect([...row().querySelectorAll(".mix-strip")].map((el) => [el.className, el.getAttribute("aria-hidden")])).toEqual([["mix-strip kind-output", "true"], ["mix-strip kind-input", "true"]]);
+    await pass(4000);
+    expect(places()).toEqual(["Ausgabe", "", "Mikro"]);
+    await pass(2000);
+    expect(places()).toEqual(["Ausgabe", sentence, "Mikro"]);
+    expect(getByRole("status", undefined, row()).textContent).toBe(sentence);
+    calm(row());
+    expect(row().style.getPropertyValue("--slots")).toBe(slots);
+    await then({ devices: plain, sessions: [] });
+    expect(places()).toEqual(quiet);
+  });
+
+  it("the smallest mixer has the output's seat, then the sentence on all of it", async () => {
+    fake();
+    await show({ devices: [], sessions: [] }, { width: 130 });
+    await silent();
+    expect(places()[0]).toBe("Ausgabe");
+    await pass(6000);
+    expect(places()).toEqual([sentence]);
+  });
+
+  it("keeps the programs' places over a moment without any state", async () => {
+    const [spot, edge, dis] = [music(), session("msedge", "out", now), session("Discord", "out", call)];
+    await show({ devices: plain, sessions: [edge, spot] });
+    await then({ devices: plain, sessions: [edge, spot, dis] });
+    const before = places();
+    await render(<div />);
+    await silent();
+    await render(<Card />);
+    expect(places()).toEqual(["Ausgabe", "", "Mikro"]);
+    await then({ devices: plain, sessions: [dis, spot, edge] });
+    expect(places()).toEqual(before);
+  });
+
+  it.each([["the volume card", "volume", {}], ["the volume tile of the PC controls", "controls", { controlTiles: ["volume"] }]] as const)("%s has its frame without a number, then says so", async (_, kind, config) => {
+    fake();
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, audio: undefined } as Snapshot });
+    await render(<div className="app"><WidgetContent widget={{ ...newWidget(kind, 0, 0), id: "vol", config: config as WidgetConfig }} onOpen={onOpen} /></div>);
+    const tile = () => document.querySelector(".deck-tile")!, state = () => tile().querySelector("small")!.textContent;
+    if (kind === "volume") calm(tile());
+    expect(tile().querySelectorAll(".volume-step:disabled, .volume-slider-track")).toHaveLength(kind === "volume" ? 3 : 0);
+    expect(state()).toBe("…");
+    await pass(6000);
+    expect(state()).toBe("Noch nicht gemeldet");
+    await act(async () => { fakeDeck.actions.patchSnapshot(audio({ devices: plain, sessions: [] })); });
+    expect(state()).toMatch(/^62\s%$/);
+  });
+
+  it("the large mixer says it at once: whoever opens it wants to know", async () => {
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, audio: undefined } as Snapshot });
+    await render(<div className="app" />);
+    await render(<div className="app"><AudioDialog onClose={() => undefined} /></div>);
+    await settle();
+    expect(document.body.textContent).toContain(sentence);
+    expect(document.body.textContent).not.toContain("Audio nicht verfügbar");
   });
 });
 

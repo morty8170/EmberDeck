@@ -40,12 +40,12 @@
 :root[data-ultra] .app:not([data-style=flat])[data-cards=glass] :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.deck-tile:not(.on),.shortcut-button){
  background:var(--u-tile,var(--u-well));color:var(--u-ink);border:1px solid var(--u-edge);box-shadow:none;border-radius:clamp(9px,calc(var(--card-radius) - 7px),26px)
 }
-:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]){
+:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts],[data-widget-kind=capture]) .widget:not([data-card]){
  --neon-frame:none;background:none;box-shadow:none;border-color:transparent;
   & > .surface-decor {display:none}
 }
 :root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.tile-grid,.shortcut-grid){padding:0;gap:var(--card-gap)}
-:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack [data-widget-kind] .widget:not([data-card]) :is(.shortcut-button,.deck-tile:not(.solo)):not(.on){border-color:transparent;border-radius:var(--card-radius)}
+:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack [data-widget-kind] .widget:not([data-card]) :is(.shortcut-button,.deck-tile:not(.solo)):not(.on,[data-tone],[data-empty]){border-color:transparent;border-radius:var(--card-radius)}
 :root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack .widget:has(.shortcut-grid) .widget-body{padding:0}
 :root[data-ultra] .app .widget .shortcut-button svg{color:var(--accent)}
 :root[data-ultra] .app .widget .play-button{background:var(--accent);color:var(--accent-ink);box-shadow:none}

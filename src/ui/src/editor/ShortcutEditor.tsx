@@ -296,5 +296,5 @@ function Chain({ steps, names, onOpen, onPause, onDone }: { steps: readonly Step
 function Programs({ state, onAgain }: { state: ReadState; onAgain: () => void }) {
   if (state === "ready") return null;
   return state === "waiting" ? <p className="we-hint we-reading" role="status">{t("Deine Programme kommen gleich …")}</p>
-    : <div className="we-group we-reading"><p className="we-hint">{t("Windows nennt deine Programme gerade nicht. Alles andere geht.")}</p><button type="button" className="we-quiet" onClick={onAgain}><RefreshCw size={18} aria-hidden="true" />{t("Noch mal")}</button></div>;
+    : <div className="we-group we-reading"><p className="we-hint">{t("Windows nennt deine Programme gerade nicht. Alles andere geht.")}</p><button type="button" className="we-quiet" onClick={onAgain}><RefreshCw size={18} aria-hidden="true" />{t("Erneut versuchen")}</button></div>;
 }

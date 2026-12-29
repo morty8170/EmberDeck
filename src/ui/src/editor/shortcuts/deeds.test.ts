@@ -27,16 +27,18 @@ afterEach(() => setLanguage(before));
 describe("the shelf", () => {
   it("has every kind of the catalogue that works already, each complete at once", () => {
     const deeds = deedsOf(known(), all), kinds = new Set(deeds.flatMap((deed) => (deed.steps ? [] : [deed.make(deed.asks && inputs[deed.asks]).type])));
-    expect(catalogue.map((e) => e.kind).filter((kind) => !kinds.has(kind) && !notYet.has(kind))).toEqual([]);
+    expect(catalogue.map((e) => e.kind).filter((kind) => !kinds.has(kind))).toEqual([]);
     for (const deed of deeds) if (!deed.steps && !deed.several && !deed.shortcut) expect([deed.id, stepProblem(deed.make(deed.asks && inputs[deed.asks]))]).toEqual([deed.id, null]);
     for (const deed of deeds) if (deed.steps) expect([deed.id, chainProblem(deed.steps())]).toEqual([deed.id, null]);
     // Every fixed target as well, not only one of each kind.
     const targets = new Set(deeds.map((deed) => { const step = deed.make(deed.asks && inputs[deed.asks]); return `${step.type}:${step.target}`; }));
-    expect(catalogue.filter((e) => e.target && !notYet.has(e.kind)).map((e) => e.id).filter((id) => !targets.has(id))).toEqual([]);
+    expect(catalogue.filter((e) => e.target && !notYet.has(e.id)).map((e) => e.id).filter((id) => !targets.has(id))).toEqual([]);
+    // Taken out of the list above once it works.
+    expect([...targets].filter((id) => notYet.has(id))).toEqual([]);
   });
   it("offers nothing that is not set up, and nothing that does not work yet", () => {
     const deeds = deedsOf(known(), none), kinds = deeds.map((deed) => deed.make("x").type);
-    for (const kind of ["discord", "ha", "spotify", "claude", "codex", ...notYet]) expect(kinds, kind).not.toContain(kind);
+    for (const kind of ["discord", "ha", "spotify", "claude", "codex"]) expect(kinds, kind).not.toContain(kind);
   });
   it("offers no thermostat: nothing could switch it with a button", () => {
     expect(deedsOf(known(), all).filter(({ name }) => name === "Heizung")).toEqual([]);

@@ -39,6 +39,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/discord-id`, `discord-secret`, `discord-rpc-token`, `steamgriddb-key` | Discord-Anwendung und -Zugang, SteamGridDB-Schlüssel | Windows Credential Manager |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/github-token`, `coingecko-key`, `twelvedata-key`, `steam-key`, `spotify-refresh` | Nur wenn eingerichtet: GitHub-Token, CoinGecko- und Twelve-Data-Schlüssel, Steam-Web-API-Schlüssel, Spotify-Zugang (Refresh-Token) | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | Von Hand eingetragene SteamID (sonst aus Steam gelesen), Spotify-Client-ID, für Bilderrahmen gewählte Ordner und Bilder | Benutzerprofil |
+| `capture.json`, `captures.json`, `captures\` | Nur mit der Karte **Aufnahme** oder ihrem Tastenkürzel: deine Einstellungen (Ordner, Kopieren, Kürzel) und zufällige Kennungen der gewählten Bildschirme mit deren Windows-Kennung; die letzten 24 Aufnahmen mit Pfad, Zeit und Größe; Vorschauen davon, bis 1920 Pixel breit. Die Screenshots selbst sind gewöhnliche PNG-Dateien im gewählten Ordner (sonst `Bilder\EmberDeck`) und bleiben dort, wenn du EmberDeck deinstallierst. Jeder trägt den Vermerk „EmberDeck screenshot“ in der Datei, sonst nichts über dich oder deinen PC. EmberDeck lädt nichts hoch; einen Ordner, der mit OneDrive abgeglichen wird, lädt Windows hoch. Gekoppelte Geräte bekommen nichts davon | Benutzerprofil |
 | `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
 | `speedtest-history.json` | Erst nach einem Speedtest: die letzten 50 Ergebnisse, je mit Zeit, Download, Upload, Ping, Jitter, Ping unter Last, der Art der Verbindung (Kabel, WLAN oder Mobilfunk) und dem Messdienst (Cloudflare oder LibreSpeed). Keine IP-Adresse, kein Adapter- oder Netzwerkname, nichts von dem, was der Dienst über deinen Standort antwortet | Benutzerprofil |
 | `notifications.json` | Verlauf der Meldungen (Titel, Text, Quelle). Mit eingeschalteten **Discord-Textkanälen** landen Erwähnungen und Direktnachrichten, die Discord meldet, hier als Meldung mit Discords Titel (meist der Absender) und bis zu 300 Zeichen Text | Benutzerprofil, Klartext |
@@ -239,7 +240,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
   Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite
   oder im eigenen Speicher der EmberDeck-App, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen,
-  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Der Installer legt seine
+  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Beim Senden von Dateien an den PC
+  liest die Seite nur, was du ausgewählt hast. Bis alles da ist oder ihr Tab geschlossen wird, merkt sie sich für den Fall,
+  dass sie neu geladen wird: eine Zufallsnummer zur unfertigen Datei, wie viele Dateien es sind und wie viele angekommen
+  sind, und von jeder angekommenen die Größe und eine kurze Prüfsumme, nie einen Namen oder einen Teil der Datei. Der Installer legt seine
   Rechte-Wahl in deiner Windows-Registry ab (`HKCU\Software\EmberDeck`, Wert `DeviceRights`, eine Wortliste), bis
   EmberDecks erster Start sie übernimmt und entfernt. Nichts davon geht ins Internet.
 - **Die EmberDeck-App (Android, freiwillig):** Die App sammelt nichts und spricht nur mit deinem PC: Sie lädt nichts als

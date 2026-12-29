@@ -16,7 +16,8 @@ internal sealed record CaptureTarget(string PartPath, string Folder, string Name
 /// <param name="Usual">EmberDeck's own folder; null when Windows knows none.</param>
 /// <param name="Chosen">The person's own folder now, or null.</param>
 /// <param name="Used">Whether a screenshot was ever saved here. Until then no name says anything: every picture is somebody else's.</param>
-internal sealed record ShotPlaces(string? Usual, string? Chosen, bool Used);
+/// <param name="Previews">Where small copies of captures lie, without a note and without such a name; null: nowhere.</param>
+internal sealed record ShotPlaces(string? Usual, string? Chosen, bool Used, string? Previews = null);
 
 /// <summary>Where captures go and what they are called. Nothing is ever overwritten, no half file gets a real name, no path or
 /// title comes from outside this PC, and every failure becomes a <see cref="CaptureException"/> without a path. May wait for a
@@ -144,7 +145,8 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         string? usual;
         try { usual = new CaptureFiles().Folder(CaptureKind.Shot, null); }
         catch (CaptureException) { usual = null; /* nothing of ours can lie there */ }
-        return new ShotPlaces(usual, chosen, File.Exists(Path.Combine(root ?? AppPaths.Root, CaptureLibrary.FileName)));
+        root ??= AppPaths.Root;
+        return new ShotPlaces(usual, chosen, File.Exists(Path.Combine(root, CaptureLibrary.FileName)), Path.Combine(root, CaptureLibrary.PreviewFolder));
     }
 
     /// <summary>A screenshot a device must not get to see, wherever a folder of pictures is shown to it (picture frame,
@@ -154,16 +156,19 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     internal static bool StaysOnThePc(string file, ShotPlaces shots)
     {
         if (OurPart().IsMatch(Path.GetFileName(file))) return true; // still being written: the note may not be in it yet
+        if (Directly(file, shots.Previews)) return true; // a frame on the data folder, or above a portable copy
         var named = IsShotName(file);
-        var among = LiesAmong(file, shots);
+        // In EmberDeck's own folder, however deep, or directly in the person's: that may be all their pictures.
+        var usual = shots.Usual != null && GameService.IsInside(file, shots.Usual);
+        var among = usual || Directly(file, shots.Chosen);
         if (named && among && shots.Used) return true;
-        // Only what could be one is opened, so a folder of holidays is read as fast as ever.
-        return (named || among) && (HasNote(file) ?? (named && shots.Used));
+        // Only what could be one is opened, so a folder of holidays is read as fast as ever. One nobody can look into (it lies only
+        // in the cloud) counts by its name: in EmberDeck's own folder always, for that may have come from the person's other PC.
+        return (named || among) && (HasNote(file) ?? (named && (shots.Used || usual)));
     }
 
-    /// <summary>In EmberDeck's own folder, however deep, or directly in the person's: that may be all their pictures.</summary>
-    private static bool LiesAmong(string file, ShotPlaces shots) => (shots.Usual != null && GameService.IsInside(file, shots.Usual))
-        || (shots.Chosen != null && string.Equals(Path.GetDirectoryName(file), Path.TrimEndingDirectorySeparator(shots.Chosen), StringComparison.OrdinalIgnoreCase));
+    private static bool Directly(string file, string? folder) =>
+        folder != null && string.Equals(Path.GetDirectoryName(file), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase);
 
     /// <returns>Null: nobody knows. Another program holds it, or it lies only in the cloud: whoever looks into those one by one
     /// downloads a whole folder.</returns>

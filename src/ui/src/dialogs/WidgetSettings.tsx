@@ -45,6 +45,10 @@ import { hostRole } from "../transport";
 import { choiceOf } from "../mixer";
 import { MixerApps } from "../widgets/mixerAppsParts";
 import { visualizerLabels, visualizerStyles } from "../bars";
+import { lazyPart } from "../lazyPart";
+import { notOnPhone } from "../notOnPhone";
+
+const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx", () => import("../capture/CaptureCardSettings").then((m) => m.CaptureCardSettings)));
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -234,6 +238,8 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
       </>
     )}
     <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} />
+    {/* Only for the PC's own card: on a phone or tablet it stays a calm tile. */}
+    {widget.kind === "capture" && place && <CaptureCardSettings keys={draft.captureKeys} onChange={(captureKeys) => setDraft({ ...draft, captureKeys })} />}
     {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
       options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
       onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}

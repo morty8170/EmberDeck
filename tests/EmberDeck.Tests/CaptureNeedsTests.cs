@@ -38,6 +38,15 @@ public sealed class CaptureNeedsTests
         Assert.Equal(["clip:15", "screen:0123456789abcdef"], CaptureNeeds.Keys(JsonNode.Parse("""{ "captureKeys": ["clip:15", "window:front", "screen:0123456789abcdef", "clip:3000", "clip:15 "] }""")));
 
     [Fact]
+    public void Every_case_both_sides_share_is_read_as_the_interface_reads_it()
+    {
+        // captureContract.test.ts reads the same file.
+        var cases = JsonNode.Parse(Repository.Read("tests/EmberDeck.Tests/Fixtures/capture-keys.json"))!["cases"]!.AsArray();
+        Assert.True(cases.Count > 15);
+        Assert.All(cases, one => Assert.Equal(one!["read"]!.AsArray().Select(key => (string)key!), CaptureNeeds.Keys(one["config"])));
+    }
+
+    [Fact]
     public void The_longest_of_all_cards_wins_in_every_mode()
     {
         Assert.Equal(120, Seconds(Profile(Card("""{ "captureKeys": ["clip:15", "clip:120"] }""") + "," + Card("""{ "captureKeys": ["clip:60"] }"""))));

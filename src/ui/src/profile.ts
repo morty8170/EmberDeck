@@ -20,10 +20,11 @@ import {styleIds, updateModes} from "./types";
 import {validCombo} from "./hotkeys";
 import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
-import {sampleCustom, validAction, validCustom, validTemplate, type Action, type CustomWidget, type WidgetTemplate} from "./custom";
+import {sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
+import {buttonsOf} from "./actions/actionsOf";
 import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
@@ -31,7 +32,7 @@ import {validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
+import {invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
@@ -398,22 +399,18 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // well-known program changed nothing on such a card and only came about by switching it off and on again, so it goes once.
   // Pins on other programs stay, and all pins of a card on "Alle Apps".
   [13, (profile) => {
-    for (const page of allPages(profile)) for (const { kind, config } of page.widgets) {
+    for (const page of storedPages(profile)) for (const { kind, config } of page.widgets) {
       if (kind !== "mixer" || config.mixerMode === "all" || !Array.isArray(config.mixerPinned)) continue;
       const kept = config.mixerPinned.filter((name) => typeof name !== "string" || !usualApps.test(name.trim()));
       if (kept.length) config.mixerPinned = kept; else delete config.mixerPinned;
     }
   }],
-  // 0.36: a button of an own widget and a card's long press ask before a PC action only with "Jedes Mal fragen". Up to 0.35 they
-  // always did (except "Bildschirme aus"), so the ones a person has get the switch once; new ones do not ask. Also on pages a
-  // device layout only holds, and in templates.
-  [14, (profile) => {
-    const keepAsking = (action: Action | undefined) => { if (action?.kind === "power" && ["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"].includes(action.action) && action.confirm === undefined && action.imported === undefined) action.confirm = true; };
-    const inside = (custom: CustomWidget | undefined) => { for (const block of custom?.blocks ?? []) { keepAsking(block.action); keepAsking(block.longAction); } };
-    for (const page of storedPages(profile)) for (const { config } of page.widgets) { inside(config.custom); keepAsking(config.longPress); }
-    for (const { custom } of profile.settings.widgetTemplates ?? []) inside(custom);
-  }],
+  // 0.36: a button or long press of the person's own starts at once. Until then these six PC actions asked every time, by their
+  // kind and whoever built the button. The ones that are there go on asking: "Jedes Mal fragen" is on for them, and "Nicht mehr
+  // fragen" ends it with one tap. New ones do not ask.
+  [14, (profile) => { for (const { action } of buttonsOf(profile)) if (action.kind === "power" && askedBefore36.has(action.action)) action.confirm = true; }],
 ];
+const askedBefore36: ReadonlySet<string> = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
  * profile made by a later version has a later stamp and never gets it. */

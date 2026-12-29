@@ -83,7 +83,6 @@ export const enEditors: Record<string, string> = {
   "Knopf oder Schalter": "Button or switch",
   "Kopfhörer aus": "Headphones off",
   "Kopfhörer": "Headphones",
-  "Kopiert": "Copied",
   "Kreispfeil": "Circular arrow",
   "Lampe": "Lamp",
   "Lang drücken auf „{name}“": "Long press on “{name}”",
@@ -231,7 +230,7 @@ export const enEditors: Record<string, string> = {
   "Kreuz": "Cross",
   "Hin und her": "To and fro",
   "Pfeil nach links": "Arrow left",
-  "Ganzer Bildschirm": "Full screen",
+  "Vier Ecken": "Four corners",
   "Bluetooth": "Bluetooth",
 };
 for (const [german, english] of Object.entries(enEditors)) if (!(german in en)) en[german] = english;

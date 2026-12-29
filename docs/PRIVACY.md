@@ -38,6 +38,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
+| `capture.json`, `captures.json`, `captures\` | Only with the **Capture** card (**Aufnahme**) or its keyboard shortcut: your choices (folder, copying, shortcut) and random keys for the screens you chose with Windows' id of each; the last 24 captures with path, time and size; previews of them, up to 1920 pixels wide. The screenshots themselves are ordinary PNG files in the folder you chose (by default `Pictures\EmberDeck`) and stay there when EmberDeck is uninstalled. Each carries the note "EmberDeck screenshot" in the file, nothing else about you or your PC. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. Paired devices get none of this | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
 | `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider (Cloudflare or LibreSpeed). No IP address, no adapter or network name, nothing the provider answers about your location | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
@@ -226,7 +227,10 @@ for connections from your own home network. It is described in [Phone and tablet
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a
   profile export. The phone itself keeps the key of its own pairing in the browser storage of that page, or in the
   EmberDeck app's own storage, so that it can reconnect (anyone who uses that phone can use the pairing until you remove
-  the device on the PC); your PC's settings are not stored there. The installer leaves its rights choice in your
+  the device on the PC); your PC's settings are not stored there. While you send files to the PC, the page reads only
+  what you picked. Until everything has arrived, or its tab is closed, it keeps in case it is loaded anew: a random number
+  for the unfinished file, how many files there are and how many have arrived, and of each arrived one its size and a short
+  checksum, never a name or a part of the file. The installer leaves its rights choice in your
   Windows registry (`HKCU\Software\EmberDeck`, value `DeviceRights`, a list of words) until EmberDeck's first start
   takes it over and removes it. Nothing about this is sent to the internet.
 - **The EmberDeck app (Android, optional):** the app collects nothing and talks only to your PC: it loads nothing but
