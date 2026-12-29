@@ -83,7 +83,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   for (const p of known.programs) if (p.open && p.process) put(`focus:${p.id}`, "open", "front", { type: "focus", target: p.process }, { name: p.name, line: undefined, program: p.id });
 
   /* ---------- keys ---------- */
-  asks("pick:keys", "keys", "own", { ...row("hotkey"), name: msg("Eigene Tasten"), words: `eigene tastenkombination kombination drücken aufnehmen own ${row("hotkey").words}` }, "keys", (target) => ({ type: "hotkey", target }));
+  asks("pick:keys", "keys", "own", { ...row("hotkey"), name: msg("Eigene Tasten"), words: "eigene tastenkombination kombination drücken aufnehmen own " + row("hotkey").words }, "keys", (target) => ({ type: "hotkey", target }));
   asks("pick:text", "keys", "own", row("text"), "text", (target) => ({ type: "text", target }));
   for (const { name, keys } of readyKeys) made.push({ id: `keys:${keys}`, area: "keys", board: boards.ready, name: t(name), line: sayKeys(keys), words: `${row("hotkey").words} ${keys.toLowerCase().replaceAll("+", " ")}`, icon: say({ type: "hotkey", target: keys }, known).icon, make: () => ({ type: "hotkey", target: keys }) });
 
