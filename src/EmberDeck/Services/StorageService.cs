@@ -93,12 +93,15 @@ public sealed class StorageService(DriveHealth? health = null)
         }
     }
 
+    /// <summary>The cards of a kind on the PC's pages and on the own pages of phones and tablets: the PC warns for both. A layout that shows
+    /// the PC's pages may have some left over; those are not in use (as in CaptureNeeds).</summary>
     internal static IEnumerable<JsonNode> Widgets(JsonNode? profile, string kind)
     {
-        if (profile?["layouts"] is not JsonObject layouts) yield break;
-        foreach (var (_, pages) in layouts)
-            foreach (var page in pages?.AsArray() ?? [])
-                foreach (var widget in page?["widgets"]?.AsArray() ?? [])
+        if (profile is not JsonObject saved) yield break;
+        var own = (saved["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>().Where(layout => layout["mode"] is JsonValue mode && mode.TryGetValue<string>(out var word) && word == "custom").Select(layout => layout["pages"]);
+        foreach (var pages in (saved["layouts"] as JsonObject ?? []).Select(mode => mode.Value).Concat(own))
+            foreach (var page in (pages as JsonArray ?? []).OfType<JsonObject>())
+                foreach (var widget in page["widgets"] as JsonArray ?? [])
                     if (widget?["kind"]?.GetValue<string>() == kind) yield return widget;
     }
 
