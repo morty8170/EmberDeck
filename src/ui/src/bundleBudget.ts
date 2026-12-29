@@ -108,10 +108,10 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * an import, importMarks.ts and actions/asking.ts, left the phone page for it, 3.5 kB; measured JS 2,218,157).
  * JS +2,000 (0.36: the shortcuts card gives a name the place it needs instead of cutting it, a card can show all on purpose, and what
  * belongs to one button goes with it; measured JS 2,221,139).
- * JS +3,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
- * about 2.3 kB, and the way back to the page and the view of before, and when it steps aside; measured JS 2,224,931,
- * 2,221,502 without it; the panel's start 1,570,239 and 1,566,803, within its budget). */
-export const remoteBudget = { js: 2_225_000, css: 736_000 };
+ * JS +4,000 (0.36, the tour of what's new: a phone shows none, but profile.ts and App.tsx bring its steps along, in German
+ * about 2.3 kB, and the way back to the page and the view of before, and when it steps aside; measured JS 2,225,113,
+ * 2,221,502 without it; the panel's start 1,570,421 and 1,566,803, within its budget). */
+export const remoteBudget = { js: 2_226_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

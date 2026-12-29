@@ -19,6 +19,7 @@ export const enHost: Record<string, string> = {
   "Dieses Theme gibt es nicht mehr.": "This theme no longer exists.",
   "OLED-Schutz: kein Zielmonitor.": "OLED protection: no target monitor.",
   "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
+  "Diese Art von Datei öffnet EmberDeck nicht. Es gehen Dokumente, Bilder, Musik und Videos.": "EmberDeck does not open this kind of file. Documents, pictures, music and videos work.",
   "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
   "Der Player hat das nicht angenommen.": "The player did not accept that.",
   "Windows hat das nicht ausgeführt.": "Windows did not carry this out.",
