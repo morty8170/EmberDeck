@@ -9,6 +9,11 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  /* The page's height, how far iOS blurs the page below its status bar, and how far the navigation band at the bottom reaches
+     into the room of the home bar: only the Home Screen app of an iPhone has values of its own (below). */
+  --page-high: 100dvh;
+  --status-fade: 0px;
+  --band-sink: 0px;
   /* The burn-in shift (Standby.tsx) moves the content by at most this much; the dashboard keeps that much room. */
   --device-shift-room-x: 6px;
   --device-shift-room-y: 4px;
@@ -26,12 +31,12 @@
   --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px + var(--app-notice-h, 0px));
 }
 :root:has(.device-island, .device-island-slot) { --device-status-h: var(--device-island-h); }
-/* Nothing in the strip but the dot (no island that can appear, no "Unverschlüsselt" chip, no notice of the app, as in the
-   Android app on the cable with "Audio-Insel" off or on a page with the media widget): no strip. The cards start below
+/* Nothing in the strip but the dot (no island that can appear, no notice of the app: every phone, and a tablet with
+   "Audio-Insel" off or on a page with the media widget): no strip. The cards start below
    the safe area with the gap of the sides, but at least 15 px below it (the grid adds half the card gap); the dot lies
    small in the top right margin (4–12 px below the safe area in its 16 px row, so the burn-in shift never takes it
    higher, 3 px above the cards), at least 36 px from a side without inset, out of a rounded screen corner. */
-:root:not(:has(.device-island, .device-island-slot, .remote-chip, .remote-app-notice)) { --device-bar: max(6px, calc(15px - var(--card-gap, 12px) / 2)); --device-bar-top: 0px; --device-dot-right: max(var(--safe-right), 26px); }
+:root:not(:has(.device-island, .device-island-slot, .remote-app-notice)) { --device-bar: max(6px, calc(15px - var(--card-gap, 12px) / 2)); --device-bar-top: 0px; --device-dot-right: max(var(--safe-right), 26px); }
 /* The device center's preview (remote/previewInsets.ts): the safe area of the phone or tablet drawn around the page, so
    its cut-out and bars cover no content. Only while the root says so; env() is 0 in the PC's frame, and plain lengths
    stay readable for shell/useSwipes.ts. A phone or tablet never gets this and keeps the rule above. */
@@ -41,6 +46,17 @@
   --safe-bottom: var(--preview-safe-bottom, env(safe-area-inset-bottom, 0px));
   --safe-left: var(--preview-safe-left, env(safe-area-inset-left, 0px));
 }
+/* The Home Screen app of an iPhone (data-home-app: remoteMain.tsx, and previewInsets.ts for its picture on the PC; measured on iOS 27.0.1; WebKit bug 313800, reported from iOS 26 on). Freshly opened, its
+   page is shorter than the screen by the height of the status bar, but it begins at the top of the screen: the strip that is
+   missing is the one at the bottom, and 100dvh and 100% end above it. 100lvh is the whole screen, and a page that high gets
+   all of it. Where iOS keeps the page short all the same (fullHeight.ts then sets data-short), it ends where it can be seen. */
+:root[data-home-app="iphone"]:not([data-short]) { --page-high: 100lvh; }
+:root[data-home-app="iphone"]:not([data-short]), :root[data-home-app="iphone"]:not([data-short]) body { height: 100lvh; }
+/* Held upright, iOS blurs whatever stands just below the status bar there: nothing to read may begin in that strip. The home bar
+   covers only the middle of its room, so the navigation band goes down into it. */
+@media (orientation: portrait) {
+  :root[data-home-app="iphone"] { --status-fade: 20px; --band-sink: min(20px, var(--safe-bottom)); }
+}
 html, body { height: 100%; background: #101114; overscroll-behavior: none; }
 body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .remote-hold, .remote-standby { display: contents; }
@@ -48,8 +64,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* The dashboard inside the safe area, with room for the burn-in shift on every side (it never pushes a card to the
    edge); the strip at the top (--device-bar) keeps the audio island and the connection state off the cards. */
 .app[data-role="device"] {
+  height: var(--page-high);
   padding: calc(var(--safe-top) + var(--device-bar)) calc(var(--safe-right) + var(--device-shift-room-x))
-    calc(var(--safe-bottom) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
+    calc(var(--safe-bottom) - var(--band-sink) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
 }
 /* The page itself never scrolls: the page dots' 44 px touch targets (styles/themefx.css) reach below the screen's edge,
    which made a page of several pages scroll by 9 px (phone fit test). Clipped, not a scroll box: fixed layers (sheets,
@@ -144,11 +161,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .device-view-heading { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; }
 .device-view-card .mode-card-body { flex: 1; min-height: 0; }
 
-/* Connection: a small dot at the right of the strip above the cards, the chip for an unencrypted link, "Verbinde …"
-   over old data, and a calm card while the PC is away. Everything that stays on screen for long takes part in the
-   burn-in shift. While the audio island is shown the dot and chip stay right of it with a clear gap; on a narrow screen
-   (a phone upright) the chip then says only "WLAN" with an open lock, on one line, while the full text stays the one
-   screen readers get. */
+/* Connection: a small dot at the right of the strip above the cards, "Verbinde …" over old data, and a calm card while the PC
+   is away. Everything that stays on screen for long takes part in the burn-in shift. While the audio island is shown the dot
+   stays right of it with a clear gap. */
 .remote-link-state { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); right: calc(var(--device-dot-right, var(--safe-right)) + 10px); z-index: var(--z-banner);
   height: var(--device-status-h); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
   display: flex; align-items: center; gap: 6px; pointer-events: none;
@@ -158,13 +173,6 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-link-state[data-state="connecting"] .remote-dot { background: #e3b341; }
 .remote-link-state[data-state="closed"] .remote-dot, .remote-link-state[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
 .remote-link-state[data-state="outdated"] .remote-dot { background: var(--accent); }
-.remote-chip { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: #0008; color: #c9ced8;
-  font-size: 10px; line-height: 13px; letter-spacing: .01em; white-space: nowrap; }
-.remote-chip-short { display: none; align-items: center; gap: 3px; }
-@media (max-width: 479px) {
-  :root:has(.device-island) .remote-chip-short { display: inline-flex; }
-  :root:has(.device-island) .remote-chip-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
 /* Below the strip, over the tops of the cards whose data it calls old; it never covers the island or the dot. */
 .remote-banner { position: fixed; top: calc(var(--safe-top) + var(--device-bar) + 4px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: calc(var(--z-system) + 2); margin: 0;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
@@ -261,7 +269,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 
 
 /* Pairing. */
-.remote-pair { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+.remote-pair { min-height: var(--page-high); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
   padding: calc(var(--safe-top) + 24px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 20px);
   background: #101114; color: #f1f1f3; text-align: center; overflow-y: auto; }
 .remote-pair h1 { margin: 0; font-size: 22px; font-weight: 500; }

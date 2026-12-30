@@ -527,13 +527,14 @@ describe("preview link", () => {
     expect([root.props, root.attrs]).toEqual([{}, {}]);
     for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "insets", insets } } as unknown as MessageEvent);
     expect(root.props).toEqual({ "--preview-safe-top": "59px", "--preview-safe-right": "0px", "--preview-safe-bottom": "34px", "--preview-safe-left": "0px" });
-    expect(root.attrs).toEqual({ "data-preview-safe": "" });
+    // These edges are an iPhone's Home Screen app (previewInsets.ts).
+    expect(root.attrs).toEqual({ "data-preview-safe": "", "data-home-app": "iphone" });
   });
 });
 
 function fakeRoot() {
   const props: Record<string, string> = {}, attrs: Record<string, string> = {};
-  return { props, attrs, style: { setProperty: (name: string, value: string) => { props[name] = value; } }, setAttribute: (name: string, value: string) => { attrs[name] = value; } };
+  return { props, attrs, style: { setProperty: (name: string, value: string) => { props[name] = value; } }, setAttribute: (name: string, value: string) => { attrs[name] = value; }, removeAttribute: (name: string) => { delete attrs[name]; } };
 }
 
 describe("safe area on a phone or tablet", () => {

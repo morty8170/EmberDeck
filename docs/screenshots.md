@@ -138,8 +138,8 @@ demo values that open nothing. The phone and the tablet are the live preview of 
 device. For these pictures the demo devices have **Start programs and shortcuts**, so every card is live, the shortcut
 tiles too, and the demo Home page has the volume tile and the audio device in place of the media card and mute mic in
 place of the PC controls. The live preview never pairs or sends, so those two pictures show the same page in a browser of
-its own, drawn in the same frame. Only a tablet has the audio island (not on a page with a media card). The connection dot and
-**Unencrypted (home network)** appear only on a real phone or tablet, not in the preview.
+its own, drawn in the same frame. Only a tablet has the audio island (not on a page with a media card). The connection dot
+appears only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |

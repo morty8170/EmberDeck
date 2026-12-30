@@ -4,10 +4,11 @@
 // vergessen" – deliberately nothing more, everything else is set up on the PC (decision A6). A modal dialog: focus moves into it (onto the sheet itself, so no focus ring
 // flashes up after a touch), stays inside while it is open and returns to where it was when it closes (RemoteApp.tsx).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { TriangleAlert, X } from "lucide-react";
+import { Lock, LockOpen, TriangleAlert, X } from "lucide-react";
 import type { DeviceNav } from "../App";
 import { evenRow } from "../evenRow";
 import { t } from "../i18n";
+import "../locales/en-direct-l9i1-sheet";
 import "../locales/en-webapp";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
@@ -17,9 +18,25 @@ import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
 import { NoticeRow } from "./NoticeEntry";
 import { scopeNames } from "./scopes";
+import { onVpnRoute } from "./route";
 import { SendRow } from "./SendEntry";
 import { StartNoticeRow } from "./StartNoticeRow";
 import { useLinkState } from "./useLink";
+
+/** The way to the PC, and whether anybody else could read along. Only here and not over the cards all the time (the user's word,
+ * 30 December 2026); the PC says it under "Handy & Tablet" as well. Over the PC's VPN address the VPN encrypts the link; the
+ * cable is the only link that is safe by itself. The address of home says only that the PC is reached in the home network, not how the phone gets there: on the
+ * road it may come through a VPN that leads into it. So it names the home network, never the phone's Wi-Fi. */
+function LinkWay() {
+  const link = useLinkState();
+  if (link?.role !== "remote" || typeof link.secure !== "boolean") return null;
+  const [Icon, text] = link.secure ? [Lock, t("Über das USB-Kabel")] as const
+    : onVpnRoute() || link.road ? [Lock, t("Über VPN – verschlüsselt durch das VPN")] as const : [LockOpen, t("Unverschlüsselt (Heimnetz)")] as const;
+  return <section className="remote-sheet-link" aria-labelledby="remote-sheet-link">
+    <h3 id="remote-sheet-link">{t("Verbindung")}</h3>
+    <p><Icon size={17} aria-hidden="true" />{text}</p>
+  </section>;
+}
 
 /** What the PC granted this device, as it said when the device signed in; read only. Nothing while it is not known. */
 function DeviceRights() {
@@ -110,6 +127,7 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
         </div>
       </section>}
       {onForget && link?.tier === "launch" && <StartNoticeRow />}
+      <LinkWay />
       <DeviceRights />
       {onForget && <KeepAwakeHelp platform={platform} wake={wake} />}
       {onForget && <section className="remote-forget">

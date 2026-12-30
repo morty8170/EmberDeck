@@ -94,10 +94,9 @@ export const enRemote: Record<string, string> = {
   "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then pair again on the PC (Settings → Phone & tablet → Pair a device).",
   "Unterwegs? Dann muss das VPN auf diesem Gerät verbunden sein.": "On the road? Then the VPN on this device has to be connected.",
   "Unverschlüsselt (Heimnetz)": "Unencrypted (home network)",
-  "Heimnetz": "Home",
   // Over the remote access's VPN (0.34, ConnectionState.tsx with remote/route.ts): the VPN encrypts the link.
   "Über VPN – verschlüsselt durch das VPN": "Over VPN – encrypted by the VPN",
-  "VPN": "VPN",
+  "Über das USB-Kabel": "Over the USB cable",
   // The PC's VPN address opened for a page that no longer fitted the PC, but did not take it (PairScreen.tsx).
   "Der Wechsel auf unterwegs hat nicht geklappt. Öffne EmberDeck noch einmal wie gewohnt – oder kopple hier mit dem kurzen Code vom PC.":
     "Switching to the road did not work. Open EmberDeck once more as usual – or pair here with the short code from the PC.",

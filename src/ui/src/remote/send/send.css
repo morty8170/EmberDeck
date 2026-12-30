@@ -61,7 +61,7 @@
 
 /* A phone held sideways: the list stands beside the buttons, so there is room for more than one file. */
 @media (max-height: 480px) and (min-width: 560px) {
-  .widget-sheet.send-sheet[data-placement="bottom"] { width: min(100%, 860px); max-height: calc(100dvh - var(--safe-top, 0px) - 8px); }
+  .widget-sheet.send-sheet[data-placement="bottom"] { width: min(100%, 860px); max-height: calc(100dvh - var(--status-fade, 0px) - var(--safe-top, 0px) - 8px); }
   .send-sheet .widget-sheet-head { padding: 0 0 6px; }
   [data-placement="bottom"] .send[data-list] { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 0 22px; }
   [data-placement="bottom"] .send[data-list] .send-top { position: sticky; top: 0; align-self: start; gap: 8px; }

@@ -46,9 +46,9 @@ function wholeScreen(env: ScreenEnv, w: number, h: number, bars: boolean): { w: 
   return covers && across <= 1.05 && along <= 1.05 ? { w: Math.round(width), h: Math.round(height) } : null;
 }
 
-/** iOS 26 can take the status bar off a Home Screen app's page and still tell it to keep that room free (WebKit bug 313800,
- * open; reported, not seen here): the page begins below the bar, is that much shorter than the screen, and would leave the
- * same gap once more. True only where the numbers say exactly that; on a page as high as the screen nothing is twice. */
+/** From iOS 26 on a Home Screen app's page can be shorter than the screen by the height of the status bar and still be told to
+ * keep that room free (WebKit bug 313800, open; seen on iOS 27.0.1): it begins at the top of the screen and leaves a strip at
+ * the bottom (fullHeight.ts). True only where the numbers say exactly that; on a page as high as the screen nothing is twice. */
 export function statusBarTwice(w: number, h: number, screen: { width?: number; height?: number } | undefined, top: number): boolean {
   const width = screen?.width ?? 0, height = screen?.height ?? 0, short = Math.min(width, height), long = Math.max(width, height);
   return top > 0 && short > 0 && h > w && Math.abs(w - short) <= 1 && Math.abs(long - h - top) <= 1;

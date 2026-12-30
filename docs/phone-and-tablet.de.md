@@ -241,7 +241,8 @@ Du brauchst kein Kabel; PC und Gerät müssen im selben WLAN sein.
 1. **Code scannen**: Halte die Kamera auf den QR-Code und tippe auf den Link, oder tippe die Adresse daneben in Safari
    ein.
 2. **Zum Home-Bildschirm**: Die Seite am Gerät (**Erst zum Home-Bildschirm**) nennt die Knöpfe seines Browsers. In
-   Safari ab iOS 26: Tippe auf **…**, dann auf **Teilen**, scrolle zu **Zum Home-Bildschirm**, lass **Als Web-App
+   Safari ab iOS 26: Tippe auf **…**, dann auf **Teilen**, dann auf **Mehr anzeigen** (oder scrolle nach unten)
+   und **Zum Home-Bildschirm**, lass **Als Web-App
    öffnen** an und tippe auf **Hinzufügen**. Bei iOS 17 und 18 steht **Teilen** in der Leiste unten, am iPad oben. Öffne
    EmberDeck danach vom Home-Bildschirm. Koppele nicht in Safari selbst: Die Home-Bildschirm-App teilt keine Daten mit
    dem Browser, eine dort gemachte Kopplung bliebe nicht erhalten.
@@ -636,12 +637,11 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
   einem Gerät hinter seinem Recht oder Datenbereich, außer der Karte **Vom Handy**, die am PC bleibt; ein
   Teil, der zur Verwaltung von EmberDeck gehört, sagt **Dieser Teil bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
-- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt
-  (Heimnetz)** in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
-  verschlüsselt durch das VPN**, am USB-Kabel gibt es keinen Hinweis. Steht nichts in ihm, klappt der Streifen weg, und
-  der Punkt sitzt in der oberen Ecke.
+- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand: in der oberen Ecke, in der App vom iPhone-Home-Bildschirm am
+  Menüknopf. Wie es verbunden ist, steht in seinem Menü unten links unter **Verbindung**: **Unverschlüsselt (Heimnetz)**, über den
+  [Fernzugriff](remote-access.md) **Über VPN – verschlüsselt durch das VPN**, am USB-Kabel **Über das USB-Kabel**.
 - **Audio-Insel (nur Tablets):** Läuft am PC Musik, sitzt auf einem Tablet eine kleine schwarze Kapsel in der Mitte
-  dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der Streifen behält
+  des Streifens über den Karten; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der Streifen behält
   dort seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie springen (nie
   in den Ansichten Medien, Standby, Entwicklung und Discord und auf einer Start-Seite mit dem Medien-Widget). Jedes
   Tablet hat seine eigene Wahl am PC (**Handy & Tablet → Gerät → Einstellungen → Aussehen → Mehr anzeigen →

@@ -245,8 +245,8 @@ No cable is needed; the PC and the device have to be on the same Wi-Fi.
 1. **Scan the code** (**Code scannen**): point the camera at the QR code and tap the link, or type the address beside it
    into Safari.
 2. **Add to Home Screen** (**Zum Home-Bildschirm**): the page on the device (**First to the Home Screen**, **Erst zum
-   Home-Bildschirm**) names the buttons of its browser. In Safari on iOS 26 and later: tap **…**, then **Share**, scroll
-   down to **Add to Home Screen**, leave **Open as Web App** on and tap **Add**. On iOS 17 and 18, **Share** is in the bar
+   Home-Bildschirm**) names the buttons of its browser. In Safari on iOS 26 and later: tap **…**, then **Share**, then
+   **View More** (or scroll down) and **Add to Home Screen**, leave **Open as Web App** on and tap **Add**. On iOS 17 and 18, **Share** is in the bar
    at the bottom; on an iPad it is at the top. Then open EmberDeck from the Home Screen. Do not pair in Safari itself:
    the Home Screen app does not share the browser's data, so a pairing made there is not kept.
 3. **Photograph the QR code** (**QR-Code fotografieren**): the PC shows the same QR code once more, now with a frame around
@@ -651,12 +651,12 @@ update switches it on. It needs **Control**, and **View only** switches it off.
   works on a device behind its right or data area, except the card **From your phone** (**Vom Handy**), which stays
   on the PC; a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
-- The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
-  (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted
-  by the VPN** (**Über VPN – verschlüsselt durch das VPN**), and on the USB cable there is no note. With nothing in it,
-  the strip folds away and the dot sits in the top corner.
+- The phone shows a small dot for the connection state: in the top corner, in an iPhone's Home Screen app at the menu button. How
+  it is connected stands in its menu at the bottom left under **Connection** (**Verbindung**): **Unencrypted (home network)**
+  (**Unverschlüsselt (Heimnetz)**), over the [remote access](remote-access.md) **Over VPN – encrypted by the VPN** (**Über VPN –
+  verschlüsselt durch das VPN**), on the USB cable **Over the USB cable** (**Über das USB-Kabel**).
 - **Audio island (tablets only):** while music plays on the PC, a tablet shows a small black capsule in the middle of
-  that strip; tap it for the title and, with **Control**, play, pause and skip. There the strip keeps its row wherever
+  the strip above the cards; tap it for the title and, with **Control**, play, pause and skip. There the strip keeps its row wherever
   the island can appear, also while nothing plays, so the cards never jump (never in the Media, Standby, Development and
   Discord views, nor on a Start page with the media widget). Each tablet has its own choice on the PC (**Phone & tablet
   → device → Settings → Look → Show more → Audio island**): **Same as the PC** follows **Settings → Appearance → Audio

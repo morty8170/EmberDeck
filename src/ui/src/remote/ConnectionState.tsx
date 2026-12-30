@@ -1,6 +1,6 @@
-// The phone's link to the PC, said calmly: a small dot at the top right of the strip above the cards (and the
-// "Unverschlüsselt (Heimnetz)" chip over plain HTTP, "Über VPN – verschlüsselt durch das VPN" over the remote access's VPN;
-// remote.css keeps both off the cards and the audio island); "Verbinde …"
+// The phone's link to the PC, said calmly: a small dot at the top right above the cards (remote.css keeps it off the cards and
+// the audio island; in an iPhone's Home Screen app it stands at the menu button). Which way the link takes, and that it is not
+// encrypted in the home network, says the device's menu (DeviceSheet.tsx, "Verbindung"). "Verbinde …"
 // as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
 // zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
@@ -18,7 +18,7 @@
 // there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
 import "../locales/en-webapp";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
+import { CloudOff, LoaderCircle, MonitorOff, RefreshCw } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { locale, t } from "../i18n";
 import { appBridge } from "./appBridge";
@@ -198,18 +198,6 @@ export function ConnectionState({ reload = reloadPage, onRetry, onSheet, sheetOp
     {/* Its own class: "remote-status" belongs to the PC's settings area (styles/remote-settings.css). */}
     <div className="remote-link-state" data-state={state}>
       <span className="remote-dot" role="img" aria-label={label} title={label} />
-      {/* Beside the audio island on a narrow screen the short form (an open lock and "WLAN", remote.css); the full text
-          stays what screen readers get. */}
-      {/* Over the PC's VPN address the VPN encrypts the link, so the chip says so instead; the cable (secure) shows no chip.
-          The address of home says only that the PC is reached in the home network, not how the phone gets there: on the
-          road it may come through a VPN that leads into it. So the chip names the home network, never the phone's Wi-Fi. */}
-      {link.secure === false && (onRoad ? <span className="remote-chip" data-route="vpn">
-        <span className="remote-chip-full">{t("Über VPN – verschlüsselt durch das VPN")}</span>
-        <span className="remote-chip-short" aria-hidden="true"><Lock size={10} strokeWidth={2.4} />{t("VPN")}</span>
-      </span> : <span className="remote-chip">
-        <span className="remote-chip-full">{t("Unverschlüsselt (Heimnetz)")}</span>
-        <span className="remote-chip-short" aria-hidden="true"><LockOpen size={10} strokeWidth={2.4} />{t("Heimnetz")}</span>
-      </span>)}
     </div>
     {notice}
   </>;

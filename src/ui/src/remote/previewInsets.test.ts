@@ -8,7 +8,7 @@ import { applyPreviewInsets, parseInsets } from "./previewInsets";
 
 function fakeRoot() {
   const props: Record<string, string> = {}, attrs: Record<string, string> = {};
-  return { props, attrs, style: { setProperty: (name: string, value: string) => { props[name] = value; } }, setAttribute: (name: string, value: string) => { attrs[name] = value; } };
+  return { props, attrs, style: { setProperty: (name: string, value: string) => { props[name] = value; } }, setAttribute: (name: string, value: string) => { attrs[name] = value; }, removeAttribute: (name: string) => { delete attrs[name]; } };
 }
 
 describe("preview safe area on the phone page", () => {
@@ -29,6 +29,13 @@ describe("preview safe area on the phone page", () => {
     expect(applyPreviewInsets(untouched, { top: "calc(100vh)", right: 0, bottom: 0, left: 0 })).toBe(false);
     expect(applyPreviewInsets(null, { top: 0, right: 0, bottom: 0, left: 0 })).toBe(false);
     expect([untouched.props, untouched.attrs]).toEqual([{}, {}]);
+  });
+
+  it("draws an iPhone's Home Screen app by that app's own rules, and nothing else: its edges tell it", () => {
+    const root = fakeRoot(), marked = (top: number, right: number, bottom: number, left: number) => { applyPreviewInsets(root, { top, right, bottom, left }); return root.attrs["data-home-app"]; };
+    // With the island (59, 62) or the notch (47), upright; then turned, in a browser, Android phone and tablets.
+    expect([marked(59, 0, 34, 0), marked(62, 0, 34, 0), marked(47, 0, 34, 0)]).toEqual(["iphone", "iphone", "iphone"]);
+    expect([marked(0, 59, 21, 59), marked(59, 0, 34, 0), marked(0, 0, 0, 0), marked(32, 0, 24, 0), marked(24, 0, 20, 0)]).toEqual([undefined, "iphone", undefined, undefined, undefined]);
   });
 
   it("uses them for the safe area only in the preview; a device keeps env()", () => {

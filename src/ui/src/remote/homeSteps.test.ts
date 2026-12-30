@@ -36,14 +36,16 @@ describe("the way to the Home Screen", () => {
   it("names every button that is there, and none that is not", () => {
     expect(words({ way: "menu", webApp: true })).toEqual([
       "Tippe unten auf **…** und dann auf **Teilen**. (Kein **…** da? Dann tippe gleich auf **Teilen**.)",
-      "Scrolle nach unten und wähle **Zum Home-Bildschirm**. (Fehlt der Eintrag? Tippe ganz unten auf **Aktionen bearbeiten**.)",
+      "Tippe auf **Mehr anzeigen**, dann auf **Zum Home-Bildschirm**. (Kein **Mehr anzeigen** da? Dann scrolle nach unten.)",
       "Lass **Als Web-App öffnen** an und tippe auf **Hinzufügen**.",
       "Öffne **EmberDeck** auf dem Home-Bildschirm."]);
-    expect(words({ way: "bar", webApp: false })[0]).toBe("Tippe unten auf **Teilen**.");
+    expect(words({ way: "bar", webApp: false }).slice(0, 2)).toEqual(["Tippe unten auf **Teilen**.",
+      "Scrolle nach unten und wähle **Zum Home-Bildschirm**. (Fehlt der Eintrag? Tippe ganz unten auf **Aktionen bearbeiten**.)"]);
     expect(words({ way: "bar", webApp: false }).join()).not.toContain("Web-App");
     expect(words({ way: "top", webApp: true })[0]).toBe("Tippe oben auf **Teilen**.");
     expect(words({ way: "other", webApp: false })).toEqual(expect.arrayContaining(["Tippe auf **Teilen**, meist neben der Adresse.", "Tippe auf **Hinzufügen**. (Steht dort **Als Web-App öffnen**, lass es an.)"]));
     setLanguage("en");
+    expect(words({ way: "menu", webApp: true })[1]).toContain("Tap **View More**, then **Add to Home Screen**.");
     expect(words({ way: "menu", webApp: true })[2]).toBe("Leave **Open as Web App** on and tap **Add**.");
     for (const way of ["menu", "bar", "top", "other"] as const) for (const webApp of [true, false]) expect(words({ way, webApp }).join()).not.toMatch(/[äöüß]|Teilen|Tippe/);
   });

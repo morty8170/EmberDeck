@@ -14,6 +14,9 @@
 /* The placeholder names its widget itself: the card's title row would say it twice, so it gives way, as on a card without
    a title (themes.css .no-title; the card keeps its name for screen readers, role="article"). */
 .app[data-role="device"] .grid-stack .widget:has(.remote-placeholder) .widget-drag-handle { display: none; }
+/* The way to the PC (DeviceSheet.tsx LinkWay). */
+.remote-sheet-link p { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; line-height: 1.4; }
+.remote-sheet-link svg { flex: none; }
 .remote-sheet-rights dl { display: grid; gap: 6px; margin: 0; }
 .remote-sheet-rights dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .remote-sheet-rights dt { color: #a4a8b2; }

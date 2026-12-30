@@ -20,7 +20,7 @@
   .app[data-role=device] .page-dots button::before {inset:0}
   .app[data-role=device] .workspace:not(:has(.page-dots)) {padding-bottom:38px}
   .remote-standby button.remote-sheet-open:is(:focus-visible,:not(:focus-visible)) {
-    display:grid;place-items:center;top:auto;bottom:calc(var(--safe-bottom) + 1px);left:calc(var(--safe-left) + 8px);
+    display:grid;place-items:center;top:auto;bottom:calc(var(--safe-bottom) - var(--band-sink) + 1px);left:calc(var(--safe-left) + 8px);
     clip-path:none; width:46px;height:44px;min-height:44px;padding:0;border:none;border-radius:14px;
     background:transparent;color:var(--m-ink);box-shadow:none;
   }
@@ -74,7 +74,7 @@
     --g:clamp(16px,5vw,24px);
     padding:0 var(--g) calc(var(--safe-bottom) + 16px);
     width:min(calc(100vw - var(--safe-left) - var(--safe-right)),640px);
-    max-height:calc(100dvh - var(--safe-top) - 16px); gap:18px;
+    max-height:calc(100dvh - var(--status-fade) - var(--safe-top) - 16px); gap:18px;
     color:var(--m-ink);background:var(--m-surface);border:0;
     border-radius:24px 24px 0 0;overscroll-behavior:contain;scroll-padding:66px 0 14px;
   }
@@ -104,7 +104,17 @@
     box-shadow:inset 0 1px 1px #ffffff38,0 -10px 24px #0002
   }
   .app[data-role=device] .workspace .widget .clock-content[data-clock-length] p {font-size:clamp(13px,min(7.6cqw,14cqh),20px);line-height:1.17;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
-  .remote-standby .remote-chip {font-size:12px}
+  /* The Home Screen app of an iPhone held upright: iOS blurs the strip above the cards (remote.css, --status-fade), so the
+     connection's dot stands at the menu button in the navigation band. */
+  @media (orientation:portrait) {
+    &[data-home-app=iphone] {
+      --device-bar:calc(var(--status-fade) + var(--app-notice-h,0px));
+      & .remote-link-state {
+        top:auto;right:auto;left:calc(var(--safe-left) + 43px);
+        bottom:calc(var(--safe-bottom) - var(--band-sink) + 27px);height:8px
+      }
+    }
+  }
   .remote-pair {overscroll-behavior:contain;scroll-padding-block:18px}
   .remote-pair > * {flex:none}
   .remote-pair form input {min-height:50px;min-width:0;width:100%;color:#fff}

@@ -79,8 +79,8 @@ the app was the way) nothing has to be done either. While the page is connected 
 for on the road over its signed connection and keeps it with its pairing. When the PC does not answer at home, the page
 tries the VPN address beside it by itself, and it goes back when home answers again: it looks each time you open it, and
 once a minute while it is in front. The page, its pairing and its icon stay the same: no question, no second icon, no
-browser bars, no new pairing. The connection note at the top then says **Over VPN – encrypted by the VPN** (**Über VPN –
-verschlüsselt durch das VPN**).
+browser bars, no new pairing. The device's menu then says **Over VPN – encrypted by the VPN** (**Über VPN –
+verschlüsselt durch das VPN**) under **Connection** (**Verbindung**).
 
 Two things to know:
 
@@ -148,7 +148,7 @@ Common causes:
   device → Settings → Rights** (**Handy & Tablet → Gerät → Einstellungen → Rechte**). Wrong pairing attempts lock out
   the address that sent them, with a limit for all addresses together.
 - **Encryption.** EmberDeck does not use HTTPS here. The VPN encrypts the connection between your devices; the phone
-  shows **Over VPN – encrypted by the VPN** in the strip above the cards.
+  says **Over VPN – encrypted by the VPN** in its menu under **Connection**.
 - **Who is in your Tailscale network.** Every device in your Tailscale network can reach EmberDeck's page and try to
   pair, but only a pairing you confirm on the PC, or a handover from a device paired before, gets in. If you share your
   Tailscale network with other people or devices, keep that in mind, or limit access with Tailscale's own rules.

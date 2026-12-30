@@ -6,6 +6,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Changed
+
+- **Calmer and with more room for the cards on phones and tablets:** **Unencrypted (home network)** (**Unverschlüsselt
+  (Heimnetz)**) no longer stands above the cards all the time. How the device is connected now says its menu at the bottom left,
+  under **Connection** (**Verbindung**): in the home network, over the VPN or over the USB cable. The small dot that shows
+  whether the PC is connected stays.
+- **On an iPhone** (Home Screen app, held upright) the row with the menu sits lower, and the dot stands at the menu button: iOS
+  blurs the place it had above the cards.
+- **First to the Home Screen** (**Erst zum Home-Bildschirm**) names the button **View More** (**Mehr anzeigen**), behind which
+  iOS 27 keeps **Add to Home Screen**.
+
+### Fixed
+
+- **EmberDeck on an iPhone, opened from the Home Screen:** the cards slid under the clock and left a wide gap at the bottom,
+  until the keyboard had been open once. iOS 26 and 27 give the app too little height at the start, and EmberDeck evened it
+  out in the wrong direction. The cards now keep their place from the start.
+- **The headings of the pairing page and of sheets on an iPhone** no longer reach into the strip that iOS blurs below its
+  status bar.
+
 ## [0.36.1] - 2026-12-30
 
 ### Added

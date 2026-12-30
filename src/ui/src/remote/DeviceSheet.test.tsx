@@ -10,6 +10,10 @@ import { forgetStartNoticeForTests, saysStart } from "./startNotice";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteLinkContext, useDeviceName } from "./useLink";
 
+// The page's own address decides about the VPN (route.ts, tested with addresses in remoteAccess.test.tsx); here a switch.
+const route = vi.hoisted(() => ({ vpn: false }));
+vi.mock("./route", () => ({ onVpnRoute: () => route.vpn, isVpnHost: () => route.vpn }));
+
 const nav: DeviceNav = { pages: [{ id: "p1", name: "Start", widgets: [] }, { id: "p2", name: "Seite 2", widgets: [] }], pageIndex: 0,
   goToPage: vi.fn(), mode: "standard", selectMode: vi.fn(), views: ["standard", "media"] };
 const noWake = { available: false, held: false, toggle: vi.fn() };
@@ -48,6 +52,26 @@ describe("device sheet", () => {
     const lock = document.querySelector(".remote-keep-awake")!;
     expect(lock.querySelector("h3")?.textContent).toBe("Bildschirm");
     expect(lock.querySelector("button")?.textContent).toBe("Bildschirm wach halten");
+  });
+
+  it("says how the device is connected and whether that is encrypted: home network, VPN, cable", async () => {
+    const said = async (patch: Partial<LinkState>, vpn = false) => {
+      route.vpn = vpn;
+      const state = { role: "remote", state: "open", secure: false, ...patch } as LinkState;
+      const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+      await render(<RemoteLinkContext.Provider value={link}><DeviceSheet nav={nav} platform="android" wake={noWake} onClose={vi.fn()} onForget={vi.fn()} /></RemoteLinkContext.Provider>);
+      const part = document.querySelector(".remote-sheet-link"), words = part && [part.querySelector("h3")?.textContent, part.querySelector("p")?.textContent];
+      cleanup();
+      route.vpn = false;
+      return words;
+    };
+    expect(await said({ secure: false })).toEqual(["Verbindung", "Unverschlüsselt (Heimnetz)"]);
+    expect(await said({ secure: false }, true)).toEqual(["Verbindung", "Über VPN – verschlüsselt durch das VPN"]);
+    // Only the link goes to the VPN address, the page keeps the one of home.
+    expect(await said({ secure: false, road: true })).toEqual(["Verbindung", "Über VPN – verschlüsselt durch das VPN"]);
+    expect(await said({ secure: true })).toEqual(["Verbindung", "Über das USB-Kabel"]);
+    // The PC's own preview has no such link.
+    expect(await said({ role: "preview" as LinkState["role"] })).toBeNull();
   });
 
   it("shows what the PC granted, read only, with where it is changed (R43)", async () => {

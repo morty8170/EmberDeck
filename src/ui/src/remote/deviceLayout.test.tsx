@@ -108,17 +108,9 @@ describe("the strip above the cards", () => {
     expect(decl(".remote-link-state", "height")).toBe("var(--device-status-h)");
     expect(px("--device-status-h", shown)).toBe(island);
     // While the island is shown the connection state stays right of it with a clear gap; opened, the island takes the
-    // top for that moment and the dot and chip step aside (they lie on a higher layer).
+    // top for that moment and the dot steps aside (it lies on a higher layer).
     expect(decl(".remote-link-state", "max-width")).toBe("calc(100vw - var(--safe-left) - var(--safe-right) - 20px)");
     expect(decl(":root:has(.device-island) .remote-link-state", "max-width")).toBe("calc(50vw - var(--device-island-w) / 2 - 16px - var(--safe-right) - 10px)");
-    // The chip keeps one line; beside the island in a narrow tablet viewport its short form (open lock and "WLAN"), the full
-    // text only visually hidden (screen readers keep it). A phone upright is narrower than the breakpoint; a phone on
-    // its side (667 px and more) or a tablet is wider.
-    expect(decl(".remote-chip", "white-space")).toBe("nowrap");
-    const narrow = ["@media (max-width: 479px)"];
-    expect(decl(".remote-chip-short", "display")).toBe("none");
-    expect(decl(":root:has(.device-island) .remote-chip-short", "display", narrow)).toBe("inline-flex");
-    expect(decl(":root:has(.device-island) .remote-chip-full", "clip-path", narrow)).toBe("inset(50%)");
     // The capsule's touch target is at least 40 px high and reaches only into the strip's gaps (never onto a card).
     const reach = Number(/^-(\d+)px /.exec(decl(".di-pill::after", "inset"))?.[1]);
     expect(decl(".di-pill", "position")).toBe("relative");
@@ -133,16 +125,6 @@ describe("the strip above the cards", () => {
     expect(decl(".remote-banner", "top")).toBe("calc(var(--safe-top) + var(--device-bar) + 4px)");
   });
 
-  it("keeps only the connection state's row while no audio island is shown", () => {
-    // No island (the setting off, nothing playing, a page with the media widget), but the "Unverschlüsselt" chip.
-    const status = px("--device-status-h");
-    expect(status).toBeLessThan(px("--device-island-h"));
-    expect(px("--device-bar")).toBeGreaterThanOrEqual(px("--device-bar-top") + status + 4);
-    // The chip is 13 px per line: one line fits that row.
-    expect(decl(".remote-chip", "line-height")).toBe("13px");
-    expect(status).toBeGreaterThanOrEqual(13 + 2);
-  });
-
   it("grows by exactly the app notice's row while it is shown, with and without the island's row (additive, L3)", () => {
     const notice = cssRules(readFileSync(join(__dirname, "appNotice.css"), "utf8"), "appNotice.css");
     // One formula: the notice's measured height (AppUpdateNotice.tsx sets --app-notice-h only while it is shown) adds to
@@ -155,12 +137,12 @@ describe("the strip above the cards", () => {
       expect(px("--device-bar", scope, { "--app-notice-h": "50px" }) - px("--device-bar", scope)).toBe(50);
     }
     // The strip never folds to the dot while the notice is there.
-    expect(rules.some((r) => r.selector === ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))")).toBe(true);
+    expect(rules.some((r) => r.selector === ":root:not(:has(.device-island,.device-island-slot,.remote-app-notice))")).toBe(true);
   });
 
   it("stripCollapsesToTheDotWhenNothingElseIsInIt", () => {
-    // The Android app on the cable: no island, no chip, no notice of the app (L3) – the strip only wasted height.
-    const only = ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))";
+    // Every phone, and a tablet without the island: no notice of the app (L3) either – the strip only wasted height.
+    const only = ":root:not(:has(.device-island,.device-island-slot,.remote-app-notice))";
     expect(rules.some((r) => r.selector === only)).toBe(true);
     // The cards start below the safe area with the gap of the sides (6 px, the grid adds half the card gap), but at least
     // 15 px below it: 3 px under the dot (review minor 3).
@@ -182,9 +164,8 @@ describe("the strip above the cards", () => {
     screen(932, 430);
     await phonePage();
     const state = document.querySelector(".remote-link-state");
-    expect(state?.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (Heimnetz)");
-    expect(state?.querySelector(".remote-chip-short")?.textContent).toBe("Heimnetz");
-    expect(state?.querySelector(".remote-chip-short")?.getAttribute("aria-hidden")).toBe("true");
+    expect(state?.querySelector(".remote-dot")).not.toBeNull();
+    expect(document.querySelector(".app")?.textContent).not.toContain("Unverschlüsselt");
     expect(document.querySelector(".remote-status")).toBeNull();
     // No global stylesheet styles the device's own parts.
     const global = cssRules(readStyles()).filter((r) => /\.(remote-link-state|device-island|di-[\w-]+|remote-rotate)\b/.test(r.selector));

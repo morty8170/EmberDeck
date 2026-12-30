@@ -19,6 +19,8 @@ export const enWebapp: Record<string, string> = {
   "Tippe oben auf **Teilen**.": "Tap **Share** at the top.",
   "Tippe auf **Teilen**, meist neben der Adresse.": "Tap **Share**, usually beside the address.",
   "Scrolle nach unten und wähle **Zum Home-Bildschirm**.": "Scroll down and choose **Add to Home Screen**.",
+  "Tippe auf **Mehr anzeigen**, dann auf **Zum Home-Bildschirm**.": "Tap **View More**, then **Add to Home Screen**.",
+  "Kein **Mehr anzeigen** da? Dann scrolle nach unten.": "No **View More** there? Then scroll down.",
   "Fehlt der Eintrag? Tippe ganz unten auf **Aktionen bearbeiten**.": "Is it missing? Tap **Edit Actions** at the very bottom.",
   "Lass **Als Web-App öffnen** an und tippe auf **Hinzufügen**.": "Leave **Open as Web App** on and tap **Add**.",
   "Tippe auf **Hinzufügen**.": "Tap **Add**.",

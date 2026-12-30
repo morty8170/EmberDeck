@@ -230,7 +230,7 @@ describe("pair step", () => {
     expect(onward()).toEqual(["Später koppeln", "Weiter"]);
     await click(next());
     expect(title()).toBe("Zum Home-Bildschirm");
-    expect([...document.querySelectorAll(".pairing-rows > li strong")].map((word) => word.textContent)).toEqual(["…", "Teilen", "…", "Teilen", "Zum Home-Bildschirm", "Aktionen bearbeiten", "Als Web-App öffnen", "Hinzufügen", "EmberDeck"]);
+    expect([...document.querySelectorAll(".pairing-rows > li strong")].map((word) => word.textContent)).toEqual(["…", "Teilen", "…", "Teilen", "Mehr anzeigen", "Zum Home-Bildschirm", "Mehr anzeigen", "Als Web-App öffnen", "Hinzufügen", "EmberDeck"]);
     await click(next());
     expect(title()).toBe("QR-Code fotografieren");
     // The name of the button on the phone never breaks at its hyphen beside the large QR code.

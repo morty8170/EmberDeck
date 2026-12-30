@@ -15,7 +15,7 @@
 .widget-sheet { display: flex; flex-direction: column; min-height: 0; background: #1b1c22; color: var(--text, #f1f1f3);
   box-shadow: 0 -8px 30px #0008; }
 .widget-sheet:focus { outline: none; }
-.widget-sheet[data-placement="bottom"] { width: min(100%, 640px); max-height: 85vh; max-height: min(85dvh, calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - 24px));
+.widget-sheet[data-placement="bottom"] { width: min(100%, 640px); max-height: 85vh; max-height: min(85dvh, calc(100dvh - var(--status-fade, 0px) - var(--safe-top, env(safe-area-inset-top, 0px)) - 24px));
   border-radius: 22px 22px 0 0;
   padding-top: 8px;
   padding-right: calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 16px);

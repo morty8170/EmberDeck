@@ -1,4 +1,4 @@
-// The phone's connection state: the unencrypted chip; "Verbinde …" at once (a small banner over the old data) when a link
+// The phone's connection state: only a dot while all is well; "Verbinde …" at once (a small banner over the old data) when a link
 // that was there is checked or rebuilt; "PC schläft oder ist aus · zuletzt verbunden HH:MM" only after an attempt failed;
 // and the reload after an EmberDeck update (at most twice a minute).
 import { act } from "react";
@@ -33,33 +33,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); route.vpn = false; });
 
 describe("connection state on a phone", () => {
-  it("shows a dot and the unencrypted chip while connected, nothing over the dashboard", async () => {
-    await show({ state: "open", secure: false });
-    // The full text (shown, or only read out beside the audio island on a narrow screen) and the short form.
-    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (Heimnetz)");
-    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("Heimnetz");
-    expect(document.querySelector(".remote-dot")?.getAttribute("aria-label")).toBe("Mit dem PC verbunden");
-    expect(overlayText()).toBeNull();
-  });
-
-  it("says over the remote access's VPN that the VPN encrypts the link, and nothing on the cable", async () => {
-    route.vpn = true;
-    await show({ state: "open", secure: false });
-    expect(document.querySelector(".remote-chip")?.getAttribute("data-route")).toBe("vpn");
-    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Über VPN – verschlüsselt durch das VPN");
-    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("VPN");
-    expect(document.body.textContent).not.toContain("Unverschlüsselt");
-    cleanup();
-    // The cable (a secure 127.0.0.1 session) shows no chip at all.
-    route.vpn = false;
-    await show({ state: "open", secure: true });
-    expect(document.querySelector(".remote-chip")).toBeNull();
-  });
-
-  it("says the same when only the link goes to the VPN address and the page keeps the one of home", async () => {
-    await show({ state: "open", secure: false, road: true });
-    expect(document.querySelector(".remote-chip")?.getAttribute("data-route")).toBe("vpn");
-    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Über VPN – verschlüsselt durch das VPN");
+  it("shows only a dot while connected: how the device is connected stands in its menu, not over the cards", async () => {
+    for (const patch of [{ secure: false }, { secure: true }, { secure: false, road: true }]) {
+      await show({ state: "open", ...patch });
+      expect(document.querySelector(".remote-dot")?.getAttribute("aria-label")).toBe("Mit dem PC verbunden");
+      expect(document.body.textContent).toBe("");
+      expect(overlayText()).toBeNull();
+      cleanup();
+    }
   });
 
   it("names the VPN on this device as a cause only where the way on the road is known", async () => {

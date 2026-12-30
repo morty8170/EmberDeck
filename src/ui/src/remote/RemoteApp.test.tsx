@@ -17,6 +17,7 @@ import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/
 import { setSendLine } from "./send/sendLine";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { connectAgain, RemoteApp, startRemote } from "./RemoteApp";
+import { SECOND_LOOK_MS } from "./screenReport";
 
 function fakeLink(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "closed", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
@@ -140,7 +141,8 @@ describe("phone page around the dashboard", () => {
     expect(pair).toHaveBeenCalledOnce();
   });
 
-  it("gives an iPhone's Home Screen app the room iOS counts twice", async () => {
+  it("ends an iPhone's Home Screen app where iOS keeps it short, and never gives the status bar's room away", async () => {
+    vi.useFakeTimers();
     vi.stubGlobal("innerWidth", 402); vi.stubGlobal("innerHeight", 812); vi.stubGlobal("screen", { width: 402, height: 874 });
     const real = window.getComputedStyle.bind(window);
     const edges = vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element) => {
@@ -152,8 +154,9 @@ describe("phone page around the dashboard", () => {
     const root = document.documentElement;
     try {
       await render(<RemoteApp link={fakeLink({ state: "unpaired" as LinkState["state"], paired: false })} pairSecret={null} device={device} />);
-      expect(root.style.getPropertyValue("--safe-top")).toBe("0px");
-    } finally { edges.mockRestore(); root.style.removeProperty("--safe-top"); root.style.backgroundColor = ""; }
+      await act(async () => { await vi.advanceTimersByTimeAsync(SECOND_LOOK_MS + 50); });
+      expect([root.hasAttribute("data-short"), root.style.getPropertyValue("--safe-top")]).toEqual([true, ""]);
+    } finally { vi.useRealTimers(); edges.mockRestore(); root.removeAttribute("data-short"); root.style.backgroundColor = ""; }
   });
 
   it("speaks the device's language on the pairing screen, before the PC's profile is there", async () => {

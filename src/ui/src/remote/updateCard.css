@@ -5,7 +5,7 @@
 .app[data-role=device] .hint-card.device-update {
   inset: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 18px);
   width: auto; max-width: calc(400px * max(1, var(--font-scale))); height: fit-content; margin: auto;
-  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  max-height: calc(100dvh - var(--status-fade, 0px) - var(--safe-top) - var(--safe-bottom) - 24px);
   gap: 20px; padding: 24px 20px 20px; border-radius: 26px; text-align: center;
   background: var(--m-surface); border-color: var(--m-edge); color: var(--m-ink);
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px);

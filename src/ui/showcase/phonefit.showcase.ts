@@ -704,34 +704,13 @@ function installBench(init: BenchInit) {
   };
 }
 
-/** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
- * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (Heimnetz)" chip on a phone over Wi-Fi –
- * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
- * (remote.css). The components' own markup and classes, laid out by the page's stylesheet. True when something changed.
- * (`controls` says whether the case has every right.) */
-/** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
-const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (Heimnetz)|Heimnetz" : "Unencrypted (home network)|Home") : null;
-function standIns(want: { controls: boolean; chip: string | null }): boolean {
-  let changed = false;
-  let state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]");
-  if (!state) {
-    document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open" data-pf><span class="remote-dot" role="img"></span></div>');
-    state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]")!;
-    changed = true;
-  }
-  const chip = state.querySelector(".remote-chip");
-  if (want.chip && !chip) {
-    const [full, short] = want.chip.split("|");
-    // Elements and text nodes instead of markup built from a variable (Semgrep react-unsanitized-method). No helper
-    // function: this runs in the frame through frame.evaluate.
-    const chipNode = document.createElement("span"), fullNode = document.createElement("span"), shortNode = document.createElement("span");
-    chipNode.className = "remote-chip"; fullNode.className = "remote-chip-full"; shortNode.className = "remote-chip-short";
-    fullNode.textContent = full; shortNode.textContent = short; shortNode.setAttribute("aria-hidden", "true");
-    chipNode.append(fullNode, shortNode);
-    state.append(chipNode);
-    changed = true;
-  } else if (!want.chip && chip) { chip.remove(); changed = true; }
-  return changed;
+/** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the connection
+ * dot (ConnectionState.tsx). The component's own markup and classes, laid out by the page's stylesheet. True when something
+ * changed. */
+function standIns(): boolean {
+  if (document.querySelector(".remote-link-state[data-pf]")) return false;
+  document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open" data-pf><span class="remote-dot" role="img"></span></div>');
+  return true;
 }
 
 /** Cards that fit only at the smallest level of their body (fitLevel.ts bodyLevels: zoom .7) – at the layout's normal
@@ -829,7 +808,7 @@ function measure(): Measured[] {
   document.body.append(probe);
   const safe = probe.getBoundingClientRect();
   probe.remove();
-  const strip = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island:not(.open) .di-pill")]
+  const strip = [...document.querySelectorAll(".remote-dot, .device-island:not(.open) .di-pill")]
     .map((e) => ({ e, b: e.getBoundingClientRect() })).filter(({ b }) => b.width > 0 && b.height > 0);
   for (const item of document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")) {
     if (!shown(item)) continue;
@@ -1039,7 +1018,7 @@ async function runTarget(target: Target) {
           if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
           const t0 = Date.now();
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
-          if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+          if (await frame.evaluate(standIns)) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
           const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
@@ -1275,7 +1254,7 @@ sweepEntries.forEach((entry, n) => {
               const ids = pages[index].widgets.map((w) => w.id);
               await settle(frame, screen.width, screen.height, ids);
               if (entry.beats) { await page.evaluate((count) => (window as any).__phonefit.beat(count), entry.beats); await settle(frame, screen.width, screen.height, ids); }
-              if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, ids);
+              if (await frame.evaluate(standIns)) await settle(frame, screen.width, screen.height, ids);
               const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])];
               for (const f of found) {
                 const size = sweepSize(f.id);
@@ -1324,7 +1303,7 @@ const familySizes = {
           if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
           const ids = pages[index].widgets.map((widget) => widget.id);
           await settle(frame, screen.width, screen.height, ids);
-          if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, ids);
+          if (await frame.evaluate(standIns)) await settle(frame, screen.width, screen.height, ids);
           const cards = await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
             const b = item.querySelector(".grid-stack-item-content")!.getBoundingClientRect();
             return { kind: item.dataset.widgetKind ?? "", x: b.left, y: b.top, w: b.width, h: b.height };
@@ -1376,7 +1355,7 @@ test("smallest sizes", async () => {
           for (let index = 0; index < pages.length; index++) {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
-            if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
+            if (await frame.evaluate(standIns)) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
             for (const f of [...await frame.evaluate(measure), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])]) {
               if (!f.id) continue;
               const label = entries[Number(f.id.split("-").pop())].label;
@@ -1621,7 +1600,7 @@ test("debug one case", async () => {
   for (let index = 0; index < devicePages.length; index++) {
     if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
     await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
-    if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    if (await frame.evaluate(standIns)) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
     await page.waitForTimeout(1000);
     all.push(...await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
       const body = item.querySelector<HTMLElement>(".widget-body");
@@ -1642,10 +1621,10 @@ test("debug one case", async () => {
       }
       return out;
     }, [...await frame.evaluate(measure), ...await frame.evaluate(flicker)]));
-    // Where the strip's parts lie beside the cards (the dot and chip are the stand-ins, standIns).
+    // Where the strip's parts lie beside the cards (the dot is the stand-in, standIns).
     all.push(await frame.evaluate(() => {
       const box = (e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
-      const parts = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island .di-pill")].filter((e) => e.getBoundingClientRect().width > 0);
+      const parts = [...document.querySelectorAll(".remote-dot, .device-island .di-pill")].filter((e) => e.getBoundingClientRect().width > 0);
       const lowest = Math.max(0, ...parts.map((e) => e.getBoundingClientRect().bottom));
       const near = [...document.querySelectorAll(".grid-stack-item-content")].filter((c) => c.getBoundingClientRect().top < lowest + 40);
       return { strip: parts.map((e) => ({ part: e.className, box: box(e) })), screen: [innerWidth, innerHeight],

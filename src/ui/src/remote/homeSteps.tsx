@@ -4,7 +4,8 @@
 // This is the one place with the names of Apple's buttons. They change with the system, so look at them with each new one:
 // - iOS 17 and 18: Share in the bar at the bottom, "Add to Home Screen", "Add".
 // - iOS 26 and 27: "…" beside the address first (unless the person has the larger bar: then Share is there at once), the same
-//   entries, and "Open as Web App", which has to stay on: without it the icon only opens a tab.
+//   entries, and "Open as Web App", which has to stay on: without it the icon only opens a tab. iOS 27 folds the entries away
+//   behind "View More" (seen on 27.0.1; e2e/iphone.spec.ts follows these steps on a real iOS and fails when a name is gone).
 // - iPad, and an iPhone with iOS 17 or 18 held sideways: Share at the top.
 import "../locales/en-webapp";
 import type { ReactNode } from "react";
@@ -43,7 +44,8 @@ export function homeSteps({ way, webApp, turned }: HomeBrowser): HomeStep[] {
     : { icon: <Share size={SIZE} />, text: way === "bar" ? t("Tippe unten auf **Teilen**.") : way === "top" ? t("Tippe oben auf **Teilen**.") : t("Tippe auf **Teilen**, meist neben der Adresse.") };
   return [
     share,
-    { icon: <SquarePlus size={SIZE} />, text: t("Scrolle nach unten und wähle **Zum Home-Bildschirm**."), note: t("Fehlt der Eintrag? Tippe ganz unten auf **Aktionen bearbeiten**.") },
+    webApp ? { icon: <SquarePlus size={SIZE} />, text: t("Tippe auf **Mehr anzeigen**, dann auf **Zum Home-Bildschirm**."), note: t("Kein **Mehr anzeigen** da? Dann scrolle nach unten.") }
+      : { icon: <SquarePlus size={SIZE} />, text: t("Scrolle nach unten und wähle **Zum Home-Bildschirm**."), note: t("Fehlt der Eintrag? Tippe ganz unten auf **Aktionen bearbeiten**.") },
     webApp ? { icon: <ToggleRight size={SIZE} />, text: t("Lass **Als Web-App öffnen** an und tippe auf **Hinzufügen**.") }
       : { icon: <SquarePlus size={SIZE} />, text: t("Tippe auf **Hinzufügen**."), ...(way === "other" ? { note: t("Steht dort **Als Web-App öffnen**, lass es an.") } : {}) },
     { icon: <BrandMark size={SIZE + 1} />, text: t("Öffne **EmberDeck** auf dem Home-Bildschirm.") },

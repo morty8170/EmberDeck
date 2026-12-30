@@ -29,6 +29,8 @@ import { refreshStart } from "./remote/road";
 const role = pageRole(window);
 document.documentElement.dataset.ultra = "classic";
 document.documentElement.dataset.device = currentDevice().platform;
+// An iPhone's Home Screen app has a page of its own size and a status bar that blurs what stands below it (remote.css).
+if (currentDevice().platform === "iphone" && currentDevice().standalone) document.documentElement.dataset.homeApp = "iphone";
 if (location.origin === PANEL_ORIGIN) blockLocalWrites(window);
 // boot.js found the browser too old and says so, or shows its diagnosis view (#diag): nothing starts over it (no
 // transport, no pairing, no sign-in).

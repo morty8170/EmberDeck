@@ -1,15 +1,18 @@
-// The whole height of the screen for the Home Screen app on an iPhone, where iOS 26 can count the status bar twice
-// (screenReport.ts statusBarTwice): the page gives the second one back (--safe-top, remote.css) and gives the strip iOS may
-// leave below it the colour of the dashboard. Anywhere else, and as soon as the numbers no longer fit, nothing is touched.
+// The whole height of the screen for the Home Screen app on an iPhone. From iOS 26 on a freshly opened one can be shorter than
+// the screen by the height of the status bar (screenReport.ts statusBarTwice), with the gap at the bottom. A page as high as the
+// screen gets the strip back (remote.css, --page-high). This looks whether it did: where iOS keeps the page short, data-short
+// on the root ends it above the strip, so that nothing is cut off, and the strip gets the colour of the dashboard. Anywhere
+// else, and as soon as the numbers no longer fit, nothing is touched. The room for the status bar is always kept: the page
+// begins at the top of the screen (seen on iOS 27; until 0.36.1 the cards slid under the clock).
 import { useEffect, useRef } from "react";
 import type { DeviceInfo } from "./device";
-import { freeEdges, SIZE_SETTLE_MS, statusBarTwice } from "./screenReport";
+import { freeEdges, SECOND_LOOK_MS, SIZE_SETTLE_MS, statusBarTwice } from "./screenReport";
 
 export function applyFullHeight(top = () => freeEdges().top, root = document.documentElement) {
-  const twice = statusBarTwice(window.innerWidth, window.innerHeight, window.screen, top());
-  const app = twice ? document.querySelector(".app, .remote-pair") : null;
+  const short = statusBarTwice(window.innerWidth, window.innerHeight, window.screen, top());
+  const app = short ? document.querySelector(".app, .remote-pair") : null;
   // Written only when it is another one: what watches the root for a new theme (below) would else hear this again and again.
-  if (twice !== (root.style.getPropertyValue("--safe-top") !== "")) { if (twice) root.style.setProperty("--safe-top", "0px"); else root.style.removeProperty("--safe-top"); }
+  if (short !== root.hasAttribute("data-short")) root.toggleAttribute("data-short", short);
   const colour = app ? getComputedStyle(app).backgroundColor : "";
   if (colour !== written) root.style.backgroundColor = written = colour;
 }
@@ -25,6 +28,8 @@ export function useFullHeight({ platform, standalone }: DeviceInfo, paired: bool
   const soon = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!watches) return;
+    // iOS gives the strip back a moment after the page is drawn. Called short before that, the page would stay short.
+    const from = Date.now() + SECOND_LOOK_MS;
     let timer = 0, seen: Element | null = null;
     const looks = new MutationObserver(() => later());
     const apply = () => {
@@ -37,9 +42,8 @@ export function useFullHeight({ platform, standalone }: DeviceInfo, paired: bool
       seen = app;
     };
     // The size and the edges of a turn come one after the other, and the dashboard's colour a moment after its page.
-    const later = () => { window.clearTimeout(timer); timer = window.setTimeout(apply, SIZE_SETTLE_MS); };
+    const later = () => { window.clearTimeout(timer); timer = window.setTimeout(apply, Math.max(SIZE_SETTLE_MS, from - Date.now())); };
     looks.observe(document.documentElement, LOOK);
-    apply();
     later();
     soon.current = later;
     window.addEventListener("resize", later);

@@ -230,12 +230,6 @@ describe("text and thresholds", () => {
     expect(gaps).toEqual([]);
   });
 
-  it("shows the connection state of a phone in at least 12 px", () => {
-    const chip = cssRules(readFileSync(join(__dirname, "design", "mobile.css"), "utf8")).filter((r) => /\.remote-chip$/.test(r.selector));
-    expect(chip.map((r) => parseFloat(value(r, "font-size") ?? "0")).every((size) => size >= 12)).toBe(true);
-    expect(chip.length).toBeGreaterThan(0);
-  });
-
   it("lets a phone type in letters of 16 px or more: Safari enlarges the whole page for smaller ones", () => {
     // Named from the page's root, so it beats the rule for every field (styles/glass.css, from 15 px), which in turn beats
     // what a component's own stylesheet says.

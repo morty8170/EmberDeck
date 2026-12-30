@@ -10,6 +10,7 @@ import type { Insets } from "../shell/useSwipes";
 export interface InsetsRoot {
   style: { setProperty(name: string, value: string): void };
   setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
 }
 
 const sides = ["top", "right", "bottom", "left"] as const;
@@ -29,11 +30,16 @@ export function parseInsets(value: unknown): Insets | null {
   return out;
 }
 
+/** The edges only an iPhone's Home Screen app has, held upright: its status bar with the camera, and its home bar. The picture then
+ * follows the same rules as that app (remote.css, data-home-app). */
+export const iphoneHomeApp = ({ top, bottom }: Insets) => top >= 44 && bottom === 34;
+
 /** Puts the insets on the root; false (and the root unchanged) when the frame holds no insets. */
 export function applyPreviewInsets(root: InsetsRoot | null | undefined, value: unknown): boolean {
   const insets = parseInsets(value);
   if (!root || !insets) return false;
   for (const side of sides) root.style.setProperty(`--preview-safe-${side}`, `${insets[side]}px`);
   root.setAttribute("data-preview-safe", "");
+  if (iphoneHomeApp(insets)) root.setAttribute("data-home-app", "iphone"); else root.removeAttribute("data-home-app");
   return true;
 }
