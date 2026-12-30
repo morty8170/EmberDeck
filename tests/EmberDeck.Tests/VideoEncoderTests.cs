@@ -146,12 +146,18 @@ public sealed class VideoEncoderTests
         for (var round = 0; round < 10; round++)
         {
             using var never = new ManualResetEventSlim();
-            using var bench = new Bench(new ScriptedEncoder(Size.Fps) { StuckInEnd = never });
+            var script = new ScriptedEncoder(Size.Fps) { StuckInEnd = never };
+            using var bench = new Bench(script);
             Assert.True(bench.Send(0));
             var pacer = new Thread(() => { while (bench.Encoder.FreeTexture() != null) { } }) { IsBackground = true };
             pacer.Start();
-            var stop = Task.Run(bench.Encoder.Stop);
-            try { Assert.True(pacer.Join(1000), $"round {round}: the tick hangs until the driver answers"); } // sooner than Stop gives up
+            // Not from the thread pool: on a busy PC that begins too late, and the tick has nothing to end for.
+            var stop = Task.Factory.StartNew(bench.Encoder.Stop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            try
+            {
+                Assert.True(Wait(() => script.IsStuck), $"round {round}: the end never came to the driver");
+                Assert.True(pacer.Join(1000), $"round {round}: the tick hangs until the driver answers"); // sooner than Stop gives up
+            }
             finally { never.Set(); }
             Assert.True(stop.Wait(5000));
         }

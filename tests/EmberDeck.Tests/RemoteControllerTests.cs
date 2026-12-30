@@ -1030,8 +1030,9 @@ public sealed partial class RemoteControllerTests : IDisposable
         await Open(controller);
         await EndWaits(1);
         await Eventually(() => _waits.Asked.Count == 3, "watched until the secret runs out");
+        Assert.False(_waits.LastEnded);
         _waits.EndAll();
-        await Task.Delay(20);
+        await Eventually(() => _waits.LastEnded, "the end of the watch");
         // No opening is watched any more: a page or a refusal says nothing about it.
         _server.Serve(loopback: true);
         _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: true);
@@ -2168,14 +2169,17 @@ public sealed partial class RemoteControllerTests : IDisposable
     {
         private readonly object _gate = new();
         private readonly List<TimeSpan> _asked = [];
+        private readonly List<CancellationToken> _tokens = [];
         private readonly List<TaskCompletionSource> _running = [];
         public List<TimeSpan> Asked { get { lock (_gate) return [.. _asked]; } }
+        /// <summary>Whether what asked for the last wait has ended: it cancels its waits then, also one that is over.</summary>
+        public bool LastEnded { get { lock (_gate) return _tokens[^1].IsCancellationRequested; } }
 
         public Task Wait(TimeSpan span, CancellationToken cancel)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             cancel.Register(() => done.TrySetCanceled(cancel));
-            lock (_gate) { _asked.Add(span); _running.Add(done); }
+            lock (_gate) { _asked.Add(span); _tokens.Add(cancel); _running.Add(done); }
             return done.Task;
         }
 

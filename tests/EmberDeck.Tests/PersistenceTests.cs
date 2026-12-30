@@ -76,15 +76,17 @@ public sealed class PersistenceTests : IDisposable
     [InlineData("profile.backup.json", FileShare.ReadWrite | FileShare.Delete)]
     [InlineData("profile.json", FileShare.Read)]
     [InlineData("profile.backup.json", FileShare.Read)]
-    public async Task Saving_waits_a_moment_for_whoever_reads_the_profile(string name, FileShare share)
+    public void Saving_waits_a_moment_for_whoever_reads_the_profile(string name, FileShare share)
     {
-        var store = new ProfileStore(_dir);
+        FileStream? reader = null;
+        var pauses = 0;
+        var store = new ProfileStore(_dir) { Pause = _ => { if (++pauses == 3) reader!.Dispose(); } };
         store.Save(Minimal);
         store.Save(Minimal);
-        var reader = new FileStream(P(name), FileMode.Open, FileAccess.Read, share);
-        var gone = Task.Run(async () => { await Task.Delay(60); await reader.DisposeAsync(); });
-        store.Save(Minimal.Replace("#ffb47a", "#000000"));
-        await gone;
+        Assert.Equal(0, pauses);
+        using (reader = new FileStream(P(name), FileMode.Open, FileAccess.Read, share)) store.Save(Minimal.Replace("#ffb47a", "#000000"));
+        // Windows swaps the profile itself while somebody reads it who shares it with everybody; else it has to wait.
+        Assert.Equal(name == "profile.json" && share.HasFlag(FileShare.Delete) ? 0 : 3, pauses);
         Assert.Contains("#000000", File.ReadAllText(P("profile.json")), StringComparison.Ordinal);
         Assert.Contains("#ffb47a", File.ReadAllText(P("profile.backup.json")), StringComparison.Ordinal);
         Assert.False(File.Exists(P("profile.json.tmp")));
@@ -93,15 +95,15 @@ public sealed class PersistenceTests : IDisposable
     [Fact]
     public void Saving_gives_up_when_the_profile_stays_held_and_keeps_the_old_state()
     {
-        var store = new ProfileStore(_dir);
+        var waited = 0;
+        var store = new ProfileStore(_dir) { Pause = ms => waited += ms };
         store.Save(Minimal);
         store.Save(Minimal);
         using (new FileStream(P("profile.backup.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             Assert.ThrowsAny<IOException>(() => store.Save(Minimal.Replace("#ffb47a", "#000000")));
             // The interface waits for this.
-            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+            Assert.InRange(waited, 1, 500);
         }
         Assert.Contains("#ffb47a", File.ReadAllText(P("profile.json")), StringComparison.Ordinal);
         store.Save(Minimal.Replace("#ffb47a", "#000000"));

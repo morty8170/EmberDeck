@@ -230,6 +230,8 @@ public static class TaskExtensions
 public sealed class ProfileStore(string? directory = null)
 {
     private readonly string _directory = directory ?? AppPaths.Root;
+    /// <summary>The pause (ms) before <see cref="Save"/> tries again to swap the files; tests let the reader go in it.</summary>
+    internal Action<int> Pause { get; init; } = Thread.Sleep;
     /// <summary>
     /// Set by <see cref="Read"/> when a profile file exists but neither it nor the backup could be read. Then the
     /// UI must not treat the start as a first run (that would replace the file); it offers recovery instead.
@@ -313,7 +315,7 @@ public sealed class ProfileStore(string? directory = null)
                 if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
                 break;
             }
-            catch (IOException ex) when (tries < 10 && (ex.HResult & 0xFFFF) is 32 or 1175 or 1176) { Thread.Sleep(20); }
+            catch (IOException ex) when (tries < 10 && (ex.HResult & 0xFFFF) is 32 or 1175 or 1176) { Pause(20); }
         Report.Breadcrumbs.Add("profile", "saved");
     }
     /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.
