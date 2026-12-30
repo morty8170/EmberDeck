@@ -49,7 +49,7 @@ export const releases: Release[] = [
       changed: [
         "Wie ein Handy oder Tablet verbunden ist (Heimnetz, VPN oder USB-Kabel), steht jetzt in seinem Menü unter „Verbindung“. Der kleine Punkt bleibt und zeigt, ob der PC da ist.",
         "Auf dem iPhone sitzt die Zeile mit dem Menü tiefer. Die Karten haben dadurch mehr Platz.",
-        "Die Anleitung „Erst zum Home-Bildschirm“ nennt den Knopf „Mehr anzeigen“ von iOS 27.",
+        "Die Anleitung „Erst zum Home-Bildschirm“ kennt jetzt den neuen Knopf im Teilen-Menü von iOS 27.",
       ],
       fixed: [
         "EmberDeck vom Home-Bildschirm des iPhones: Die Karten lagen nach dem Öffnen unter der Uhr, und unten blieb viel Platz leer.",
@@ -66,7 +66,7 @@ export const releases: Release[] = [
       changed: [
         "How a phone or tablet is connected (home network, VPN or USB cable) is now in its menu under “Connection”. The small dot stays and shows whether the PC is there.",
         "On the iPhone the row with the menu sits lower, so the cards have more room.",
-        "The guide “First to the Home Screen” names the button “View More” of iOS 27.",
+        "The guide “First to the Home Screen” now knows the new button in the share menu of iOS 27.",
       ],
       fixed: [
         "EmberDeck from the iPhone's Home Screen: after opening, the cards lay under the clock, and a lot of room stayed empty at the bottom.",
