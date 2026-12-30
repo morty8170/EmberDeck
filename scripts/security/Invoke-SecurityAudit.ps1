@@ -57,7 +57,10 @@ function Start-Check([string]$name, [scriptblock]$block, [object[]]$arguments = 
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $global:LASTEXITCODE = 0
         $output = @(& ([scriptblock]::Create($code)) @args 2>&1 | ForEach-Object { "$_" })
-        [pscustomobject]@{ exit = $LASTEXITCODE; output = @($output | Select-Object -Last 40); seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1) }
+        # The names of the failed tests, wherever they stand: one that fails now and then can be found without another run.
+        $failed = @($output | ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } | ForEach-Object {
+            if ($_ -match '^\[xUnit\.net [\d:.]+\]\s+(EmberDeck\.Tests\..+?)\s+\[FAIL\]\s*$' -or $_ -match '^\s*FAIL\s+(\S.*?)\s*$') { $Matches[1] } } | Select-Object -Unique)
+        [pscustomobject]@{ exit = $LASTEXITCODE; failed = $failed; output = @($output | Select-Object -Last 40); seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1) }
     }
 }
 function Wait-Check([string]$name) {
@@ -67,6 +70,10 @@ function Wait-Check([string]$name) {
     Remove-Job $job -Force
     if ($r) { return $r }
     [pscustomobject]@{ exit = -1; output = @('Die Hintergrundprüfung lieferte kein Ergebnis.'); seconds = $null }
+}
+function Get-FailedNames([object]$check) {
+    $names = @($check.failed | Where-Object { $_ })
+    if ($check.exit -ne 0 -and $names.Count) { " – $(($names | Select-Object -First 5) -join ', ')" }
 }
 # Reuse of an earlier PASS (GateScope.ps1): only when git proves that nothing the check depends on changed since.
 $reuse = @{}
@@ -245,17 +252,14 @@ if ($level -ge 2) {
     else {
         $r = Wait-Check 'vitest'
         $summary = @($r.output | Where-Object { $_ -match '^\s*(Test Files|Tests)\s' } | ForEach-Object { $_.Trim() }) -join ', '
-        Add-Result 'UI-Tests (Vitest, inkl. Sicherheitsregeln)' ($r.exit -eq 0) $summary $r.seconds
+        Add-Result 'UI-Tests (Vitest, inkl. Sicherheitsregeln)' ($r.exit -eq 0) "$summary$(Get-FailedNames $r)" $r.seconds
         if ($r.exit -eq 0 -and $tree) { Write-GateRecord $root 'vitest' $tree $vitestDefinition }
     }
     if ($reuse['dotnet']) { Add-Result '.NET-Tests (inkl. Sicherheitstests)' $true (Reused $reuse['dotnet']) 0 }
     else {
         $r = Wait-Check 'dotnet'
         $summary = @($r.output | Where-Object { $_ -match '(Bestanden|Passed|Fehler|Failed)!' } | ForEach-Object { ($_ -replace '\s+', ' ').Trim() }) | Select-Object -Last 1
-        # The names of the failed tests: one that fails now and then can be found without another run.
-        $names = @($r.output | Where-Object { "$_" -match '^\s*(Fehler|Failed)\s+(EmberDeck\.Tests\.\S+)' } | ForEach-Object { ("$_".Trim() -split '\s+')[1] } | Select-Object -Unique)
-        if ($r.exit -ne 0 -and $names.Count) { $summary = "$summary – $(($names | Select-Object -First 5) -join ', ')" }
-        Add-Result '.NET-Tests (inkl. Sicherheitstests)' ($r.exit -eq 0) "$summary" $r.seconds
+        Add-Result '.NET-Tests (inkl. Sicherheitstests)' ($r.exit -eq 0) "$summary$(Get-FailedNames $r)" $r.seconds
         if ($r.exit -eq 0 -and $tree) { Write-GateRecord $root 'dotnet' $tree $dotnetDefinition }
     }
 }
