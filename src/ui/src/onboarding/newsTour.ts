@@ -131,6 +131,14 @@ export const tours: Record<string, TourStep[]> = {
     { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("iPhone und iPad: QR-Code fotografieren"), text: msg("Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den QR-Code am PC. Abtippen geht weiter.") },
     later,
   ],
+  // 0.37: the strength of the glass, which is only there with the design Glass (else the design's own choice stands in), and the
+  // music apps of a phone's or tablet's media card.
+  "0.37.0": [
+    { enter: "settings-themes", target: '[data-tour="glass-strength"]', fallback: '[data-tour="design-choice"]', title: msg("Glas, wie du es magst"), text: msg("Von „Klar“ bis „Dicht“: Hier stellst du ein, wie viel vom Hintergrund durch die Karten scheint. Es gilt auch für Handy und Tablet."),
+      fallbackText: msg("Mit dem Design „Glass“ wählst du hier jetzt auch die Glasstärke: wie viel vom Hintergrund durch die Karten scheint, von klar bis dicht.") },
+    { enter: "devices", target: '[data-tour="device-shelf"]', also: stageDevice, devicesOnly: true, title: msg("Nur deine Musik-Apps"), text: msg("Tippe am Gerät auf die Medienkarte. In ihren Optionen nimmst du die Musik-Apps weg, die du nicht brauchst.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text", "fallbackText"]);
@@ -218,6 +226,7 @@ export const tourTitles: Record<string, string> = {
   "0.34.0": msg("Bibliothek, Hardware und unterwegs"),
   "0.35.0": msg("Designs, Karten und Geräte"),
   "0.36.0": msg("Vom Handy, Aufnahme und Shortcuts"),
+  "0.37.0": msg("Glasstärke und Musik-Apps"),
 };
 tourTitles["0.25.1"] = tourTitles["0.25.0"];
 tourTitles["0.26.1"] = tourTitles["0.26.0"];

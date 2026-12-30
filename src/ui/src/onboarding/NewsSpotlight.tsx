@@ -22,6 +22,7 @@ import "../locales/en-tours34";
 import "../locales/en-whatsnew34";
 import "../locales/en-whatsnew35";
 import "../locales/en-whatsnew36";
+import "../locales/en-whatsnew37";
 import "../styles/news.css";
 
 /** How long what's new stays without being touched; then it closes like "Schließen" (seen, the tour stays in the help). */

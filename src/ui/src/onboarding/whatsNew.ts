@@ -26,6 +26,56 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.37.0", [
+    "EmberDeck auf dem iPhone: Öffnest du es vom Home-Bildschirm, stehen die Karten jetzt gleich richtig. Vorher rutschten sie unter die Uhr.",
+    "Stummschalten im Mixer gilt jetzt auch für Anrufe. Vorher konnten dich andere manchmal trotzdem hören.",
+    "Neu für das Design „Glass“: Mit der Glasstärke bestimmst du, wie viel vom Hintergrund durch die Karten scheint, von klar bis dicht.",
+    "Die Medienkarte am Handy zeigt nur noch die Musik-Apps, die du willst. Die anderen nimmst du in ihren Optionen weg.",
+    "Mehr Ruhe auf Handy und Tablet: „Unverschlüsselt (Heimnetz)“ steht jetzt im Menü unten links statt dauernd über den Karten.",
+    "WhatsApp und andere Apps aus dem Microsoft Store haben im Mixer ihren richtigen Namen und ihr Bild.",
+  ], [
+    "EmberDeck on the iPhone: when you open it from the Home Screen, the cards are in the right place at once. Before, they slid under the clock.",
+    "Muting in the mixer now counts for calls, too. Before, others could sometimes still hear you.",
+    "New for the design “Glass”: with the glass strength you decide how much of the background shows through the cards, from clear to dense.",
+    "The media card on your phone shows only the music apps you want. You take the others off in its options.",
+    "Calmer on phones and tablets: “Unencrypted (home network)” is now in the menu at the bottom left instead of above the cards all the time.",
+    "WhatsApp and other apps from the Microsoft Store have their proper name and picture in the mixer.",
+  ], {
+    de: {
+      added: [
+        "Glasstärke unter Einstellungen → Themes: Klar, Normal, Milchig oder Dicht. Sie gilt für Karten und Menüleiste, am PC und auf jedem Handy oder Tablet mit dem Design „Glass“. Texte bleiben bei jeder Stufe gut lesbar.",
+        "Musik-Apps auf der Medienkarte: In den Optionen der Karte unter „Handy & Tablet“ tippst du an, welche dort stehen, solange nichts läuft.",
+      ],
+      changed: [
+        "Wie ein Handy oder Tablet verbunden ist (Heimnetz, VPN oder USB-Kabel), steht jetzt in seinem Menü unter „Verbindung“. Der kleine Punkt bleibt und zeigt, ob der PC da ist.",
+        "Auf dem iPhone sitzt die Zeile mit dem Menü tiefer. Die Karten haben dadurch mehr Platz.",
+        "Die Anleitung „Erst zum Home-Bildschirm“ nennt den Knopf „Mehr anzeigen“ von iOS 27.",
+      ],
+      fixed: [
+        "EmberDeck vom Home-Bildschirm des iPhones: Die Karten lagen nach dem Öffnen unter der Uhr, und unten blieb viel Platz leer.",
+        "Der Mixer meldete „Stumm“, obwohl ein Anruf dich noch hörte, wenn Windows dafür ein anderes Mikrofon benutzt. Er schaltet jetzt beide stumm.",
+        "WhatsApp hieß im Mixer und in der Fensterliste „WhatsApp.Root“ und hatte nur einen Buchstaben als Bild. Der Medienwiedergabe von Windows fehlte ihr Bild auf der Medienkarte.",
+        "Überschriften ragten auf dem iPhone in den Streifen, den iOS unter der Uhr unscharf macht.",
+      ],
+    },
+    en: {
+      added: [
+        "Glass strength under Settings → Themes: Clear, Normal, Frosted or Dense. It applies to the cards and the menu bar, on the PC and on every phone or tablet with the design “Glass”. Texts stay easy to read at every step.",
+        "Music apps on the media card: in the card's options under “Phone & tablet” you tap which ones are there while nothing plays.",
+      ],
+      changed: [
+        "How a phone or tablet is connected (home network, VPN or USB cable) is now in its menu under “Connection”. The small dot stays and shows whether the PC is there.",
+        "On the iPhone the row with the menu sits lower, so the cards have more room.",
+        "The guide “First to the Home Screen” names the button “View More” of iOS 27.",
+      ],
+      fixed: [
+        "EmberDeck from the iPhone's Home Screen: after opening, the cards lay under the clock, and a lot of room stayed empty at the bottom.",
+        "The mixer said “Muted” although a call still heard you, if Windows uses another microphone for calls. It now mutes both.",
+        "WhatsApp was called “WhatsApp.Root” in the mixer and the window list and had only a letter as its picture. The Windows media player had no picture on the media card.",
+        "On the iPhone, headings reached into the strip that iOS blurs below the clock.",
+      ],
+    },
+  }),
   release("0.36.1", [
     "Die Lautstärke lässt sich vom Handy und Tablet wieder einstellen. Seit 0.36.0 sprang jeder Regler dort zurück.",
     "Audioprofile mit gespeicherter Lautstärke und Shortcuts für die Lautstärke gehen wieder, auch am PC.",

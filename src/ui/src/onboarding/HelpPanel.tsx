@@ -30,6 +30,7 @@ import "../locales/en-tours34";
 import "../locales/en-whatsnew34";
 import "../locales/en-whatsnew35";
 import "../locales/en-whatsnew36";
+import "../locales/en-whatsnew37";
 import "../locales/en-tour35";
 
 type State = "ok" | "off" | "warn";

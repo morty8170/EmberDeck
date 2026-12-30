@@ -62,6 +62,7 @@ const press = async (scope: Element, name: string) => { await act(async () => { 
 /** The cards two steps of 0.36 are about. */
 const builders = () => [{ ...newWidget("shortcuts", 0, 3), w: 4, h: 3 }, { ...newWidget("mixer", 4, 3), w: 4, h: 3 }];
 
+const glass = (p: Profile) => { p.settings.interfaceDesign = "glass"; };
 /** Opens EmberDeck as `version` right after the update from a version whose tours were all offered, except this one. */
 async function start(version: string, { usage = "panel", devices = [], change }: { usage?: Usage; devices?: RemoteDeviceInfo[]; change?: (p: Profile) => void } = {}) {
   const profile = defaultProfile();
@@ -104,7 +105,8 @@ describe("every what's-new tour points at controls that exist", () => {
   for (const version of versions)
     for (const usage of ["both", "devices"] as const)
       it(`${version}: ${tourTitles[version]} (${usage})`, async () => {
-        const card = await start(version, { usage, devices: [phone] });
+        // The strength of the glass (0.37) is only there with that design.
+        const card = await start(version, { usage, devices: [phone], change: version === "0.37.0" ? glass : undefined });
         await press(card, t("Neuheiten zeigen"));
         await follow(stepsFor(version, usage), (step) => {
           if (step.target) expect(there(step.target) || (usage === "devices" && there(step.fallback)), `${step.title}: ${step.target}`).toBe(true);
@@ -112,6 +114,16 @@ describe("every what's-new tour points at controls that exist", () => {
         // The window that is "Handy & Tablet" stands as it opens again, not in the settings a step led to.
         if (usage === "devices") expect(document.querySelector<HTMLElement>('[data-tour="device-studio"]')?.dataset.half).toBe("design");
       });
+
+  it("0.37.0 with the design Classic: points at the choice of the design and says what comes with Glass", async () => {
+    const card = await start("0.37.0"), [strength] = tours["0.37.0"];
+    await press(card, t("Neuheiten zeigen"));
+    await follow(stepsFor("0.37.0", "panel"), (step, shown) => {
+      if (step !== strength) return;
+      expect([there(step.target), there(step.fallback)]).toEqual([false, true]);
+      expect(shown.textContent).toContain(step.fallbackText);
+    });
+  });
 
   it("leaves out what a window does not have", () => {
     const titles = (version: string, usage: Usage) => stepsFor(version, usage).map((step) => step.title);
