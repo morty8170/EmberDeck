@@ -1,7 +1,7 @@
 // The device sheet: a long press on the rim of the screen (or the "Dieses Gerät" button that keyboard and screen reader
 // users reach first) opens it. The page and the view to show, what the PC granted this device (read only, with where on
-// the PC it is changed, R43), help to keep the screen on and "Gerät vergessen" – deliberately nothing more, everything
-// else is set up on the PC (decision A6). A modal dialog: focus moves into it (onto the sheet itself, so no focus ring
+// the PC it is changed, R43), whether it says that something starts (startNotice.ts), help to keep the screen on and "Gerät
+// vergessen" – deliberately nothing more, everything else is set up on the PC (decision A6). A modal dialog: focus moves into it (onto the sheet itself, so no focus ring
 // flashes up after a touch), stays inside while it is open and returns to where it was when it closes (RemoteApp.tsx).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TriangleAlert, X } from "lucide-react";
@@ -18,6 +18,7 @@ import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
 import { NoticeRow } from "./NoticeEntry";
 import { scopeNames } from "./scopes";
 import { SendRow } from "./SendEntry";
+import { StartNoticeRow } from "./StartNoticeRow";
 import { useLinkState } from "./useLink";
 
 /** What the PC granted this device, as it said when the device signed in; read only. Nothing while it is not known. */
@@ -108,6 +109,7 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
             onClick={() => { nav.selectMode(mode); onClose(); }}>{modeLabels[mode]}</button>)}
         </div>
       </section>}
+      {onForget && link?.tier === "launch" && <StartNoticeRow />}
       <DeviceRights />
       {onForget && <KeepAwakeHelp platform={platform} wake={wake} />}
       {onForget && <section className="remote-forget">

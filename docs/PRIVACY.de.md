@@ -259,7 +259,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
   Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite
   oder im eigenen Speicher der EmberDeck-App, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen,
-  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Beim Senden von Dateien an den PC
+  bis du das Gerät am PC entfernst), und dort auch, was du in seinem Menü ausschaltest; die Einstellungen deines PCs liegen dort nicht. Beim Senden von Dateien an den PC
   liest die Seite nur, was du ausgewählt hast. Bis alles da ist oder ihr Tab geschlossen wird, merkt sie sich für den Fall,
   dass sie neu geladen wird: eine Zufallsnummer zur unfertigen Datei, wie viele Dateien es sind und wie viele angekommen
   sind, und von jeder angekommenen die Größe und eine kurze Prüfsumme, nie einen Namen oder einen Teil der Datei. Der Installer legt seine

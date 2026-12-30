@@ -7,6 +7,9 @@ import { en } from "./en";
 export const enWebapp: Record<string, string> = {
   // ---- The last line of the device's menu (remote/DeviceSheet.tsx) ----
   "Karten änderst du am PC unter Handy & Tablet → {device}: Tippe auf eine Karte und dann auf „Einstellen“.": "You change cards on the PC under Phone & tablet → {device}: tap a card, then “Set up”.",
+  // ---- The switch for the message of a start (remote/StartNoticeRow.tsx) ----
+  "Meldung beim Starten": "Message when something starts",
+  "Zeigt nach dem Tippen kurz „… wird gestartet“. Fehler siehst du immer.": "Briefly shows “Starting …” after a tap. You always see errors.",
   // ---- The way to the Home Screen: Apple's own names, looked up in one place (remote/homeSteps.tsx) ----
   "So startet EmberDeck wie eine App.": "EmberDeck then opens like an app.",
   "Tippe unten auf **…** und dann auf **Teilen**.": "Tap **…** at the bottom, then **Share**.",

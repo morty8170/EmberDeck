@@ -11,6 +11,7 @@ import { useCallback, useContext, useRef, useState } from "react";
 import type { DeviceAsk, DeviceSaved } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
+import { saysStart } from "../remote/startNotice";
 import { hostRole } from "../transport";
 import { RefusalTextContext, refusalOf } from "../widgetContext";
 
@@ -23,9 +24,9 @@ export const isQuestion = (value: unknown): value is DeviceAsk => {
 /** "… wird gestartet …" with the ellipsis bound to the word before it (no line that holds only "…"). */
 const startedText = (title: string) => t("{title} wird gestartet …", { title });
 /** What a start that worked says; null: nothing. A capture lies on the PC when the answer comes, and only these words say so
- * here: also where a switch keeps silent (`start` false). */
+ * here: also where a switch keeps silent (`start` false), and where the person wants to read nothing of a start (startNotice.ts). */
 export const workedText = (result: unknown, title: string, start: boolean) =>
-  (result as Partial<DeviceSaved> | null)?.saved === true ? t("{title}: am PC gespeichert", { title }) : start ? startedText(title) : null;
+  (result as Partial<DeviceSaved> | null)?.saved === true ? t("{title}: am PC gespeichert", { title }) : start && saysStart() ? startedText(title) : null;
 
 /** Sends the start; `token` is the question's, only after the person said yes on the device. */
 export type StartSend = (token: string | null) => Promise<unknown>;

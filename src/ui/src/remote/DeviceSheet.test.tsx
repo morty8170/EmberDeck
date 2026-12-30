@@ -4,8 +4,9 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeviceNav } from "../App";
 import { setLanguage } from "../i18n";
-import { cleanup, getByRole, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { DeviceSheet } from "./DeviceSheet";
+import { forgetStartNoticeForTests, saysStart } from "./startNotice";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteLinkContext, useDeviceName } from "./useLink";
 
@@ -79,6 +80,31 @@ describe("device sheet", () => {
     setLanguage("en");
     expect(await says()).toBe("You change cards on the PC under Phone & tablet → “Testgerät”: tap a card, then “Set up”.");
     setLanguage("de");
+  });
+
+  it("switches the message of a start off and on, only where the device may start something, and keeps it", async () => {
+    localStorage.clear(); forgetStartNoticeForTests();
+    const open = async (tier: LinkState["tier"], own = true) => {
+      cleanup();
+      const state = { role: "remote", name: "Testgerät", tier, scopes: [] as string[] } as unknown as LinkState;
+      const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+      await render(<RemoteLinkContext.Provider value={link}><DeviceSheet nav={nav} platform="iphone" wake={noWake} onClose={vi.fn()} onForget={own ? vi.fn() : undefined} /></RemoteLinkContext.Provider>);
+      return queryByRole("switch", "Meldung beim Starten");
+    };
+    expect(await open("view")).toBeNull();
+    expect(await open("control")).toBeNull();
+    // The device centre's preview writes nothing into the panel's storage.
+    expect(await open("launch", false)).toBeNull();
+    expect((await open("launch"))?.getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("switch", "Meldung beim Starten"));
+    expect(getByRole("switch", "Meldung beim Starten").getAttribute("aria-checked")).toBe("false");
+    // Still so after the page was loaded anew.
+    forgetStartNoticeForTests();
+    expect(saysStart()).toBe(false);
+    expect((await open("launch"))?.getAttribute("aria-checked")).toBe("false");
+    await click(getByRole("switch", "Meldung beim Starten"));
+    forgetStartNoticeForTests();
+    expect([saysStart(), localStorage.length]).toEqual([true, 0]);
   });
 
   it("shows no rights while the PC has not said them", async () => {

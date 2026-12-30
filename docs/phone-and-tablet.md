@@ -664,7 +664,8 @@ update switches it on. It needs **Control**, and **View only** switches it off.
   the cards.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
-  areas, read only, with where to change them), get help with keeping the screen awake, or **Forget device** (**Gerät
+  areas, read only, with where to change them), switch **Message when something starts** (**Meldung beim Starten**) on or off,
+  get help with keeping the screen awake, or **Forget device** (**Gerät
   vergessen**). Its last line names the way to a card's settings on the PC.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
@@ -705,6 +706,9 @@ PC's music apps) and the Steam friends card start things on the PC:
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
 - **A screenshot or a clip** that a shortcut or a button takes stays on the PC, as with the **Capture** card; no picture comes to the
   device. It says so once the file is there (**… saved on the PC**, **… am PC gespeichert**).
+- **After a tap that started something** the device briefly says **Starting …** (**… wird gestartet**). If that bothers you,
+  switch off **Message when something starts** (**Meldung beim Starten**) in the device's menu at the bottom left. It applies to
+  this device only, and once for each way it connects (cable, home, on the road); errors are always shown.
 - **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
   the USB cable or the VPN access. It ends before its next step, within a second during a pause. A connection that is only
   lost does not stop it, because a phone that goes to sleep closes its connection, too.

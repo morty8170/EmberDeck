@@ -26,6 +26,46 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.36.1", [
+    "Die Lautstärke lässt sich vom Handy und Tablet wieder einstellen. Seit 0.36.0 sprang jeder Regler dort zurück.",
+    "Audioprofile mit gespeicherter Lautstärke und Shortcuts für die Lautstärke gehen wieder, auch am PC.",
+    "Neu im Menü auf Handy und Tablet: Stört dich die Meldung „… wird gestartet“, schalte sie dort aus. Fehler siehst du weiter.",
+    "Macht ein Shortcut vom Handy einen Screenshot, steht danach da, dass er am PC gespeichert ist.",
+  ], [
+    "You can set the volume from your phone and tablet again. Since 0.36.0 every slider there jumped back.",
+    "Audio profiles with a saved volume and shortcuts for the volume work again, on the PC too.",
+    "New in the menu on phones and tablets: if the message “Starting …” bothers you, switch it off there. You still see errors.",
+    "When a shortcut takes a screenshot from your phone, it now says that the picture is saved on the PC.",
+  ], {
+    de: {
+      added: [
+        "Meldung beim Starten: Der Schalter steht am Handy und Tablet im Menü unten links und gilt nur für dieses Gerät. Du siehst ihn, wenn das Gerät Programme und Shortcuts starten darf. Am Anfang ist die Meldung an.",
+      ],
+      changed: [
+        "Screenshots und Clips, die ein Shortcut oder ein Knopf in einem eigenen Widget vom Handy auslöst: Das Gerät sagt „am PC gespeichert“, sobald die Datei da ist. Vorher stand dort nur „… wird gestartet“.",
+      ],
+      fixed: [
+        "Jeder Lautstärkeregler auf Handy und Tablet sprang mit „Ungültige Anfrage: volume“ zurück.",
+        "Audioprofile mit gespeicherter Lautstärke brachen mit derselben Meldung ab, auch am PC.",
+        "Shortcuts für die Lautstärke (fester Wert, lauter, leiser, stumm) brachen mit einem Fehler ab.",
+        "Der Sleep-Timer als Knopf in einem eigenen Widget startete nicht vom Handy.",
+      ],
+    },
+    en: {
+      added: [
+        "Message when something starts: the switch is in the menu at the bottom left on your phone or tablet and applies to that device only. You see it when the device may start programs and shortcuts. The message is on at first.",
+      ],
+      changed: [
+        "Screenshots and clips that a shortcut or a button of your own widget takes from a phone: the device says “saved on the PC” once the file is there. Before, it only said “Starting …”.",
+      ],
+      fixed: [
+        "Every volume slider on phones and tablets jumped back with “Invalid request: volume”.",
+        "Audio profiles with a saved volume stopped with the same message, on the PC too.",
+        "Shortcuts for the volume (a fixed value, louder, quieter, mute) stopped with an error.",
+        "The sleep timer as a button of your own widget did not start from a phone.",
+      ],
+    },
+  }),
   release("0.36.0", [
     "Fotos und Dateien schickst du jetzt vom Handy direkt an deinen PC. Das neue Widget „Vom Handy“ zeigt sie, und auch die Mitteilungen deines Android-Handys.",
     "Neues Widget „Aufnahme“: ein Screenshot von jedem Bildschirm mit einem Tipp. Auf Wunsch speichert es auch, was gerade passiert ist, als Clip.",

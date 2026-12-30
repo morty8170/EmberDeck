@@ -24,6 +24,7 @@ import { askSegments, askTexts, askWhy } from "../widgets/DeviceAsk";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
 import { useWakeLock } from "./KeepAwakeHelp";
+import { setSaysStart } from "./startNotice";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -136,6 +137,18 @@ describe("launch tiles on a device", () => {
     await answer({ result: true });
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testspiel wird gestartet …");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("says nothing of a start the person wants no message of, but errors and where a screenshot is", async () => {
+    setSaysStart(false);
+    try {
+      await onPhone("shortcuts", false, "launch");
+      for (const message of [{ result: true }, { error: "Der PC ist gesperrt." }, { result: { saved: true } }]) {
+        await click(getByRole("button", "Testordner"));
+        await answer(message);
+      }
+      expect(fakeDeck.actions.toast.mock.calls).toEqual([["Der PC ist gesperrt."], ["Testordner: am PC gespeichert"]]);
+    } finally { setSaysStart(true); }
   });
 
   it("a tile that takes a screenshot says where it is, not that something starts", async () => {

@@ -6,6 +6,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Added
+
+- **Switch off "Starting …" on a phone or tablet.** Its menu at the bottom left has the new switch **Message when something
+  starts** (**Meldung beim Starten**), for that device only. Errors are still shown. The switch is there on devices that may
+  start programs and shortcuts; the message is on until you switch it off.
+  [Starting programs from the phone](docs/phone-and-tablet.md#starting-programs-from-the-phone).
+
 ### Changed
 
 - **A shortcut or a button of your own widget that takes a screenshot or saves a clip** now says on the phone or tablet that the
