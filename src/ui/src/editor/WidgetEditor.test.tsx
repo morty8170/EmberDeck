@@ -1205,6 +1205,9 @@ describe("the second tap of a double tap on what opened the editor", () => {
     for (const kind of ["pointerdown", "pointerup"]) { const event = new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, pointerType: "touch", clientX: x, clientY: y }); Object.defineProperty(event, "isTrusted", { value: true }); on.dispatchEvent(event); }
     on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 }));
   });
+  // A clock of its own: on a busy PC opening the editor alone takes longer than the moment that is meant here.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] }); });
+  afterEach(() => { vi.useRealTimers(); });
   it("adds nothing; a moment later the same place works", async () => {
     await tap(300, 200, document.body);
     await open();
@@ -1214,7 +1217,7 @@ describe("the second tap of a double tap on what opened the editor", () => {
     // Elsewhere it counts at once.
     await tap(300, 420, tile("Download"));
     expect(labels().at(-1)).toBe("Download");
-    await pause(500);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     await tap(306, 195, tile("Upload"));
     expect(labels().at(-1)).toBe("Upload");
   });

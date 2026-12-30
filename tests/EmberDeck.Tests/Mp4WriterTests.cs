@@ -158,7 +158,8 @@ public sealed class Mp4WriterTests : IDisposable
             Exception? failure = null;
             var writer = new Thread(() => { try { Mp4Writer.Write(Part(name), kept.PictureType, pictures.Items, Fps, kept.SoundType, some, default); } catch (Exception ex) { failure = ex; } }) { IsBackground = true };
             writer.Start();
-            Assert.True(writer.Join(8000), $"{name}: the writer hangs");
+            // Waiting for ever is what is meant, not slow: beside a game and the other tests a clip takes many seconds.
+            Assert.True(writer.Join(60_000), $"{name}: the writer hangs");
             Assert.Null(failure);
             var clip = Decode(Part(name));
             Assert.Equal(900, clip.Pictures.Count);
