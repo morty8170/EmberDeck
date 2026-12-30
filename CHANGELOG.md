@@ -6,6 +6,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-30
+
 ### Added
 
 - **Switch off "Starting …" on a phone or tablet.** Its menu at the bottom left has the new switch **Message when something
@@ -2046,7 +2048,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.36.1...HEAD
+[0.36.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.36.1
 [0.36.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.36.0
 [0.35.3]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.3
 [0.35.2]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.2
