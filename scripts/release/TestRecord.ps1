@@ -1,7 +1,8 @@
 # Record of the test runs a release needs that are not part of the automatic gate: scripts/Test-UI.ps1 (host
 # end-to-end tests, isolated data folders) and scripts/Test-Installer.ps1 (install, repair and uninstall of the test
-# variant) need a desktop session; scripts/showcase/Test-Fit.ps1 (screen fit) runs for minutes. Each writes this record
-# after a successful run; Publish-Release.ps1 checks the first two and Prepare-Release.ps1 reuses the screen-fit run,
+# variant) need a desktop session; scripts/showcase/Test-Fit.ps1 (screen fit) and scripts/iphone/Test-IPhone.ps1 (the phone
+# page on a virtual iPhone) run for minutes. Each writes this record after a successful run; Publish-Release.ps1 checks the
+# first two and Prepare-Release.ps1 reuses the screen-fit and the iPhone run,
 # so a release is never published with code these runs have not tested.
 #   -Write   after a successful run: kind, commit and the content tested (git tree of the working tree, new files
 #            included) in artifacts/test-records/<kind>.json
@@ -10,7 +11,7 @@
 #            docs/, "what's new", version numbers) for all of them, plus e.g. the .NET tests and the installer for the
 #            host UI run, or the interface for the installer run. Every other change needs a new run.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('ui', 'installer', 'fit')][string]$Kind,
+    [Parameter(Mandatory = $true)][ValidateSet('ui', 'installer', 'fit', 'iphone')][string]$Kind,
     [switch]$Write,
     [switch]$Check,
     # Repository root (default: this repository). Tests point it at a scratch repository.

@@ -105,6 +105,20 @@ function Test-AndroidE2ERun($ExitCode, $SkipReason, [string]$Bench = 'Test-Andro
     [pscustomobject]@{ ok = $false; skipped = $false; message = "scripts/android/$Bench failed (exit code $ExitCode). A release does not ship an app that fails on the emulator." }
 }
 
+# The phone page on a real iOS (scripts/iphone/Test-IPhone.ps1; exit code 2 = no virtual iPhone on this PC, 3 = not enough free
+# memory). Like the emulator test it never passes silently: without a run the release needs -SkipIPhone "<reason>"
+# ($SkipReason; $null when not given), and the reason is kept with the release notes.
+function Test-IPhoneRun($ExitCode, $SkipReason) {
+    if ($null -ne $SkipReason) {
+        if (-not "$SkipReason".Trim()) { return [pscustomobject]@{ ok = $false; skipped = $false; message = '-SkipIPhone needs a reason (for example: no virtual iPhone on this PC, tried on a real iPhone instead).' } }
+        return [pscustomobject]@{ ok = $true; skipped = $true; message = "iPhone test skipped on purpose: $("$SkipReason".Trim())" }
+    }
+    if ($ExitCode -eq 0) { return [pscustomobject]@{ ok = $true; skipped = $false; message = 'Test-IPhone.ps1 passed on the virtual iPhone' } }
+    if ($ExitCode -eq 2) { return [pscustomobject]@{ ok = $false; skipped = $false; message = "There is no virtual iPhone on this PC, so the phone page was not tested on iOS. Set it up (docs/development.md) or run again with -SkipIPhone `"<reason>`" (the reason is kept with the release notes)." } }
+    if ($ExitCode -eq 3) { return [pscustomobject]@{ ok = $false; skipped = $false; message = "The virtual iPhone did not fit into the free memory. Close some programs and run again, or give a reason with -SkipIPhone `"<reason>`"." } }
+    [pscustomobject]@{ ok = $false; skipped = $false; message = "scripts/iphone/Test-IPhone.ps1 failed (exit code $ExitCode; pictures: artifacts/iphone). A release does not ship a phone page that fails on iOS." }
+}
+
 # The APK of a release build: present, and the program carries it (the gate's artifact check verified signature with the
 # release certificate, package, rights and SHA-256 already; this only makes a build without the app a visible failure).
 function Test-AndroidApkBuilt([bool]$Exists, [string]$Path, [string]$BuiltHash, [string]$ShippedHash) {
@@ -125,6 +139,9 @@ function Get-AndroidGateCarry([string]$RecordText, [string]$CurrentTree) {
     if (-not $CurrentTree -or $values['tree'] -ne $CurrentTree) { return (& $refuse 'the content changed since the Android checks ran.') }
     $lines = "android=$($values['android'])`n"
     if ($values['android'] -eq 'e2e-skipped') { $lines += "androidE2ESkipReason=$($values['androidE2ESkipReason'])`n" }
+    # The iPhone result goes along when there is one; Publish-Release.ps1 refuses a record without it.
+    if ($values['iphone'] -eq 'passed' -or $values['iphone'] -eq 'skipped') { $lines += "iphone=$($values['iphone'])`n" }
+    if ($values['iphone'] -eq 'skipped') { $lines += "iphoneSkipReason=$($values['iphoneSkipReason'])`n" }
     [pscustomobject]@{ ok = $true; android = $values['android']; lines = $lines; message = 'Android result carried over' }
 }
 

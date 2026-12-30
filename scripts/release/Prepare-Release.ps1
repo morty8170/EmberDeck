@@ -21,6 +21,10 @@
 #                      is blocked instead of passing silently. The app's four checks: APK built and signed with the
 #                      release certificate, versionCode raised (certificate unchanged), Test-AndroidLogic.ps1 green,
 #                      Test-AndroidApp.ps1 and Test-AndroidShare.ps1 green. -DryRun lists and runs them as well.
+#         -SkipIPhone "<reason>"   no test of the phone page on the virtual iPhone (step 3c, scripts/iphone/Test-IPhone.ps1);
+#                      without a virtual iPhone the release is blocked instead of passing silently. The run is reused while
+#                      the phone page is unchanged; with enough free memory it runs at the same time as the Android
+#                      emulator, otherwise after it (scripts/TestRoom.ps1).
 #         -Fresh       reuse nothing: every test and the screen fit run again
 #         -DryRun      trial run without -Version: sets no version, moves no changelog, stages and commits nothing,
 #                      writes no gate record and no release notes; the gate builds into artifacts/dry-run/ (without
@@ -41,6 +45,9 @@ param(
     # real phone". Without it a missing emulator blocks the release; the reason is kept in
     # artifacts/release-notes/v<version>.no-android-e2e.txt.
     [string]$SkipAndroidE2E,
+    # Why the phone page was not tested on the virtual iPhone (step 3c); kept in
+    # artifacts/release-notes/v<version>.no-iphone.txt.
+    [string]$SkipIPhone,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -51,6 +58,7 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 Set-Location $root
 . (Join-Path $PSScriptRoot 'ReleaseChecks.ps1')
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'security/GateScope.ps1')
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'TestRoom.ps1')
 # Time of every step, printed at the end (and kept for a dry run).
 $timings = New-Object System.Collections.Generic.List[object]
 $stepWatch = [Diagnostics.Stopwatch]::StartNew(); $allWatch = [Diagnostics.Stopwatch]::StartNew(); $stepName = 'Pre-check (what''s-new tour)'
@@ -249,6 +257,12 @@ if (-not $logicRun.ok) { throw $logicRun.message }
 Write-Host "Android 3/4 logic tests: $($logicRun.message)" -ForegroundColor Green
 $skipE2E = $PSBoundParameters.ContainsKey('SkipAndroidE2E')
 $e2eRun = $null
+# The iPhone test (step 3c) starts here already when both phones fit into the memory at the same time.
+$skipIPhone = $PSBoundParameters.ContainsKey('SkipIPhone')
+$iphoneState = if ($skipIPhone -or $Fresh -or $env:EMBERDECK_GATE_FRESH -eq '1') { $null } else { Test-GateRecord $root 'iphone' (Get-GateWorkingTree $root) }
+$iphoneNeeded = -not $skipIPhone -and -not ($iphoneState -and $iphoneState.ok)
+$iphoneBeside = $null
+$iphoneArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/iphone/Test-IPhone.ps1')
 if ($skipE2E) { $e2eRun = Test-AndroidE2ERun 0 $SkipAndroidE2E }
 else {
     # Test-AndroidApp.ps1 runs the Debug host of this working copy as it is. The gate's .NET tests built that host before
@@ -259,13 +273,28 @@ else {
     if ($LASTEXITCODE) { throw 'Interface build for the Android emulator test failed.' }
     dotnet build src/EmberDeck/EmberDeck.csproj --nologo -v:q
     if ($LASTEXITCODE) { throw 'Debug host build for the Android emulator test failed.' }
+    if ($iphoneNeeded) {
+        $plan = Get-TestPlan @('android', 'iphone') (Get-FreeTestMemory) ([Environment]::ProcessorCount)
+        Write-Host "Phones: $($plan.message)"
+        if ($plan.plan -eq 'together') {
+            $iphoneLog = Join-Path $root 'artifacts/iphone/test.log'
+            New-Item -ItemType Directory -Force (Split-Path $iphoneLog) | Out-Null
+            $iphoneBeside = Start-Process powershell -ArgumentList ($iphoneArgs + '-SkipBuild') -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $iphoneLog -RedirectStandardError "$iphoneLog.err"
+            $null = $iphoneBeside.Handle # keeps its exit code readable
+        }
+    }
     # One after the other, each with an emulator of its own; Test-AndroidShare.ps1 needs no EmberDeck (a stand-in PC).
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidApp.ps1
-    $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidApp.ps1'
-    if ($e2eRun.ok) {
-        powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidShare.ps1 -Reboot
-        $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidShare.ps1'
-        if ($e2eRun.ok) { $e2eRun.message = 'Test-AndroidApp.ps1 and Test-AndroidShare.ps1 passed on the emulator' }
+    try {
+        powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidApp.ps1
+        $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidApp.ps1'
+        if ($e2eRun.ok) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidShare.ps1 -Reboot
+            $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidShare.ps1'
+            if ($e2eRun.ok) { $e2eRun.message = 'Test-AndroidApp.ps1 and Test-AndroidShare.ps1 passed on the emulator' }
+        }
+    } finally {
+        # Never left behind: the run shuts its iPhone down itself.
+        if ($iphoneBeside) { $iphoneBeside.WaitForExit() }
     }
 }
 if (-not $e2eRun.ok) { throw $e2eRun.message }
@@ -276,11 +305,43 @@ if ($e2eRun.skipped) {
         [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-android-e2e.txt"), "version=$Version`nreason=$($SkipAndroidE2E.Trim())`n", $utf8)
     }
 } else { Write-Host "Android 4/4 emulator test: $($e2eRun.message)" -ForegroundColor Green }
-# Only now (gate passed and every Android check passed or was skipped with a reason) does the release get its gate record;
-# Publish-Release.ps1 shows the skip reason.
+
+Step '3c/5 iPhone (the phone page on a real iOS)'
+$iphoneRun = $null
+if ($skipIPhone) { $iphoneRun = Test-IPhoneRun 0 $SkipIPhone }
+elseif (-not $iphoneNeeded) {
+    $iphoneRun = Test-IPhoneRun 0 $null
+    $iphoneRun.message = "passed on $("$($iphoneState.record.commit)".Substring(0, 10)) ($($iphoneState.record.time)); phone page unchanged since then - result reused"
+}
+else {
+    $iphoneCode = 1
+    if ($iphoneBeside) {
+        $iphoneCode = $iphoneBeside.ExitCode
+        Get-Content -LiteralPath $iphoneLog -Encoding UTF8 | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
+    }
+    # Alone, when it had no company, and once more when it failed beside the emulator: a busy PC is no fault of the page.
+    if (-not $iphoneBeside -or $iphoneCode) {
+        if ($iphoneBeside) { Write-Warning "The iPhone test did not pass beside the emulator (exit code $iphoneCode): once more alone." }
+        powershell @iphoneArgs
+        $iphoneCode = $LASTEXITCODE
+    }
+    $iphoneRun = Test-IPhoneRun $iphoneCode $null
+}
+if (-not $iphoneRun.ok) { throw $iphoneRun.message }
+if ($iphoneRun.skipped) {
+    Write-Warning "iPhone: $($iphoneRun.message)"
+    if (-not $DryRun) {
+        $dir = Join-Path $root 'artifacts/release-notes'; New-Item -ItemType Directory -Force $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-iphone.txt"), "version=$Version`nreason=$($SkipIPhone.Trim())`n", $utf8)
+    }
+} else { Write-Host "iPhone: $($iphoneRun.message)" -ForegroundColor Green }
+# Only now (gate passed, every Android check and the iPhone test passed or were skipped with a reason) does the release get its
+# gate record; Publish-Release.ps1 shows the skip reasons.
 if (-not $DryRun -and -not $SkipGate) {
     $androidRecord = "android=$(if ($e2eRun.skipped) { 'e2e-skipped' } else { 'passed' })`n"
     if ($e2eRun.skipped) { $androidRecord += "androidE2ESkipReason=$((("$SkipAndroidE2E".Trim()) -replace '[\r\n\\]+', ' '))`n" }
+    $androidRecord += "iphone=$(if ($iphoneRun.skipped) { 'skipped' } else { 'passed' })`n"
+    if ($iphoneRun.skipped) { $androidRecord += "iphoneSkipReason=$((("$SkipIPhone".Trim()) -replace '[\r\n\\]+', ' '))`n" }
     Write-GateRecord $Version $androidRecord
 }
 

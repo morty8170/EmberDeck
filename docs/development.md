@@ -184,8 +184,18 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
 - **Pairing an iPhone or iPad in WebKit (opt-in)**: `npx playwright test e2e/webkit-pairing.spec.ts` (in `src/ui`,
   after `npm run build`) checks the way to the Home Screen for each browser, pairing with a photo of the code, a refused
   code, a socket that hangs, a kept page that meets an updated PC and a cold start with the PC off, at iPhone and iPad
-  sizes in both languages. What only iOS does (adding the icon, the camera, sockets after the lock screen) needs a real
-  device. `node scripts/make-start-images.mjs` draws the start pictures for the screens of iPhone and iPad.
+  sizes in both languages. What only iOS does (the camera, sockets after the lock screen) needs a real device. `node scripts/make-start-images.mjs` draws the start pictures for the screens of iPhone and iPad.
+- **Phone page on a real iOS (optional)**: `powershell -File scripts/iphone/Test-IPhone.ps1` opens the built phone page in
+  Safari and as the Home Screen app of a virtual iPhone, with demo data and on this PC only: the page has the whole screen
+  after every start, nothing stands under the clock or in the strip iOS blurs, the row at the bottom answers a finger, and
+  the buttons the guide names are really there. It needs a tool that runs a virtual iPhone on Windows, installed and started
+  once by hand; neither that tool nor anything of Apple's belongs to this repository. Where it is stands in the git-ignored
+  `.security-local/iphone-tool.json`: `launcher` (its PowerShell start script), `phone` (the folder with `Disk.img`) and
+  `environment` (variables for the start, may be empty).
+  About 14 GB of free memory are needed; the script waits up to 20 minutes for them (`-WaitMinutes`), so it can be started
+  beside other tests and runs at the same time or after them. No window appears, and the iPhone is shut down afterwards
+  (`-KeepRunning` and `-Visible` change that). Exit code 2: no virtual iPhone, 3: not enough memory. Pictures:
+  `artifacts/iphone`.
 - **Pairing on the PC (opt-in)**: `npx playwright test e2e/pair-pc.spec.ts` (in `src/ui`, after `npm run build`)
   measures the steps for an iPhone and an iPad in the pairing dialog and in the first setup, in Edge with demo data: eight
   PC sizes, both languages, text at 100, 120 and 140 %.
@@ -448,7 +458,8 @@ and the release security gate, builds the installer, SBOM, checksums and the upd
 notes to `artifacts/release-notes/v<version>.md`. The Android app belongs to every release: Prepare-Release checks that
 the APK is built and signed with the release certificate, that `android/version.properties` was raised when the app
 changed, and runs the app's logic tests and both emulator tests; without an emulator the release is blocked unless
-`-SkipAndroidE2E "<reason>"` is given. Nothing is pushed. Publishing is a separate, explicit step
+`-SkipAndroidE2E "<reason>"` is given. The phone page is tested on the virtual iPhone in the same way (`-SkipIPhone
+"<reason>"`), beside the emulator when the memory is enough for both. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).
 

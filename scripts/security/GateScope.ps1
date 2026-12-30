@@ -33,6 +33,8 @@ $GateScopes = @{
     # release bookkeeping scripts (Build.ps1 uses only code-signing.json, Test-CodeSigning.ps1 and UpdateSigningKey.ps1
     # from scripts/release).
     installer = @{ label = 'scripts/Test-Installer.ps1'; ignore = $GateBookkeeping + @('^tests/', '^src/ui/', '^\.github/', '^scripts/security/', '^scripts/showcase/(?!Close-Host\.ps1$)', '^scripts/Test-UI\.ps1$', '^scripts/release/((Prepare|Publish)-Release|ReleaseChecks|TestRecord|Test-Docs|Install-ReleaseTools)\.ps1$', '^scripts/release/release-notes\.template\.md$') }
+    # The virtual iPhone opens the built phone page with the tests' own demo PC: neither the host nor the Android app takes part.
+    iphone = @{ label = 'scripts/iphone/Test-IPhone.ps1'; ignore = $GateBookkeeping + @('^tests/', '^installer/', '^android/', '^src/EmberDeck/(?!EmberDeck\.csproj$)', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(?!iphone/|TestRoom\.ps1$)', '^src/ui/e2e/(?!(iphone|iphoneControl|demoPc|demoServer)(\.spec)?\.ts$)', '^src/ui/showcase/(?!(shim|demo-data)\.ts$)', '\.test\.tsx?$', '^licenses/') }
     fit = @{ label = 'scripts/showcase/Test-Fit.ps1'; ignore = $GateBookkeeping + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/(Build|Test-UI|Test-Installer)\.ps1$', '^src/ui/e2e/', '\.test\.tsx?$', '^licenses/') }
 }
 

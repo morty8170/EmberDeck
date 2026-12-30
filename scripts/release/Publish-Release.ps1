@@ -73,7 +73,9 @@ else {
     $gate = Get-Content $stamp | ConvertFrom-StringData
     if ($gate.version -ne $Version) { $problems += "gate record is for version $($gate.version)" }
     if ($gate.android -ne 'passed' -and $gate.android -ne 'e2e-skipped') { $problems += 'the gate record has no passed Android checks (run Prepare-Release.ps1 again)' }
-    if ($gate.android -eq 'e2e-skipped') { Write-Warning "The Android app was NOT tested on the emulator for this release: $($gate.androidE2ESkipReason)" }
+    if ($gate.iphone -ne 'passed' -and $gate.iphone -ne 'skipped') { $problems += 'the gate record has no result of the iPhone test (run Prepare-Release.ps1 again)' }
+if ($gate.iphone -eq 'skipped') { Write-Warning "The phone page was NOT tested on iOS for this release: $($gate.iphoneSkipReason)" }
+if ($gate.android -eq 'e2e-skipped') { Write-Warning "The Android app was NOT tested on the emulator for this release: $($gate.androidE2ESkipReason)" }
     $headTree = (git rev-parse 'HEAD^{tree}').Trim()
     if ($gate.tree -ne $headTree) { $problems += 'the committed content differs from what passed the release gate (run Prepare-Release.ps1 again)' }
 }

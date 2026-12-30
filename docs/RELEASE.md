@@ -25,6 +25,13 @@
    (Mitteilungen und Dateien, auch nach einem Neustart des Handys). Ohne Emulator wird das Release blockiert, nie still bestanden; nur `-SkipAndroidE2E "<Begründung>"` lässt es weiter, die
    Begründung steht danach in `artifacts/release-notes/v<x.y.z>.no-android-e2e.txt` und im Gate-Nachweis
    (`android=passed|e2e-skipped`), den `Publish-Release.ps1` verlangt. Einzelheiten unter [Android-App](#android-app).
+   **Schritt 3c „iPhone“** prüft die Handy-Seite auf einem echten iOS: `scripts/iphone/Test-IPhone.ps1` öffnet sie im
+   virtuellen iPhone in Safari und vom Home-Bildschirm. Reicht der freie Speicher für beide Handys (zusammen 20 GB, dazu
+   genug Prozessorkerne), läuft das iPhone gleichzeitig mit dem Android-Emulator, sonst danach (`scripts/TestRoom.ps1`).
+   Ein Fehlschlag neben dem Emulator wird einmal allein wiederholt. Das Ergebnis wird wiederverwendet, solange sich die
+   Handy-Seite nicht geändert hat (`artifacts/test-records/iphone.json`). Ohne virtuelles iPhone oder ohne genug Speicher
+   (allein 14 GB) wird das Release blockiert; nur `-SkipIPhone "<Begründung>"` lässt es weiter, die Begründung steht danach
+   in `artifacts/release-notes/v<x.y.z>.no-iphone.txt` und im Gate-Nachweis (`iphone=passed|skipped`).
 3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen. `scripts/Test-UI.ps1` und
    `scripts/Build.ps1 -Installer -TestBuild` + `scripts/Test-Installer.ps1` müssen auf diesem Code erfolgreich gelaufen
    sein (davor oder danach): Jeder erfolgreiche Lauf hält in `artifacts/test-records/` fest, welchen Inhalt er geprüft

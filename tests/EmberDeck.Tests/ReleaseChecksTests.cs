@@ -176,6 +176,25 @@ public sealed class ReleaseChecksTests
         Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' '-').ok").GetValue<bool>());
     }
 
+    /// <summary>The phone page on the virtual iPhone: as with the emulator, no iPhone and no memory block a release unless a
+    /// reason is given, and -RecordGate carries its result along.</summary>
+    [Fact]
+    public void The_iphone_test_blocks_a_release_instead_of_passing_silently()
+    {
+        Assert.True(Run("(Test-IPhoneRun 0 $null).ok").GetValue<bool>());
+        foreach (var code in new[] { 1, 2, 3 })
+        {
+            var run = Run($"Test-IPhoneRun {code} $null");
+            Assert.False(run["ok"]!.GetValue<bool>());
+            if (code > 1) Assert.Contains("-SkipIPhone", run["message"]!.GetValue<string>());
+        }
+        var skipped = Run("Test-IPhoneRun 2 'tried on a real iPhone'");
+        Assert.True(skipped["ok"]!.GetValue<bool>() && skipped["skipped"]!.GetValue<bool>());
+        Assert.False(Run("(Test-IPhoneRun 2 '  ').ok").GetValue<bool>()); // a reason is required
+        var carried = Run("Get-AndroidGateCarry \"tree=abc`nandroid=passed`niphone=skipped`niphoneSkipReason=tried on a real iPhone`n\" 'abc'");
+        Assert.Equal("android=passed\niphone=skipped\niphoneSkipReason=tried on a real iPhone\n", carried["lines"]!.GetValue<string>());
+    }
+
     /// <summary>-RecordGate re-records a green gate without running it again, but never invents an Android result: it
     /// carries over a passed (or skipped-with-reason) one for the same tree and refuses everything else.</summary>
     [Fact]
