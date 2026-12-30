@@ -64,7 +64,7 @@ public sealed class BuildPolicyTests
         var workflow = Repository.Read(".github/workflows/build.yml");
         Assert.Contains("dotnet build src/EmberDeck.Setup/EmberDeck.Setup.csproj -c Release", workflow);
         Assert.Contains("dotnet build src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release", workflow);
-        Assert.Contains("timeout-minutes: 20", workflow);
+        Assert.Contains("timeout-minutes: 40", workflow);
         Assert.Contains("--logger trx", workflow);
         Assert.Contains("npm run lint --prefix src/ui", workflow);
         Assert.Contains("npm run test:coverage --prefix src/ui", workflow);
