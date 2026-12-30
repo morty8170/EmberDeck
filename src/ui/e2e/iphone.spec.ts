@@ -212,6 +212,8 @@ test.describe.serial("from the Home Screen", () => {
       pc.setProfile(profile);
       if (strength === "clear") await freshStart();
       const look = await page(`the glass ${strength ?? "normal"}`, (l) => l.page === "deck" && l.blur.includes(`blur(${blur}px)`), 60_000);
+      // Without a graphics card the emulator draws its first glass about a second after the page says that it is there.
+      if (strength === "clear") await sleep(3000);
       await picture(`10-glass-${strength ?? "normal"}`);
       deckInPlace(look);
     }
