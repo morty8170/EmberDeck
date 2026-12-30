@@ -110,6 +110,23 @@ public sealed class TestRecordTests : IDisposable
     }
 
     [Fact]
+    public void The_secret_scanners_list_counts_only_for_the_installer_whose_build_is_scanned_with_it()
+    {
+        string[] desktop = ["ui", "fit", "iphone"];
+        foreach (var kind in desktop.Append("installer")) Assert.Equal(0, Record("-Write", kind).Code);
+        Write(".gitleaks.toml", "title = \"other\"\n");
+        Commit("scanner list");
+        foreach (var kind in desktop) Assert.Equal(0, Record("-Check", kind).Code);
+        var (code, output) = Record("-Check", "installer");
+        Assert.Equal(1, code);
+        Assert.Contains(".gitleaks.toml", output);
+        // Only the list at the top level.
+        Write("src/ui/.gitleaks.toml", "title = \"elsewhere\"\n");
+        Commit("another file of that name");
+        foreach (var kind in desktop) Assert.Equal(1, Record("-Check", kind).Code);
+    }
+
+    [Fact]
     public void The_installer_run_ignores_interface_changes_but_not_host_changes()
     {
         Assert.Equal(0, Record("-Write", "installer").Code);
