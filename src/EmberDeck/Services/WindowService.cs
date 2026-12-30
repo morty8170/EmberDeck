@@ -27,7 +27,9 @@ public sealed class WindowService(IconStore? icons = null)
             try { using var p = Process.GetProcessById((int)pid); process = p.ProcessName; try { path = p.MainModule?.FileName ?? ""; } catch (System.ComponentModel.Win32Exception) { /* an elevated or protected program: listed without its path */ } }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
             if (process is "TextInputHost" or "ApplicationFrameHost" or "ShellExperienceHost" or "SearchHost" or "StartMenuExperienceHost") return true;
-            windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process, minimized = IsIconic(handle), icon = _icons.Address(path) });
+            // "process" stays what Windows runs (steps look for it); "app" is only there when that is no name for people.
+            var app = PackagedApps.Technical(process) ? PackagedApps.Name(path) : null;
+            windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process, app, minimized = IsIconic(handle), icon = _icons.Address(path) });
             return true;
         }, IntPtr.Zero);
         return windows.Take(40).ToArray();

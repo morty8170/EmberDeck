@@ -92,11 +92,11 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
         return exe != null || (app.StoreApp != null && Directory.Exists(Local(@"Packages\" + app.StoreApp.Split('!')[0])));
     }
 
-    /// <summary>Installed music apps with icon (data URI, desktop apps) and whether they run.</summary>
+    /// <summary>Installed music apps with icon (data URI) and whether they run.</summary>
     public object Apps() => Catalog.Select(app => Installed(app, out var exe) ? new
     {
         id = app.Id, name = app.Name,
-        icon = exe == null ? null : Icon(exe),
+        icon = exe == null ? StoreIcon(app.StoreApp) : Icon(exe),
         running = exe != null ? Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Any(p => { using (p) return true; }) : false,
     } : null).Where(a => a != null).ToArray();
 
@@ -105,6 +105,17 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
         if (_icons.TryGetValue(exe, out var cached)) return cached;
         var png = GameService.ExeIcon(exe, 96);
         return _icons[exe] = png == null ? null : "data:image/png;base64," + Convert.ToBase64String(png);
+    }
+
+    /// <summary>The picture of a Store app from the start menu; without one the card shows its first letter.</summary>
+    private string? StoreIcon(string? app)
+    {
+        if (app == null) return null;
+        if (_icons.TryGetValue(app, out var cached)) return cached;
+        byte[]? png;
+        try { png = Task.Run(() => Steps.InstalledPrograms.IconAsync(app)).GetAwaiter().GetResult(); }
+        catch (Exception ex) when (Steps.ProgramList.Expected(ex)) { Log.Swallow("music-icon", ex); png = null; }
+        return _icons[app] = png is { Length: > 0 and < 200_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     }
 
     /// <summary>Starts a music app (desktop apps minimised where they support it).</summary>

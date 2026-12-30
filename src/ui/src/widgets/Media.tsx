@@ -75,7 +75,7 @@ export function MediaWidget({ expanded = false, widget, size, direct = false }: 
     : [t("Wetterstandort wählen"), t("Wetterstandort"), t("Wetter")];
   // A phone or tablet has its own card for it, in the player's forms and loaded there only: without the offer below, which
   // changes the profile (only at the PC).
-  if (!media?.available && hostRole() !== "panel") return <DeviceMusic size={size ?? { width: 0, height: 0 }} buttons={!direct} error={mediaError} />;
+  if (!media?.available && hostRole() !== "panel") return <DeviceMusic size={size ?? { width: 0, height: 0 }} buttons={!direct} error={mediaError} hidden={widget?.config.musicAppsHidden} />;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
     <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span className="media-rest-error" title={t(mediaError)}>{t(mediaError)}</span>
       : widget && !widget.config.idleWeather && <>

@@ -50,6 +50,7 @@ import "./locales/en-capture-pc";
 import "./locales/en-device-clips";
 import "./locales/en-phone";
 import "./locales/en-send";
+import "./locales/en-glass";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

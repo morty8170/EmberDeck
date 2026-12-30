@@ -219,7 +219,7 @@ export function shareableProfile(profile: Profile, homes?: Homes): Profile {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
       delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs; delete c.programsOff;
-      delete c.mixerPinned; delete c.mixerHidden;
+      delete c.mixerPinned; delete c.mixerHidden; delete c.musicAppsHidden;
       // A screen chosen for screenshots is one of this PC: elsewhere the card begins with the main one.
       if (c.captureKeys) c.captureKeys = [...new Set(c.captureKeys.map((key) => key.startsWith("screen:") && isCaptureKey(key) ? "screen:main" : key))];
       followNames(c.custom, profile.shortcuts, p.shortcuts);

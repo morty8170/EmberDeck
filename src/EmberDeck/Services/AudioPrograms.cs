@@ -16,7 +16,8 @@ internal sealed record AudioProgram(string Name, string Title, string? Path, boo
 /// <param name="Started">Start time (FILETIME), 0 when Windows does not say.</param>
 internal sealed record ProcessFacts(int Pid, int Parent, string Name, string? Path, long Started);
 /// <summary>The names in a program's file.</summary>
-internal sealed record FileFacts(string? Product, string? Description, string? Company);
+/// <param name="App">What the start menu calls the Store app the file belongs to; null for every other program.</param>
+internal sealed record FileFacts(string? Product, string? Description, string? Company, string? App = null);
 
 internal interface IProcessFacts
 {
@@ -73,10 +74,13 @@ internal sealed partial class AudioPrograms(IProcessFacts processes, Func<string
     }
 
     /// <summary>The program's own name from its file, without its maker in front; else the process name. All parts of
-    /// Windows share one product name, so for them the description counts.</summary>
+    /// Windows share one product name, so for them the description counts. A Store app whose file only has a technical name
+    /// ("WhatsApp.Root") is called what the start menu calls it.</summary>
     internal static string Title(string process, FileFacts? file, bool windows)
     {
-        if (GameService.OwnTitle(windows ? file?.Description : null, file?.Product, file?.Description) is not { } title) return process;
+        var own = GameService.OwnTitle(windows ? file?.Description : null, file?.Product, file?.Description);
+        if (file?.App is { Length: > 0 } app && PackagedApps.Technical(own ?? process)) return app;
+        if (own is not { } title) return process;
         title = Marks().Replace(title, "").Trim();
         var words = title.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var maker = Marks().Replace(file?.Company ?? "", "").Split([' ', ',', '.'], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
@@ -156,7 +160,7 @@ internal sealed class WindowsProcesses : IProcessFacts
         try
         {
             var info = FileVersionInfo.GetVersionInfo(path);
-            return new FileFacts(info.ProductName, info.FileDescription, info.CompanyName);
+            return new FileFacts(info.ProductName, info.FileDescription, info.CompanyName, PackagedApps.Name(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; /* no names to read: the process name stands in */ }
     }

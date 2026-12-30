@@ -4,6 +4,7 @@ import "../../../locales/en-devices35";
 import "../../../locales/en-remote-pc";
 import type { ReactNode } from "react";
 import { useProfile } from "../../../DeckContext";
+import { GlassStrengthChoice } from "../../../GlassStrength";
 import { controlModes, defaultFontScale, deviceFontScale, deviceIslandOn, islandModes, maxFontScale, minFontScale } from "../../../deviceLayouts";
 import { ChoiceChips, Stepper, Toggle } from "../../../dialogs/controls";
 import { t, tIn } from "../../../i18n";
@@ -45,6 +46,7 @@ export function LookGroup({ device, shown, pages, pcShows, others, edit }: Group
         onChange={(value) => { if (value !== undefined) changeLayout((l) => { l.fontScale = value / 100; }); }} />
       <ChoiceChips<Orientation> label={first.turning} value={turning} options={turns} onChange={(orientation) => changeLayout((l) => { l.orientation = orientation; })} />
     </Rows>
+    {(device.interfaceDesign ?? settings.interfaceDesign) === "glass" && <GlassStrengthChoice />}
     <More>
       {/* The other half of the same question: which side the PC shows first. Without a choice while the device is locked. */}
       {turning === "auto" && <Only shared={others.length > 0}><Choice<Orientation> label={t("Hier am PC zuerst zeigen")} value={device.preferredOrientation ?? "auto"}

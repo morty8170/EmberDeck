@@ -141,7 +141,7 @@ portrait changes and arranges the pages automatically again.
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). The GPU part also says how full the graphics card's memory is, as "VRAM 5.0 / 12 GB" or, with less room, as "VRAM 42%"; a chip without memory of its own and a card too narrow for it show nothing extra. It never warns there. On a card whose sensors you chose yourself, pick **VRAM used** (**VRAM belegt**), which then warns like the others. **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume |
+| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume. Muting the microphone also mutes the one Windows uses for calls; its fader moves the default one |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
@@ -502,6 +502,10 @@ the same two, and after the update to the version that brought them EmberDeck as
 design](phone-and-tablet.md#arranging-and-setting-up-a-device). **Flat dark** and **Reduce transparency** (also when it
 is set in Windows) keep the cards solid in both. **Glass** with the theme's animations switched on needs noticeably more
 computing power than **Classic**; with **Reduce motion** (the default) the difference is small.
+
+With **Glass** you also choose the **Glass strength** (**Glasstärke**): **Clear** (**Klar**), **Normal**, **Frosted**
+(**Milchig**) or **Dense** (**Dicht**), from a sharp view of the background to hardly any. It applies wherever **Glass** is
+shown, on the PC, phones and tablets.
 
 Below it are ten themes, each with a light and a dark variant: Ember (the default), Honey bear, Fireside evening, Neon
 horizon, Cat café, Winter magic, Cherry blossom, Deep sea, Starry night and Flat dark (**Schlicht**). A theme changes the
@@ -1064,7 +1068,7 @@ The groups and their sections:
 
 | Group | Section | Contents |
 | --- | --- | --- |
-| Look | Themes | Interface design (Classic or Glass), theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
+| Look | Themes | Interface design (Classic or Glass), glass strength, theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
 | Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
 | Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |

@@ -2,6 +2,7 @@
 // document root. Pure functions; useThemeVars.ts puts them together for App.
 import type { CSSProperties } from "react";
 import { inkOnAccent } from "../color";
+import { normalGlass, type Glass } from "../design/interfaceDesign";
 import type { BackgroundId } from "../Backgrounds";
 import type { BackgroundPreview } from "../dialogs";
 import type { CustomColors, Profile, Scheme, ThemeValues } from "../types";
@@ -35,8 +36,8 @@ const extremes: Record<BackgroundId, [brightest: number, darkest: number]> = {
  * is calm, less where it is bright or a picture nobody knows. The picture stays clear that way instead of milky. `dense` is
  * the fill for the same where nothing can dim, `solid` the one of a light theme, which cannot brighten dark parts. The fill
  * itself: design/material.css; surfaceContrast.test.ts checks that all fit together. `picture`: the brightest grey of a
- * picture shown over the wallpaper (overWallpaper). */
-export function paneNeeds(wall: ThemeValues, opacity: number, scheme: Scheme, picture = 0): { light: number; dense: number; solid: number } {
+ * picture shown over the wallpaper (overWallpaper); `extra`: the fill the person's glass strength adds or takes. */
+export function paneNeeds(wall: ThemeValues, opacity: number, scheme: Scheme, picture = 0, extra = 0): { light: number; dense: number; solid: number } {
   const [brightest, darkest] = wall.backgroundMedia ? [255, 0] : extremes[wall.background] ?? [255, 0];
   const shown = (part: number) => Math.min(255, part * wall.backgroundBrightness) * (1 - wall.backgroundDim);
   // How much more fill it takes until the surface over what lies behind it is no worse a ground than `limit`.
@@ -44,10 +45,10 @@ export function paneNeeds(wall: ThemeValues, opacity: number, scheme: Scheme, pi
   if (scheme === "light") {
     // Greys: 180 is the darkest ground for secondary text, 247 the surface; dimming goes towards the light ground (232).
     const behind = picture ? 0 : shown(darkest) + 232 * wall.backgroundDim;
-    return { light: 1, dense: 0, solid: behind < 180 ? more(behind, 180, 247, .18 + .42 * opacity) : 0 };
+    return { light: 1, dense: 0, solid: behind < 180 ? more(behind, 180, 247, .18 + .42 * opacity + extra) : 0 };
   }
   // 82 is the brightest ground for secondary text, 38 the surface of the brightest dark theme.
-  const fill = .1 + .36 * opacity, most = (82 - 38 * fill) / (1 - fill), behind = Math.max(picture, shown(brightest));
+  const fill = .1 + .36 * opacity + extra, most = (82 - 38 * fill) / (1 - fill), behind = Math.max(picture, shown(brightest));
   return { light: behind > most ? Math.floor(most / behind * 100) / 100 : 1, dense: behind > 82 ? more(behind, 82, 38, fill) : 0, solid: 0 };
 }
 
@@ -58,7 +59,7 @@ export const overWallpaper = { photos: 224, cover: 153, mediaCover: 191 };
 const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
 
 /** CSS variables of the theme on the app element. */
-export function themeVars({ accent, wall, wallBase, scheme, look, own, fontScale, textScale, layoutScale = 1, picture }: {
+export function themeVars({ accent, wall, wallBase, scheme, look, own, fontScale, textScale, layoutScale = 1, picture, glass = normalGlass }: {
   /** Accent after the readability adjustment for the scheme. */
   accent: string;
   wall: ThemeValues;
@@ -75,8 +76,10 @@ export function themeVars({ accent, wall, wallBase, scheme, look, own, fontScale
   layoutScale?: number;
   /** A picture over the wallpaper (overWallpaper); 0 or missing: none. */
   picture?: number;
+  /** The person's glass strength (design/interfaceDesign.ts). */
+  glass?: Glass;
 }): CSSProperties {
-  const pane = paneNeeds(wall, look.transparency, scheme, picture);
+  const pane = paneNeeds(wall, look.transparency, scheme, picture, glass.fill);
   return {
     "--accent": accent,
     // Labels on the accent (badges) stay readable when a light theme darkens it (WCAG AA, color.ts).
@@ -104,6 +107,7 @@ export function themeVars({ accent, wall, wallBase, scheme, look, own, fontScale
     // a light theme adds to the fill.
     ...(pane.light < 1 ? { "--pane-light": `brightness(${pane.light})`, "--pane-dense": pane.dense } : {}),
     "--pane-solid": pane.solid,
+    ...(glass === normalGlass ? {} : { "--pane-frost": glass.fill, "--glass-blur": `${glass.blur}px` }),
     "--font-family": font(look.fontFamily),
     "--clock-font": font(look.clockFont),
     ...(own?.card ? { "--user-card": own.card } : {}),

@@ -18,6 +18,8 @@ export interface Look {
   /** The room the cards share, and the cards in it (a page need not be full). */
   grid: Box | null; cards: Box | null; menu: Box | null; dots: Box | null; dot: Box | null; sheet: Box | null;
   heading: Box | null; code: (Box & { value: string }) | null; pair: Box | null; text: string;
+  /** What the browser makes of the first card's blur: Safari may drop a value it does not take. */
+  blur: string;
 }
 
 /** Runs in the page (serialised, so it uses nothing from this file). */
@@ -50,6 +52,7 @@ function probe() {
       dot: box(one(".remote-dot")), sheet: box(one(".remote-sheet")), heading: box(one(".remote-pair h1")),
       code: at && field ? { ...at, value: (field as HTMLInputElement).value } : null, pair: box(one(".remote-pair form button[type=submit], .remote-pair form .primary-button:last-of-type")),
       text: document.body.innerText,
+      blur: getComputedStyle(one(".widget.glass-surface") ?? document.body).getPropertyValue("-webkit-backdrop-filter"),
     };
   };
   let last = "";

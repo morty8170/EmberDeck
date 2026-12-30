@@ -114,6 +114,8 @@ export interface WidgetConfig {
   timerRepeat?: boolean;
   /** Media: show the weather while nothing plays (default on, needs a weather location). */
   idleWeather?: boolean;
+  /** Media on a phone or tablet: music apps (ids of "media.apps") the card does not offer while nothing plays. */
+  musicAppsHidden?: string[];
   /** Card look of this widget; missing = the theme's card style. */
   cardStyle?: CardStyle;
   /** Own accent colour for this widget (#rrggbb). */
@@ -204,6 +206,7 @@ export interface WidgetConfig {
   phoneShows?: "notices" | "files";
 }
 export type InterfaceDesign = "classic" | "glass";
+export type GlassStrength = "clear" | "frosted" | "dense";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
 export type CardStyle = "glass" | "solid" | "clear" | "outline";
 /** A picture, video, slideshow or Wallpaper Engine item behind the dashboard instead of a drawn motif. */
@@ -457,6 +460,8 @@ export interface Profile {
     clockFont?: string;
     /** Independent of theme colours and per-card customisation. Absent until the user chooses. */
     interfaceDesign?: InterfaceDesign;
+    /** How clear or milky the glass of the Glass design is; missing = normal. */
+    glassStrength?: GlassStrength;
     /** Default card look. */
     cardStyle?: CardStyle;
     /** Theme style and its personal adjustments (missing = Ember with defaults). */

@@ -105,13 +105,14 @@
   }
   .app[data-role=device] .workspace .widget .clock-content[data-clock-length] p {font-size:clamp(13px,min(7.6cqw,14cqh),20px);line-height:1.17;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
   /* The Home Screen app of an iPhone held upright: iOS blurs the strip above the cards (remote.css, --status-fade), so the
-     connection's dot stands at the menu button in the navigation band. */
+     connection's dot stands at the menu button in the navigation band, still like the button itself (the burn-in shift would
+     push it onto the button's lines). */
   @media (orientation:portrait) {
     &[data-home-app=iphone] {
       --device-bar:calc(var(--status-fade) + var(--app-notice-h,0px));
       & .remote-link-state {
         top:auto;right:auto;left:calc(var(--safe-left) + 43px);
-        bottom:calc(var(--safe-bottom) - var(--band-sink) + 27px);height:8px
+        bottom:calc(var(--safe-bottom) - var(--band-sink) + 27px);height:8px;translate:none
       }
     }
   }

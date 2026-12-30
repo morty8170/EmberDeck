@@ -12,7 +12,7 @@ import path from "node:path";
 import { DemoPc, demoProfile, matrixPages } from "./demoPc";
 import { DemoServer, type Box, type Look } from "./demoServer";
 import { IPhone, sleep } from "./iphoneControl";
-import type { Profile } from "../src/types";
+import type { GlassStrength, Profile } from "../src/types";
 import { homeSteps } from "../src/remote/homeSteps";
 import { setLanguage } from "../src/i18n";
 
@@ -199,6 +199,21 @@ test.describe.serial("from the Home Screen", () => {
       await picture(`9-pages-${count}`);
       deckInPlace(look);
       expect(look.dots!.right - look.dots!.left, "every page button is in sight").toBeGreaterThanOrEqual(Math.min(count, 7) * 44 - 1);
+    }
+  });
+
+  // Safari takes the blur only as a fixed value (remote.css); one from a variable is dropped without a word.
+  test("the Glass design: every strength of the glass arrives in Safari", async () => {
+    test.setTimeout(180_000);
+    await iphone.home();
+    for (const [strength, blur] of [["clear", 1], [undefined, 4], ["frosted", 12], ["dense", 20]] as [GlassStrength | undefined, number][]) {
+      const profile = usualProfile();
+      Object.assign(profile.settings, { interfaceDesign: "glass", background: "peaks", glassStrength: strength });
+      pc.setProfile(profile);
+      if (strength === "clear") await freshStart();
+      const look = await page(`the glass ${strength ?? "normal"}`, (l) => l.page === "deck" && l.blur.includes(`blur(${blur}px)`), 60_000);
+      await picture(`10-glass-${strength ?? "normal"}`);
+      deckInPlace(look);
     }
   });
 });

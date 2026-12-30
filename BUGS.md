@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Medium | OLED protection across two monitors and different scaling (DPI) only tried on one setup | Touch works on a real panel; other panels, scaling factors and monitor combinations are not checked yet |
 | Medium | Claude Desktop does not provide status line data | Account limits, reset times and context come from the separately signed-in Claude Code CLI; without its data the values stay unavailable or old |
+| Low | Muting yourself with the microphone in the Windows taskbar during a call is not shown | That button asks the calling app (for example Teams) to mute you; the microphone itself stays on, and Windows tells other programs nothing about it. EmberDeck therefore still says **Live** (**Offen**). Muting in EmberDeck, in the Windows sound settings or with a key that mutes the microphone itself is shown everywhere. Concluded from Microsoft's description and a report with pictures, not tried with every calling app |
 | Low | The limit forecast is a straight-line estimate, and there is no daily token statistic | It assumes the pace so far continues; no forecast in the first 5 % of a window, values older than 30 minutes are marked uncertain. A daily token count for Claude would need its transcripts, which EmberDeck deliberately does not read |
 | Medium | Approvals of external Claude sessions (optional, off by default) not yet tried with a real Claude session | Hook, pipe, fallbacks and the script are tested with test pipes and a test settings file. Whether Claude shows its terminal dialog while the hook waits (and ends the hook when you answer there) is not checked live yet; in the worst case the terminal waits up to 2 minutes before asking. Codex sessions started outside EmberDeck cannot be answered on the panel |
 | Medium | Answering Claude's multiple-choice questions on the panel not yet tried with a real Claude session | The documented way back (Claude Code hooks reference: "allow" with the original input plus `answers`) is tested with simulated hook input and test pipes for background tasks, terminal tasks and external sessions. Whether Claude passes questions of terminal and IDE sessions to the approval hook, and offers the question tool to background tasks at all, still needs a live check; if not, the question stays in Claude as before. A custom answer ("Other") is only possible in the terminal. Sessions you only observe (without **Answer approvals of external Claude sessions on the panel**) still only show that Claude is waiting |
@@ -142,6 +143,10 @@
 
 ## Fixed
 
+- Unreleased: The microphone channel of the audio mixer muted only the default microphone. With another one for calls, the mixer said
+  "Muted" while the call still heard you. It now covers both, like the "Mute mic" tile (reported on Discord with 0.36.1).
+- Unreleased: Store apps whose program file only has a technical name were called by it ("WhatsApp.Root") and had no picture in the
+  mixer, the window list and, for the Windows media player, on the media card.
 - Unreleased: On an iPhone, EmberDeck opened from the Home Screen lay under the clock and left a wide gap at the bottom until the
   keyboard had been open once. iOS 26 and 27 make the page of a freshly opened app as much shorter as the status bar is high
   (WebKit bug 313800), with the gap at the bottom; EmberDeck had taken it to be at the top. Seen and checked on iOS 27.0.1 in a

@@ -1185,6 +1185,21 @@ public sealed class RemoteCommandsTests
         Assert.Equal(expected, settings["interfaceDesign"]?.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData(RemoteScopes.All, true)]
+    [InlineData(RemoteScopes.System, false)]
+    public async Task Init_brings_the_glass_strength_and_with_the_media_the_apps_taken_off_a_card(RemoteScopes scopes, bool media)
+    {
+        var host = new Host();
+        host.Profile!["settings"]!["glassStrength"] = "frosted";
+        var widget = host.Profile["layouts"]!["standard"]![0]!["widgets"]![0]!;
+        widget["config"] = JsonNode.Parse("""{"musicAppsHidden":["itunes",{"path":"C:\\Musik"}]}""");
+        var profile = (await host.Table().RunAsync(new Caller(RemoteTier.View, scopes, layoutId: null), "init", A("{}")))!["profile"]!;
+        Assert.Equal("frosted", profile["settings"]!["glassStrength"]!.GetValue<string>());
+        var config = profile["layouts"]!["standard"]![0]!["widgets"]!.AsArray().Single(w => w!["id"]!.ToString() == widget["id"]!.ToString())!["config"]!.AsObject();
+        Assert.Equal(media ? "itunes" : null, config["musicAppsHidden"] is JsonArray apps ? string.Join(",", apps.Select(app => app!.ToString())) : null);
+    }
+
     [Fact]
     public async Task Init_gives_the_projected_profile_and_state()
     {

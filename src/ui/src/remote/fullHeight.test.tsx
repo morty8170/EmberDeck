@@ -63,6 +63,8 @@ describe("the whole height", () => {
     // Upright only: turned, an iPhone has no status bar, and nothing is blurred.
     expect(css).toMatch(/@media \(orientation: portrait\) \{\s+:root\[data-home-app="iphone"\] \{ --status-fade: 20px; --band-sink: min\(20px, var\(--safe-bottom\)\); \}/);
     expect(readFileSync(join(__dirname, "../design/details.css"), "utf8")).toContain(".remote-pair{height:var(--page-high)");
+    // The dot at the menu button keeps still like the button: the burn-in shift would push it onto the button's lines.
+    expect(readFileSync(join(__dirname, "../design/mobile.css"), "utf8")).toMatch(/&\[data-home-app=iphone\] \{[^}]*\.remote-link-state \{[^}]*translate:none/);
   });
 
   it("follows the page: from the pairing screen to the dashboard, and to another theme", async () => {

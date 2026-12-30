@@ -366,3 +366,16 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-keep-awake p { margin: 0; }
 .remote-forget p { margin: 0 0 8px; color: #d8dce4; }
 .remote-sheet-note { margin: 0; font-size: 12px; }
+
+/* iPhone and iPad: the blur of the cards as a fixed value. Some Safari versions ignore a backdrop filter that comes from
+   a variable, and the thin fill alone would leave text on the picture (vite.config.ts adds the prefix for iOS 17). What the
+   filter cannot dim there, a denser fill covers. */
+@supports (-webkit-touch-callout:none){
+ :root[data-ultra=glass] .app{--pane-extra:var(--pane-dense,0)}
+ :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) :is(.widget.glass-surface[data-card=glass],.widget.glass-surface:not([data-card]):where([data-cards=glass] *)){backdrop-filter:blur(4px) saturate(1.2);
+  /* The person's glass strength (design/interfaceDesign.ts, 4/3 of the blur there as in material.css): fixed values as well. */
+  [data-glass=clear] &{backdrop-filter:blur(1px) saturate(1.2)}
+  [data-glass=frosted] &{backdrop-filter:blur(12px) saturate(1.2)}
+  [data-glass=dense] &{backdrop-filter:blur(20px) saturate(1.2)}
+ }
+}

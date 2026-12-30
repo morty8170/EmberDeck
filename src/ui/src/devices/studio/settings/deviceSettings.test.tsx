@@ -154,6 +154,17 @@ describe("the settings of a device", () => {
 });
 
 describe("Aussehen", () => {
+  it("offers the strength of the glass only where the device shows Glass, and saves it for all of them", async () => {
+    const offered = () => !!queryByRole("radiogroup", "Glasstärke");
+    await show([phone()], { open: "look" });
+    expect(offered()).toBe(false);
+    cleanup();
+    await show([phone({ interfaceDesign: "glass" })], { open: "look" });
+    await pick("Glasstärke", "Milchig");
+    expect(fakeDeck.profile.settings.glassStrength).toBe("frosted");
+    expect([sets(), layouts()]).toEqual([[], []]);
+  });
+
   it("keeps the design on the device and everything else in its layout", async () => {
     await show([phone()], { open: "look" });
     await pick("Design", "Glass");

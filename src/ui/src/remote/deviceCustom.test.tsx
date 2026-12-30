@@ -185,6 +185,23 @@ describe("music apps on a device", () => {
     expect([await listed(336, 662), await listed(336, 436), await listed(382, 661, false), await listed(382, 757, false)]).toEqual([true, false, false, true]);
   });
 
+  it("leaves out the music apps the person took off the card, and never plays with one of them", async () => {
+    const apps = ["Demo Music", "Sample Radio", "Podcast Box"].map((name) => ({ id: name.toLowerCase().replace(" ", "-"), name, icon: null, running: false }));
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps" ? apps : undefined);
+    const card = async (musicAppsHidden: string[], last: object | null) => {
+      cleanup();
+      fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, mediaLast: last } as unknown as Snapshot });
+      fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps" ? apps : undefined);
+      await render(<DeviceLaunchContext.Provider value><MediaWidget widget={{ ...widget("media"), config: { musicAppsHidden } }} size={{ width: 340, height: 324 }} /></DeviceLaunchContext.Provider>);
+      return [...document.querySelectorAll(".media-idle button")].map((b) => b.getAttribute("aria-label"));
+    };
+    expect(await card(["sample-radio"], { title: "Lied" })).toEqual(["Weiterhören", "Demo Music öffnen", "Podcast Box öffnen"]);
+    expect(await card(apps.map((app) => app.id), { title: "Lied" })).toEqual(["Weiterhören"]);
+    // The PC would start its first app: not offered while that one is off the card.
+    expect(await card(["demo-music"], null)).toEqual(["Sample Radio öffnen", "Podcast Box öffnen"]);
+    expect(await card(["sample-radio"], null)).toEqual(["Demo Music abspielen", "Demo Music öffnen", "Podcast Box öffnen"]);
+  });
+
   it("starts the first music app when there is no last title, and says why nothing plays", async () => {
     fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, mediaLast: null, mediaError: "Medienwiedergabe nicht verfügbar." } as unknown as Snapshot });
     fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps"

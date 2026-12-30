@@ -490,7 +490,7 @@ export function CalendarWidget() {
 }
 
 /* ---------- Window switcher ---------- */
-export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+export type WindowEntry = { id: string; title: string; process: string; /** Its name for people, when Windows only runs it under a technical one ("WhatsApp.Root"). */ app?: string | null; minimized: boolean; icon?: string | null };
 /** What the window switcher's normal list needs in a card on a device (CSS px at text size 1): about three windows, shown
  * only when asked to („Knöpfe wie am PC“). */
 export const windowsNormalSize = { width: 74, height: 157, asked: true } as const;
@@ -541,10 +541,10 @@ export function WindowsWidget() {
   const tile =(w: WindowEntry) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
     <button className="window-focus" onClick={() => { setAll(false); focus(w); }} aria-label={t("{title} nach vorne holen", { title: w.title })}>
       <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
-      <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
+      <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.app ?? w.process }) : w.app ?? w.process}</small></span>
     </button>
     {panel && other && <button className="icon-button window-move" aria-label={t("{title} auf {monitor} maximieren", { title: w.title, monitor: monitorName(other.number) })}
-      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(t("{process} auf {monitor} verschoben.", { process: w.process, monitor: monitorName(other.number) })); }}><MonitorUp size={20} /></button>}
+      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(t("{process} auf {monitor} verschoben.", { process: w.app ?? w.process, monitor: monitorName(other.number) })); }}><MonitorUp size={20} /></button>}
   </div>;
   const { shown, more } = panel ? { shown: windows, more: 0 } : overflowSplit(windows, capacity);
   return <div ref={setList} className="windows-widget" data-paged={more > 0 || undefined}>

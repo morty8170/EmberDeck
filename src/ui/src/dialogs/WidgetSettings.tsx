@@ -49,6 +49,7 @@ const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx
 /** The options of the hardware card and of the home switches, for the same reason in files of their own. */
 const sensorOptions = notOnPhone("dialogs/SensorOptions.tsx", () => import("./SensorOptions"));
 const SensorLook = lazyPart(() => sensorOptions().then((m) => m.SensorLook), late), SensorChoice = lazyPart(() => sensorOptions().then((m) => m.SensorChoice));
+const MusicAppsChoice = lazyPart(notOnPhone("dialogs/MusicAppsChoice.tsx", () => import("./MusicAppsChoice").then((m) => m.MusicAppsChoice)), late);
 const HomeEntityPicker = lazyPart(notOnPhone("dialogs/HomeEntities.tsx", () => import("./HomeEntities").then((m) => m.HomeEntityPicker)), late);
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
@@ -198,6 +199,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place, device }: {
         onChange={(visualizer) => setDraft({ ...draft, visualizer: visualizer === "off" ? undefined : visualizer })} />
       <p className="muted">{t("Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers, auch mit „Bewegung reduzieren“.")}</p>
     </>}
+    {widget.kind === "media" && device && <MusicAppsChoice hidden={draft.musicAppsHidden} onChange={(musicAppsHidden) => setDraft({ ...draft, musicAppsHidden })} />}
     {widget.kind === "homecontrols" && <HomeEntityPicker beside={!place} value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
     {widget.kind === "agents" && (
       <>

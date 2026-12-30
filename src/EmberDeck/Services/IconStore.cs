@@ -20,7 +20,7 @@ public sealed class IconStore
     private CoreWebView2? _core;
 
     /// <param name="read">Reads a program's icon as PNG (tests pass their own).</param>
-    public IconStore(Func<string, byte[]?>? read = null) => _read = read ?? (path => GameService.SizedIcon(path, 48));
+    public IconStore(Func<string, byte[]?>? read = null) => _read = read ?? (path => GameService.SizedIcon(path, 48) ?? PackagedApps.Logo(path));
 
     public void Attach(CoreWebView2 core)
     {

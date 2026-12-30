@@ -87,8 +87,9 @@ describe("start budget", () => {
     // that are not cut (0.36, measured JS 2,221,139), and for the steps
     // of the 0.36 tour, which profile.ts brings along (measured JS 2,225,113), and for a phone's own capture card
     // (0.36, measured JS 2,242,956), and for the switch for clips on a phone
-    // (0.36, measured JS 2,247,981); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_250_500);
+    // (0.36, measured JS 2,247,981), and for the glass strength, the mixer's "Stumm" for both microphones and a media card without
+    // the apps taken off it (measured JS 2,251,231); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_252_000);
     expect(remoteBudget.css).toBeLessThanOrEqual(736_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

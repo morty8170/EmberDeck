@@ -180,7 +180,7 @@ public sealed partial class RemoteCommandTable
     /// window as a handle of this session.</summary>
     private static JsonArray WindowList(Call c, JsonNode? answer) => Each(answer, window =>
     {
-        if (Text(window["id"]) is not { Length: > 0 } id || Pick(window, "title", "process", "minimized") is not { } kept) return null;
+        if (Text(window["id"]) is not { Length: > 0 } id || Pick(window, "title", "process", "app", "minimized") is not { } kept) return null;
         kept["id"] = c.Caller.Handles.Handle(WindowHandle, id);
         kept["icon"] = Text(window["icon"]) is { } icon && RemoteProjection.WindowIcon(icon) ? icon : null;
         return kept;

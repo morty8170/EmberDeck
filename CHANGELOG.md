@@ -6,6 +6,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Added
+
+- **How strong the glass is:** with the **Glass** design, **Settings → Themes** has the new choice **Glass strength**
+  (**Glasstärke**) with **Clear** (**Klar**), **Normal**, **Frosted** (**Milchig**) and **Dense** (**Dicht**). It sets how much of
+  the background shows through the cards and the menu bar and how blurred it is, on the PC and on every phone or tablet with that
+  design. Texts stay readable at every step.
+- **Choose the music apps on the media card of a phone or tablet:** the card's options have **Music apps** (**Musik-Apps**). Tap one
+  you do not use, and the card no longer offers it while nothing plays.
+  [Starting programs from the phone](docs/phone-and-tablet.md#starting-programs-from-the-phone).
+
 ### Changed
 
 - **Calmer and with more room for the cards on phones and tablets:** **Unencrypted (home network)** (**Unverschlüsselt
@@ -19,6 +29,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ### Fixed
 
+- **The microphone in the audio mixer** now mutes the microphone Windows uses for calls as well, like the **Mute mic** tile.
+  Until now the mixer said **Muted** (**Stumm**) while the people in a call could still hear you, if Windows uses another
+  microphone for calls than for everything else. It says **Muted** only when both are.
+- **Apps from the Microsoft Store** are shown with their name and their picture. WhatsApp, for example, was called "WhatsApp.Root"
+  in the audio mixer and the window list and had only a letter, and so had the Windows media player on the media card.
 - **EmberDeck on an iPhone, opened from the Home Screen:** the cards slid under the clock and left a wide gap at the bottom,
   until the keyboard had been open once. iOS 26 and 27 give the app too little height at the start, and EmberDeck evened it
   out in the wrong direction. The cards now keep their place from the start.

@@ -1,6 +1,6 @@
 import {forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type PointerEvent} from "react";
 import {useProfile} from "./DeckContext";
-import { interfaceDesign } from "./design/interfaceDesign";
+import { glassOf, interfaceDesign } from "./design/interfaceDesign";
 
 import {glassDisplacement, glassLook, glassMask, glassQuality, subscribeGlassLook, subscribeGlassQuality, subscribeSystemSolid, systemWantsSolid} from "./glass";
 
@@ -114,7 +114,7 @@ export const GlassSurface = forwardRef<HTMLDivElement,SurfaceProps>(function Gla
       <feGaussianBlur stdDeviation=".82" result="bent"/>
       <feImage href={texture.mask} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mask"/>
       <feComposite in="bent" in2="mask" operator="in" result="edge"/>
-      <feGaussianBlur in="SourceGraphic" stdDeviation="3" edgeMode="duplicate" result="center"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation={glassOf(settings.glassStrength).blur} edgeMode="duplicate" result="center"/>
       <feComposite in="edge" in2="center" operator="over"/>
     </filter></defs></svg>}
     {children}

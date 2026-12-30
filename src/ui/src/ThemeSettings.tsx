@@ -5,6 +5,7 @@ import { Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Pal
 import { BackgroundArt } from "./Backgrounds";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { DesignChoice, swatchStyle } from "./DesignChoice";
+import { GlassStrengthChoice } from "./GlassStrength";
 import { FontPicker } from "./FontPicker";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { uid } from "./profile";
@@ -249,6 +250,7 @@ export function ThemeSettings({ mode }: { mode: Mode }) {
   return <>
     {viewTheme && <p className="info-box">{t("Diese Ansicht nutzt das Theme „{name}“. Änderungen unten gelten für alle Ansichten ohne eigenes Theme.", { name: viewTheme.name })}</p>}
     <DesignChoice />
+    {s.interfaceDesign === "glass" && <GlassStrengthChoice />}
     <h3>Themes</h3>
     <p className="muted">{t("Jedes Theme verändert das ganze Programm: Farben, Hintergrundbild, Maskottchen, Partikel, Tipp-Feedback und die Verzierung von Karten, Leiste und Fenstern. Hell oder Dunkel bleibt dabei, wie du es gewählt hast.")}</p>
     <div className="style-gallery">

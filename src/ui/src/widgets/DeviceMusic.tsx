@@ -24,19 +24,21 @@ import "./mediaDirect.css";
 const mostApps = 3;
 const appsThatFit = ({ width, height }: CardSize, smallest: boolean) => smallest ? (height >= 136 ? 2 : Math.floor((width - 58) / 42)) : Math.floor((width - 8) / 50);
 
-export function DeviceMusic({ size, buttons, error }: { size: CardSize; buttons: boolean; error?: string | null }) {
+/** `hidden`: the apps the person took off this card (WidgetConfig.musicAppsHidden). */
+export function DeviceMusic({ size, buttons, error, hidden }: { size: CardSize; buttons: boolean; error?: string | null; hidden?: string[] }) {
   const launch = useContext(DeviceLaunchContext);
   const { run } = useDeckActions();
   const last = useSnapshot((s) => s.mediaLast);
-  const [found, setFound] = useState<MusicApp[]>([]);
+  const [installed, setInstalled] = useState<MusicApp[]>([]), found = hidden ? installed.filter((app) => !hidden.includes(app.id)) : installed;
   const { refused, notice, start } = useDeviceStart();
   useEffect(() => {
     if (!launch) return;
     let live = true;
-    void run("media.apps", {}, { quiet: true }).then((list) => { if (live) setFound(Array.isArray(list) ? list as MusicApp[] : []); });
+    void run("media.apps", {}, { quiet: true }).then((list) => { if (live) setInstalled(Array.isArray(list) ? list as MusicApp[] : []); });
     return () => { live = false; };
   }, [launch, run]);
-  const resumable = launch && (!!last || found.length > 0);
+  // Without a last title the PC starts the first app it has: not offered when that one is off this card.
+  const resumable = launch && (!!last || (found.length > 0 && found[0] === installed[0]));
   const row = launch && (found.length > 0 || (buttons && !!last));
   const form = idleForm(size, buttons, row);
   const apps = launch ? found.slice(0, Math.max(1, Math.min(mostApps, appsThatFit(size, form === "stack")))) : [];

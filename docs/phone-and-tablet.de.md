@@ -420,7 +420,7 @@ Zwischen beidem wählst du unter **Einstellungen → Layout**. Dort kannst du au
 
 | Gruppe | Was du dort einstellst |
 | --- | --- |
-| **Aussehen** | Das **Design** dieses Geräts (**Wie am PC**, **Classic** oder **Glass**), die **Textgröße** und **Beim Drehen**: **Dreht mit**, **Immer hoch** oder **Immer quer**. Unter **Mehr anzeigen**: **Hier am PC zuerst zeigen**, die [Bedienung](#direkte-bedienung) der Karten, die **Audio-Insel** eines Tablets, **Automatische Ansichten**, **Hardware in der Gaming-Ansicht** und die **Startseite**. |
+| **Aussehen** | Das **Design** dieses Geräts (**Wie am PC**, **Classic** oder **Glass**), bei **Glass** auch die **Glasstärke** (gilt für den PC und alle Geräte), die **Textgröße** und **Beim Drehen**: **Dreht mit**, **Immer hoch** oder **Immer quer**. Unter **Mehr anzeigen**: **Hier am PC zuerst zeigen**, die [Bedienung](#direkte-bedienung) der Karten, die **Audio-Insel** eines Tablets, **Automatische Ansichten**, **Hardware in der Gaming-Ansicht** und die **Startseite**. |
 | **Standby** | Was das Gerät zeigt, **Wenn es gerade niemand benutzt**: das Dashboard, eine Uhr oder Schwarz, und nach wie vielen Minuten. Dazu [Design und Zeilen der Uhr](#der-uhr-bildschirmschoner), **Nacht abdunkeln** (22 bis 7 Uhr, aus, bis du es einschaltest) und **Pixelverschiebung**. |
 | **Rechte** | **Alles erlauben**, **Nur ansehen** oder **Selbst wählen**, siehe [Rechte und Datenschutz](#rechte-und-datenschutz). |
 | **Layout** | Die Seiten vom PC oder eigene, siehe oben. |
@@ -672,8 +672,8 @@ entfernen** in den Einstellungen des Geräts); es wird sofort getrennt. Mehr im
 ### Programme vom Handy starten
 
 Mit **Programme und Shortcuts starten** – über WLAN ebenso wie per Kabel – starten die Shortcut-Kacheln, eigene
-Widgets, die Spielebibliothek, eine ruhende Medienkarte (**Weiterhören** und die Musik-Apps des PCs) und die Karte
-Steam-Freunde Dinge am PC:
+Widgets, die Spielebibliothek, eine ruhende Medienkarte (**Weiterhören** und die Musik-Apps des PCs; welche, wählst du in
+den Optionen der Karte unter **Musik-Apps**) und die Karte Steam-Freunde Dinge am PC:
 
 - **Jede Art gespeicherter Shortcut-Kachel:** Programme (auch mit Argumenten oder anderem Startordner), Ordner,
   Webseiten, Tastenkürzel, Skripte, mehrere Schritte nacheinander, Windows-Einstellungen und importierte Einträge sowie die Blöcke

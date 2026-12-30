@@ -170,6 +170,7 @@ public static partial class RemoteFieldPolicy
         // Look and behaviour of the dashboard.
         ["language"] = RemoteSetting.Keep,
         ["interfaceDesign"] = RemoteSetting.Keep,
+        ["glassStrength"] = RemoteSetting.Keep,
         ["background"] = RemoteSetting.Keep,
         ["backgroundBrightness"] = RemoteSetting.Keep,
         ["backgroundTint"] = RemoteSetting.Keep,
@@ -266,6 +267,7 @@ public static partial class RemoteFieldPolicy
         // Names of programs, also of ones that are not open: like the programs themselves only with "Medien".
         ["mixerPinned"] = RemoteScopes.Media,
         ["mixerHidden"] = RemoteScopes.Media,
+        ["musicAppsHidden"] = RemoteScopes.Media,
         ["controlTiles"] = RemoteScopes.None,
         // Structured ids (SensorIdWords): only with System (review U3, I1).
         ["sensorIds"] = RemoteScopes.System,

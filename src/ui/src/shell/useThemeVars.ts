@@ -1,5 +1,5 @@
 import { useInsertionEffect, useLayoutEffect } from "react";
-import { interfaceDesign } from "../design/interfaceDesign";
+import { glassOf, interfaceDesign } from "../design/interfaceDesign";
 import { publishGlassLook } from "../glass";
 import { readableAccent } from "../color";
 import { useSnapshot } from "../DeckContext";
@@ -44,9 +44,15 @@ export function useThemeVars(settings: Profile["settings"], mode: Mode, preview:
   useInsertionEffect(() => {
     document.documentElement.dataset.ultra = design;
   }, [design]);
+  // For Safari, whose blur cannot come from a variable (remote/remote.css).
+  const strength = settings.glassStrength;
+  useInsertionEffect(() => {
+    const root = document.documentElement;
+    if (strength) root.dataset.glass = strength; else delete root.dataset.glass;
+  }, [strength]);
   // Glass edges follow the shape of the view shown (a view can have its own theme, GlassSurface.tsx).
   const glassKey = `${decor.pack.id}|${look.cardStyle ?? "glass"}|${look.radius}`;
   useLayoutEffect(() => { publishGlassLook(glassKey); }, [glassKey]);
-  const vars = themeVars({ accent, wall, wallBase, scheme, look, own, fontScale: settings.fontScale, textScale, layoutScale, picture });
+  const vars = themeVars({ accent, wall, wallBase, scheme, look, own, fontScale: settings.fontScale, textScale, layoutScale, picture, glass: glassOf(settings.glassStrength) });
   return { look, wall, decor, scheme, own, vars };
 }

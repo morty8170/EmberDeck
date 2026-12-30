@@ -433,7 +433,7 @@ shows every change:
 
 | Group | What you set there |
 | --- | --- |
-| **Look** (**Aussehen**) | The **Style** (**Design**) of this device (**Same as the PC**, **Classic** or **Glass**), the **Text size** (**Textgröße**), and **Rotation** (**Beim Drehen**): **Automatic** (**Dreht mit**), **Portrait** (**Immer hoch**) or **Landscape** (**Immer quer**). Under **Show more** (**Mehr anzeigen**): **Show first on this PC** (**Hier am PC zuerst zeigen**), how the cards are [controlled](#direct-controls), the **Audio island** (**Audio-Insel**) of a tablet, **Automatic views** (**Automatische Ansichten**), **Hardware in Gaming view** (**Hardware in der Gaming-Ansicht**) and the **Start page** (**Startseite**). |
+| **Look** (**Aussehen**) | The **Style** (**Design**) of this device (**Same as the PC**, **Classic** or **Glass**), with **Glass** also the **Glass strength** (**Glasstärke**, the same for the PC and all devices), the **Text size** (**Textgröße**), and **Rotation** (**Beim Drehen**): **Automatic** (**Dreht mit**), **Portrait** (**Immer hoch**) or **Landscape** (**Immer quer**). Under **Show more** (**Mehr anzeigen**): **Show first on this PC** (**Hier am PC zuerst zeigen**), how the cards are [controlled](#direct-controls), the **Audio island** (**Audio-Insel**) of a tablet, **Automatic views** (**Automatische Ansichten**), **Hardware in Gaming view** (**Hardware in der Gaming-Ansicht**) and the **Start page** (**Startseite**). |
 | **Standby** | What the device shows **When nobody is using it** (**Wenn es gerade niemand benutzt**): the dashboard, a clock or black, and after how many minutes. Also the [clock's design and lines](#the-clock-screensaver), **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00, off unless you switch it on) and **Pixel shift** (**Pixelverschiebung**). |
 | **Rights** (**Rechte**) | **Allow everything** (**Alles erlauben**), **View only** (**Nur ansehen**) or **Let me choose** (**Selbst wählen**), see [Rights and privacy](#rights-and-privacy). |
 | **Layout** | The PC's pages or its own, see above. |
@@ -688,7 +688,8 @@ once. More in the [threat model](security/THREAT_MODEL.md) (German).
 
 With **Start programs and shortcuts** (**Programme und Shortcuts starten**) – over Wi-Fi as well as over the cable –
 the shortcut tiles, built widgets, the game library, an idle media card (**Keep listening**, **Weiterhören**, and the
-PC's music apps) and the Steam friends card start things on the PC:
+PC's music apps; which ones, you choose in the card's options under **Music apps**, **Musik-Apps**) and the Steam friends card
+start things on the PC:
 
 - **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
   key combinations, scripts, several steps in a row, Windows settings and imported entries, and the blocks of built widgets

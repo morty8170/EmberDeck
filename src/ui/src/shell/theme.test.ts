@@ -1,10 +1,13 @@
 // The app's look as values (shell/theme.ts): evening hours, wallpaper values with slider previews and the CSS
 // variables on the app element. Values are invented.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inkOnAccent } from "../color";
+import { glassOf, glassStrengths, normalGlass } from "../design/interfaceDesign";
 import { defaultProfile } from "../profile";
 import { currentValues } from "../themes";
-import type { ThemeValues } from "../types";
+import type { GlassStrength, ThemeValues } from "../types";
 import { defaultWallBase, inEvening, themeVars, wallValues } from "./theme";
 
 const look = (): ThemeValues => ({ ...currentValues(defaultProfile().settings), backgroundBrightness: 0.9, backgroundTint: 0.72, backgroundBlur: 0 });
@@ -71,6 +74,24 @@ describe("themeVars", () => {
   it("multiplies the font size with the window's text scale and rounds to three places", () => {
     const vars = themeVars({ ...base, fontScale: 1.1, textScale: 1.2, wall: look(), look: look() }) as Record<string, unknown>;
     expect(vars["--font-scale"]).toBe(1.399);
+  });
+
+  it("gives the glass more or less fill and blur by its strength, and nothing for the normal one", () => {
+    const vars = (strength?: GlassStrength, transparency = .78) => themeVars({ ...base, wall: { ...look(), background: "winter" }, look: { ...look(), transparency }, glass: glassOf(strength) }) as Record<string, unknown>;
+    expect(["--pane-frost", "--glass-blur"].filter((name) => name in vars())).toEqual([]);
+    const blur = (["clear", "frosted", "dense"] as const).map((strength) => parseFloat(String(vars(strength)["--glass-blur"])));
+    expect(blur).toEqual([...blur].sort((a, b) => a - b));
+    expect([Number(vars("clear")["--pane-frost"]) < 0, Number(vars("dense")["--pane-frost"]) > Number(vars("frosted")["--pane-frost"])]).toEqual([true, true]);
+    // Clear glass dims a bright picture more, so the texts stay readable; dense glass needs less of it.
+    const light = (strength?: GlassStrength) => Number(/[\d.]+/.exec(String(vars(strength)["--pane-light"] ?? "1"))![0]);
+    expect(light("clear")).toBeLessThan(light());
+    expect(light("dense")).toBeGreaterThan(light());
+    // Safari takes no blur from a variable: the fixed values for iPhone and iPad are the same (4/3 of these, as in material.css).
+    const css = readFileSync(join(__dirname, "..", "remote", "remote.css"), "utf8");
+    for (const [strength, { blur: own }] of Object.entries(glassStrengths))
+      expect(new RegExp(`\\[data-glass=${strength}\\][^{]*\\{backdrop-filter:blur\\((\\d+)px\\)`).exec(css)?.[1], strength).toBe(String(own * 4 / 3));
+    // One of a later version draws the normal glass.
+    expect(glassOf("mirror" as GlassStrength)).toBe(normalGlass);
   });
 
   it("names fonts with the system fallbacks and leaves them out when none is chosen", () => {

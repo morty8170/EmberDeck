@@ -29,6 +29,7 @@ import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles"
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {validFeatureConfig} from "./featureConfig";
+import { glassStrengths } from "./design/interfaceDesign";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
@@ -591,6 +592,7 @@ const settingRules: SettingRule[] = [
   ["fontFamily", (s) => validFont(s.fontFamily)],
   ["clockFont", (s) => validFont(s.clockFont)],
   ["interfaceDesign", (s) => s.interfaceDesign === undefined || s.interfaceDesign === "classic" || s.interfaceDesign === "glass"],
+  ["glassStrength", (s) => s.glassStrength === undefined || Object.hasOwn(glassStrengths, s.glassStrength)],
   ["cardStyle", (s) => s.cardStyle === undefined || cardStyles.includes(s.cardStyle)],
   ["autoAccent", (s) => s.autoAccent === undefined || typeof s.autoAccent === "boolean"],
   ["style", (s) => s.style === undefined || (styleIds as readonly string[]).includes(s.style)],
@@ -686,6 +688,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
   ["timerRepeat", (c) => c.timerRepeat !== undefined && typeof c.timerRepeat !== "boolean"],
   ["idleWeather", (c) => c.idleWeather !== undefined && typeof c.idleWeather !== "boolean"],
+  ["musicAppsHidden", (c, w) => c.musicAppsHidden !== undefined && (w.kind !== "media" || !Array.isArray(c.musicAppsHidden) || c.musicAppsHidden.length > 40 || !c.musicAppsHidden.every(nameLike))],
   ["cardStyle", (c) => c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)],
   ["accent", (c) => c.accent !== undefined && !validColor(c.accent)],
   ["hideTitle", (c) => c.hideTitle !== undefined && typeof c.hideTitle !== "boolean"],

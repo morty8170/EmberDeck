@@ -32,26 +32,27 @@
 /* A pane is clear: a thin fill and little blur, so the picture can be made out behind the cards. Text keeps 4.5:1 all the
    same, because a pane over something bright lets less of its light through (--pane-light, shell/theme.ts): that keeps the
    picture, more fill would make it milky. Where no filter dims (Safari, cards on the move or under a dialog) --pane-extra
-   adds fill instead; in light themes --pane-solid does over dark parts. The person's glass opacity still moves the fill. */
+   adds fill instead; in light themes --pane-solid does over dark parts. The person's glass opacity still moves the fill, and
+   their glass strength adds or takes some (--pane-frost) and blurs more or less (--glass-blur). */
 :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency,[data-card-color]){
  --u-rim:linear-gradient(147deg,#ffffffcf 0%,#ffffff50 12%,#ffffff05 36%,#ffffff0d 57%,#ffffff5a 84%,#ffffffe0);
  --u-edge:color-mix(in srgb,var(--u-ink) 15%,transparent);
  --pane-edge:1px solid transparent;
  --pane-depth:inset 0 2px 3px #ffffff18,inset 0 -2px 4px #0f08174a,inset 1px 0 1px #ffffff24,inset -1px 0 1px #ffffff14,0 2px 4px #0001,0 8px 18px #0909151c;
- --pane-fill:linear-gradient(138deg,#fffaff16,transparent 42%,#110f2305 70%,#ffe4d407),rgb(from var(--u-base) r g b / calc(.1 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .36));
+ --pane-fill:linear-gradient(138deg,#fffaff16,transparent 42%,#110f2305 70%,#ffe4d407),rgb(from var(--u-base) r g b / calc(.1 + var(--pane-frost,0) + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .36));
  --u-panel:rgb(from var(--u-base) r g b / .95);--u-well:rgb(from var(--u-base) r g b / .3);
 }
 :root[data-ultra=glass] .app[data-scheme=light]:not([data-style=flat],.reduce-transparency,[data-card-color]) {
- --pane-fill:linear-gradient(148deg,#fff7,transparent 60%),rgb(from var(--u-base) r g b / calc(.18 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .42));
+ --pane-fill:linear-gradient(148deg,#fff7,transparent 60%),rgb(from var(--u-base) r g b / calc(.18 + var(--pane-frost,0) + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .42));
  --pane-depth:inset 0 1px 2px #ffffffc0,inset 0 -2px 3px #3a18201a,0 3px 12px #29120d1c;
  --u-rim:linear-gradient(145deg,#fff 3%,#ffffff60 32%,#45302c1a 53%,#ffffffd6 95%);
  --u-well:rgb(from var(--u-base) r g b / .48);
 }
 /* Classic: the menu bar is nearly as solid as the cards, so no scene disturbs its names; the opacity still moves it. */
 :root[data-ultra=classic] .app:not([data-card-color],.reduce-transparency) .deck-dock.glass-surface{background:rgb(from var(--u-base) r g b / calc(.68 + var(--glass-opacity) * .32))}
-:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock.glass-surface{background:linear-gradient(165deg,#ffffff0f,transparent 54%),rgb(from var(--u-base) r g b / calc(.3 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .24));border-color:transparent}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock.glass-surface{background:linear-gradient(165deg,#ffffff0f,transparent 54%),rgb(from var(--u-base) r g b / calc(.3 + var(--pane-frost,0) + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .24));border-color:transparent}
 :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency)[data-scheme=dark] .widget .widget-body{text-shadow:0 1px 4px #10071d55}
-:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .glass-surface:is(.widget,.deck-dock)[data-material=regular-glass]{--glass-lens:blur(4px) saturate(1.2) var(--pane-light,)!important}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .glass-surface:is(.widget,.deck-dock)[data-material=regular-glass]{--glass-lens:blur(calc(var(--glass-blur,3px)*4/3)) saturate(1.2) var(--pane-light,)!important}
 :root[data-ultra=glass] .app[data-style=ember]:not(.reduce-transparency) .dashboard-wallpaper .background-art{opacity:1}
 :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .widget .surface-decor{opacity:.42}
 :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock .surface-decor{opacity:.48}

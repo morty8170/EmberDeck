@@ -115,6 +115,32 @@ describe("the mixer card on a phone", () => {
     expect(getByRole("button", "Mixer öffnen").classList.contains("level-tucked")).toBe(true);
   });
 
+  // Reported from an iPhone: the mixer said "Stumm" while friends in the call still heard the person, because Windows uses
+  // another microphone for calls. The tile "Mikrofon" next to it covered both all along.
+  it("“Stumm” of the microphone covers the one Windows uses for calls as well, its volume does not", async () => {
+    const mics = (usual: boolean, calls: boolean) => {
+      const { devices: [out, , , mic] } = testAudio();
+      return { sessions: [], devices: [out, { ...mic, mute: usual }, { ...mic, id: "hHEADSETMIC00000f", name: "Headset (Demo Headset)", active: false, communications: true, volume: .4, mute: calls }] };
+    };
+    const word = () => getByRole("slider", "Mikrofon-Lautstärke").closest(".mix-channel")!.querySelector(".level-word")?.textContent;
+    await showAudio("mixer", { width: 300, height: 150, audio: mics(false, false) });
+    await key(getByRole("slider", "Mikrofon-Lautstärke"), "ArrowDown");
+    expect(sets()).toEqual([{ deviceId: MIC, volume: 0.79 }]);
+    await click(getByRole("button", "Mikro stummschalten"));
+    expect(sets().slice(1)).toEqual([{ deviceId: MIC, mute: true }, { deviceId: "hHEADSETMIC00000f", mute: true }]);
+    cleanup();
+    // One is still open: never "Stumm", and a tap closes it.
+    await showAudio("mixer", { width: 300, height: 150, audio: mics(true, false) });
+    expect(word()).toBeUndefined();
+    await click(getByRole("button", "Mikro stummschalten"));
+    expect(sets()).toContainEqual({ deviceId: "hHEADSETMIC00000f", mute: true });
+    cleanup();
+    await showAudio("mixer", { width: 300, height: 150, audio: mics(true, true) });
+    expect(word()).toBe("Stumm");
+    await click(getByRole("button", "Mikro: Stummschaltung aufheben"));
+    expect(sets()).toEqual([{ deviceId: MIC, mute: false }, { deviceId: "hHEADSETMIC00000f", mute: false }]);
+  });
+
   it("keeps the order when a program leaves and another one comes; the gap closes", async () => {
     await showAudio("mixer", { width: 300, height: 150 });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
-import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, seatClosed, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
+import { choiceOf, inOrder, isShown, level, micMuteCalls, microphones, outputLine, programs, reopen, seat, seatClosed, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice, Widget } from "../types";
 
@@ -70,17 +70,23 @@ export interface MixChannel {
   name: string; /** Its name for a screen reader. */ spoken: string; /** The tooltip. */ whole: string; /** The line under it. */ detail?: string; /** The slider's name. */ label: string;
   volume: number; mute: boolean; /** The session whose level it is. */ from?: string;
   deviceId?: string; program?: Program; starts?: Touch["starts"];
+  /** The microphone Windows uses for calls when it is another one: "Stumm" covers it, the fader does not. */
+  calls?: AudioDevice[];
 }
 export function outputChannel(output: AudioDevice, devices: readonly AudioDevice[]): MixChannel {
   const line = outputLine(devices), detail = line ? (line.only ? t("nur {name}", { name: line.name }) : line.name) : undefined;
   return { key: output.id, kind: "output", name: t("Ausgabe"), spoken: t("Ausgabe"), whole: [t("Ausgabe"), detail].filter(Boolean).join(", "), detail, label: detail ? `${t("Ausgabe")}, ${detail}` : t("Master-Lautstärke"),
     volume: output.volume, mute: output.mute, deviceId: output.id };
 }
-export const microphoneChannel = (mic: AudioDevice): MixChannel => ({ key: mic.id, kind: "input", name: t("Mikro"), spoken: t("Mikro"), whole: t("Mikrofon"), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id });
+/** The microphones as one channel, as on the microphone tile (mixer.ts microphones): silent only when nobody can hear the person
+ * any more, in calls neither. */
+export function microphoneChannel({ devices: [mic, ...calls], muted }: ReturnType<typeof microphones>): MixChannel {
+  return { key: mic.id, kind: "input", name: t("Mikro"), spoken: t("Mikro"), whole: t("Mikrofon"), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: muted, deviceId: mic.id, calls };
+}
 /** The two channels before the PC has said anything about them: only their names count. */
 export function waitingChannels(): [MixChannel, MixChannel] {
   const unknown = { id: "", name: "", flow: "Render", volume: 0, mute: false, active: true } as AudioDevice;
-  return [outputChannel(unknown, []), microphoneChannel(unknown)];
+  return [outputChannel(unknown, []), microphoneChannel({ devices: [unknown], muted: false })];
 }
 export function programChannel(program: Program, touch: Touch, usual?: string, detail?: string): MixChannel {
   const spoken = spokenName(program);
@@ -104,7 +110,7 @@ function useWaiting(list: readonly Program[], over: (key: string) => void) {
 export function useMixer(choice: MixerChoice) {
   const { audio, audioError } = useSnapshotOf("audio", "audioError"), touch = useTouch(), key = JSON.stringify(choice), [, refresh] = useReducer((n: number) => n + 1, 0);
   const devices = useMemo(() => audio?.devices ?? [], [audio]);
-  const live = useMemo(() => programs(audio?.sessions ?? [], audio?.levels === true), [audio]);
+  const live = useMemo(() => programs(audio?.sessions ?? [], audio?.levels === true), [audio]), mics = useMemo(() => microphones(devices), [devices]);
   const last = useRef<{ key: string; apps: Program[] } | null>(null), same = last.current?.key === key, resting = touch.held && same;
   /** The ones from before, as they are now. */
   const before = same ? last.current!.apps.map((p): Program => live.find((now) => now.key === p.key) ?? { ...p, ended: p.ended ?? "waits" }) : [];
@@ -114,7 +120,7 @@ export function useMixer(choice: MixerChoice) {
     if (last.current) last.current.apps = last.current.apps.map((p) => p.key === gone && p.ended ? { ...p, ended: "over" } : p);
     refresh();
   });
-  return { devices, output: devices.find((d) => d.active && d.flow === "Render"), mic: devices.find((d) => d.active && d.flow === "Capture"), audioError, told: !!audio || !!audioError, apps, touch, resting };
+  return { devices, output: devices.find((d) => d.active && d.flow === "Render"), mic: mics.devices.length ? mics : undefined, audioError, told: !!audio || !!audioError, apps, touch, resting };
 }
 
 /** Who sat where on each card, for as long as the page lives: a card that is shown again begins with the same order. Nothing is
@@ -168,8 +174,12 @@ export function useChannel(channel: MixChannel) {
   const refuse = () => toast(hint);
   const set = (change: { volume?: number; mute?: boolean }) => {
     if (!mayControl) { refuse(); return; }
-    const { program, deviceId, starts } = channel;
-    if (!program) { if (deviceId) void run("audio.set", { deviceId, ...change }); return; }
+    const { program, deviceId, starts, calls } = channel;
+    if (!program) {
+      if (deviceId) void run("audio.set", { deviceId, ...change });
+      if (change.mute !== undefined) for (const call of micMuteCalls(calls ?? [], change.mute)) void run("audio.set", call);
+      return;
+    }
     if (program.ended) return;
     // Running ones first, should there ever be more than one command takes.
     const sessions = [...program.sessions].sort((a, b) => Number(!!b.playing) - Number(!!a.playing)).slice(0, SESSIONS);

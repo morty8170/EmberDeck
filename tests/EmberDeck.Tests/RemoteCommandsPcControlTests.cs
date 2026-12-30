@@ -545,7 +545,7 @@ public sealed class RemoteCommandsPcControlTests
     {
         var host = new Host();
         host.Answers["windows.list"] = _ => JsonNode.Parse("""
-            [{"id":"132456","title":"Bericht – Editor","process":"notepad","minimized":false,"icon":"https://icons.emberdeck.local/abc123"},
+            [{"id":"132456","title":"Bericht – Editor","process":"notepad","minimized":false,"icon":"https://icons.emberdeck.local/abc123","app":"Editor","path":"C:\\Programme"},
              {"id":"99","title":"Musik","process":"player","minimized":true,"icon":null},
              {"id":"77","title":"Pfad","process":"x","minimized":false,"icon":"C:\\Program Files\\x.exe"}]
             """);
@@ -559,6 +559,9 @@ public sealed class RemoteCommandsPcControlTests
         var list = (await table.RunAsync(viewer, "windows.list", A("{}")))!.AsArray().Select(w => w!.AsObject()).ToList();
         Assert.Equal(["Bericht – Editor", "Musik", "Pfad"], list.Select(w => Str(w["title"])));
         Assert.Equal(["notepad", "player", "x"], list.Select(w => Str(w["process"])));
+        // The name of a Store app for people comes along, nothing else that the PC might add.
+        Assert.Equal(["Editor", null, null], list.Select(w => Str(w["app"])));
+        Assert.All(list, w => Assert.False(w.ContainsKey("path")));
         Assert.Equal([false, true, false], list.Select(w => w["minimized"]!.GetValue<bool>()));
         Assert.Equal("/m/CAP/icons/abc123", Str(list[0]["icon"]));
         Assert.Null(list[1]["icon"]);

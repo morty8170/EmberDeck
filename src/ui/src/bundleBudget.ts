@@ -119,8 +119,10 @@ export const startBudget = { js: 1_573_500, css: 531_000 };
  * English texts, capture/DeviceClips.tsx, 6.4 kB in a part that loads with the first tap on such a key but is counted here like every
  * part a phone loads; measured JS 2,247,981, 2,241,623 without it, CSS 728,491; the panel's start 1,572,815, within its budget).
  * JS +1,500 (0.36.1: the switch for "Starting …" in the device's menu, remote/StartNoticeRow.tsx and startNotice.ts, and the words
- * "saved on the PC" after a shortcut's screenshot; measured JS 2,249,510). */
-export const remoteBudget = { js: 2_250_500, css: 736_000 };
+ * "saved on the PC" after a shortcut's screenshot; measured JS 2,249,510).
+ * JS +1,500 (wishes from the community: the strength of the glass, the mixer's "Stumm" for the microphone of calls as well, music apps
+ * taken off a media card; what chooses them stays on the PC; measured JS 2,251,231). */
+export const remoteBudget = { js: 2_252_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -154,6 +156,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "dialogs/SensorOptions.tsx", why: "the hardware card's own options (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "dialogs/HomeEntities.tsx", why: "the choice of a home card's switches (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
+  { module: "dialogs/MusicAppsChoice.tsx", why: "the music apps a device's media card offers (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
   { module: "capture/ClipSign.tsx", why: "the sign for the last seconds in the PC's menu bar and in the window \"Handy & Tablet\" (capture/clips.ts): a device has neither, its card says it" },

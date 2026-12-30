@@ -43,7 +43,7 @@ export const settingIndex: SettingEntry[] = [
   // Card style and fonts are under "Darstellung" (LookSettings); the search used to open "Themes" for them.
   { tab: "appearance", label: msg("Kartenstil"), words: "Karten Stil flach Glas card style flat", keys: ["cardStyle"] },
   { tab: "appearance", label: msg("Schriften"), words: "Schriftart Uhrschrift font family", keys: ["fontFamily", "clockFont"] },
-  { tab: "themes", label: msg("Oberflächendesign"), words: "Classic Glass Klassisch Glas Design interface", keys: ["interfaceDesign"] },
+  { tab: "themes", label: msg("Oberflächendesign"), words: "Classic Glass Klassisch Glas Design interface Glasstärke Glass strength durchsichtig milchig Unschärfe Transparenz blur opacity frosted see-through", keys: ["interfaceDesign", "glassStrength"] },
   { tab: "themes", label: msg("Theme je Ansicht"), words: "Ansicht Modus Theme pro view", keys: ["modeThemes"] },
   { tab: "themes", label: msg("Akzentfarbe automatisch"), words: "automatisch Akzent Hintergrund Cover", keys: ["autoAccent"] },
   { tab: "background", label: msg("Hintergründe"), words: "Hintergrund Motiv Bild Video Wallpaper Engine Partikel picture image" },
@@ -219,7 +219,7 @@ export const settingHomes: Record<SettingKey, string | "content" | null> = {
   orientation: "layouts", evening: "background", modeRules: "automation", discordText: "integrations",
   discordTextFavorites: "content", claudeLimitsAuto: "agents", batteryReceivers: "content", claudeTurnNotices: "agents", games: "integrations",
   discordFavorites: "content", backgroundMedia: "background", backgroundBlur: "background", fontFamily: "appearance",
-  clockFont: "appearance", cardStyle: "appearance", interfaceDesign: "themes", style: "themes", decor: "themes", autoAccent: "themes",
+  clockFont: "appearance", cardStyle: "appearance", interfaceDesign: "themes", glassStrength: "themes", style: "themes", decor: "themes", autoAccent: "themes",
   dynamicBackground: "background", themes: "themes", modeThemes: "themes", beforeSeason: null, hotkeys: "hotkeys", clock24: "appearance",
   rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages", standby: "pages",
   widgetTemplates: "content", audioProfiles: "automation", updateMode: "help", updateCheck: null, updateSkip: null, usageStats: null,
