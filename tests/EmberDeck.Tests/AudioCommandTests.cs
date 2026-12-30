@@ -28,6 +28,19 @@ public sealed class AudioCommandTests : IDisposable
     private JsonObject Session(string id) => _audio.Read()["sessions"]!.AsArray().Select(s => s!.AsObject()).Single(s => s["id"]!.GetValue<string>() == id);
     private JsonObject Device(string id) => _audio.Read()["devices"]!.AsArray().Select(s => s!.AsObject()).Single(s => s["id"]!.GetValue<string>() == id);
 
+    /// <summary>0.36.0: AudioProfile hands on a float, and every profile with a saved volume stopped with "Ungültige Anfrage: volume".</summary>
+    [Fact]
+    public void A_saved_profile_sets_the_volume_of_a_device_and_of_a_program()
+    {
+        _windows.Session("s1", "game", 10);
+        var result = _audio.ApplyProfileResult(J("""
+            {"id":"p","name":"Evening","devices":[{"id":"game","name":"game (Example)","flow":"Render","volume":0.4,"mute":false}],"apps":[{"name":"chat","volume":0.3}]}
+            """));
+        Assert.Equal((2, 0), (result.Applied, result.Failed.Count));
+        Assert.Equal(["game|0.4|False"], _windows.DeviceSets);
+        Assert.Equal(0.3f, Session("s1")["volume"]!.GetValue<float>());
+    }
+
     /* ---------------- state ---------------- */
 
     [Fact]

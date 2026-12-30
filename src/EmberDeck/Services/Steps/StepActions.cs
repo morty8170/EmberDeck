@@ -261,7 +261,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
     {
         var output = Output(await host.Audio());
         var args = new JsonObject { ["deviceId"] = Step.Text(output["id"]) };
-        var now = output["volume"] is JsonValue v ? v.GetValue<double>() : 0;
+        var now = Arg.Number(output, "volume", 0);
         switch (step.Target)
         {
             case "mute": args["mute"] = Wanted(step.Word!, Flag(output["mute"])); break;

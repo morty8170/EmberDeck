@@ -6,6 +6,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Changed
+
+- **A shortcut or a button of your own widget that takes a screenshot or saves a clip** now says on the phone or tablet that the
+  file is **saved on the PC** (**am PC gespeichert**), once it is. Until now a shortcut only said "Starting …", although
+  everything was done, and nothing told you that the picture stays on the PC.
+
+### Fixed
+
+- **The volume from a phone or tablet:** since 0.36.0 every volume slider there jumped back with **Invalid request: volume**
+  (**Ungültige Anfrage: volume**).
+- **Audio profiles with saved volumes** stopped with the same message since 0.36.0, on the PC as well.
+- **Shortcut buttons for the volume** (a fixed value, louder, quieter, mute) failed since they came with 0.36.0.
+- **The sleep timer as a button of your own widget** did not start from a phone or tablet.
+
 ## [0.36.0] - 2026-12-29
 
 ### Added

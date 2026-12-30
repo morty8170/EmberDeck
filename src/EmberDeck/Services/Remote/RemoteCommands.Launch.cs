@@ -144,7 +144,8 @@ public sealed partial class RemoteCommandTable
         if (!block || !HasOwnLine(entry.Steps[0])) _hooks.Launched?.Invoke(c.Caller, method, entry.Chain ? RemoteTrail.Chain : entry.Steps[0].Kind);
         foreach (var step in entry.Steps) ReportStep(c, method, step);
         await run(c.Caller, start, consent);
-        return true;
+        // The run ends when the file exists. Of a capture the device sees nothing, so it is told that there is one; not which or where.
+        return entry.Steps.Any(s => s.Kind == "capture") ? new JsonObject { ["saved"] = true } : true;
     }
 
     /// <summary>What a step needs on a device besides "Programme und Shortcuts starten" (<see cref="StepNeeds"/>): the same data

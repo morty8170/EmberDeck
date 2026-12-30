@@ -15,7 +15,7 @@ import { t } from "../i18n";
 import { hostRole } from "../transport";
 import { RefusalTextContext, refusalOf, WidgetIdContext } from "../widgetContext";
 import { DeviceAskDialog } from "./deviceParts";
-import { isQuestion, startedText } from "./deviceStart";
+import { isQuestion, workedText } from "./deviceStart";
 
 type Asking = { ask: DeviceAsk["ask"]; block: string; long: boolean; label: string; start: boolean };
 
@@ -34,7 +34,8 @@ export function useDeviceBlocks(): { execute: (action: Action | undefined, block
     try {
       const result = await call("custom.run", { widget, block, ...(long ? { long: true } : {}), ...(token ? { confirmed: true, token } : {}) });
       if (isQuestion(result)) { if (!token) setAsking({ ask: result.ask, block, long, label, start }); return; }
-      if (start) toast(startedText(label));
+      const worked = workedText(result, label, start);
+      if (worked) toast(worked);
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       const refusal = refusalOf(text);

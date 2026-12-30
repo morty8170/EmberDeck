@@ -882,6 +882,24 @@ public sealed class RemoteCommandsTests
         Assert.Equal(2, host.Calls.Count);
     }
 
+    /// <summary>The whole way: what the table hands to the host is what the host's own command takes (0.36.0: "Ungültige Anfrage:
+    /// volume" for every volume from a phone).</summary>
+    [Fact]
+    public async Task A_volume_from_a_device_reaches_windows()
+    {
+        var windows = new FakeAudio(); windows.Device("game", active: true); windows.Session("s1", "game", 10);
+        var processes = new FakeProcesses(); processes.Add(10, "chat", product: "Blue Chat");
+        using var audio = new AudioService(windows, processes.Programs(), new ManualTime());
+        var host = new Host(); var table = host.Table(); var phone = new Caller(RemoteTier.Control);
+        var device = phone.Handles.Handle(RemoteHandles.AudioDevice, "game"); var session = phone.Handles.Handle(RemoteHandles.AudioSession, "s1");
+        await table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{device}}","volume":0.4}"""));
+        await table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{device}}","volume":1}"""));
+        await table.RunAsync(phone, "audio.set", A($$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}","volume":0.25}]}"""));
+        foreach (var call in host.Calls) audio.Set(call.Args);
+        Assert.Equal(["game|0.4|", "game|1|"], windows.DeviceSets);
+        Assert.Equal(0.25f, audio.Read()["sessions"]![0]!["volume"]!.GetValue<float>());
+    }
+
     [Fact]
     public async Task One_audio_command_takes_several_sessions_by_their_handles()
     {

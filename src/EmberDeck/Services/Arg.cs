@@ -4,8 +4,8 @@ namespace EmberDeck.Services;
 /// Reads the arguments of a command from the interface. A required field that is missing, or any field of the wrong type,
 /// is an invalid request: <see cref="InvalidDataException"/> with "Ungültige Anfrage: &lt;field&gt;", which reaches the
 /// interface as it is (English in en-host.ts) instead of a raw .NET text such as "Object reference not set to an instance
-/// of an object". An optional field that is missing or null gives its fallback. The values accepted are exactly the ones
-/// JsonNode.GetValue accepts.
+/// of an object". An optional field that is missing or null gives its fallback. A value counts as it stands in JSON, so a number
+/// the host itself put into the arguments is as good as one from the interface.
 /// </summary>
 public static class Arg
 {
@@ -44,7 +44,11 @@ public static class Arg
     private static T? Value<T>(JsonNode args, string field) where T : struct => Field(args, field) switch
     {
         null => null,
-        JsonValue value when value.TryGetValue<T>(out var result) => result,
+        JsonValue value when value.TryGetValue<T>(out var result) || Plain(value).TryGetValue(out result) => result,
         _ => throw Invalid(field),
     };
+    /// <summary>A number built in C# keeps its .NET type, and TryGetValue then gives it out as exactly that one: a float is no
+    /// double, and neither is an int. Read back from its JSON it converts like any other.</summary>
+    private static JsonValue Plain(JsonValue value) =>
+        value.GetValueKind() == System.Text.Json.JsonValueKind.Number ? JsonNode.Parse(value.ToJsonString())!.AsValue() : value;
 }

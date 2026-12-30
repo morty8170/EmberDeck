@@ -109,6 +109,22 @@ public sealed class StepActionsTests : IDisposable
         Assert.Empty(_started);
     }
 
+    /// <summary>With the audio state as AudioService builds it, not read from JSON: its volume is a float (0.36.0 stopped there).</summary>
+    [Theory]
+    [InlineData("""{"type":"volume","target":"output","value":40}""", "game|0.4|")]
+    [InlineData("""{"type":"volume","target":"up","value":5}""", "game|0.55|")]
+    [InlineData("""{"type":"volume","target":"down","value":10}""", "game|0.4|")]
+    [InlineData("""{"type":"volume","target":"mute","value":"toggle"}""", "game||True")]
+    public async Task The_volume_step_works_with_the_state_the_host_builds(string json, string change)
+    {
+        var windows = new FakeAudio(); windows.Device("game", active: true, volume: 0.5f);
+        using var audio = new AudioService(windows, new FakeProcesses().Programs(), new ManualTime());
+        _audio = audio.Read();
+        await Run(json);
+        audio.Set(JsonNode.Parse(Assert.Single(_calls)["audio.set ".Length..])!); // plain JSON, as MainWindow.Steps.cs hands it on
+        Assert.Equal([change], windows.DeviceSets);
+    }
+
     [Fact]
     public async Task The_microphone_step_covers_the_default_and_the_call_microphone()
     {

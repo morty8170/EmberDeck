@@ -69,6 +69,16 @@ public sealed class RemoteCommandsStepsTests
     private async Task<string> Refused(string entry, Caller? caller = null) => (await Assert.ThrowsAsync<RemoteRefused>(() => Start(entry, caller))).Message;
     private static string Chain(params string[] steps) => $$"""{"type":"app","target":"","steps":[{{string.Join(',', steps)}}]}""";
 
+    [Fact]
+    public async Task A_capture_answers_that_it_is_saved_and_nothing_else()
+    {
+        // Nothing of a capture reaches the device, so "… wird gestartet" would be all it ever hears of it.
+        const string shot = """{"type":"capture","target":"screenshot"}""", clip = """{"type":"capture","target":"replay"}""";
+        foreach (var entry in new[] { shot, clip, Chain(Next, shot) }) Assert.Equal("""{"saved":true}""", (await Start(entry))!.ToJsonString());
+        Assert.Equal("true", (await Start(Next))!.ToJsonString());
+        Assert.Equal("true", (await Start(Chain(Next, Next)))!.ToJsonString());
+    }
+
     [Theory]
     [InlineData(Next, RemoteScopes.Media)]
     [InlineData("""{"type":"volume","target":"output","value":40}""", RemoteScopes.Media)]

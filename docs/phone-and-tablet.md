@@ -703,6 +703,8 @@ PC's music apps) and the Steam friends card start things on the PC:
   OLED protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
   locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
+- **A screenshot or a clip** that a shortcut or a button takes stays on the PC, as with the **Capture** card; no picture comes to the
+  device. It says so once the file is there (**… saved on the PC**, **… am PC gespeichert**).
 - **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
   the USB cable or the VPN access. It ends before its next step, within a second during a pause. A connection that is only
   lost does not stop it, because a phone that goes to sleep closes its connection, too.

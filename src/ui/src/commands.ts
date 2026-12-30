@@ -117,6 +117,8 @@ export interface DeviceAskRow { label: string; value: string; exact: boolean; sm
  * `steps` with "chain", `action` (a PC action's id) with "power". Why it asks: `every`, the person's switch; `file`, all of what
  * asks came from a file, or a part. */
 export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; every?: boolean; file?: "all" | "part"; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
+/** The host's answer to a start that took a screenshot or saved a clip: the file lies on the PC, nothing of it comes here. */
+export interface DeviceSaved { saved: true }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -266,11 +268,11 @@ export type Commands = {
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"
    * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
-  "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
+  "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceSaved | DeviceAsk };
   /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
    * starten" (lane L8b, widgets/DeviceBlocks.tsx); the host takes the action from the saved profile and checks each
    * kind's own data area and right. The panel's built widgets run their blocks themselves (the host refuses it there). */
-  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
+  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean; token?: string }; result: true | DeviceSaved | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */

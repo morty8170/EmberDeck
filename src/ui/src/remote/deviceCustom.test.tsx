@@ -94,6 +94,15 @@ describe("built widgets on a device", () => {
     expect(sent.map((m) => m.method)).not.toContain("power.action");
   });
 
+  it("a button that takes a screenshot says where it is, also as a hold action", async () => {
+    await onPhone("custom", "launch");
+    await click(getByRole("button", "Tasten"));
+    await answer({ result: { saved: true } });
+    await key(getByRole("button", /^Licht/), "Enter");
+    await answer({ result: { saved: true } });
+    expect(fakeDeck.actions.toast.mock.calls).toEqual([["Tasten: am PC gespeichert"], ["Licht: am PC gespeichert"]]);
+  });
+
   it("asks on the device before an action the PC marked, then sends it again confirmed", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await onPhone("custom", "launch");

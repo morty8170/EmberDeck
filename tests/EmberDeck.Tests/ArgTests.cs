@@ -55,6 +55,25 @@ public sealed class ArgTests
         Invalid("value", () => Arg.OptUInt(A("""{"value":-1}"""), "value"));
     }
 
+    /// <summary>The host builds arguments, too (RemoteCommands, AudioProfile): there a number has a .NET type of its own.</summary>
+    [Fact]
+    public void A_number_counts_whatever_type_the_host_built_it_with()
+    {
+        var args = new JsonObject { ["volume"] = 0.4f, ["minutes"] = 30, ["whole"] = 5.0, ["half"] = 1.5f, ["below"] = -1, ["text"] = "7", ["on"] = true };
+        foreach (var built in new[] { args, args.DeepClone() })
+        {
+            Assert.Equal(0.4, Arg.OptNumber(built, "volume"));
+            Assert.Equal(30, Arg.Number(built, "minutes", 0));
+            Assert.Equal(5, Arg.Int(built, "whole", 0));
+            Assert.Equal(30u, Arg.OptUInt(built, "minutes"));
+            Invalid("half", () => Arg.Int(built, "half", 0));
+            Invalid("below", () => Arg.OptUInt(built, "below"));
+            Invalid("text", () => Arg.OptNumber(built, "text"));
+            Invalid("on", () => Arg.OptNumber(built, "on"));
+            Invalid("minutes", () => Arg.Flag(built, "minutes"));
+        }
+    }
+
     [Fact]
     public void Objects_are_required_where_a_command_needs_one()
     {

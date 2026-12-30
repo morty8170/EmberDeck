@@ -25,6 +25,7 @@ export const enLaunch: Record<string, string> = {
   "Bitte prüfe, was gleich passiert. Im Zweifel: Abbrechen.": "Please check what is about to happen. If in doubt, cancel.",
   "Schaltet etwas in Home Assistant.": "Switches something in Home Assistant.",
   "{title} wird gestartet …": "Starting {title} …",
+  "{title}: am PC gespeichert": "{title}: saved on the PC",
   "Discord bedienen": "Control Discord",
   // The Discord buttons with "Discord bedienen" (remote/DiscordCard.tsx).
   "Discord am PC bedienen": "Control Discord on the PC",

@@ -8,7 +8,7 @@
 // again with the question's single-use token. One start per tile at a time: a double tap sends once. The device center's
 // preview shows the tiles but never sends a start (only a phone does).
 import { useCallback, useContext, useRef, useState } from "react";
-import type { DeviceAsk } from "../commands";
+import type { DeviceAsk, DeviceSaved } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
 import { hostRole } from "../transport";
@@ -21,7 +21,11 @@ export const isQuestion = (value: unknown): value is DeviceAsk => {
 };
 
 /** "… wird gestartet …" with the ellipsis bound to the word before it (no line that holds only "…"). */
-export const startedText = (title: string) => t("{title} wird gestartet …", { title });
+const startedText = (title: string) => t("{title} wird gestartet …", { title });
+/** What a start that worked says; null: nothing. A capture lies on the PC when the answer comes, and only these words say so
+ * here: also where a switch keeps silent (`start` false). */
+export const workedText = (result: unknown, title: string, start: boolean) =>
+  (result as Partial<DeviceSaved> | null)?.saved === true ? t("{title}: am PC gespeichert", { title }) : start ? startedText(title) : null;
 
 /** Sends the start; `token` is the question's, only after the person said yes on the device. */
 export type StartSend = (token: string | null) => Promise<unknown>;
@@ -47,7 +51,8 @@ export function useDeviceStart() {
       if (isQuestion(result)) { if (!token) setPending({ ask: result.ask, id, label, send, method, quiet }); return; }
       if (current.current.has(id)) { const next = new Map(current.current); next.delete(id); setRefused(next); }
       setNotice("");
-      if (!quiet) toast(startedText(label));
+      const worked = workedText(result, label, !quiet);
+      if (worked) toast(worked);
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       const refusal = refusalOf(text);

@@ -142,43 +142,47 @@
 
 ## Fixed
 
-- Unreleased: Importing a profile file in the recovery dialog switched the file's hotkeys on, and a key press asks nobody.
-- Unreleased: Saving the profile failed when another program read the file, or its previous version, at that moment.
-- Unreleased: An export without personal data kept what stood on pages a phone or tablet layout still holds while it shows the
+- Unreleased: Every volume from a phone or tablet, audio profiles with saved volumes and shortcut buttons for the volume failed in
+  0.36.0 (**Invalid request: volume**); the sleep timer as a button of an own widget did not start from a phone or tablet. A
+  number EmberDeck itself had put into a command was refused, and the tests had only used numbers as the interface sends them.
+- Unreleased: A shortcut that took a screenshot from a phone or tablet only said "Starting …", never that the picture is on the PC.
+- 0.36.0: Importing a profile file in the recovery dialog switched the file's hotkeys on, and a key press asks nobody.
+- 0.36.0: Saving the profile failed when another program read the file, or its previous version, at that moment.
+- 0.36.0: An export without personal data kept what stood on pages a phone or tablet layout still holds while it shows the
   Start pages (only with a profile file changed by hand; the released versions remove such pages themselves).
-- Unreleased: Half an emoji in a name, a note or a shortcut kept the whole profile from being saved, and a profile file with one
+- 0.36.0: Half an emoji in a name, a note or a shortcut kept the whole profile from being saved, and a profile file with one
   could not be imported (found by a test).
-- Unreleased: The card of the tour was placed while a window still slid in, and jumped a few pixels a moment later. In large
+- 0.36.0: The card of the tour was placed while a window still slid in, and jumped a few pixels a moment later. In large
   print its text ended out of sight at 800 × 480, and at 1920 × 1080 it covered the rights it explained. After the tour of
   what's new, the Start view stayed instead of the view it was started from.
-- Unreleased: Discord buttons (mute, deafen) of a widget from a file started without ever asking.
-- Unreleased: OLED protection ended when only HDR, the colours or the refresh rate of a screen changed.
-- Unreleased: The **Audio mixer** listed apps that were merely open or kept a silent stream, one app several times, and EmberDeck
+- 0.36.0: Discord buttons (mute, deafen) of a widget from a file started without ever asking.
+- 0.36.0: OLED protection ended when only HDR, the colours or the refresh rate of a screen changed.
+- 0.36.0: The **Audio mixer** listed apps that were merely open or kept a silent stream, one app several times, and EmberDeck
   itself while its visualizer listened; with nothing playing, the Discord Stream view and devices showed every app (seen on a
   PC with headset software).
-- Unreleased: The **VRAM** tile of the Gaming view showed how busy the memory of an AMD card was instead of how full it is; on
+- 0.36.0: The **VRAM** tile of the Gaming view showed how busy the memory of an AMD card was instead of how full it is; on
   NVIDIA it could show the load of the memory controller.
-- Unreleased: Other sensors chosen for a hardware card showed only with its next reading, up to ten seconds later.
-- Unreleased: Rows that go on sideways, such as the sections of the settings on a small screen, could not be moved with a mouse.
-- Unreleased: Low battery messages and the warning level of drives counted only cards on the PC's pages; for a card that stands
+- 0.36.0: Other sensors chosen for a hardware card showed only with its next reading, up to ten seconds later.
+- 0.36.0: Rows that go on sideways, such as the sections of the settings on a small screen, could not be moved with a mouse.
+- 0.36.0: Low battery messages and the warning level of drives counted only cards on the PC's pages; for a card that stands
   only on a phone or tablet they never came.
-- Unreleased: Headphones that connected while the output's fader was being dragged, or in the moment of a tap on mute, − or +, got
+- 0.36.0: Headphones that connected while the output's fader was being dragged, or in the moment of a tap on mute, − or +, got
   what was meant for the output before; a tap to mute the microphone could open another one that took over just then.
-- Unreleased: A larger custom widget could show less than a smaller one (cut names, missing rings and switches), an action
+- 0.36.0: A larger custom widget could show less than a smaller one (cut names, missing rings and switches), an action
   chosen for a ring, bar or graph did nothing, and in English a microphone switch read "on" while the microphone was open.
-- Unreleased: A PC action Windows refused inside a shortcut (for example hibernation that is switched off) said nothing. A
+- 0.36.0: A PC action Windows refused inside a shortcut (for example hibernation that is switched off) said nothing. A
   refusal from Discord, or a connection to Home Assistant lost during a tap, showed only "That did not work" with a number.
-- Unreleased: The pairing window for an iPhone or iPad and the same step of the first-run setup cut off the code or scrolled
+- 0.36.0: The pairing window for an iPhone or iPad and the same step of the first-run setup cut off the code or scrolled
   with large print; a pairing could hang in Safari; correcting a character in the code moved the cursor to its end; a refused
   code scattered the page on a phone held sideways.
-- Unreleased: The Android app's set-up screen and **PC not reachable** were cut off on both sides after turning the phone back
+- 0.36.0: The Android app's set-up screen and **PC not reachable** were cut off on both sides after turning the phone back
   upright.
-- Unreleased: A timer could stay silent when another one was paused or ended in the same instant (found by reading the code).
-- Unreleased: An error while the frame rate measurement was being ended closed EmberDeck (found by a test, no way to cause it
+- 0.36.0: A timer could stay silent when another one was paused or ended in the same instant (found by reading the code).
+- 0.36.0: An error while the frame rate measurement was being ended closed EmberDeck (found by a test, no way to cause it
   by hand is known).
-- Unreleased: The speed test showed 0 Mbit/s when an upload fitted into Windows' buffers in one go, or when the line stood still
+- 0.36.0: The speed test showed 0 Mbit/s when an upload fitted into Windows' buffers in one go, or when the line stood still
   most of the time (found by a test).
-- Unreleased: After the PC's clock was set back, agents and Home Assistant switches reached the panel up to that much later.
+- 0.36.0: After the PC's clock was set back, agents and Home Assistant switches reached the panel up to that much later.
 - 0.35.3: Every update ended EmberDeck by force unless it had a taskbar button (off by default): the setup's polite
   request never reached its window. The next start then reported an unexpected end that was none.
 - 0.35.3: An imported tile that carries several steps could start from a paired phone or tablet without a question

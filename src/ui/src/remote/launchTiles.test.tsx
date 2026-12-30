@@ -138,6 +138,14 @@ describe("launch tiles on a device", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it("a tile that takes a screenshot says where it is, not that something starts", async () => {
+    await onPhone("shortcuts", false, "launch");
+    await click(getByRole("button", "Testordner"));
+    await answer({ result: { saved: true } });
+    expect(fakeDeck.actions.toast.mock.calls).toEqual([["Testordner: am PC gespeichert"]]);
+    expect(en["{title}: am PC gespeichert"]).toBe("{title}: saved on the PC");
+  });
+
   it("asks on the device before a tile the PC marked, and starts only after the confirmation (lane L8b)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

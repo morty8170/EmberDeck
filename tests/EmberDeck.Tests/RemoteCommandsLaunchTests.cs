@@ -782,6 +782,15 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
+    public async Task The_sleep_timer_block_starts_with_minutes_the_host_can_read()
+    {
+        var host = new Host(); host.State = JsonNode.Parse("""{"sleepTimer":{"active":false}}""")!.AsObject();
+        double minutes = 0; host.Answers["sleep.start"] = args => { minutes = Arg.Number(args, "minutes", 0); return true; }; // as MainWindow.Bridge.cs
+        await host.Table().RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-sleep")));
+        Assert.Equal(30, minutes);
+    }
+
+    [Fact]
     public async Task A_block_that_acts_outside_emberdeck_is_reported_before_it_runs()
     {
         // A device never switches the PC's microphone, its audio profile, a home switch or the sleep timer without a report,
