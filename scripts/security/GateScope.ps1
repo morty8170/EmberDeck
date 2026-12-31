@@ -17,6 +17,8 @@ $GateBookkeeping = @('^[^/]+\.md$', '^docs/', '^src/ui/src/onboarding/whatsNew\.
 # The secret scanner's list: only scripts/security reads it, which the interface, screen-fit and iPhone runs never open. The
 # installer run counts it, because its test build is scanned with it.
 $GateScannerList = @('^\.gitleaks\.toml$')
+# How the virtual iPhone is started and stopped: only the iPhone run opens this folder. scripts/TestRoom.ps1 stays outside of it.
+$GateIPhoneScripts = @('^scripts/iphone/')
 $GateVersionFiles = @('src/EmberDeck/EmberDeck.csproj', 'src/ui/package.json', 'src/ui/package-lock.json')
 
 $GateScopes = @{
@@ -31,14 +33,14 @@ $GateScopes = @{
     semgrep = @{ label = 'Semgrep'; ignore = @('^(?!(src|tests|scripts|installer|\.github)/)', '(^|/)docs/'); maxAgeDays = 7 }
     # Desktop runs (records written by the scripts themselves after a successful run). They close and clean up their hosts
     # with Close-Host.ps1 and Remove-HostData.ps1 from scripts/showcase; the rest of that folder they never open.
-    ui = @{ label = 'scripts/Test-UI.ps1'; ignore = $GateBookkeeping + $GateScannerList + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/showcase/(?!(Close-Host|Remove-HostData)\.ps1$)', '^scripts/(Build|Test-Installer)\.ps1$', '\.test\.tsx?$', '^src/ui/showcase/', '^licenses/') }
+    ui = @{ label = 'scripts/Test-UI.ps1'; ignore = $GateBookkeeping + $GateScannerList + $GateIPhoneScripts + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/showcase/(?!(Close-Host|Remove-HostData)\.ps1$)', '^scripts/(Build|Test-Installer)\.ps1$', '\.test\.tsx?$', '^src/ui/showcase/', '^licenses/') }
     # The installer run covers what the test build packs and how it installs: never the interface code, the tests or the
     # release bookkeeping scripts (Build.ps1 uses only code-signing.json, Test-CodeSigning.ps1 and UpdateSigningKey.ps1
     # from scripts/release).
-    installer = @{ label = 'scripts/Test-Installer.ps1'; ignore = $GateBookkeeping + @('^tests/', '^src/ui/', '^\.github/', '^scripts/security/', '^scripts/showcase/(?!Close-Host\.ps1$)', '^scripts/Test-UI\.ps1$', '^scripts/release/((Prepare|Publish)-Release|ReleaseChecks|TestRecord|Test-Docs|Install-ReleaseTools)\.ps1$', '^scripts/release/release-notes\.template\.md$') }
+    installer = @{ label = 'scripts/Test-Installer.ps1'; ignore = $GateBookkeeping + $GateIPhoneScripts + @('^tests/', '^src/ui/', '^\.github/', '^scripts/security/', '^scripts/showcase/(?!Close-Host\.ps1$)', '^scripts/Test-UI\.ps1$', '^scripts/release/((Prepare|Publish)-Release|ReleaseChecks|TestRecord|Test-Docs|Install-ReleaseTools)\.ps1$', '^scripts/release/release-notes\.template\.md$') }
     # The virtual iPhone opens the built phone page with the tests' own demo PC: neither the host nor the Android app takes part.
     iphone = @{ label = 'scripts/iphone/Test-IPhone.ps1'; ignore = $GateBookkeeping + $GateScannerList + @('^tests/', '^installer/', '^android/', '^src/EmberDeck/(?!EmberDeck\.csproj$)', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(?!iphone/|TestRoom\.ps1$)', '^src/ui/e2e/(?!(iphone|iphoneControl|demoPc|demoServer)(\.spec)?\.ts$)', '^src/ui/showcase/(?!(shim|demo-data)\.ts$)', '\.test\.tsx?$', '^licenses/') }
-    fit = @{ label = 'scripts/showcase/Test-Fit.ps1'; ignore = $GateBookkeeping + $GateScannerList + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/(Build|Test-UI|Test-Installer)\.ps1$', '^src/ui/e2e/', '\.test\.tsx?$', '^licenses/') }
+    fit = @{ label = 'scripts/showcase/Test-Fit.ps1'; ignore = $GateBookkeeping + $GateScannerList + $GateIPhoneScripts + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/(Build|Test-UI|Test-Installer)\.ps1$', '^src/ui/e2e/', '\.test\.tsx?$', '^licenses/') }
 }
 
 # git in $Root; Windows PowerShell 5.1 turns stderr of native programs into errors (fatal under Stop), so warnings such

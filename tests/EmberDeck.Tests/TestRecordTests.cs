@@ -127,6 +127,23 @@ public sealed class TestRecordTests : IDisposable
     }
 
     [Fact]
+    public void The_start_of_the_virtual_iphone_counts_only_for_the_iphone_run()
+    {
+        string[] others = ["ui", "fit", "installer"];
+        foreach (var kind in others.Append("iphone")) Assert.Equal(0, Record("-Write", kind).Code);
+        Write("scripts/iphone/Test-IPhone.ps1", "# other start\n");
+        Commit("iPhone start");
+        foreach (var kind in others) Assert.Equal(0, Record("-Check", kind).Code);
+        var (code, output) = Record("-Check", "iphone");
+        Assert.Equal(1, code);
+        Assert.Contains("scripts/iphone/Test-IPhone.ps1", output);
+        // Only that folder: the memory check both phones share still counts for all of them.
+        Write("scripts/TestRoom.ps1", "# other room\n");
+        Commit("test room");
+        foreach (var kind in others) Assert.Equal(1, Record("-Check", kind).Code);
+    }
+
+    [Fact]
     public void The_installer_run_ignores_interface_changes_but_not_host_changes()
     {
         Assert.Equal(0, Record("-Write", "installer").Code);
