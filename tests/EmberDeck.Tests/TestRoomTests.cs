@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using EmberDeck.Services;
 namespace EmberDeck.Tests;
 
@@ -53,6 +54,22 @@ public sealed class TestRoomTests
         Assert.Contains("if ($started -and -not $KeepRunning) { Stop-IPhone $running }", run);
         Assert.DoesNotContain("Invoke-WebRequest", run);
         Assert.Contains("Wait-TestRoom 'iphone'", run);
+    }
+
+    /// <summary>PowerShell does not tell $skipIPhone from the parameter $SkipIPhone: "was it given?" became the reason "False", and
+    /// every release passed the iPhone step as skipped on purpose.</summary>
+    [Fact]
+    public void The_iphone_step_is_skipped_only_with_a_reason_from_outside()
+    {
+        var line = Regex.Match(Repository.Read("scripts/release/Prepare-Release.ps1"), @"^\$(\w+) = \$PSBoundParameters\.ContainsKey\('SkipIPhone'\)", RegexOptions.Multiline);
+        Assert.True(line.Success);
+        bool Skipped(string call) => Run($"& {{ function Step([string]$SkipIPhone) {{ {line.Value}; [bool]${line.Groups[1].Value} }}; {call} }}").GetValue<bool>();
+        Assert.False(Skipped("Step"));
+        Assert.True(Skipped("Step -SkipIPhone 'tried on a real iPhone'"));
+        // The same trap anywhere else in the scripts.
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(Repository.Root, "scripts"), "*.ps1", SearchOption.AllDirectories))
+            foreach (Match given in Regex.Matches(File.ReadAllText(file), @"\$(\w+)\s*=\s*\$PSBoundParameters\.ContainsKey\('(\w+)'\)"))
+                Assert.False(given.Groups[1].Value.Equals(given.Groups[2].Value, StringComparison.OrdinalIgnoreCase), $"{Path.GetFileName(file)}: ${given.Groups[1].Value} overwrites the parameter");
     }
 
     private static JsonNode Run(string expression)

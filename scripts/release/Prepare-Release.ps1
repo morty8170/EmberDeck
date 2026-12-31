@@ -258,9 +258,10 @@ Write-Host "Android 3/4 logic tests: $($logicRun.message)" -ForegroundColor Gree
 $skipE2E = $PSBoundParameters.ContainsKey('SkipAndroidE2E')
 $e2eRun = $null
 # The iPhone test (step 3c) starts here already when both phones fit into the memory at the same time.
-$skipIPhone = $PSBoundParameters.ContainsKey('SkipIPhone')
-$iphoneState = if ($skipIPhone -or $Fresh -or $env:EMBERDECK_GATE_FRESH -eq '1') { $null } else { Test-GateRecord $root 'iphone' (Get-GateWorkingTree $root) }
-$iphoneNeeded = -not $skipIPhone -and -not ($iphoneState -and $iphoneState.ok)
+# Not named like the parameter: PowerShell does not tell upper from lower case and would overwrite the reason.
+$withoutIPhone = $PSBoundParameters.ContainsKey('SkipIPhone')
+$iphoneState = if ($withoutIPhone -or $Fresh -or $env:EMBERDECK_GATE_FRESH -eq '1') { $null } else { Test-GateRecord $root 'iphone' (Get-GateWorkingTree $root) }
+$iphoneNeeded = -not $withoutIPhone -and -not ($iphoneState -and $iphoneState.ok)
 $iphoneBeside = $null
 $iphoneArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/iphone/Test-IPhone.ps1')
 if ($skipE2E) { $e2eRun = Test-AndroidE2ERun 0 $SkipAndroidE2E }
@@ -308,7 +309,7 @@ if ($e2eRun.skipped) {
 
 Step '3c/5 iPhone (the phone page on a real iOS)'
 $iphoneRun = $null
-if ($skipIPhone) { $iphoneRun = Test-IPhoneRun 0 $SkipIPhone }
+if ($withoutIPhone) { $iphoneRun = Test-IPhoneRun 0 $SkipIPhone }
 elseif (-not $iphoneNeeded) {
     $iphoneRun = Test-IPhoneRun 0 $null
     $iphoneRun.message = "passed on $("$($iphoneState.record.commit)".Substring(0, 10)) ($($iphoneState.record.time)); phone page unchanged since then - result reused"
