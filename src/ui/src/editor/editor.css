@@ -38,6 +38,8 @@
 .app .we-icon[aria-pressed="true"] { background: var(--s-soft); color: var(--accent); }
 .app .we-done { flex: none; min-width: 104px; min-height: 46px; margin-left: 8px; padding: 0 24px; border: 0; border-radius: 15px; background: var(--accent); color: var(--accent-ink); font-size: max(15px, calc(15.5px * var(--t))); font-weight: 650; --focus-ring: currentColor; }
 
+@media (max-width: 560px) { .app .we-done { min-width: 0; margin-left: 2px; padding: 0 16px; } }
+
 /* ---------- the two sides ---------- */
 .we-left { grid-area: 2 / 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: calc(var(--we-round) + 6px); background: var(--we-panel); box-shadow: 0 18px 50px #0000004d /* keep-color */; overflow: hidden; }
 .we-right { grid-area: 2 / 2; position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; }
@@ -72,7 +74,7 @@
 .app .we-hits > .we-part:focus-visible { outline: 3px solid var(--control-focus); outline-offset: 1px; }
 /* However many have no room: three rows at most, two in a low window, and the rest scrolls. A share of the plate would be no limit: its
  * height follows what stands in it. */
-.we-hidden { flex: none; max-height: clamp(102px, 24vh, 164px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
+.we-hidden { flex: none; max-height: clamp(102px, 24vh, 164px); overflow: hidden auto; overscroll-behavior: contain; padding: 3px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
 .app .we-chip { min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px dashed var(--control-line); border-radius: 14px; background: none; color: var(--u-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .we-chip[aria-pressed="true"] { border: 2px solid var(--accent); }
 .we-empty { container: we-empty / size; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; border: 2px dashed var(--control-line); border-radius: var(--card-radius); background: var(--we-panel); text-align: center; color: var(--u-ink); pointer-events: none; }
@@ -107,7 +109,7 @@
 .we-areas { grid-area: 3 / 1; width: calc(76px + 18px * var(--t)); min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 12px 12px; overflow-y: auto; scrollbar-width: none; }
 .app .we-areas > button { flex: 0 1 76px; min-height: 48px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 3px; border: 0; border-radius: 16px; background: none; color: var(--u-dim); }
 .we-areas span { max-width: 100%; font-size: clamp(12px, calc(13.5px * var(--t)), 16px); font-weight: 600; line-height: 1.1; white-space: nowrap; }
-.app .we-areas > button[aria-checked="true"] { background: var(--s-soft); color: var(--accent); --focus-ring: var(--control-focus); }
+.app .we-areas > button[aria-checked="true"] { background: var(--pick); color: var(--u-ink); --focus-ring: var(--control-focus); }
 .we-areas > button[aria-checked="true"] span { color: var(--u-ink); }
 .we-list { grid-area: 3 / 2; container: we-list / inline-size; min-height: 0; padding: 10px 6px 26px 16px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; scroll-padding-block: 14px 34px; mask: linear-gradient(to bottom, #000 calc(100% - 26px), transparent) /* keep-color */; }
 .we-shelf:not(:has(.we-areas)) .we-list { grid-column: 1 / 3; }

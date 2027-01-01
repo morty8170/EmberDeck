@@ -121,13 +121,13 @@ public sealed class ProgramListTests : IDisposable
     public async Task Nothing_is_read_on_the_threads_of_the_window()
     {
         // Reading hundreds of links takes seconds; the panel must go on meanwhile.
-        var contexts = new List<SynchronizationContext?>();
+        var contexts = new System.Collections.Concurrent.ConcurrentQueue<SynchronizationContext?>(); // two of them are read at the same time
         var before = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
         try
         {
-            var list = new ProgramList(() => { contexts.Add(SynchronizationContext.Current); return []; }, () => { contexts.Add(SynchronizationContext.Current); return Task.FromResult<IReadOnlyList<ProgramPackage>>([]); },
-                () => { contexts.Add(SynchronizationContext.Current); return []; }, _ => null, _ => Task.FromResult<byte[]?>(null));
+            var list = new ProgramList(() => { contexts.Enqueue(SynchronizationContext.Current); return []; }, () => { contexts.Enqueue(SynchronizationContext.Current); return Task.FromResult<IReadOnlyList<ProgramPackage>>([]); },
+                () => { contexts.Enqueue(SynchronizationContext.Current); return []; }, _ => null, _ => Task.FromResult<byte[]?>(null));
             await list.ReadAsync();
         }
         finally { SynchronizationContext.SetSynchronizationContext(before); }

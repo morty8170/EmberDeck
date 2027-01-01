@@ -2,7 +2,7 @@
    (the dashboard at its real size, scaled down), like the design picker of the clock (clock/clock.css). */
 .standby-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
 .standby-template { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 44px; padding: 8px 8px 10px;
-  border-radius: 16px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; text-align: left; }
+  border-radius: 16px; background: var(--well); border: 1px solid var(--u-edge); color: #e9dfe2; text-align: left; }
 .standby-template.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .standby-template-text { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; min-width: 0; }
 .standby-template-text strong { font-size: calc(15px * var(--font-scale)); font-weight: 600; }
@@ -12,13 +12,11 @@
 /* The preview: the dashboard area at its real size in a box of its shape, scaled with transform (no layout per frame). */
 .standby-thumb { position: relative; display: block; width: 100%; overflow: hidden; border-radius: 10px; background: #0b111c; isolation: isolate; }
 .standby-thumb-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; isolation: isolate; pointer-events: none; }
-.standby-thumb-stage > .mode-page { position: absolute; inset: 0; }
 .standby-thumb-stage .grid-stack { height: 100% !important; }
 /* A preview on black or photos keeps the dark palette (StandbySettings.tsx useDarkPalette sets its variables here): the
    tokens the document root and the app computed with the palette of the moment are computed again inside it (the colour
    channels of the stylesheet's literals in themableColors.ts paletteScopes, the ones of the designs here). */
 .standby-thumb-stage.dark-island { color-scheme: dark; color: #f3f5fa; --surface: #242025; --line: #ffffff20;
-  --field-bg: oklch(from var(--surface) calc(l - .05) c h);
   --u-base: var(--surface); --u-ink: #fff8f1 /* keep-color */; --u-dim: var(--muted); --u-hot: var(--accent); --u-panel: var(--u-base);
   --u-well: color-mix(in srgb, var(--u-base), var(--u-ink) 7%); --u-edge: color-mix(in srgb, var(--u-ink) 13%, transparent);
   --ed-rail: color-mix(in srgb, var(--u-base), var(--u-ink) 6%); --ed-soft: color-mix(in srgb, var(--u-base), var(--accent) 15%);

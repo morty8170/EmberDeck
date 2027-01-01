@@ -6,6 +6,7 @@ import { ShieldCheck } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { t } from "./i18n";
+import "./locales/en-pc-windows";
 
 /** The host's answer: in the group, the Windows confirmation declined, or no answer within a minute. */
 export type FpsPermitResult = "member" | "declined" | "pending";

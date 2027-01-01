@@ -9,6 +9,7 @@
 // (keptWeather.ts); and a device says that there is none only after a while (PATIENCE_MS).
 import { useEffect, useState } from "react";
 import { pauseAfter } from "./askAgain";
+import { hostNow } from "./hostClock";
 import { onLinkReady } from "./bridge";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { keepWeather, keptWeather } from "./keptWeather";
@@ -34,11 +35,11 @@ export interface WeatherNow {
   state: "current" | "loading" | "failed";
   /** `weather` is from before and no longer worth showing (weather.ts WEATHER_KEPT_MS). */
   expired: boolean;
-  /** When this was so. */
+  /** When this was so (on the PC's clock, hostClock.ts). */
   at: number;
 }
 /** What is known of a place before the first read ends. */
-const before = (place: string): WeatherNow => ({ weather: keptWeather(place), state: "loading", expired: false, at: Date.now() });
+const before = (place: string): WeatherNow => ({ weather: keptWeather(place), state: "loading", expired: false, at: hostNow() });
 
 /** Reads the weather of `place` now, every `every` ms, and sooner as long as the newest has not come. */
 function follow(place: string, every: number, read: () => Promise<Weather | undefined>, show: (now: WeatherNow) => void): () => void {
@@ -67,7 +68,7 @@ function follow(place: string, every: number, read: () => Promise<Weather | unde
         renewed = !!answer?.renewing && !renewed;
         timer = setTimeout(load, renewed ? RENEWED_MS : pauseAfter(misses++));
       }
-      show({ weather, state: !since ? "current" : at - since < (device ? PATIENCE_MS : 0) ? "loading" : "failed", expired: since > 0 && weatherExpired(weather?.updatedAt, at), at });
+      show({ weather, state: !since ? "current" : at - since < (device ? PATIENCE_MS : 0) ? "loading" : "failed", expired: since > 0 && weatherExpired(weather?.updatedAt), at: hostNow() });
     };
     clearTimeout(timer);
     timer = setTimeout(() => end(), ANSWER_MS);

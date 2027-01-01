@@ -118,8 +118,8 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <!-- The equal partner of Primary where a person decides between two answers (the question about the usage numbers, the
-         confirmation, "only for me" after a declined prompt): same height, width class, font size and weight, a neutral
+    <!-- The equal partner of Primary where a person decides between two answers (the confirmation, "only for me" after a
+         declined prompt): same height, width class, font size and weight, a neutral
          fill and a border with 4.5:1 against Back (#8B878A; 6.4:1 on hover), Ink text. Only the main answer is filled. -->
     <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource Button}">
       <Setter Property="Background" Value="{StaticResource Surface}"/>
@@ -309,6 +309,35 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rail" Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/></Trigger>
               <Trigger Property="IsChecked" Value="True"><Setter TargetName="Rail" Property="Background" Value="{StaticResource Accent}"/><Setter TargetName="Rail" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Knob" Property="Fill" Value="{StaticResource AccentInk}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- A box to tick at the start of its line (the last page): the box, its title and the line below are one target. -->
+    <Style x:Key="Tick" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="FontFamily" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinHeight" Value="68"/>
+      <Setter Property="Padding" Value="0,11"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusAround}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Border x:Name="Box" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="{StaticResource SecondaryEdge}" Background="{StaticResource Field}" VerticalAlignment="Center">
+                <Viewbox x:Name="Mark" Width="15" Height="15" Visibility="Collapsed">
+                  <Canvas Width="24" Height="24"><Path Data="M20 6 9 17l-5-5" Stroke="{StaticResource AccentInk}" StrokeThickness="3.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas>
+                </Viewbox>
+              </Border>
+              <Border Grid.Column="1" Margin="13,0,0,0" Padding="{TemplateBinding Padding}" VerticalAlignment="Center"><ContentPresenter/></Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}"/><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

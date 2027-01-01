@@ -1,0 +1,205 @@
+/* fixed-colors */
+/* The parts of Discord, the same on the page, in the window, on the cards and on a phone or tablet (DESIGN_SYSTEM.md, "Discord"):
+   a person, the keys, a channel with who sits in it. Everything follows the box it is put in. Loaded with the first of them, never
+   with the start. Discord's own green for a voice; the red of what is silent carries white (8:1). */
+.app { --dc-ring: #23a55a; --dc-talk: #a5f0c1; --dc-mute: #87303a; }
+.app[data-scheme="light"] { --dc-talk: #0e5a36; --dc-mute: #a32c39; }
+
+/* ---------- a person: the face with its ring and one badge ---------- */
+.dc-face { position: relative; flex: none; box-sizing: border-box; display: grid; place-items: center; width: var(--face); height: var(--face); border-radius: 50%; background: color-mix(in srgb, var(--u-ink) 17%, var(--u-base)); color: var(--u-ink);
+  & > :is(img, canvas) { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  & > .dc-letters { font-size: max(12px, var(--face) * .34); font-weight: 650; line-height: 1; }
+  &[data-speaking] { box-shadow: 0 0 0 clamp(2px, var(--face) * .04, 5px) var(--dc-ring); }
+  /* Muted for you: dim, so nobody waits for that voice. */
+  &[data-local] > :is(img, canvas, .dc-letters) { opacity: .38; }
+}
+.dc-badge { --size: clamp(16px, var(--face) * .31, 40px); position: absolute; right: min(-3px, (var(--face) - 60px) * .06 - 3px); bottom: -2px; display: grid; place-items: center; width: var(--size); height: var(--size); border-radius: 50%;
+  background: color-mix(in srgb, var(--u-ink) 15%, var(--u-base)); color: var(--danger);
+  & > svg { width: 60%; height: 60%; stroke-width: 2.1; }
+  &[data-kind="local"] { background: var(--dc-mute); color: #fff; }
+}
+/* The people of another channel, over each other. */
+.dc-faces { --face: 32px; flex: none; display: flex; padding-left: 7px;
+  & > .dc-face { margin-left: -7px; box-shadow: 0 0 0 2px var(--dc-under, var(--u-panel)); }
+  & .dc-letters { font-size: 13px; font-weight: 600; }
+}
+.dc-face.dc-more { font-size: max(12px, var(--face) * .4); font-weight: 600; }
+
+/* ---------- the people of a call ---------- */
+.dc-stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+:is(.dc-stage, .dc-tree) ul, .dc-joins, .dc-levels { margin: 0; padding: 0; list-style: none; }
+.dc-persons { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; }
+.dc-person { box-sizing: border-box; width: var(--cell); height: var(--high); }
+.app .dc-person > button { box-sizing: border-box; display: grid; place-content: center; justify-items: center; align-items: center; gap: max(3px, var(--face) * .1 - 1px); width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--u-ink); cursor: pointer;
+  &:active { background: color-mix(in srgb, var(--u-ink) 9%, transparent); }
+  &:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+}
+.dc-person-words { display: block; max-width: var(--cell); text-align: center;
+  & > * { display: block; overflow: hidden; margin-block: -.1em; padding-block: .1em; white-space: nowrap; text-overflow: ellipsis; }
+  & > strong { font-size: var(--name); font-weight: 640; letter-spacing: -.01em; line-height: 1.22; }
+  & > small { min-height: 1.3em; color: var(--u-dim); font-size: var(--note); line-height: 1.3; }
+}
+.dc-person[data-speaking] .dc-person-words > *, .dc-sits[data-speaking] { color: var(--dc-talk); }
+.app .dc-person[data-local] .dc-person-words > small { color: var(--danger); }
+/* (Without a line for it the ring and the badge say it.) */
+.dc-persons[data-short] .dc-person-words > small { display: none; }
+/* A low card: the words beside the face. */
+.dc-persons[data-beside] { & .dc-person > button { grid-template-columns: auto auto; gap: 9px; } & .dc-person-words { text-align: left; max-width: calc(var(--cell) - var(--face) * 1.1 - 12px); & > small:empty { display: none; } } }
+/* Where the place around them scrolls, or has no room for all: faces of one size. */
+.dc-stage[data-flows] { flex: none; }
+.dc-persons[data-flow] { --face: 64px; --name: max(14px, calc(15px * var(--card-text, 1))); --note: max(13px, calc(13.5px * var(--card-text, 1))); --cell: 100%; --high: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(84px, calc(70px * var(--card-text, 1))), 1fr)); gap: 6px 4px; width: 100%; max-height: 100%; padding-block: 4px; overflow-y: auto; overscroll-behavior: contain;
+  & .dc-person > button { padding-block: 6px; }
+}
+.app .dc-plus > .dc-face { --face: min(var(--cell) * .9, 64px); }
+
+/* ---------- the programs, lying below the faces ---------- */
+.dc-levels { flex: none; display: grid; gap: 8px; & > li { height: clamp(48px, 7.6vh, 60px); min-width: 0; } }
+.app .dc-levels .fader { --letters: max(14px, calc(16px * var(--card-text, 1))); --round: 18px; }
+
+/* ---------- on a card: as many channels as have room, then the way to all ---------- */
+.dc-near-box { flex: 1; min-width: 0; min-height: 0; }
+.dc-near { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; align-content: center; min-height: 100%; gap: 6px;
+  & > li { container: dcnear / inline-size; min-width: 0; min-height: 0; }
+}
+.app .dc-near .dc-row-button { min-height: 0; padding: 4px 12px; background: color-mix(in srgb, var(--u-ink) 8%, transparent); --dc-under: color-mix(in srgb, var(--u-ink) 9%, var(--u-panel)); }
+.app .dc-near .dc-row-button.dc-near-all { justify-content: center; & > .dc-server { --server: 24px; } & > .dc-words { flex: 0 1 auto; } }
+.dc-count { display: none; align-items: center; gap: 4px; flex: none; font-size: max(13px, calc(14px * var(--card-text, 1))); font-weight: 600; & > svg { width: 15px; height: 15px; } }
+:is(.dc-joins, .dc-win-joins) > li { container: dcnear / inline-size; min-width: 0; }
+@container dcnear (width < 285px) { :is(.dc-joins, .dc-win-joins) .dc-faces { display: none; } :is(.dc-joins, .dc-win-joins) .dc-count { display: inline-flex; } .app :is(.dc-joins, .dc-win-joins) .dc-join { column-gap: 9px; padding-inline: 10px; & > .dc-server.dc-server { --server: 32px; } & strong { font-size: max(14px, calc(16px * var(--card-text, 1))); } } }
+/* (A small phone on its side: the faces closer together, so the names stay whole.) */
+@container dcnear (width < 330px) { .app .dc-joins .dc-join.dc-join { column-gap: 10px; padding-inline: 11px; & > .dc-server { --server: 36px; } & .dc-faces { --face: 26px; } & strong { font-size: max(15px, calc(17px * var(--card-text, 1))); } } }
+/* (On a very narrow tile the names stay whole and the logo goes.) */
+@container dcnear (width < 190px) { .app .dc-joins .dc-join { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n f"; & > .dc-server { display: none; } } }
+@container dcnear (width < 235px) { .app [data-large] .dc-joins .dc-join { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n f"; & > .dc-server { display: none; } } }
+@container dcnear (width < 235px) { .dc-near .dc-faces { display: none; } .dc-near .dc-count { display: inline-flex; } .app .dc-near .dc-row-button { gap: 7px; padding-inline: 8px; } .dc-near .dc-server { --server: 26px; } .dc-near .dc-go { display: none; } }
+@container dcnear (width < 180px) { .dc-near .dc-server { display: none; } }
+@container dcnear (width < 110px) { .app .dc-near .dc-row-button.dc-near-all { padding-inline: 3px; } }
+
+/* ---------- the call's line ---------- */
+.dc-head { flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; color: var(--u-ink); }
+.dc-words { flex: 1; min-width: 0; display: grid; align-content: center;
+  /* (The feet of g and y have room of their own.) */
+  & > * { margin-block: -.12em; padding-block: .12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & > strong { font-size: max(14px, calc(16px * var(--card-text, 1))); font-weight: 600; line-height: 1.25; letter-spacing: -.005em; }
+  & > small { color: var(--u-dim); font-size: max(13px, calc(14px * var(--card-text, 1))); line-height: 1.25; }
+}
+.app .dc-head .dc-words > strong { font-size: max(17px, calc(clamp(20px, 3.6cqw, 27px) * var(--card-text, 1))); font-weight: 690; letter-spacing: -.022em; line-height: 1.2; }
+.app .dc-head .dc-words > small { font-size: max(13px, calc(clamp(14px, 2.1cqw, 16px) * var(--card-text, 1))); }
+.dc-time { flex: none; font-size: max(16px, calc(clamp(18px, 3.1cqw, 23px) * var(--card-text, 1))); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.dc-server { flex: none; display: grid; place-items: center; width: var(--server, 36px); height: var(--server, 36px); border-radius: 28%; color: var(--u-dim);
+  & > .server-initials.server-initials { width: 100%; height: 100%; border-radius: inherit; & > svg { width: 62%; height: 62%; } }
+  & > svg { width: 60%; height: 60%; }
+}
+.dc-head > .dc-server { --server: clamp(38px, 7.3cqw, 52px); }
+.app .dc-leave { flex: none; display: grid; place-items: center; width: 52px; height: 52px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--danger); & > svg { width: 23px; height: 23px; } }
+
+/* ---------- the tabs of a narrow or low screen ---------- */
+.dc-tabs { flex: none; display: flex; min-width: 0; padding: 4px; border-radius: 20px; background: color-mix(in srgb, #000 30%, transparent);
+  & > button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 46px; padding: 0 14px; overflow: hidden; border: 0; border-radius: 16px; background: none; color: var(--u-dim); font-size: max(14px, calc(15.5px * var(--card-text, 1))); font-weight: 600; white-space: nowrap; &[aria-selected="true"] { background: color-mix(in srgb, var(--u-ink) 17%, var(--u-base)); color: var(--u-ink); }
+    & > b { min-width: 22px; padding: 0 6px; border-radius: 11px; background: color-mix(in srgb, var(--u-ink) 15%, transparent); color: var(--u-ink); font-size: max(13px, calc(13.5px * var(--card-text, 1))); font-weight: 640; line-height: 22px; text-align: center; }
+  }
+}
+.app[data-scheme="light"] .dc-tabs { background: color-mix(in srgb, var(--u-ink) 9%, transparent); }
+
+/* ---------- the keys ---------- */
+.dc-keys { display: grid; grid-template-columns: minmax(0, 2.3fr); grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); min-width: 0; min-height: 0; gap: var(--dc-gap, 8px); }
+.app .dc-key { container: dckey / size; box-sizing: border-box; display: block; width: 100%; height: 100%; min-width: 0; min-height: 44px; padding: 0; overflow: hidden; border: 0; border-radius: min(var(--card-radius, 22px), 22px);
+  background: color-mix(in srgb, var(--u-ink) 8%, transparent); color: var(--u-ink); font: inherit; cursor: pointer; transition: background-color .15s ease-out;
+  &[data-kind="mic"] { background: color-mix(in srgb, var(--u-ink) 17%, transparent); }
+  &[data-kind="mic"][aria-pressed="true"] { background: var(--dc-mute); color: #fff; }
+  &[data-kind="sound"][aria-pressed="true"] { background: color-mix(in srgb, var(--danger) 24%, transparent); }
+  &[data-kind="quiet"][aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  &[data-kind="leave"] { color: var(--danger); }
+  &:active:not([aria-disabled]) { box-shadow: inset 0 0 0 200px color-mix(in srgb, var(--u-ink) 9%, transparent); }
+  &[aria-disabled] { cursor: default; & svg { opacity: .7; } }
+  &:disabled { opacity: .5; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; }
+}
+/* As much as the key holds: the symbol, below it (on a flat one beside it) the word, on a wide one the whole sentence. */
+.dc-key-in { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100cqw; height: 100cqh; padding: 4px 6px; text-align: center;
+  & > svg { flex: none; width: clamp(20px, min(34cqh, 40cqw), 30px); height: auto; stroke-width: 1.9; }
+}
+.dc-key-words { display: grid; min-width: 0; max-width: 100%;
+  & > * { margin-block: -.1em; padding-block: .1em; overflow: hidden; text-overflow: ellipsis; }
+  & > strong { font-size: clamp(13px, min(calc(16.5px * var(--card-text, 1)), (100cqw - 14px) / var(--em, 5)), 24px); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  & > :is(.dc-key-word, small) { display: none; }
+}
+@container dckey (height < 58px) { .dc-key-in { flex-direction: row; gap: 8px; } .dc-key-words > strong { font-size: clamp(13px, min(calc(16.5px * var(--card-text, 1)), (100cqw - 44px) / var(--em, 5)), 24px); } }
+@container dckey (height < 58px) and (width < 114px) { .dc-key-words { display: none; } }
+@container dckey (width < 80px) { .dc-key-words { display: none; } }
+@container dckey (width >= 190px) and (height >= 56px) {
+  [data-noted] > .dc-key-in { flex-direction: row; gap: clamp(9px, 2.6cqw, 28px); & > svg { width: clamp(24px, min(36cqh, 17cqw), 54px); }
+    & > .dc-key-words { text-align: left;
+      & > .dc-key-word { display: block; font-size: clamp(16px, min(calc(21.5cqh * var(--card-text, 1)), 9.6cqw), 34px); font-weight: 690; letter-spacing: -.02em; }
+      & > .dc-key-short { display: none; }
+      & > small { display: block; color: inherit; opacity: .84; font-size: clamp(13px, min(calc(12.8cqh * var(--card-text, 1)), 6.2cqw), 20px); line-height: 1.25; }
+    } }
+}
+
+/* On a card the microphone's key has the own picture before its word and the symbol behind it. */
+.app .dc-key[data-faced] > .dc-key-in { flex-direction: row; gap: clamp(6px, 4cqw, 14px); & > .dc-face { --face: 30px; } & > svg { order: 1; width: clamp(18px, 36cqh, 24px); } & > .dc-key-words { text-align: center; & > :is(.dc-key-word, small) { display: none; } & > .dc-key-short { display: block; font-size: clamp(13px, min(calc(16.5px * var(--card-text, 1)), (100cqw - 104px) / var(--em, 5)), 22px); font-weight: 640; } } }
+@container dckey (width < 176px) { .app .dc-key[data-faced] .dc-key-words { display: none; } }
+@container dckey (width >= 84px) and (height >= 54px) { .app .dc-key[data-faced] .dc-face { --face: 36px; } }
+@container dckey (width < 84px) { .app .dc-key[data-faced] > .dc-key-in { gap: 5px; padding: 0 4px; & > .dc-face { --face: 24px; } & > svg { width: 18px; } } }
+@container dckey (width < 62px) { .app .dc-key[data-faced] .dc-face.dc-face { display: none; } }
+
+/* ---------- the channels of a server with their people ---------- */
+.dc-tree { flex: 1; min-height: 0; & > div { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; } }
+.dc-tree-name { display: flex; align-items: center; gap: 10px; min-height: max(44px, calc(38px * var(--card-text, 1))); padding: 0 6px; & > .dc-server { --server: 30px; } & > strong { min-width: 0; overflow: hidden; font-size: max(14px, calc(16px * var(--card-text, 1))); font-weight: 640; white-space: nowrap; text-overflow: ellipsis; } }
+.dc-tree-channel { border-radius: 16px; color: var(--u-dim); &[data-connected] { margin-bottom: 4px; padding-bottom: 5px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); } }
+.app .dc-tree-channel > button { display: block; width: 100%; min-height: 46px; padding: 0 0 4px; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; cursor: pointer; &:active { background: color-mix(in srgb, var(--u-ink) 8%, transparent); } }
+.dc-tree-line { display: flex; align-items: center; gap: 9px; min-height: max(44px, calc(38px * var(--card-text, 1))); padding: 0 10px;
+  & > svg { flex: none; width: 18px; height: 18px; }
+  & > strong { flex: 1; min-width: 0; overflow: hidden; margin-block: -.1em; padding-block: .1em; font-size: max(14px, calc(15.5px * var(--card-text, 1))); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  & > em { flex: none; color: var(--u-ink); font-size: max(13px, calc(14px * var(--card-text, 1))); font-style: normal; font-weight: 600; }
+  & > .dc-time { font-size: max(13px, calc(15px * var(--card-text, 1))); font-weight: 500; }
+}
+.dc-sits { --face: 26px; display: flex; align-items: center; gap: 10px; min-height: max(34px, calc(28px * var(--card-text, 1))); padding: 0 10px 0 36px; color: var(--u-ink); font-size: max(14px, calc(15px * var(--card-text, 1)));
+  & > span:not(.dc-face) { min-width: 0; overflow: hidden; margin-block: -.1em; padding-block: .1em; white-space: nowrap; text-overflow: ellipsis; }
+  & > svg { flex: none; width: 17px; height: 17px; color: var(--danger); }
+  &.dc-rest { padding-left: 72px; color: var(--u-dim); }
+}
+
+/* (The call's own line beside it says since when, too.) */
+@container deck-widget (width < 226px) { .dc-tree-line > .dc-time { display: none; } }
+
+/* ---------- a channel ---------- */
+.app :is(.dc-row-button, .dc-join) { box-sizing: border-box; width: 100%; min-width: 0; border: 0; color: var(--u-ink); text-align: left; cursor: pointer; }
+.app .dc-row-button { display: flex; align-items: center; gap: 12px; min-height: max(56px, calc(46px * var(--card-text, 1))); height: 100%; padding: 6px 10px; border-radius: 15px; background: none; &:active { background: color-mix(in srgb, var(--u-ink) 8%, transparent); } }
+.dc-empty, .dc-go { flex: none; font-style: normal; font-size: max(13px, calc(14px * var(--card-text, 1))); }
+.dc-empty { color: var(--u-dim); }
+.dc-go { font-weight: 600; }
+.dc-busy { flex: none; width: 22px; height: 22px; }
+.dc-into { flex: none; width: 20px; height: 20px; color: var(--u-dim); }
+.app .dc-join { --dc-under: color-mix(in srgb, var(--u-ink) 10%, var(--u-panel)); display: grid; grid-template: "s n f" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 14px; height: 100%; min-height: 64px; padding: 8px 16px; border-radius: 18px; background: color-mix(in srgb, var(--u-ink) 9%, transparent);
+  &:active { background: color-mix(in srgb, var(--u-ink) 14%, transparent); }
+  & > .dc-server { --server: 44px; }
+  & strong { font-size: max(15px, calc(18px * var(--card-text, 1))); }
+  &[data-first] { & > .dc-server { --server: 50px; } & .dc-faces { --face: 38px; } & strong { font-size: max(16px, calc(21px * var(--card-text, 1))); } }
+}
+@media (hover: hover) and (pointer: fine) {
+  .app :is(.dc-row-button, .dc-turn, .dc-leave, .dc-tree-channel > button):not(:disabled):hover { background: color-mix(in srgb, var(--u-ink) 12%, transparent); }
+}
+
+/* One below the other in a window or sheet, each with its star where it can be kept as a favourite. */
+.dc-flat { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; grid-auto-rows: minmax(56px, auto); }
+.dc-channel:has(> .dc-star) { display: flex; gap: 4px; & > .dc-row-button { flex: 1; } }
+.app .dc-star { flex: none; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 15px; background: none; color: var(--u-dim); &[aria-pressed="true"] { color: var(--accent); } &:active { background: color-mix(in srgb, var(--u-ink) 10%, transparent); } & > svg { width: 21px; height: 21px; } }
+/* The one one is in. */
+.app .dc-channel[data-connected] > .dc-row-button { background: color-mix(in srgb, var(--state-ok) 14%, transparent); opacity: 1; cursor: default; & small { color: var(--state-ok); } }
+
+/* ---------- not connected, nothing there ---------- */
+.app .dc-calm > button { display: inline-flex; align-items: center; gap: 9px; min-height: 52px; margin-top: 8px; padding: 0 20px; border-radius: 16px; font-size: max(15px, calc(16px * var(--card-text, 1))); font-weight: 600; }
+.dc-connect, .dc-calm { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; text-align: center; overflow: hidden;
+  & > h2 { margin: 6px 0 0; font-size: max(18px, calc(clamp(20px, 2.5cqw, 28px) * var(--card-text, 1))); font-weight: 690; letter-spacing: -.02em; line-height: 1.2; text-wrap: balance; }
+  & > p { max-width: 32em; margin: 0; color: var(--u-dim); font-size: max(14px, calc(clamp(15px, 1.5cqw, 18px) * var(--card-text, 1))); line-height: 1.45; text-wrap: balance; }
+}
+.dc-brand { display: grid; place-items: center; width: clamp(48px, 15cqh, 84px); height: clamp(48px, 15cqh, 84px); border-radius: 28%; background: #5865f2; color: #fff; & > svg { width: 54%; height: 54%; } }
+.app .dc-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; & > button { display: inline-flex; align-items: center; gap: 9px; min-height: 52px; padding: 0 20px; border-radius: 16px; font-size: max(15px, calc(16px * var(--card-text, 1))); font-weight: 600; } }
+.dc-note-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; color: var(--u-dim); font-size: max(14px, calc(15px * var(--card-text, 1))); line-height: 1.4; & > button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; } }
+
+@media (prefers-reduced-motion: reduce) { .app .dc-key { transition: none; } }
+@media (forced-colors: active) {
+  .dc-face[data-speaking] { outline: 3px solid Highlight; }
+  .app .dc-key { border: 1px solid ButtonText; &[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+}

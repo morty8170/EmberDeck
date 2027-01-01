@@ -14,7 +14,7 @@ import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { hostRole } from "../transport";
 import { useWidgetArgs } from "../widgetContext";
 import { DeckTile } from "./Controls";
-import { VolumeSlider } from "./VolumeSlider";
+import { BarSlider } from "./BarSlider";
 import "./pcControl.css";
 
 /** Brightness per monitor id: a number (0–100), null when the monitor does not say, missing while not read. */
@@ -112,12 +112,12 @@ export function BrightnessSheet({ monitors, levels, read, set, onClose }: { moni
         const step = (by: number) => (mayControl ? set(monitor.id, level + by) : refuse());
         return <div key={monitor.id} className="brightness-row" role="group" aria-label={name}>
           <span className="brightness-name"><SunDim size={18} aria-hidden="true" /><strong>{name}</strong></span>
-          <div className="volume-tile-controls">
-            <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: name })} aria-disabled={!mayControl || undefined}
+          <div className="bar-slider-row">
+            <button className="icon-button" aria-label={t("{label} verringern", { label: name })} aria-disabled={!mayControl || undefined}
               disabled={mayControl && level <= 0} onClick={() => step(-STEP)}><Minus size={20} /></button>
-            <VolumeSlider label={t("Helligkeit von {name}", { name })} value={level / 100} readOnly={!mayControl} onRefused={refuse}
+            <BarSlider label={t("Helligkeit von {name}", { name })} value={level / 100} readOnly={!mayControl} onRefused={refuse}
               onCommit={(next) => set(monitor.id, next * 100)} showValue />
-            <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: name })} aria-disabled={!mayControl || undefined}
+            <button className="icon-button" aria-label={t("{label} erhöhen", { label: name })} aria-disabled={!mayControl || undefined}
               disabled={mayControl && level >= 100} onClick={() => step(STEP)}><Plus size={20} /></button>
           </div>
         </div>;

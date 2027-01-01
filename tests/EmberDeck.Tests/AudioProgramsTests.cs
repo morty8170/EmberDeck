@@ -163,6 +163,7 @@ public sealed class AudioProgramsTests
         Assert.Equal(own.ProcessName, facts.Name);
         Assert.Equal(Environment.ProcessPath, facts.Path, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(own.StartTime.ToFileTimeUtc(), facts.Started);
+        Assert.Null(facts.AppId); // no Store app
         Assert.True(facts.Parent > 4);
         Assert.Equal(facts.Started, new WindowsProcesses().Started(own.Id));
         Assert.Null(new WindowsProcesses().Read(int.MaxValue - 3));
@@ -178,10 +179,10 @@ internal sealed class FakeProcesses : IProcessFacts
     public int Reads, FileReads;
 
     /// <param name="path">Null: a program under C:\Apps; empty: Windows does not say.</param>
-    public void Add(int pid, string name, string? path = null, string? product = null, string? company = null, string? description = null, int parent = 0, long started = 100)
+    public void Add(int pid, string name, string? path = null, string? product = null, string? company = null, string? description = null, int parent = 0, long started = 100, string? app = null)
     {
         path ??= $@"C:\Apps\{name}.exe";
-        _all[pid] = new ProcessFacts(pid, parent, name, path.Length == 0 ? null : path, started);
+        _all[pid] = new ProcessFacts(pid, parent, name, path.Length == 0 ? null : path, started, app);
         _files[path] = new FileFacts(product, description, company);
     }
     public void Remove(int pid) => _all.Remove(pid);

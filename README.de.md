@@ -71,7 +71,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   Lichtbrechung am Kartenrand, dazu zehn Themes in Hell und Dunkel. Auch Standby gestaltest du selbst: sechs
   Vorlagen mit Live-Vorschau, eigener Hintergrund und jedes Widget.
 - **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; anonyme Nutzungszahlen (eine zufällige ID und
-  die Version) nur, wenn du zustimmst. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home,
+  die Version), die du abschalten kannst, im Installer und jederzeit später. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home,
   KI-Agenten und Discord sind freiwillige Erweiterungen.
 
 ## Einblicke
@@ -82,20 +82,20 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/view-gaming.webp" alt="Gaming-Ansicht: Artwork des laufenden Spiels mit FPS samt 1-%- und 0,1-%-Lows, CPU-, GPU- und RAM-Auslastung, Schnellschaltern und Spielebibliothek"></td>
-    <td width="50%"><img src="docs/media/view-media.webp" alt="Medien-Ansicht: großes Albumcover, Titel, Zeitleiste, Wiedergabesteuerung, buntes Live-Spektrum, Musik-Apps und Audioausgabe"></td>
+    <td width="50%"><img src="docs/media/view-gaming.webp" alt="Gaming-Ansicht: die Bildrate groß auf dem Bild des laufenden Spiels, die Linie der letzten zehn Minuten, Grafikkarte, Prozessor und RAM, die Leute eines Discord-Gesprächs und eine Reihe großer Tasten"></td>
+    <td width="50%"><img src="docs/media/view-media.webp" alt="Medien-Ansicht: das Cover als Schallplatte mit einem Ring als Zeitleiste, daneben die offenen Player, Titel, Tasten, Musik-Apps, Lautstärke und Ausgabegerät"></td>
   </tr>
   <tr>
-    <td><b>Gaming</b>: FPS mit Lows, Temperaturen, Auslastung und deine Spielebibliothek.</td>
-    <td><b>Medien</b>: der aktuelle Titel aus jedem Windows-Mediaplayer, mit Live-Spektrum als Säulen, Linie, Blöcke oder Welle.</td>
+    <td><b>Gaming</b>: FPS mit den letzten zehn Minuten, Grafikkarte, Prozessor und RAM, dein Discord-Gespräch (optional) und deine Spielebibliothek.</td>
+    <td><b>Medien</b>: das Cover als Schallplatte zum Antippen und Ziehen, dazu deine offenen Player und Musik-Apps.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/view-development.webp" alt="Development-Ansicht: Karten für Codex und Claude Code mit aktueller Aufgabe, Status und Nutzungslimits für 5 Stunden und Woche"></td>
-    <td><img src="docs/media/view-standby.webp" alt="Standby-Ansicht: große Uhr, Wetter, nächste Termine, kurzer Status und OLED-Schutz"></td>
+    <td><img src="docs/media/view-development.webp" alt="Development-Ansicht: was Codex und Claude Code gerade tun, auf zwei großen Karten mit ihren Nutzungslimits, darunter die letzte Stunde"></td>
+    <td><img src="docs/media/view-standby.webp" alt="Standby-Ansicht: eine sehr große Uhr auf Schwarz, klein darum der nächste Termin, das Wetter und der Weg zurück"></td>
   </tr>
   <tr>
-    <td><b>Development</b> (optional): Aufgaben, Freigaben und Limits von Codex und Claude Code.</td>
-    <td><b>Standby</b>: ruhige Uhr mit Wetter, Terminen und kurzem Status.</td>
+    <td><b>Development</b>: was Codex und Claude Code (beide optional) gerade tun, und die letzte Stunde.</td>
+    <td><b>Standby</b>: eine Sache ganz groß: meist die Uhr, sonst was gerade ansteht oder wer auf dich wartet.</td>
   </tr>
   <tr>
     <td><img src="docs/media/dashboard-evening.webp" alt="Eine Start-Seite für einen Spieleabend: Uhr, HDR-Schalter für zwei Bildschirme, neun Shortcuts, Musik, Knöpfe für Screenshots und Clips, „Vom Handy“ und der Audiomixer (englische Oberfläche)"></td>
@@ -114,16 +114,16 @@ Weitere Bilder, alle Themes, die Uhrendesigns, die Hardware-Details und die Einr
 
 | Bereich | Was du bekommst |
 | --- | --- |
-| **Dashboard** | Bis zu 12 wischbare Start-Seiten im feinen 24 × 12-Raster (im Hochformat 12 × 24, automatisch oder selbst angeordnet; zwei gröbere Raster zur Wahl), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im feinen 24 × 12-Raster (im Hochformat 12 × 24, automatisch oder selbst angeordnet; zwei gröbere Raster zur Wahl), dazu feste Ansichten Gaming, Medien, Development, Discord und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
 | **37 Widget-Arten** | Uhr (14 Designs von digital und Flip bis Wortuhr und Tagesbogen, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, HDR (ein Schalter für jeden Bildschirm, der es kann, auch vom Handy oder Tablet), **Aufnahme** (ein Screenshot von jedem Bildschirm mit einem Tipp und, wenn du es einschaltest, die letzten 5 Sekunden bis 5 Minuten als Clip), Shortcuts, Fenster, Timer (eigene Zeit, wiederholter Alarm) und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Meldungen, **Vom Handy** (die Mitteilungen deines Android-Handys und die Fotos und Dateien, die deine Geräte schicken), Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und **eigene Widgets**, direkt auf dem Dashboard zusammengestellt, aus fertigen oder Teil für Teil. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
 | **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet; SATA-Laufwerke unter Windows 10 nur, wenn EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (alles, was Windows kennt, Logitech-Empfänger sowie Listen von Razer-Mäusen, Flydigi-Controllern und Funktastaturen), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen, auf Wunsch mit Tiefst- und Höchstwert jeder Temperatur seit dem Start. Ein Tipp auf die Hardware-Karte öffnet Detailansichten: die letzte Stunde, Takt und Temperaturen je Bauteil und die Programme mit der größten Prozessor-, Grafik- oder Speicherlast (nur mit Namen). Ein Speedtest in der Netzwerk-Ansicht, den nur du startest, misst deinen Anschluss gegen die Server von Cloudflare oder, wenn du es wählst, einen LibreSpeed-Server in Frankfurt. |
-| **Shortcuts** | Ein Tipp startet eine App oder ein Spiel, öffnet eine Webseite, einen Ordner oder eine Windows-Einstellung, drückt Tasten, tippt einen Text oder macht einen Screenshot und schaltet Musik, Ton, HDR, Helligkeit, Nicht stören, Energiesparplan, Ansicht oder Theme, auch mehreres nacheinander. Du baust sie direkt auf dem Dashboard, aus einem Regal mit einer Suche, die Alltagswörter versteht. Auf Wunsch zeigt die Karte andere Knöpfe, solange ein bestimmtes Programm vorne ist (standardmäßig aus). Mit Discord, Home Assistant, Claude Code und Codex kommen weitere dazu (alles freiwillig). |
-| **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
-| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; der Mixer zeigt dein Spiel und was du wirklich hörst, jede App einmal, und behält die Apps, die du anheftest; wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (mit eigener Zeit, auf Wunsch über 1, 3 oder 5 Minuten langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
+| **Shortcuts** | Ein Tipp startet eine App oder ein Spiel, öffnet eine Webseite, einen Ordner oder eine Windows-Einstellung, drückt Tasten, tippt einen Text oder macht einen Screenshot und schaltet Musik, Ton, HDR, Helligkeit, Nicht stören, Energieplan, Ansicht oder Theme, auch mehreres nacheinander. Du baust sie direkt auf dem Dashboard, aus einem Regal mit einer Suche, die Alltagswörter versteht. Auf Wunsch zeigt die Karte andere Knöpfe, solange ein bestimmtes Programm vorne ist (standardmäßig aus). Mit Discord, Home Assistant, Claude Code und Codex kommen weitere dazu (alles freiwillig). |
+| **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, zeichnet die letzten zehn Minuten als Linie, zeigt Grafikkarte, Prozessor und RAM groß daneben und markiert hohe Temperaturen, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
+| **Audio und Medien** | Steuert jede Windows-Mediensitzung, wechselt zwischen offenen Playern und öffnet deine Musik-Apps. Jede Lautstärke ist ein großer Regler, für die Ausgabe, jede App und das Mikrofon: irgendwo darauf ziehen, zum Stummschalten antippen. Der Mixer zeigt dein Spiel und was du wirklich hörst, jede App einmal, und behält die Apps, die du anheftest. EmberDeck wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (mit eigener Zeit, auf Wunsch über 1, 3 oder 5 Minuten langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
 | **Individualisierung** | Zwei Designs (**Classic**, **Glass**), elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas) und ein weihnachtliches vom 1. Dezember bis 6. Januar, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Einstellungen öffnen dort, wo du sie verlassen hast, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, eigene Meldungen mit Nicht stören. |
-| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal gekoppelt mit einem Vergleichscode, den du am PC bestätigst. Unter Android zeigt die **EmberDeck-App** es im Vollbild und hält den Bildschirm an; EmberDeck installiert und koppelt sie einmal per USB-Kabel, danach läuft sie auch über WLAN (Updates kommen über das Kabel). iPhone und iPad koppelst du per QR-Code: scannen, Seite zum Home-Bildschirm hinzufügen, dort denselben QR-Code fotografieren (oder den kurzen Code eintippen). Gestaltet wird am PC im Fenster **Handy & Tablet**, mit der echten Seite des Geräts in der Mitte: Du behältst die Seiten deines PC-Dashboards oder ziehst Widgets auf eigene Seiten. Hoch- oder Querformat ordnest du an, das andere ordnet sich von selbst. Aussehen, Standby und Rechte stellst du je Gerät ein. Jedes Widget passt auf dem Handy in seine Karte, ohne darin zu scrollen, und auf dem Handy ist der Inhalt der Knopf (Avatar, Cover oder Lampe antippen und ziehen; was nicht passt, öffnet sich in einem Blatt; Tablets behalten die Knöpfe). **Standardmäßig darf ein neues Gerät alles**, und du kannst im Installer, in der Einrichtung, beim Koppeln oder später je Gerät weniger erlauben: **Bedienen** (Musik, Lautstärke, Smart Home), Programme und jede Art Shortcut starten, **PC-Aktionen** (Sperren, Neu starten, Herunterfahren …), **PC-Steuerung** (Helligkeit, Nicht stören, Energiesparplan, OLED-Schutz, HDR, Küchentimer, Fenster), Discord-Knöpfe (freiwillige Discord-Anbindung), KI-Freigaben (freiwillig: Codex oder Claude Code), Dateien an den PC senden und jeden Datenbereich. Der PC zeigt keine Mitteilung, wenn ein Gerät etwas auslöst; Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und KI-Antworten hinterlassen eine Zeile in seinem lokalen Protokoll. Fotos und Dateien schickst du vom Gerät direkt in einen Ordner auf deinem PC, ohne Kabel und ohne Cloud. Der PC kann auch die Mitteilungen eines Android-Handys zeigen, von den Apps, die du dort wählst (EmberDeck-App; aus, bis du es an beiden erlaubst). **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt (mit Rechten, die am PC wirken, könnte jemand sie auslösen, der deinen WLAN-Verkehr verändern kann), und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
+| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal gekoppelt mit einem Vergleichscode, den du am PC bestätigst. Unter Android zeigt die **EmberDeck-App** es im Vollbild und hält den Bildschirm an; EmberDeck installiert und koppelt sie einmal per USB-Kabel, danach läuft sie auch über WLAN (Updates kommen über das Kabel). iPhone und iPad koppelst du per QR-Code: scannen, Seite zum Home-Bildschirm hinzufügen, dort denselben QR-Code fotografieren (oder den kurzen Code eintippen). Gestaltet wird am PC im Fenster **Handy & Tablet**, mit der echten Seite des Geräts in der Mitte: Du behältst die Seiten deines PC-Dashboards oder ziehst Widgets auf eigene Seiten. Hoch- oder Querformat ordnest du an, das andere ordnet sich von selbst. Aussehen, Standby und Rechte stellst du je Gerät ein. Jedes Widget passt auf dem Handy in seine Karte, ohne darin zu scrollen, und auf dem Handy ist der Inhalt der Knopf (Avatar, Cover oder Lampe antippen und ziehen; was nicht passt, öffnet sich in einem Blatt; Tablets behalten die Knöpfe). **Standardmäßig darf ein neues Gerät alles**, und du kannst im Installer, in der Einrichtung, beim Koppeln oder später je Gerät weniger erlauben: **Bedienen** (Musik, Lautstärke, Smart Home), Programme und jede Art Shortcut starten, **PC-Aktionen** (Sperren, Neu starten, Herunterfahren …), **PC-Steuerung** (Helligkeit, Nicht stören, Energieplan, OLED-Schutz, HDR, Küchentimer, Fenster), Discord-Knöpfe (freiwillige Discord-Anbindung), KI-Freigaben (freiwillig: Codex oder Claude Code), Dateien an den PC senden und jeden Datenbereich. Der PC zeigt keine Mitteilung, wenn ein Gerät etwas auslöst; Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und KI-Antworten hinterlassen eine Zeile in seinem lokalen Protokoll. Fotos und Dateien schickst du vom Gerät direkt in einen Ordner auf deinem PC, ohne Kabel und ohne Cloud. Der PC kann auch die Mitteilungen eines Android-Handys zeigen, von den Apps, die du dort wählst (EmberDeck-App; aus, bis du es an beiden erlaubst). **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt (mit Rechten, die am PC wirken, könnte jemand sie auslösen, der deinen WLAN-Verkehr verändern kann), und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
 ### Freiwillige Integrationen
@@ -136,8 +136,8 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Licht dimmen, Rollläden, Thermostate und Lautsprecher einstellen (geprüft gegen das, was das Gerät meldet), Termine, Haushaltsmeldungen | Adresse deines Home Assistant (HTTPS auch mit eigenem Zertifikat, nachdem du seinen Fingerabdruck bestätigt hast) und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
-| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt, Lautstärke für Mikrofon, Lautsprecher und einzelne Teilnehmer; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
-| [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben und Auswahlfragen von Claude am Panel (auf Wunsch auch für Claude-Sitzungen im eigenen Terminal), Nutzungslimits mit Prognose bis zum Reset | Die offiziellen CLI-Programme, installiert und angemeldet |
+| [Discord](docs/integrations.de.md#discord) | Eine Ansicht wie Discord selbst: die Kanäle mit den Leuten darin, das Gespräch mit großen Gesichtern und auf Wunsch deine Textkanäle (schreiben bleibt in Discord). Ein Tipp auf ein Gesicht schaltet jemanden für dich stumm; eine große Mikrofon-Taste sagt, ob dich die anderen hören; einen Stream im Pop-out-Fenster aufs Panel holen | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgaben mit dem ganzen Gespräch im KI-Center, Freigaben und Auswahlfragen von Claude am Panel (auf Wunsch auch für Claude-Sitzungen im eigenen Terminal), Nutzungslimits mit Prognose bis zum Reset | Ein ChatGPT-Konto (auch ein kostenloses) oder ein bezahltes Claude-Konto; [Installieren und Anmelden](docs/integrations.md#connecting-codex-or-claude-code) beginnen mit einem Knopf in den Einstellungen |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
 | [GitHub](docs/integrations.de.md#github) | Sterne, Downloads je Release, Issues, Pull Requests und Actions-Builds beliebiger Repositories; Fehler oder Wünsche melden | Für öffentliche Repositories nichts; ein Token für mehr Abfragen, private Repositories und direktes Anlegen von Issues |
 | [Nachrichten](docs/integrations.de.md#nachrichten-feeds) | Schlagzeilen aus selbst hinzugefügten RSS- und Atom-Feeds | Feed-Adressen |
@@ -168,7 +168,7 @@ Layout des Handys; bei **Beides** fragt **Layout anpassen …**, ob du den PC-Bi
 ## Handy und Tablet (freiwillig)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware, Mikro stumm und Shortcut-Kacheln, alles erfundene Demodaten (englische Oberfläche)">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: Uhr, Wetter, die bis zur Lautstärke gefüllte Kachel, Audiogerät, Hardware, Mikro stumm und Shortcut-Kacheln, alles erfundene Demodaten (englische Oberfläche)">
   <img src="docs/media/clip-phone.webp" width="72%" alt="Koppeln im Fenster Handy und Tablet am PC: Gerät koppeln fragt, welches Gerät es ist, und führt durch die Schritte, das Demo-Handy ist gekoppelt, und das Fenster zeigt seine echte Seite (Demodaten; der Vergleichscode wird in einem eigenen Windows-Dialog bestätigt, nicht im Bild; englische Oberfläche)">
 </p>
 
@@ -176,7 +176,7 @@ Kein zweiter Monitor, oder das Dashboard auch in der Hand? Ein iPhone, iPad oder
 kann es zeigen, ohne App aus dem Store, ohne Konto und ohne Cloud-Dienst: Dein PC liefert die Seite selbst, nur im
 eigenen Netz. Standardmäßig ist es **aus**. iPhone und iPad scannen einen QR-Code, legen die Seite auf den
 Home-Bildschirm und fotografieren dort denselben QR-Code; danach startet sie wie eine App. Android nutzt die **EmberDeck-App**; sie zeigt das Dashboard im Vollbild und hält den Bildschirm
-an: EmberDeck installiert sie einmal per USB-Kabel (adb) und koppelt sie; danach geht sie als dasselbe Gerät auch über
+an, solange der PC verbunden ist: EmberDeck installiert sie einmal per USB-Kabel (adb) und koppelt sie; danach geht sie als dasselbe Gerät auch über
 WLAN und sagt Bescheid, wenn ein Update auf das Kabel wartet. Ein Gerät koppelst du einmal und bestätigst am PC einen
 Vergleichscode.
 
@@ -227,7 +227,10 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
    (standardmäßig an; du kannst es unter **Optionen** ausschalten). Oder unter **Optionen** **Nur für mich** wählen, um
    ohne Adminrechte zu installieren. **Abbrechen** stoppt die Installation; eine Neuinstallation entfernt dabei die
    schon kopierten Dateien wieder.
-3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm und Ausrichtung, Interessen und Dashboard-Vorlage
+3. Die letzte Seite hat drei Häkchen, alle schon gesetzt: EmberDeck jetzt starten, mit Windows starten und [anonyme
+   Nutzungszahlen](docs/PRIVACY.de.md#anonyme-nutzungszahlen) senden. Nimm heraus, was du nicht möchtest, und drücke
+   **Fertig**.
+4. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm und Ausrichtung, Interessen und Dashboard-Vorlage
    wählen. Überspringen geht, wiederholen jederzeit unter **Einstellungen → Hilfe & Info**.
 
 > [!IMPORTANT]
@@ -248,19 +251,19 @@ Bildern: [Erste Schritte](docs/getting-started.md).
 
 ## Datenschutz und Sicherheit
 
-- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. EmberDeck sendet
-  nichts an das Projekt, außer du stimmst den anonymen Nutzungszahlen zu: dann eine zufällige Installations-ID und die
-  Version, alle 30 Minuten, damit aktive Installationen gezählt werden können. EmberDeck fragt einmal (auf der letzten
-  Seite des Installers, sonst in der App; 0.33.1 fragt alle, die in 0.33.0 Nein gesagt haben, noch einmal); bis du Ja
-  sagst, wird nichts gesendet. Ändern jederzeit unter **Einstellungen → Hilfe & Info → Nutzungszahlen**; die
-  Community-Zahlen bei der Frage werden ohne ID abgerufen ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die
+- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. Das
+  Einzige, was EmberDeck an das Projekt senden kann, sind die anonymen Nutzungszahlen: eine zufällige Installations-ID und
+  die Version, alle 30 Minuten, damit aktive Installationen gezählt werden können. Auf der letzten Seite einer
+  Neuinstallation ist ihr Häkchen schon gesetzt; nimm es heraus, wenn du sie nicht möchtest. Bevor du dort **Fertig**
+  drückst, wird nichts gesendet, und ohne Entscheidung fragt EmberDeck einmal in der App, ohne Vorauswahl. Ändern jederzeit
+  unter **Einstellungen → Hilfe & Info → Nutzungszahlen** ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die
   freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem eigenen Netz,
   standardmäßig aus; unterwegs ist sie nur erreichbar, wenn du den freiwilligen [Fernzugriff](docs/remote-access.md)
   über dein eigenes Tailscale-Netz einschaltest; die freiwillige EmberDeck-App für Android sammelt nichts und spricht
   nur mit deinem PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt (Anzeige
   der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine winzige
-  Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner Steam-Spiele), durch
+  Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner Steam- und Epic-Spiele), durch
   den Speedtest nur, wenn du ihn startest (Cloudflare oder, wenn du LibreSpeed wählst, Clouvider in Frankfurt sieht
   deine IP-Adresse und die Messung), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes
   Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (alle 30
@@ -291,6 +294,10 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   Windows-App geprüft.
 - Das Design **Glass** braucht mit eingeschalteten Animationen des Themes deutlich mehr Rechenleistung als **Classic**;
   mit „Bewegung reduzieren“ (Standard) ist der Unterschied klein.
+- Neu in 0.37: Eine frühere Testversion lief auf einem echten Touchpanel: die Ansichten Gaming und Medien, ein Discord-Gespräch, Standby
+  mit Home Assistant und der Audiomixer. Was danach umgebaut wurde, ist nur mit Demodaten und automatischen Tests geprüft. Noch nicht
+  ausprobiert: die neuen Ansichten auf einem echten Handy oder Tablet und Codex oder Claude Code aus EmberDeck heraus zu installieren oder
+  anzumelden.
 - Neu in 0.36 und bisher nur kurz ausprobiert: HDR umschalten und Screenshots auf einem PC mit zwei Bildschirmen, und ein
   iPhone mit einem Foto des QR-Codes koppeln. Clips neben einem echten Spiel sind noch nicht ausprobiert (geprüft mit
   Testfenstern).

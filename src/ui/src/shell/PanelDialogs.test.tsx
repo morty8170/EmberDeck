@@ -38,7 +38,7 @@ describe("PanelDialogs", () => {
 
   it("opens exactly the dialog the panel names", async () => {
     // "Sensorstatus" opens the hardware details at the temperatures, which keep the sensor status (0.34).
-    const expected: [Panel, string][] = [["shortcuts", "Alle Shortcuts"], ["hardware", "Temperaturen"], ["media", "Mediensteuerung"], ["audio", "Dein Audiomixer"]];
+    const expected: [Panel, string][] = [["shortcuts", "Alle Shortcuts"], ["hardware", "Temperaturen"], ["media", "Mediensteuerung"], ["audio", "Audiomixer"]];
     for (const [panel, title] of expected) {
       await render(<PanelDialogs {...routes({ panel })} />);
       expect(openDialogs()).toEqual([title]);
@@ -50,7 +50,7 @@ describe("PanelDialogs", () => {
     const profile = defaultProfile();
     profile.shortcuts = [{ id: "a", label: "Testprogramm", type: "app", target: "C:\\Demo\\tool.exe", group: "Arbeit" }, { id: "b", label: "Testspiel", type: "url", target: "https://example.com/play", group: "Spiele" }];
     fakeDeck.reset({ profile });
-    await render(<PanelDialogs {...routes({ panel: "shortcuts", shortcutCard: { shortcutGroup: "Spiele" } })} />);
+    await render(<PanelDialogs {...routes({ panel: "shortcuts", card: { shortcutGroup: "Spiele" } })} />);
     const dialog = getByRole("dialog", "Shortcuts: Spiele");
     expect([...dialog.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Testspiel"]);
     cleanup();
@@ -97,7 +97,7 @@ describe("PanelDialogs", () => {
   it("reports when the large mixer closes, so the next one opens without a chosen widget", async () => {
     const props = routes({ panel: "audio" });
     await render(<PanelDialogs {...props} />);
-    await click(getByRole("button", "Schließen", getByRole("dialog", "Dein Audiomixer")));
+    await click(getByRole("button", "Schließen", getByRole("dialog", "Audiomixer")));
     expect(props.onPanel).toHaveBeenCalledWith(null);
     expect(props.onAudioClosed).toHaveBeenCalled();
   });

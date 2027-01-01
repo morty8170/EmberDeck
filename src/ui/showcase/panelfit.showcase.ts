@@ -21,7 +21,7 @@ import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
 import { cardIssues } from "./cardChecks";
 import { keepsSwitching, lookAtCards, runAhead, type CardLook } from "./panelChecks";
-import { demoShortcuts, panelEntries, type Entry, type State } from "./panelEntries";
+import { demoShortcuts, installState, panelEntries, type Entry, type State } from "./panelEntries";
 import { defaultProfile, minSize, newWidget, widgetCatalog } from "../src/profile";
 import { fineUnit } from "../src/gridUnit";
 import { applyScheme } from "../src/themes";
@@ -98,30 +98,6 @@ function pagesOf(entry: Entry, side: Side): DeckPage[] {
 }
 
 // ---- The host and its page ----
-/** Runs in the page after the shim: its own saves go nowhere (the test's profile stays), and the state of the entry
- * (session storage, so it is there from the first answer on) replaces parts of the demo data. */
-function installState() {
-  const w = window as any, web = w.chrome?.webview;
-  if (!w.__showcase || !web || w.__panelState) return;
-  const state = w.__panelState = JSON.parse(sessionStorage.getItem("panelfit-state") ?? "{}") as State;
-  const { addEventListener: listen, removeEventListener: forget, postMessage: post } = web;
-  type Listener = (event: { data: any }) => void;
-  const own = new Map<Listener, Listener>();
-  const told = (data: any) => {
-    const messages = state.notifications;
-    if (data?.event === "snapshot" && state.patch) return { ...data, data: { ...data.data, ...state.patch } };
-    if (data?.event === "notifications" && messages) return { ...data, data: messages };
-    if (data?.result?.snapshot) return { ...data, result: { ...data.result, snapshot: { ...data.result.snapshot, ...state.patch }, ...(messages ? { notifications: messages } : {}), ...(state.requests ? { requests: state.requests } : {}) } };
-    return data;
-  };
-  web.addEventListener = (type: string, fn: Listener) => { const mine: Listener = (e) => fn({ data: told(e.data) }); own.set(fn, mine); listen(type, mine); };
-  web.removeEventListener = (type: string, fn: Listener) => { forget(type, own.get(fn) ?? fn); own.delete(fn); };
-  web.postMessage = ({ bench, ...request }: any) => {
-    const known = request.method === "profile.save" && !bench ? true : state.answers?.[request.method], fails = state.fails?.includes(request.method);
-    if (known === undefined && !fails) return post(request);
-    setTimeout(() => { for (const listener of [...own.values()]) listener({ data: { id: request.id, ...(fails ? { error: "No connection" } : { result: structuredClone(known) }) } }); }, 15);
-  };
-}
 async function native<T = unknown>(method: string, args: unknown = {}): Promise<T> {
   return page.evaluate(({ method, args }) => new Promise((resolve, reject) => {
     const bridge = (window as any).chrome.webview, id = crypto.randomUUID();

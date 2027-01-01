@@ -23,7 +23,7 @@ import "../design/mobile.css";
 import "./deviceTiles.css";
 import "./systemCards.css";
 import { listenAppBack } from "./appBack";
-import { androidBrowser, appBridge } from "./appBridge";
+import { androidBrowser } from "./appBridge";
 import { bootGerman } from "./bootCodes";
 import { ConnectionState, pageAnswers } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
@@ -32,7 +32,7 @@ import { commandWay, refusedText } from "./grants";
 import { useFullHeight } from "./fullHeight";
 import type { HeldPair } from "./heldPair";
 import { IdentifyOverlay } from "./IdentifyOverlay";
-import { useWakeLock } from "./KeepAwakeHelp";
+import { useWakeLock, type WakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
 import type { RemoteLink } from "./remoteLink";
@@ -82,12 +82,14 @@ export function RemoteApp({ link, pairSecret, held: kept = null, device = curren
   const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
   // The Android app's back closes what is open on top, from the pairing screen on (appBack.ts). Not in the preview.
   const phone = state.role === "remote";
+  // On every page of the device, also the pairing: the app lights the screen for each one that loads, only the page lets it go.
+  const wake = useWakeLock(state.state === "open", phone);
   useEffect(() => (phone ? listenAppBack() : undefined), [phone]);
   return <RemoteLinkContext.Provider value={link}>
     <RefusalTextContext.Provider value={refusal}>
       {state.role === "remote" && !state.paired
         ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} held={held} />
-        : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
+        : <DeckProvider><RemoteDashboard link={link} device={device} wake={wake} /></DeckProvider>}
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>;
 }
@@ -145,7 +147,7 @@ export function connectAgain(link: Pick<RemoteLink, "get" | "reconnect">, reload
   else reload();
 }
 
-function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
+function RemoteDashboard({ link, device, wake }: { link: RemoteLink; device: DeviceInfo; wake: WakeLock }) {
   const state = useLinkState();
   const profile = useProfile();
   const { ready } = useDeckStatus();
@@ -159,8 +161,6 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   const renew = useCallback(() => renewal(link, () => pageAnswers()), [link]);
   const again = useCallback(() => connectAgain(link), [link]);
   const retry = useCallback(() => link.reconnect?.(), [link]);
-  // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
-  const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = useCallback(() => {

@@ -12,7 +12,7 @@
   &::before { content: ""; position: absolute; inset: 0 -10px 0 -5px; }
   & > i { display: grid; place-items: center; width: var(--plus, 34px); height: var(--plus, 34px); border-radius: 50%; background: color-mix(in srgb, var(--accent) 19%, transparent); }
   & svg { width: 60%; height: 60%; stroke-width: 2.4; }
-  &:focus-visible > i { outline: 2px solid var(--control-focus, var(--accent)); outline-offset: 2px; }
+  &:focus-visible > i { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
 /* In the corner of a card whose only entry fills it (positioned by the card, like that entry's button). */
 .add-chip[data-corner] { --plus: 28px; position: absolute; top: 0; right: 0; width: 44px; &::before { inset: 0; } }

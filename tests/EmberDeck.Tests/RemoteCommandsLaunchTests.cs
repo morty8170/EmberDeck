@@ -209,6 +209,8 @@ public sealed class RemoteCommandsLaunchTests
             ["custom.run"] = (RemoteTier.Launch, RemoteScopes.None, Grant.None),
             // The Discord buttons: "Bedienen" with the right "Discord bedienen" and the voice channel's data area.
             ["discord.action"] = (RemoteTier.Control, RemoteScopes.DiscordVoice, Grant.DiscordControl),
+            // Who sits in a voice channel: a read like the call's people in the state, with the data area alone (RemoteCommandsDiscordTests).
+            ["discord.members"] = (RemoteTier.View, RemoteScopes.DiscordVoice, Grant.None),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.LaunchNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value,
@@ -981,8 +983,8 @@ public sealed class RemoteCommandsLaunchTests
     public async Task DiscordActionListIsFixed()
     {
         // Only mute, sound, leaving, looking through servers and voice channels, joining, the favourites and a person's local
-        // mute ("userMute", lane L9d): text channels, messages, volumes and anything else of the host's "discord.action"
-        // stay on the PC.
+        // mute ("userMute", lane L9d): text channels, messages, the PC's own volumes, how loud a person is and anything else of
+        // the host's "discord.action" stay on the PC.
         var host = new Host();
         var table = host.Table();
         foreach (var action in new[] { "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "usermute", "MUTE", "join ", "Servers", "guilds" })
@@ -1056,6 +1058,20 @@ public sealed class RemoteCommandsLaunchTests
         host.Locked = true;
         Assert.Equal(LockedText, (await Refused(table, Discord, "discord.action", $$"""{"action":"userMute","id":"{{bea}}","mute":true}""")).Message);
         Assert.Equal(2, host.Calls.Count);
+    }
+
+    [Fact]
+    public async Task How_loud_a_person_is_no_device_sets_any_more()
+    {
+        // Muted or not is enough (0.37); what somebody has set in Discord stays there. Refused with every right, for somebody of the call too.
+        var host = new Host();
+        host.State["discord"] = JsonNode.Parse(InCall);
+        var refused = await Refused(host.Table(), Discord, "discord.action", $$"""{"action":"userVolume","id":"{{Discord.Handles.Handle(RemoteHandles.DiscordUser, "502")}}","value":50}""");
+        Assert.Equal(PcOnly, refused.Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Reports);
+        // The window tells every display of a mute right after it, without keeping the tap waiting.
+        Assert.Contains("""else if (Arg.OptStr(args, "action") == "userMute") PushDiscordAsync().Forget("discord-push");""", Repository.ReadMainWindow(), StringComparison.Ordinal);
     }
 
     [Fact]

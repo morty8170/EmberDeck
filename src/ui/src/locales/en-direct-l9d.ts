@@ -8,16 +8,12 @@ import { en } from "./en";
 export const enDirectL9d: Record<string, string> = {
   // The head line, where the long wording has no room.
   "Kein Gespräch": "No call",
-  "{n} im Gespräch": "{n} in the call",
   // The buttons: a word below the symbol where all three fit ("Sound off" says that word too, "Deafen" would not).
-  "Ton": "Sound",
-  "Ton aus@discord": "Sound off",
   "Einem Sprachkanal beitreten": "Join a voice channel",
   // A tap on another person: Discord's local mute on the PC (only for the PC's Discord user).
   "{name} für dich stummschalten": "Mute {name} for you",
   ", für dich stumm": ", muted for you",
   "Tippe auf eine andere Person, um sie für dich stummzuschalten.": "Tap another person to mute them for you.",
-  "Person antippen: für dich stumm": "Tap a person: muted for you",
   "Tippen: für dich stumm": "Tap: muted for you",
   // Leaving and its way back (the notice's action).
   "Gespräch „{name}“ verlassen.": "Left the call “{name}”.",

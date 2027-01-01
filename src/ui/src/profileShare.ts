@@ -1,29 +1,51 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
-import type { Profile, Shortcut, ShortcutStep } from "./types";
+import type { PageOptions, Profile, Shortcut, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { isCaptureKey } from "./capture/captureGrammar";
 import { storedPages } from "./deviceLayouts";
 import { sourceNames, type Action, type Block, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { msg, t } from "./i18n";
+import "./locales/en-claude-options";
 import "./locales/en-steps";
 import { namedShortcuts } from "./ownEntries";
 import { bareName, fileName, longestName } from "./pathNames";
 import { shareableUrl } from "./widgetShare";
 import { stepProblem } from "./actions/stepCheck";
 
-/** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
-export const deviceSettings = ["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather"] as const;
+/** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place, and what its
+ * person allowed EmberDeck to do by itself: read Discord's text channels, ask for the limits of their Claude plan, install updates. */
+export const deviceSettings = ["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather", "discordText", "claudeLimitsAuto", "updateMode"] as const;
 export type DeviceSetting = (typeof deviceSettings)[number];
 /** Names of the device settings for the hint after an import (translated where shown). */
 export const deviceSettingNames: Record<DeviceSetting, string> = {
   displayId: msg("Panel-Monitor"), fullscreen: msg("Vollbild"), hotkeys: msg("Tastenkürzel"), gameProcesses: msg("Spieleprozesse"), weather: msg("Wetterort"),
+  discordText: msg("Discord-Textkanäle"), claudeLimitsAuto: msg("Limits von selbst aktualisieren"), updateMode: msg("Updates"),
 };
+/** What the options of the fixed pages say about the look (true), and about the person: a key used once, hints taken away. */
+const pageFields: Record<keyof Required<PageOptions>, boolean> = { gamingStats: true, gamingLibrary: true, gamingQuick: true, mediaOutput: true, discordTiles: true, standbyWeather: true,
+  standbyCalendar: true, standbyStatus: true, standbySeconds: true, gamingClip: false, codexHintOff: false, claudeHintOff: false };
+const personPages = (Object.keys(pageFields) as (keyof PageOptions)[]).filter((field) => !pageFields[field]);
+
+type Settings = Profile["settings"];
+function put<K extends keyof T, T extends object>(to: T, key: K, value: T[K] | undefined): void { if (value === undefined) delete to[key]; else to[key] = structuredClone(value); }
+/** What this person used, allowed or took away stands in place of what the file says about its own person; without `mine` (nobody can
+ * read this PC's profile) nothing of it is there. */
+function keepPerson(s: Settings, mine?: Settings): void {
+  for (const key of ["securityHintDismissed", "discordText", "claudeLimitsAuto"] as const) put(s, key, mine?.[key]);
+  const pages = { ...s.pages };
+  for (const key of personPages) put(pages, key, mine?.pages?.[key]);
+  put(s, "pages", Object.keys(pages).length ? pages : undefined);
+}
+/** For a file that is taken over where this PC's profile cannot be read (onboarding/fileMarks.ts): its yes to anything and its hints
+ * taken away go. How far its setup came and how updates are installed stay: here nothing else says it. */
+export function withoutPerson(profile: Profile): Profile { keepPerson(profile.settings); return profile; }
 
 /**
  * An imported profile keeps this PC's device settings: another PC's monitor id would hide the deck after the next
  * start (and end the autostart), its hotkeys and game processes belong to that PC. The weather keeps this PC's place,
- * the unit comes with the import. Returns which settings differed and were kept.
+ * the unit comes with the import. What the person has seen, used and allowed stays theirs: nobody's file says yes for them.
+ * Returns which settings differed and were kept.
  */
 export function keepDeviceSettings(imported: Profile, current: Profile): { profile: Profile; kept: DeviceSetting[] } {
   const profile = structuredClone(imported);
@@ -42,6 +64,12 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
     s.weather = { ...s.weather, enabled: mine.weather.enabled, name: mine.weather.name, latitude: mine.weather.latitude, longitude: mine.weather.longitude };
     kept.push("weather");
   }
+  if (!!s.discordText !== !!mine.discordText) kept.push("discordText");
+  if (!!s.claudeLimitsAuto !== !!mine.claudeLimitsAuto) kept.push("claudeLimitsAuto");
+  if ((s.updateMode ?? "auto") !== (mine.updateMode ?? "auto")) kept.push("updateMode");
+  put(s, "updateMode", mine.updateMode);
+  put(s, "onboarding", mine.onboarding);
+  keepPerson(s, mine);
   return { profile, kept };
 }
 
@@ -195,6 +223,10 @@ export function shareableProfile(profile: Profile, homes?: Homes): Profile {
   delete s.hotkeys;
   s.gameProcesses = [];
   s.weather = { enabled: false, name: msg("Mein Standort"), latitude: 0, longitude: 0, unit: s.weather.unit };
+  delete s.onboarding;
+  delete s.updateMode;
+  keepPerson(s);
+  if (s.pages) only(s.pages, Object.keys(pageFields));
   delete s.discordFavorites;
   delete s.discordTextFavorites;
   delete s.games;
@@ -202,6 +234,7 @@ export function shareableProfile(profile: Profile, homes?: Homes): Profile {
   delete s.beforeSeason?.look?.backgroundMedia;
   for (const theme of s.themes ?? []) delete theme.values.backgroundMedia;
   delete s.standby?.photoSource;
+  delete s.musicAppsHidden;
   if (s.pingTarget && !offeredPingTargets.includes(s.pingTarget)) delete s.pingTarget;
   for (const shortcut of p.shortcuts) {
     clearName(shortcut, homes);

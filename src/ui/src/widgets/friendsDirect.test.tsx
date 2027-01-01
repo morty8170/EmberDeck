@@ -32,7 +32,7 @@ describe("a friend's place on the card", () => {
   it("keeps the texts of an entry inside its place, so a long game never pushes the name out", () => {
     // The texts end at their parent's height (fitList.css .fit-text); that is the place's only while each part between has it
     // or ends there.
-    for (const [file, part] of [["friendsDirect", ".friend-pick"], ["gamesDirect", ".game-pick"], ["gitHubDirect", ".repo"]]) {
+    for (const [file, part] of [["friendsDirect", ".friend-pick"], ["gitHubDirect", ".repo"]]) {
       const own = readFileSync(join(__dirname, `${file}.css`), "utf8").split(`\n${part} {`)[1]?.split(/[&}]/)[0];
       expect(own, part).toMatch(/[ ;](max-)?height: 100%;/);
     }

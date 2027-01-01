@@ -53,7 +53,7 @@ export function PlanCard({ state, chosen, busy, next, onChoose }: { state: Power
     const vars = { "--mark": `${mark?.size ?? 0}px`, "--mark-in": `${mark?.inset ?? 0}px` };
     const tile = (plan: PowerPlan): EvenTile => ({ names: planNames(plan.name), detail: planDetail(plan),
       node: <PlanTile key={plan.id} plan={plan} on={plan.id === on} busy={plan.id === busy} corner={!!mark} onPick={() => pick(plan.id)} /> });
-    return <div ref={box} className="plan-card" data-many={plans.length > 4 || undefined} role="radiogroup" aria-label={t("Energiesparplan")} style={vars as CSSProperties}>
+    return <div ref={box} className="plan-card" data-many={plans.length > 4 || undefined} role="radiogroup" aria-label={t("Energieplan")} style={vars as CSSProperties}>
       <EvenTiles title={t("Energieplan")} icon={icon} tiles={order.map(tile)} sheet={list} />
     </div>;
   }
@@ -64,7 +64,7 @@ export function PlanCard({ state, chosen, busy, next, onChoose }: { state: Power
     <SoloTile icon={active ? planIcon(active) : Zap} title={names[0]} short={names.slice(1)} state={t("Energieplan")} busy={!!busy}
       label={single ? t("Energieplan: {name}. Alle Energiepläne zeigen", { name }) : t("Energieplan: {name}. Zum nächsten wechseln", { name })}
       onClick={() => { if (single) all(); else pick(plans[(at + 1) % plans.length].id); }} onHold={all} />
-    {open && <WidgetSheet title={t("Energiesparplan")} icon={icon} returnFocus={opener} onClose={() => setOpen(false)}>
+    {open && <WidgetSheet title={t("Energieplan")} icon={icon} returnFocus={opener} onClose={() => setOpen(false)}>
       {list(() => setOpen(false))}
       <p className="muted">{t("Eigene Pläne aus der Windows-Systemsteuerung erscheinen hier automatisch.")}</p>
     </WidgetSheet>}

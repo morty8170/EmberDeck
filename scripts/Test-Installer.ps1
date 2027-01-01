@@ -4,8 +4,9 @@
 # nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück"; then, for phone
 # and tablet, "Weiter" to the rights page "Was darf ein Handy oder Tablet?" with "Alles erlauben" preselected, the
 # switches of "Selbst wählen" and its own "Installieren"; the test variant writes neither the real installation's usage
-# or rights nor a firewall rule), the done page's question about the anonymous usage numbers ("Unterstütze EmberDeck": nothing started before the
-# answer, community numbers or their fallback, "Nein, danke" writes "denied" into the test data folder only), silent
+# or rights nor a firewall rule), the last page with its three boxes, all ticked in advance (nothing started or written
+# before "Fertig", "Details" opens and closes, the decision goes into the test data folder only and says that the box was
+# ticked in advance, the test variant writes no autostart), silent
 # repair/update, an update and an uninstall while the test variant's own EmberDeck runs (closed properly; started again
 # after the update), files and registration, real profile untouched, failure with an unusable folder.
 #
@@ -128,12 +129,13 @@ $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 $usageBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage
 $rightsBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).DeviceRights
 $rulesBefore = @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count
-# The decision about the anonymous usage numbers: the test variant asks for, and writes into, its own data folder
-# (the setup starts it with --data-dir=%TEMP%\EmberDeckTestData). That folder starts without a decision so the done page
-# asks; the real data folder's file must be the same before and after (or missing both times).
+# The decision about the anonymous usage numbers: the test variant writes it into its own data folder (the setup starts it
+# with --data-dir=%TEMP%\EmberDeckTestData). That folder starts without what an earlier run left there (ConsentStep.HasData),
+# otherwise the last page would treat it as kept data and leave the box out; the real data folder's file must be the same
+# before and after (or missing both times).
 $testData = Join-Path ([IO.Path]::GetTempPath()) 'EmberDeckTestData'
 $testConsent = Join-Path $testData 'usage-consent'
-Remove-Item -LiteralPath $testConsent, (Join-Path $testData 'usage-off') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath @('profile.json', 'profile.backup.json', 'usage-consent', 'usage-id', 'usage-off' | ForEach-Object { Join-Path $testData $_ }) -Force -ErrorAction SilentlyContinue
 $realConsent = Join-Path $env:LOCALAPPDATA 'EmberDeck\usage-consent'
 function Get-ConsentHash([string]$path) { if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } else { 'missing' } }
 $realConsentBefore = Get-ConsentHash $realConsent
@@ -168,6 +170,10 @@ function Get-Selected($window, [string[]]$names) {
         if ($choice -and $choice.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
     }
     $null
+}
+function Test-Ticked($window, [string]$name) {
+    $box = Find-Button $window $name
+    [bool]($box -and $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On)
 }
 function Get-SelectedUsage($window) { Get-Selected $window $usageChoices }
 function Test-TextShown($window, [string]$start) {
@@ -253,31 +259,27 @@ try {
     Invoke-Element (Find-Button $window 'Weiter')
     $null = Wait-Element $window 'Bedienen'
     Invoke-Element (Find-Button $window 'Installieren')
-    # 1c. A new installation without a decision in its data folder: the done page asks about the anonymous usage numbers
-    #     ("Unterstütze EmberDeck") instead of starting EmberDeck by itself; nothing starts and nothing is written before
-    #     the answer.
+    # 1c. The last page of a new installation: three boxes, all ticked in advance. Nothing starts and nothing is written
+    #     before "Fertig".
     $deadline = (Get-Date).AddMinutes(4)
-    while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Ja, gerne unterstützen')) { Start-Sleep -Milliseconds 500 }
-    Check 'Setup erreicht Fertig-Seite' ((Test-Path (Join-Path $installDir 'EmberDeck.exe')))
-    Check 'Fertig-Seite fragt: Unterstütze EmberDeck (Ja, gerne unterstützen / Nein, danke)' ((Test-TextShown $window 'Unterstütze EmberDeck') -and $null -ne (Find-Button $window 'Ja, gerne unterstützen') -and $null -ne (Find-Button $window 'Nein, danke'))
-    Start-Sleep -Seconds 2  # the plain done page would have started EmberDeck after 1.3 s
+    while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Fertig')) { Start-Sleep -Milliseconds 500 }
+    Check 'Setup erreicht die letzte Seite' ((Test-Path (Join-Path $installDir 'EmberDeck.exe')) -and $null -ne (Find-Button $window 'Fertig'))
+    foreach ($box in 'Jetzt starten und einrichten', 'Mit Windows starten', 'Anonyme Nutzungszahlen senden') { Check "Vorausgewählt: $box" (Test-Ticked $window $box) }
+    Invoke-Element (Find-Button $window 'Details zu den Nutzungszahlen')
+    Check 'Details zu den Nutzungszahlen öffnen sich' ($null -ne (Wait-Element $window 'Was gesendet wird' 5))
+    Invoke-Element (Find-Button $window 'Zurück')
+    Start-Sleep -Seconds 2  # an update would have started EmberDeck after 1.3 s
     $early = Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }
-    Check 'App startet nicht vor der Antwort' ($null -eq $early -and -not $p.HasExited)
-    Check 'Vor der Antwort keine Entscheidung geschrieben' (-not (Test-Path -LiteralPath $testConsent))
-    # The community numbers: the tiles, the calm line while nobody is counted, or the fallback (the request gives up after 6 s).
-    $deadline = (Get-Date).AddSeconds(10)
-    do {
-        $community = (Test-TextShown $window 'aktive Installation') -or (Test-TextShown $window 'Noch zählt niemand mit') -or (Test-TextShown $window 'Die Community-Zahlen sind gerade nicht erreichbar.')
-        if (-not $community) { Start-Sleep -Milliseconds 300 }
-    } while (-not $community -and (Get-Date) -lt $deadline)
-    Check 'Community-Zahlen oder ihr Hinweis sichtbar' $community
-    # "Nein, danke": the decision goes into the test data folder; "Danach starten" is on, so the setup starts the test
-    # app (with its own data folder) and closes itself.
-    Invoke-Element (Find-Button $window 'Nein, danke')
+    Check 'App startet nicht vor „Fertig“' ($null -eq $early -and -not $p.HasExited)
+    Check 'Vor „Fertig“ keine Entscheidung geschrieben' (-not (Test-Path -LiteralPath $testConsent))
+    # "Fertig": the decision goes into the test data folder, then the setup starts the test app (with its own data folder,
+    # from which nothing is ever sent) and closes itself.
+    Invoke-Element (Find-Button $window 'Fertig')
     for ($i = 0; $i -lt 40 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 250 }
-    Check 'Setup schließt sich nach der Antwort' $p.HasExited
+    Check 'Setup schließt sich nach „Fertig“' $p.HasExited
     $consentText = if (Test-Path -LiteralPath $testConsent) { [IO.File]::ReadAllText($testConsent) } else { '' }
-    Check 'Entscheidung im Test-Datenordner: choice=denied, source=setup' ($consentText -match '(?m)^choice=denied\r?$' -and $consentText -match '(?m)^source=setup\r?$') ($consentText.Trim() -replace '\r?\n', ' ')
+    Check 'Entscheidung im Test-Datenordner: choice=granted, source=setup-preselected, text=2' ($consentText -match '(?m)^choice=granted\r?$' -and $consentText -match '(?m)^source=setup-preselected\r?$' -and $consentText -match '(?m)^text=2\r?$') ($consentText.Trim() -replace '\r?\n', ' ')
+    Check 'Testvariante trägt keinen Autostart ein' ($runBefore -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).EmberDeck)
     Start-Sleep -Seconds 3
     $started = Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }
     Check 'App startet ohne Adminrechte mit eigenem Datenordner' ($null -ne $started -and $started.CommandLine -match '--data-dir=' -and $started.CommandLine -match '--first-run')

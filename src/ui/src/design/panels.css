@@ -17,9 +17,9 @@
     box-shadow:var(--u-shadow,0 12px 64px #0005); border-radius:var(--p-radius);
     backdrop-filter:var(--u-blur,none);
   }
-  .dialog-header { min-height:76px; padding:14px var(--p-gap); border-color:var(--p-edge); gap:14px }
+  .dialog-header { min-height:72px; padding:12px var(--p-gap); border-color:var(--p-edge); gap:14px }
   .dialog-header .dialog-icon { width:32px; height:32px; color:var(--p-accent); background:transparent }
-  .dialog-header h2 { font-size:max(20px,calc(clamp(20px,2vw,28px) * var(--font-scale))); font-weight:650; line-height:1.2; letter-spacing:-.03em; overflow-wrap:anywhere }
+  .dialog-header h2 { font-size:clamp(20px,calc(20px * var(--font-scale)),32px); font-weight:650; line-height:1.2; letter-spacing:-.025em; overflow-wrap:anywhere }
   .dialog-header .icon-button { min-width:48px; width:48px; height:48px; min-height:48px; border:0; border-radius:50%; background:var(--p-well) }
   .dialog-content { padding:20px var(--p-gap); background:transparent; color:inherit; border-radius:0 }
   .dialog :is(.field,.field-label,.toggle-row,.choice-list strong,.editor-label) {color:inherit}
@@ -28,12 +28,12 @@
   .dialog .choice-chips:not(.tile-chips,.hotkey-chips) { padding:4px; background:var(--p-well); border-radius:18px; --even-gap:4px; --even-pad:calc(2 * var(--chip-side,10px) + 3px + var(--chip-mark,0px)) }
   .dialog .choice-chips:not(.tile-chips,.hotkey-chips) > button { background:transparent; border-color:transparent; min-height:46px; color:inherit; border-radius:14px; padding:7px var(--chip-side,10px); font-size:max(14px,calc(15px * var(--font-scale))); font-weight:550; min-width:0; overflow-wrap:anywhere }
   .dialog :is(.choice-chips:not(.tile-chips,.hotkey-chips),.hw-tabs,.u-groups,.library-cats,.library-sizes) > button.active {
-    color:var(--accent-ink); background:var(--p-accent); border-color:transparent; box-shadow:none
+    color:var(--p-ink); background:var(--pick); border-color:transparent; box-shadow:none; font-weight:640
   }
-  .dialog :is(.primary-button:not(.danger),.secondary-button) {border-radius:16px}
+  .dialog :is(.primary-button,.secondary-button) {border-radius:16px}
   .dialog .secondary-button:not([aria-pressed=true],.active) { background:var(--p-well); color:inherit; border-color:transparent }
   .dialog :is(.library-option,.choice-list > button,.settings-tile,.view-choices > button,.settings-strip > button):not(.active,.selected) { background:var(--p-well); color:inherit; border-color:transparent }
-  .dialog :is(.library-option.selected,.choice-list > button.active,.settings-strip > button.active,.view-choices > button.selected) { background:color-mix(in srgb,var(--p-accent) 15%, var(--p-panel)); border-color:var(--p-accent);color:inherit }
+  .dialog :is(.library-option.selected,.choice-list > button.active,.view-choices > button.selected) { background:color-mix(in srgb,var(--p-accent) 15%, var(--p-panel)); border-color:var(--p-accent);color:inherit }
   .dialog :is(input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea,select) { background:var(--field-fill); color:inherit; border-color:var(--field-edge); border-radius:14px }
   .dialog .toggle-row {border-bottom:1px solid var(--p-edge); padding:14px 0}
   .dialog :is(.info-box,.settings-search-results,.mode-rule,.shortcut-card) { background:var(--p-well); border-color:var(--p-edge); color:inherit }
@@ -58,7 +58,7 @@
   .u-prefs .dialog-title {flex:1 1 180px}
   .u-prefs .u-sections {display:flex;align-items:center;flex-wrap:wrap; gap:4px; max-width:100%; flex:0 1 auto; justify-content:flex-end}
   .u-sections button,.u-groups button,.u-prefs .settings-side .settings-actions button { min-height:46px; border:0; padding:8px 14px; border-radius:15px; color:inherit; background:none; font-size:max(14px,calc(13px * var(--font-scale))); font-weight:560 }
-  .u-sections button[aria-current=page] {background:var(--p-well);color:var(--p-accent)}
+  .u-sections button[aria-current=page] {background:var(--p-well);color:var(--p-ink);font-weight:640}
   .u-prefs .settings-search.in-header:not(.open) {position:absolute; left:var(--p-gap); top:86px; width:var(--p-rail); z-index:1}
   .u-prefs .settings-search:not(.open) button { width:100%; padding:8px 12px; gap:8px; height:auto; border-radius:16px; justify-content:flex-start; font-size:max(14px,calc(13px * var(--font-scale))); font-weight:550 }
   .u-prefs .settings-search:not(.open) button span {flex:1 1 0;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -70,7 +70,7 @@
   .u-prefs .settings-side :is(.u-groups,.settings-actions) { gap:3px }
   .u-prefs .u-groups > button,.u-prefs .settings-side .settings-actions button {width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left; height:auto; min-height:46px; padding:9px 14px; font-size:max(15px,calc(14px * var(--font-scale))); font-weight:580; background:transparent;color:inherit; border-radius:15px; border:0; white-space:normal; text-wrap:balance}
   .u-prefs .u-groups > button svg {flex:none}
-  .u-prefs .u-groups > button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .u-prefs .u-groups > button.active {background:var(--p-well);color:var(--p-ink);font-weight:650;& > svg {color:var(--p-accent)}}
   .u-prefs .settings-side .settings-quick { margin-top:auto; padding-top:14px; border-top:1px solid var(--p-edge) }
   .u-prefs .settings-pane[data-current=appearance] { display:grid; grid-auto-rows:max-content; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:14px 20px; align-items:start }
   .u-prefs .settings-pane[data-current=appearance] > * {grid-column:1/-1; margin:0;min-width:0}
@@ -107,7 +107,9 @@
   .widget-settings-dialog .dialog-actions.sticky > :is(.secondary-button,.primary-button) { min-width:min(10.4em,31%); justify-content:center }
   .hw-dialog .hw-tabs {display:flex; width:fit-content;max-width:100%;padding:4px; background:var(--p-well);gap:4px; border-radius:20px }
   .hw-dialog .hw-tabs button {background:transparent; min-height:46px; color:inherit; font-size:max(14px,calc(13px * var(--font-scale))); padding-inline:15px; border-radius:15px; box-shadow:none}
-  .hw-dialog .hw-tabs button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .hw-dialog .hw-tabs button.active {background:var(--pick)}
+  /* A narrow upright screen: two rows of three, instead of five and one. */
+  @media (orientation:portrait) and (max-width:620px) { .hw-dialog .hw-tabs {display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))} .hw-dialog .hw-tabs button {padding-inline:6px} }
   .hw-dialog .hw-panel {gap:20px}
   .hw-dialog .hw-panel h3 {margin-bottom:8px}
   .hw-dialog .hw-chart-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,274px),1fr));gap:12px}
@@ -134,7 +136,7 @@
   .dialog.library-dialog .library-cats button,.dialog.library-dialog .library-sizes button {
     background:var(--p-well);border-color:transparent;color:inherit;padding-inline:12px;min-height:48px
   }
-  .dialog.library-dialog .library-cats button.active,.dialog.library-dialog .library-sizes button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .dialog.library-dialog .library-cats button.active,.dialog.library-dialog .library-sizes button.active {background:var(--pick);color:var(--p-ink)}
   .dialog.library-dialog .library-sizes button.active :is(small,.library-size-new) {color:inherit}
   .dialog.library-dialog .library-controls .library-map {max-width:126px;margin-inline:auto}
   @media(max-width:900px),(max-height:600px){

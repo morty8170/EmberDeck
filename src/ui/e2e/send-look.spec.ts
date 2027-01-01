@@ -335,6 +335,8 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
       pc.budget = PIECE;
       pc.away = false;
       const { context, page } = await open(browser!, pc, width, height);
+      // A phone's scrollbar lies over the page; a PC's takes 12 px, and WebKit there keeps a longer list's one after the list got shorter.
+      await page.addStyleTag({ content: "* { scrollbar-width: none !important; }" });
       await page.locator(".remote-sheet-open").click();
       await page.locator("button.send-entry").click();
       await pick(page, 2);

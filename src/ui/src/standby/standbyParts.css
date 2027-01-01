@@ -1,0 +1,42 @@
+/* fixed-colors */
+/* What every Standby place shares (standbyParts.tsx). The colours are the same in every theme but for its accent: Standby is
+   black, so nothing here follows a light scheme. */
+.standby-tones {
+  --st-ink: #fff8f1; --st-dim: #ccc6d0; --st-face: #dcd2c8; --st-hot: var(--accent); --st-ask: color-mix(in srgb, var(--accent) 25%, #100f13);
+  color: var(--st-ink); font-variant-numeric: tabular-nums;
+  /* The night's glass would turn the accent to red. */
+  &[data-night], [data-night] & { --st-hot: #ffdcc0; }
+  & button { font: inherit; color: inherit; border: 0; background: none; padding: 0; transition: scale .12s, opacity .12s; }
+  & button:active { scale: .98; opacity: .75; }
+  & button:focus-visible { outline: 2px solid var(--st-hot); outline-offset: 2px; }
+  & svg { flex: none; width: 1.3em; height: 1.3em; }
+  /* Everything small that can be tapped has one size and one height, two lines of words: nothing that comes or goes moves the clock. */
+  & :is(.ot-button, .ot-more, .ot-row > *) { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: max(56px, calc(2.5em + 8px)); padding: 4px 18px; border-radius: 16px; font-size: max(14px, calc(var(--st-text, 14px) * var(--font-scale))); }
+  & .ot-button { justify-content: center; box-shadow: inset 0 0 0 1px #ffffff61; font-weight: 600; white-space: nowrap; & svg { color: var(--st-hot); } &:disabled { opacity: .55; } }
+}
+/* Under a device's page (App.tsx); the PC has its own background (standbyBackdrop.css). */
+.standby-black { position: absolute; inset: 0; z-index: -1; background: #000; }
+/* From 22 to 7 all of Standby is seen through a warm, dark glass: white becomes ember, black stays black. */
+.standby-night { position: absolute; inset: 0; z-index: 30; background: #c98f62; mix-blend-mode: multiply; pointer-events: none; }
+@media (forced-colors: active) { .standby-night { display: none; } .standby-tones .ot-button { border: 1px solid; } }
+
+.ot-row { display: flex; min-width: 0; border-radius: 16px;
+  & > :first-child { flex: 1; text-align: start; }
+  & strong { flex: 1; font-weight: 590; line-height: 1.25; }
+  & :is(strong, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & small { display: block; font-size: max(14px, .84em); font-weight: 400; }
+  & :is(svg, small, time) { color: var(--st-dim); }
+  & img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; opacity: .8; }
+  & .ot-run { font-weight: 620; font-size: 1.2em; }
+  & > .ot-play { justify-content: center; align-self: center; width: 48px; min-height: 48px; padding: 0; border-radius: 50%; background: #ffffff24; & svg { color: inherit; } } }
+.ot-row:is([data-ask], [data-fresh]) { background: var(--st-ask); & svg { color: var(--st-hot); } }
+/* A new message: one rim in the accent, its words over both lines. */
+.ot-row[data-fresh] { box-shadow: inset 0 0 0 2px var(--st-hot); animation: ot-in .28s ease-out; }
+.ot-news { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; text-align: start;
+  & strong { white-space: normal; } & em { color: var(--st-hot); font-style: normal; font-weight: 700; } }
+.standby-tones .ot-row > .ot-do { flex: none; align-self: center; min-height: 48px; margin-inline-end: 4px; border-radius: 13px; background: var(--st-hot); color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
+.ot-few { display: none; }
+@keyframes ot-in { from { opacity: 0; } }
+.reduce-motion .ot-row { animation: none; }
+.ot-acts { display: flex; gap: 10px; margin-inline-start: auto; }
+.ot-sky { display: flex; align-items: center; gap: .5em; white-space: nowrap; & svg { color: var(--st-hot); stroke-width: 1.6; } & span { color: var(--st-dim); } }

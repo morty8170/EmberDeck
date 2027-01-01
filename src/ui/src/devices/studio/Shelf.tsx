@@ -149,7 +149,7 @@ function Shelf({ hidden }: { hidden: boolean }) {
     </div>
     <header className="shelf-head">
       <SearchField className="shelf-search" value={query} onChange={setQuery} label={search} placeholder={hint} />
-      <div className="shelf-sizes"><Segmented<PresetId> calm oneRow label={t("Größe der Widgets")} value={preset} onChange={resize} options={sizes} /></div>
+      <div className="shelf-sizes"><Segmented<PresetId> oneRow label={t("Größe der Widgets")} value={preset} onChange={resize} options={sizes} /></div>
     </header>
     {/* The marked board says it already; a screen reader hears it, and how much a search found. */}
     <h2 className="sr-only" aria-live="polite">{!searching ? boardNames[board] : found ? t("{n} gefunden", { n: found }) : t("Nichts gefunden")}</h2>

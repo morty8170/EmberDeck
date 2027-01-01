@@ -124,7 +124,7 @@ describe("a built widget on a device's card", () => {
     fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, media: { available: true, playing: true, title: "A song with quite a long title", artist: "", album: "" } } as unknown as Snapshot });
     const lock = (source: unknown) => built([{ type: "button", label: "Lock", source, action: { kind: "power", action: "lock" } } as Omit<Block, "id">]);
     await on(220, 120, lock({ kind: "time", field: "time" }));
-    expect(card().querySelector(".cwd-state")!.textContent).toMatch(/^\d\d:\d\d [AP]M$/);
+    expect(card().querySelector(".cwd-state")!.textContent).toMatch(/^\d\d:\d\d$/);
     // A long title is no text to read from its beginning: the name stays in the middle of its button.
     await on(320, 120, lock({ kind: "media", field: "title" }));
     expect(getByRole("button", "Lock: A song with quite a long title").hasAttribute("data-story")).toBe(false);

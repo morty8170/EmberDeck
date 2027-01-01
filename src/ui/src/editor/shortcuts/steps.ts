@@ -35,7 +35,7 @@ const oldPages: Record<string, { name: string; as?: StepFields }> = { audio: { n
 const short: Record<string, string> = {
   "capture:screenshot": msg("Screenshot"), "capture:replay": msg("Letzte Sekunden"), "volume:output": msg("Lautstärke"), "sleeptimer:start": msg("Musik stoppen"), "sleeptimer:toggle": msg("Sleep-Timer"), "sleeptimer:stop": msg("Sleep-Timer aus"),
   hdr: msg("HDR"), brightness: msg("Helligkeit"), oled: msg("OLED-Schutz"), "dnd:deck": msg("Nicht stören"), "speedtest:start": msg("Speedtest"), "emberdeck:toggle": msg("EmberDeck"), timer: msg("Timer"), "wait:time": msg("Pause"),
-  "view:standard": msg("Start"), "view:gaming": msg("Gaming"), "view:media": msg("Medien"), "view:discord": msg("Discord Stream"), "view:development": msg("Development"), "view:standby": msg("Standby"), "powerplan:next": msg("Energieplan wechseln"), text: msg("Text eintippen"),
+  "view:standard": msg("Start"), "view:gaming": msg("Gaming"), "view:media": msg("Medien"), "view:discord": msg("Discord"), "view:development": msg("Development"), "view:standby": msg("Standby"), "powerplan:next": msg("Energieplan wechseln"), text: msg("Text eintippen"),
 };
 /** Ready-made keys by the symbol everybody knows for them. */
 const keySigns: Record<string, string> = { "CTRL+C": "copy", "CTRL+V": "paste", "CTRL+X": "cut", "CTRL+Z": "undo", "CTRL+Y": "redo", "CTRL+A": "text", "CTRL+S": "save", "CTRL+F": "search", "CTRL+T": "add", "CTRL+W": "cross", "CTRL+SHIFT+T": "history", "CTRL+TAB": "arrow", F5: "refresh", "ALT+TAB": "swap", "ALT+F4": "cross",
@@ -87,7 +87,7 @@ export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value
     case "sleeptimer": return plain(target === "stop" ? undefined : minutes(value));
     case "hdr": case "oled": case "brightness": { const where = target === "all" || target === "auto" ? undefined : screenName(known, target) ?? t("Gerade nicht da"); return plain([type === "brightness" ? percent(value) : switchWords(step as StepFields)[value as "on"], where].filter(Boolean).join(" · ")); }
     case "dnd": return plain(switchWords(step as StepFields)[value as "on"]);
-    case "powerplan": return target === "next" ? plain() : by(known.snapshot.powerPlan?.plans.find((plan) => same(plan.id, target))?.name ?? (known.snapshot.powerPlan ? undefined : t("Energiesparplan")), t("Energiesparplan"));
+    case "powerplan": return target === "next" ? plain() : by(known.snapshot.powerPlan?.plans.find((plan) => same(plan.id, target))?.name ?? (known.snapshot.powerPlan ? undefined : t("Energieplan")), t("Energieplan"));
     case "theme": return by(findTheme(known.settings as Profile["settings"], target)?.name, t("Theme"));
     case "timer": return plain(minutes(value));
     case "discord": return target === "join" ? { ...plain(known.settings.discordFavorites?.find((c) => c.id === value)?.name ?? t("Kanal")), icon } : { ...plain(), name: t(usual!).replace(/^Discord: /, "") };

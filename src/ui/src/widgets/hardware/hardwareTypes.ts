@@ -2,13 +2,16 @@
 // the top programs while a detail view is open (state key "processes", host ProcessSampler) and the speed test (state key
 // "speedtest" and "speedtest.history", host SpeedTestService). Types only.
 
-/** The groups of "hardware.history". */
-export type HistoryGroup = "cpu" | "gpu" | "ram" | "net";
+/** The groups of "hardware.history". "fps": the running game's frame rate; a phone or tablet needs the data area "Spiele" for it
+ * besides "System". */
+export type HistoryGroup = "cpu" | "gpu" | "ram" | "net" | "fps";
 /** One series: values at the answer's times (null: no reading, or a gap where nothing was read), and the lowest,
  * average and highest reading of the hour. */
 export interface HistorySeries { unit?: string; values: (number | null)[]; min: number | null; avg: number | null; max: number | null }
 /** "hardware.history": keys "cpu.load", "cpu.temp", "cpu.clock", "cpu.power", "ram.load", "ram.used", "net.down",
- * "net.up", "net.ping" and per graphics adapter "<adapter>|load|temp|clock|power|fan|vram" ("/gpu-nvidia/0|load"). */
+ * "net.up", "net.ping", per graphics adapter "<adapter>|load|temp|clock|power|fan|vram" ("/gpu-nvidia/0|load"), and for the
+ * frame rate "fps.avg" (the average in the time a point stands for) and "fps.low" (its lowest reading there, so a short drop
+ * still shows). Without a game their values are null, never 0; without one all hour long there is no series. */
 export interface HardwareHistory { now: number; from: number; times: number[]; series: Record<string, HistorySeries> }
 
 /** A program of a top list: its name (never a path or a window title), how many of its processes run, processor share

@@ -53,7 +53,7 @@ public partial class MainWindow
             part("speedtest", "speedtest", speedTest.Version, false, () => speed);
     }
 
-    /// <summary>"hardware.history": one group's series of the last hour ("cpu", "gpu", "ram", "net").</summary>
+    /// <summary>"hardware.history": one group's series of the last hour ("cpu", "gpu", "ram", "net", "fps").</summary>
     private object HardwareHistory(JsonNode args)
     {
         var group = Arg.Str(args, "group");

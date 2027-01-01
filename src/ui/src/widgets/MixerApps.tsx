@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { AudioLines, Check, EyeOff, Pin, X } from "lucide-react";
+import { freeHeight } from "../freeHeight";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { labels, msg, t } from "../i18n";
@@ -89,7 +90,7 @@ export function MixerAppsPanel({ id, anchor, onClose }: { id: string; anchor: ()
   useLayoutEffect(() => {
     const measure = () => {
       const card = beside.current()?.getBoundingClientRect(), el = root.current;
-      if (card && el) setPlace(panelPlace(card, el.offsetHeight, { width: window.innerWidth, height: window.innerHeight }));
+      if (card && el) setPlace(panelPlace(card, el.offsetHeight, { width: window.innerWidth, height: freeHeight() }));
     };
     measure();
     window.addEventListener("resize", measure);

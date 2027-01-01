@@ -125,13 +125,14 @@ public sealed class VideoEncoderTests
         {
             Assert.True(Wait(() => inPicture ? script.IsStuck : !pacer.IsAlive));
             var before = Environment.TickCount64;
-            var stop = Task.Run(bench.Encoder.Stop);
+            // On threads of their own: on a busy PC the thread pool begins too late, and the time here is that of the encoder.
+            var stop = Task.Factory.StartNew(bench.Encoder.Stop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(stop.Wait(4000), "Stop hangs with the driver");
             Assert.False(stop.Result);
             Assert.InRange(Environment.TickCount64 - before, 0, 3000);
             Assert.False(bench.Encoder.Stop()); // asked again it does not wait again
             Assert.False(bench.Encoder.TrySend(bench.Device.CreateTexture(new(320, 180, Dxgi.Format.Nv12, D3D11.Bind.RenderTarget)), Step));
-            var ask = Task.Run(bench.Encoder.FreeTexture);
+            var ask = Task.Factory.StartNew(bench.Encoder.FreeTexture, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(ask.Wait(2000), "FreeTexture hangs with the driver");
             Assert.Null(ask.Result);
         }

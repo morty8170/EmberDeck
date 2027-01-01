@@ -62,14 +62,14 @@ public sealed partial class DiscordConnection
         if (!_textGranted) throw new InvalidDataException(_textRefused ? "Discord erlaubt dieser Anwendung keine Textkanäle (Bereich messages.read)." : "Textkanäle sind in EmberDeck ausgeschaltet (Einstellungen → Integrationen → Discord-Textkanäle).");
         var data = await RequestAsync("GET_CHANNEL", new { channel_id = channel });
         var self = _user?["id"]?.GetValue<string>();
-        var missing = new List<string>();
+        var missing = new List<Picture>();
         var messages = new JsonArray();
         foreach (var message in (data?["messages"]?.AsArray() ?? []).TakeLast(50))
         {
             var compact = await CompactAsync(message, self, missing);
             if (compact != null) messages.Add(compact);
         }
-        if (missing.Count > 0 && !_avatarFetching) { _avatarFetching = true; _ = FetchAvatarsAsync(missing); }
+        Load(missing);
         return new JsonObject { ["id"] = channel, ["name"] = data?["name"]?.GetValue<string>(), ["guildId"] = data?["guild_id"]?.GetValue<string>(), ["messages"] = messages };
     }
 
@@ -107,12 +107,12 @@ public sealed partial class DiscordConnection
         {
             try
             {
-                var missing = new List<string>();
+                var missing = new List<Picture>();
                 var message = await CompactAsync(data?["message"], _user?["id"]?.GetValue<string>(), missing);
                 if (message == null) return;
                 message["channelId"] = channel;
                 TextChanged?.Invoke(evt, message);
-                if (missing.Count > 0 && !_avatarFetching) { _avatarFetching = true; await FetchAvatarsAsync(missing); }
+                Load(missing);
             }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException or IOException) { Log.Error("discord-text-event", ex); }
         });
@@ -129,17 +129,17 @@ public sealed partial class DiscordConnection
 
     /// <summary>A message as plain text with author, time and whether it mentions the signed-in user; mentions of users
     /// appear as @name. Attachments and embeds are only counted (not shown).</summary>
-    private async Task<JsonNode?> CompactAsync(JsonNode? message, string? self, List<string> missingAvatars)
+    private async Task<JsonNode?> CompactAsync(JsonNode? message, string? self, List<Picture> missing)
     {
         var id = message?["id"]?.GetValue<string>();
         if (id == null) return null;
         var author = message!["author"];
         string? avatar = null;
-        string? authorId = author?["id"]?.GetValue<string>(), hash = author?["avatar"]?.GetValue<string>();
-        if (authorId != null && hash != null && authorId.All(char.IsAsciiDigit) && AvatarHash().IsMatch(hash))
+        string? authorId = author?["id"]?.GetValue<string>();
+        if (author is JsonObject user && AvatarPath(user) is { } path && Small(path + ".png") is { } picture)
         {
-            var url = $"https://cdn.discordapp.com/avatars/{authorId}/{hash}.png";
-            if (IconKey(url) is { } key) { avatar = await CachedIconAsync(key); if (avatar == null && !_iconCache.ContainsKey(key)) missingAvatars.Add(url); }
+            avatar = await KnownAsync(picture.Key);
+            if (avatar == null) missing.Add(picture);
         }
         var content = message["content"]?.GetValue<string>() ?? "";
         foreach (var mention in message["mentions"]?.AsArray() ?? [])

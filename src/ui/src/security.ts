@@ -1,8 +1,9 @@
 // Texts and decisions for "Sicherheit & Kompatibilität" (host SecurityCheck). Kept apart from the panel so the rules
 // are tested: a part counts as blocked only with proof, Smart App Control alone is never a problem, and hints about the
 // missing signature disappear by themselves once this copy is signed.
-import { locale, t } from "./i18n";
+import { t } from "./i18n";
 import type { SecurityComponent, SecurityPart, SecurityReport } from "./types";
+import { dayAndTime } from "./calendarTime";
 
 /** Same window event as openSettingsEvent in IntegrationGuide.tsx (not imported: that module imports the context). */
 export const securitySettingsEvent = "emberdeck:open-settings";
@@ -46,7 +47,7 @@ export function summaryText(report?: SecurityReport): [title: string, detail: st
   return [t("Keine Probleme mit dem Windows-Schutz"), t("EmberDeck prüft das beim Start, nach einer Blockade und wenn du hier „Erneut prüfen“ tippst.")];
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "");
+const when = (iso: string | null) => (iso ? dayAndTime(Date.parse(iso)) : "");
 
 /** Who blocks it, in plain words. */
 export function causeText(cause: SecurityComponent["cause"]) {

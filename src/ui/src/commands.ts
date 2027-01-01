@@ -41,7 +41,7 @@ import type { StepFields } from "./actions/stepCheck";
 import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
-  AgentState, BackgroundMedia, DeviceLayout, InterfaceDesign, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
+  AgentActivity, AgentSetup, AgentState, AgentTurn, BackgroundMedia, DeviceLayout, DiscordRoom, InterfaceDesign, Notification, OpenPlayer, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
   Theme, UpdateState, Weather, UsageConsentState, CommunityNumbers,
 } from "./types";
 
@@ -243,11 +243,16 @@ export type Commands = {
   "audio.default": { args: { deviceId: string }; result: true };
   /** Applies output, microphone and volumes in this order (audioProfilePayload). */
   "audio.profile": { args: Pick<AudioProfile, "name" | "output" | "input" | "devices" | "apps">; result: AudioProfileResult };
-  /** `position` (seconds) only with "seek". */
-  "media.control": { args: { action: MediaAction; position?: number }; result: boolean };
+  /** `position` (seconds) only with "seek". `source`: the player shown when it was tapped (media.source); the host refuses (false)
+   * when another one is shown by now. Without it (shortcuts, steps) the one shown is meant. */
+  "media.control": { args: { action: MediaAction; position?: number; source?: string }; result: boolean };
   "audio.spectrum": { args: { enabled: boolean } & LeaseHolder; result: true };
   /** null: the player Windows picks again. */
   "media.source": { args: { source: string | null }; result: boolean };
+  /** What every open player plays, the shown one too, in the order of `media.sessions` (host MediaPlayers.cs). The state does not carry
+   * it: each question goes to that program. Ask only while the players are on the screen side by side and there is more than one, when
+   * `media.sessions` or the shown title changes and every 5 s or so. For the panel alone; a phone or tablet has `sessionNames`. */
+  "media.players": { args: None; result: { players: OpenPlayer[] } };
   "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
@@ -276,15 +281,34 @@ export type Commands = {
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */
-  "codex.start": { args: { cwd: string; prompt: string; sessionId?: string; model?: string }; result: string };
+  "codex.start": { args: { cwd: string; prompt: string; sessionId?: string; model?: string; effort?: string }; result: string };
   "codex.interrupt": { args: { sessionId: string }; result: true };
   "codex.archive": { args: { sessionId: string }; result: true };
+  /** Codex' own sign-in with ChatGPT, started from here: a page in the browser, or a page that asks for `code`. */
+  "codex.login": { args: { way: "browser" | "code" }; result: { way: "browser" | "code"; code?: string | null } };
+  "codex.login.open": { args: None; result: true };
+  "codex.login.cancel": { args: None; result: true };
   /** The session id. */
-  "claude.launch": { args: { cwd: string; prompt: string; sessionId?: string; model?: string; terminal?: boolean }; result: string };
+  "claude.launch": { args: { cwd: string; prompt: string; sessionId?: string; model?: string; terminal?: boolean; effort?: string }; result: string };
+  /** Claude Code's own sign-in, in its own window. */
+  "claude.login": { args: None; result: { way: "window" } };
+  "claude.login.cancel": { args: None; result: true };
   "claude.interrupt": { args: { sessionId: string }; result: boolean };
   "claude.observe": { args: { enabled: boolean }; result: ClaudeHooksResult };
   "claude.approvals": { args: { enabled: boolean }; result: ClaudeHooksResult };
   "agents.refresh": { args: None; result: true };
+  /** Looks for the program again and asks it; what failed is in the agent's `connection`. */
+  "agents.check": { args: { agent: "codex" | "claude" }; result: { setup: AgentSetup } };
+  /** Opens a window with Windows' package manager for exactly this agent's official package. */
+  "agents.install": { args: { agent: "codex" | "claude" }; result: { started: true } };
+  /** The conversation of a task, oldest first; `more`: its beginning is left out. */
+  "agents.session": { args: { agent: "codex" | "claude"; sessionId: string }; result: { turns: AgentTurn[]; more: boolean } };
+  /** Takes a finished task EmberDeck started off the list (Codex: into its archive). */
+  "agents.remove": { args: { agent: "codex" | "claude"; sessionId: string }; result: true };
+  /** When Codex and Claude worked, waited and how it ended, in the last two hours (host AgentActivity, in memory only). Read it when
+   * shown and again when the state key `agentActivity` changes, never on a timer. A phone or tablet with the data area "KI-Agenten"
+   * gets it without `session`. */
+  "agents.activity": { args: None; result: AgentActivity };
   "request.answer": { args: RequestAnswer; result: true };
   /** "KI-Freigaben" on a phone or tablet: the open requests of the card's agent (keys as handles of the session). */
   "agents.requests": { args: None; result: DeviceRequest[] };
@@ -340,7 +364,8 @@ export type Commands = {
   /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
-  "timer.read": { args: None; result: KitchenTimers };
+  /** `running` (a device's Standby page, naming its notifications card): the timers that run on the PC, without id and name. */
+  "timer.read": { args: { widget?: string; running?: boolean } | undefined; result: KitchenTimers };
   /** Starts it or lets a paused one go on; `dnd`: the widget's "Nicht stören" while it runs (on only if it was off);
    * `dndOn`: the panel's live "Nicht stören" (missing: the saved one, as for a device). */
   "timer.start": { args: { id: string; dnd?: boolean; dndOn?: boolean }; result: KitchenTimers };
@@ -376,8 +401,14 @@ export type Commands = {
      * being one (`id`: its handle, RemoteCommands.Discord.cs); the answer is the new list. Refused, nothing changed. */
     | { args: { action: "favorite"; id: string; on: boolean }; result: { channels: DiscordFavorite[] } }
     /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
-     * person of the PC's call, never the PC's own user. */
-    | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
+     * person of the PC's call, never the PC's own user. The PC's own two volumes stay on the PC; how loud one person is is set in Discord. */
+    | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
+  /** Who sits in up to 12 voice channels (favourites), whether or not this account is in one of them; null: Discord does not tell.
+   * Discord is asked only while something shows it, so useDemand("discord") before the first question, and ask again every 10 s or so
+   * while the people are on the screen: an answer is up to 5 s old, and nothing is subscribed. `pictures: false` leaves out the pictures
+   * (each about 15 KB); ask with them only for somebody new. A phone or tablet with the data area "Discord-Sprachkanal": `ids`
+   * and every id in the answer are handles of its session, the channels those it was given (the call, favourites, a server's list). */
+  "discord.members": { args: { ids: string[]; pictures?: boolean }; result: { channels: Record<string, DiscordRoom | null> } };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };
   "games.library": { args: None; result: InstalledGame[] };
@@ -412,7 +443,7 @@ export type Commands = {
    * rest (RemoteCommands.Update.cs). */
   "update.install": { args: { automatic?: boolean; version?: string } | undefined; result: Pick<UpdateState, "status"> & Partial<UpdateState> };
   "update.page": { args: None; result: true };
-  /** "Anonyme Nutzungszahlen" (host UsageStats, opt-in): the decision on this PC (file usage-consent, never the profile,
+  /** "Anonyme Nutzungszahlen" (host UsageStats): the decision on this PC (file usage-consent, never the profile,
    * so a profile switch, a restored backup or an import can never switch it on). */
   "usage.consent": { args: None; result: UsageConsentState };
   /** An answer of the person: the one-time question ("prompt") or the settings switch ("settings"). */
@@ -524,6 +555,8 @@ export type Commands = {
     | { args: { part: "playlists"; query?: string }; result: { items: Playlist[] } & Stale & SpotifyLink }
     | { args: { part: "liked" | "recent"; query?: string }; result: { items: Track[] } & Stale & SpotifyLink }
     | { args: { part: "devices"; query?: string }; result: { items: Device[] } & SpotifyLink }
+    /** The cover of the title Spotify plays, in the largest size of at most 640 px (a data URI), and which title that is. */
+    | { args: { part: "art"; query?: string }; result: { name?: string | null; cover?: string | null } & SpotifyLink }
     /** `playlists` is missing when the query is empty or longer than 100 characters. */
     | { args: { part: "search"; query?: string }; result: { items: Track[]; playlists?: Playlist[] } & SpotifyLink }
     | { args: { part: "playlist"; query?: string }; result: PlaylistItems<Track> & SpotifyLink };

@@ -3,7 +3,6 @@ export const designWidgets: Record<string, string> = {
   "Freie Größe": "Custom size",
   "Vorschau vergrößern": "Enlarge preview",
   "Timer starten": "Start timer",
-  "Offen@microphone": "Live",
   "Cover tippen · ⋯ für mehr": "Tap cover · ⋯ for more",
   "Minuten am Ring einstellen": "Turn ring for minutes",
   "Ziehen · Halten für Details": "Drag · Hold for details",

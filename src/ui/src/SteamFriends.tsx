@@ -9,7 +9,7 @@ import { useDeckActions } from "./DeckContext";
 import { Nothing } from "./widgets/Nothing";
 import type { Widget } from "./types";
 import { useElementSize, useWidgetEdit } from "./featureHooks";
-import { locale, t } from "./i18n";
+import { t } from "./i18n";
 import { startPolling } from "./polling";
 import { hostRole } from "./transport";
 import { DeviceLaunchContext, useWidgetArgs } from "./widgetContext";
@@ -18,6 +18,7 @@ import { inCard, lazyPart } from "./lazyPart";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 import { useFitEntries, useTitleRoom } from "./widgets/panelRoom";
 import { FitLabel } from "./FitLabel";
+import { timeOfDay } from "./calendarTime";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
 export type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
@@ -25,7 +26,7 @@ export type FriendsResult = { ready: boolean; error?: string | null; friends: Fr
  * list missing. Online states from then are never shown as current. */
 export function friendsNote(data: Pick<FriendsResult, "stale" | "partial" | "at">): string | null {
   const parts: string[] = [];
-  if (data.stale) parts.push(t(data.stale) + (data.at ? " " + t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : ""));
+  if (data.stale) parts.push(t(data.stale) + (data.at ? " " + t("Stand {time}", { time: timeOfDay(data.at) }) : ""));
   if (data.partial) parts.push(t("Nicht alle Freunde konnten geladen werden."));
   return parts.length ? parts.join(" · ") : null;
 }
@@ -34,16 +35,16 @@ export function useFriends(active = true) {
   const { run } = useDeckActions();
   // A device names its widget (the host takes the rest from the saved profile) and reloads quietly in the background.
   const args = useWidgetArgs();
-  const [data, setData] = useState<FriendsResult | null>(null);
+  const [data, setData] = useState<FriendsResult | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!active) return;
     let live = true;
     const load = () => void (hostRole() === "panel" ? run("steam.friends") : run("steam.friends", args({}), { quiet: true }))
-      .then((r) => { if (live && r) setData(r); });
+      .then((r) => { if (!live) return; if (r) setData(r); setFailed(!r); });
     const stop = startPolling(load, 60_000);
     return () => { live = false; stop(); };
   }, [active, run, args]);
-  return data;
+  return { data, failed };
 }
 /** Whether this page may open Steam's windows on the PC: always on the panel; on a phone, a tablet and in the preview
  * only with the tier "Programme starten" (RemoteGate's DeviceLaunchContext) and the data area games, which the host's
@@ -102,7 +103,7 @@ function Summary({ card, online, playing, low }: { card: RefObject<HTMLElement |
 }
 
 export function FriendsWidget({ widget }: { widget: Widget }) {
-  const data = useFriends();
+  const { data, failed } = useFriends();
   const edit = useWidgetEdit(widget.id);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
@@ -113,7 +114,8 @@ export function FriendsWidget({ widget }: { widget: Widget }) {
   const rows = useFitEntries(440), tight = useFitEntries(300);
   const favorites = widget.config.friendFavorites ?? [];
   const filter = widget.config.friendsFilter ?? "online";
-  if (!data) return <div ref={root} className="friends-widget"><Nothing icon={LoaderCircle} title={t("Steam-Freunde werden geladen …")} /></div>;
+  if (!data) return <div ref={root} className="friends-widget">{failed ? <Nothing icon={TriangleAlert} title={t("Steam nicht erreichbar")} detail={t("EmberDeck versucht es von selbst wieder.")} />
+    : <Nothing icon={LoaderCircle} title={t("Steam-Freunde werden geladen …")} />}</div>;
   // A phone, a tablet and the preview look only: the favourites and Steam's setup stay with the PC.
   const panel = hostRole() === "panel";
   if (!data.ready) {

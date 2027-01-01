@@ -159,7 +159,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
           <div className="help-actions">{DRIVERS.map(([label, url]) => <button key={url} className="text-button" onClick={() => open(url)}>{t(label)}</button>)}</div>
         </div>}
       </Step>
-      <Step state={allowStep} number={3} title={t("Am Handy zulassen")}>
+      <Step state={allowStep} number={3} title={t("Am Handy erlauben")}>
         {asking && !ready.length && allow}
       </Step>
       <Step state={openStep} number={4} title={t("EmberDeck-App")}>

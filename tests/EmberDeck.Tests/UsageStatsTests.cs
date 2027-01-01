@@ -311,23 +311,54 @@ public sealed class UsageStatsTests : IDisposable
     {
         File.WriteAllText(Consent, "schema=1\nchoice=granted\ntext=0\nat=2026-12-01T10:00:00Z\nsource=setup\n");
         Assert.Equal(UsageConsentFile.ReadResult.Damaged, UsageConsentFile.TryRead(Consent, out _));
-        // A valid but older grant (a future text version 2 would make text=1 old): simulated through the rule itself.
+        // A valid but older grant: simulated through the rule itself.
         var record = UsageConsentFile.Decision(true, "setup", DateTime.UtcNow);
         record.Text = UsageConsentFile.RequiredTextVersion - 1;
         Assert.False(UsageConsentFile.IsValidGrant(record));
     }
 
-    [Fact]
-    public async Task The_setups_answer_is_taken_as_it_is()
+    [Theory]
+    [InlineData("setup", 1)]             // "Ja, gerne unterstützen" up to 0.36.1: text version 1 still counts
+    [InlineData("setup-preselected", 2)] // the box on the last page was ticked in advance and stayed so
+    public async Task The_setups_decision_is_taken_as_it_is(string source, int text)
     {
-        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(true, "setup", DateTime.UtcNow));
+        var record = UsageConsentFile.Decision(true, source, DateTime.UtcNow, "0.37.0");
+        record.Text = text;
+        UsageConsentFile.Write(Consent, record);
         var (stats, http, _) = Setup(profile: Profile(false));
         var state = stats.State();
         Assert.Equal("granted", (string)state["state"]!);
-        Assert.Equal("setup", (string?)state["source"]);
+        // The name stays as the setup wrote it: how the decision came about can be told later.
+        Assert.Equal(source, (string?)state["source"]);
+        Assert.Contains($"source={source}\n", File.ReadAllText(Consent), StringComparison.Ordinal);
         Assert.False((bool)state["prompt"]!);
         await TickUntilSent(stats, http, 1);
         Assert.Equal(1, http.Count(UsageStats.PingPath));
+    }
+
+    [Fact]
+    public async Task The_box_ticked_in_advance_is_switched_off_like_any_other_yes()
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(true, UsageConsentRecord.FromPreselectedBox, DateTime.UtcNow, "0.37.0"));
+        var (stats, http, _) = Setup(version: "0.37.0");
+        await TickUntilSent(stats, http, 1);
+        Assert.True(File.Exists(IdFile));
+        Assert.Equal("denied", (string)stats.Set("denied", "settings")["state"]!);
+        Assert.False(File.Exists(IdFile));
+        await Until(() => http.Count(UsageStats.ForgetPath) == 1);
+        Assert.False((bool)Setup(version: "0.37.0").stats.State()["prompt"]!);
+    }
+
+    [Fact]
+    public void Who_took_the_tick_out_is_not_asked_again()
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(false, UsageConsentRecord.FromSetup, DateTime.UtcNow, "0.37.0"));
+        foreach (var version in new[] { "0.37.0", "0.38.0" })
+        {
+            var state = Setup(version: version).stats.State();
+            Assert.Equal("denied", (string)state["state"]!);
+            Assert.False((bool)state["prompt"]!);
+        }
     }
 
     [Fact]
@@ -405,6 +436,7 @@ public sealed class UsageStatsTests : IDisposable
 
     [Theory]
     [InlineData("granted", "setup")]
+    [InlineData("granted", "setup-preselected")]
     [InlineData("maybe", "prompt")]
     [InlineData("granted", "")]
     public void Only_the_interfaces_own_answers_are_taken(string choice, string source)

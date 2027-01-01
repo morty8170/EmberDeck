@@ -4,9 +4,38 @@ import "../locales/en-settings35";
 import { BrandMark } from "../Splash";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Bell, Bot, Camera, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
-  LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TabletSmartphone,
-  Trash2, Upload, Workflow, Zap, type LucideIcon as LucideIconType,
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  Bot,
+  Camera,
+  ChevronRight,
+  CloudSun,
+  Download,
+  House,
+  Image as ImageIcon,
+  Keyboard,
+  LayoutGrid,
+  LifeBuoy,
+  LoaderCircle,
+  type LucideIcon as LucideIconType,
+  MessageSquareWarning,
+  Monitor,
+  Palette,
+  PanelBottom,
+  Plug,
+  Plus,
+  RotateCcw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  TabletSmartphone,
+  Trash2,
+  Unplug,
+  Upload,
+  Workflow,
+  Zap,
 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { markImportedActions } from "../importMarks";
@@ -16,7 +45,7 @@ import { pagesForColumns } from "../layoutEdit";
 import { confirmWindowMs, removalStep } from "../twoStep";
 import { monitorName } from "../screens/monitorName";
 import { modes, type Mode, type Page, type Profile } from "../types";
-import { BackgroundSources, LookSettings, ThemeSettings } from "../ThemeSettings";
+import { BackgroundSources, LookSettings, ThemeSettings, WindowsMotionNote } from "../ThemeSettings";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "../MoreSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { FitLabel } from "../FitLabel";
@@ -26,7 +55,7 @@ import { AudioProfilesSettings } from "../AudioProfilesPanel";
 import { securityHint } from "../security";
 import { BackgroundArt, backgroundCatalog, type BackgroundId } from "../Backgrounds";
 import { available, resolveDecor, seasonal } from "../themePacks";
-import { languages, locale, reopenAfterLanguageChange, t } from "../i18n";
+import { languages, reopenAfterLanguageChange, t, tIn } from "../i18n";
 import { hourLabel, percent } from "../numberFormat";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { HaCertificate, type CertificatePin } from "../HaCertificate";
@@ -39,7 +68,7 @@ import { ShortcutPlaces } from "./ShortcutPlaces";
 import { ModeSettings } from "./ModeSettings";
 import { WeatherLocation } from "./ConnectionSettings";
 import { IntegrationSettings } from "../OnlineServices";
-import { openWidgetSettings } from "./WidgetSettings";
+import { openWidgetSettings } from "./openWidgetSettings";
 import { highlightLabel } from "./searchHit";
 import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
@@ -53,6 +82,7 @@ import { rememberedSettingsPlace, settingsStart, scrollerOf, useSettingsPlace } 
 import "../styles/settings-window.css";
 import "../design/settings.css";
 import "../design/preferences.css";
+import { dayAndTime } from "../calendarTime";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
 // (lazyPart.tsx); the window starts loading them as it opens. The PC's only: they refuse on a phone (notOnPhone.ts).
@@ -274,7 +304,7 @@ export function SettingsDialog({
       return;
     }
     onClose();
-    toast(t("„{label}“ gilt nur für diese Karte. Später findest du es über „Layout anpassen“ und „Konfigurieren“ an der Karte.", { label }));
+    toast(t("„{label}“ gilt nur für diese Karte. Später findest du es über „Layout anpassen“ und „Einstellen“ an der Karte.", { label }));
     openWidgetSettings(card, label);
   };
   const where = (hit: SettingEntry) => hit.tab ? tabs.find(([id]) => id === hit.tab)?.[1]
@@ -304,8 +334,8 @@ export function SettingsDialog({
   return (
     <Dialog
       className={compact ? "u-compact-prefs" : "u-prefs"}
-      icon={compact ? undefined : <CurrentIcon size={24} />}
-      title={compact && current ? group : heading ?? t("Dein EmberDeck")}
+      icon={compact && !current ? <Settings2 size={24} /> : <CurrentIcon size={24} />}
+      title={compact && current ? group : heading ?? t("Einstellungen")}
       onClose={onClose}
       wide
       onBack={compact && current ? () => setTab("") : undefined}
@@ -390,6 +420,7 @@ export function SettingsDialog({
                 label={t("Bewegung reduzieren")}
                 detail={t("Partikel, Tipp-Feedback und Animationen bleiben aus, der Hintergrund steht still. Spart Rechenzeit; standardmäßig an.")}
               />
+              <WindowsMotionNote />
               <Toggle
                 checked={profile.settings.splash !== false}
                 onChange={(value) => update((p) => { p.settings.splash = value; })}
@@ -421,8 +452,8 @@ export function SettingsDialog({
               </button>)}
             </div>
             {([['backgroundBrightness',t("Helligkeit"),.35,1.4],['backgroundTint',t("Akzentintensität"),0,1],['backgroundDim',t("Abdunkelung"),0,.75],['backgroundBlur',t("Unschärfe (Bild/Video)"),0,30]] as const).map(([key,label,min,max])=><BackgroundSlider key={key} setting={key} label={label} min={min} max={max}/>)}
-            <Toggle label={t("Albumcover als Hintergrund")} detail={t("Auf der Medien-Seite liegt das aktuelle Cover unscharf hinter allem.")}
-              checked={profile.settings.dynamicBackground ?? false} onChange={(v) => setting("dynamicBackground", v)} />
+            <Toggle label={t("Albumcover als Hintergrund")} detail={t("In der Medienansicht liegt das Cover groß und weich hinter allem. Ausgeschaltet bleibt dort die Farbe deines Themes.")}
+              checked={profile.settings.dynamicBackground ?? true} onChange={(v) => setting("dynamicBackground", v)} />
             <p className="muted"><small>{t("Beim Ziehen wird alles außer dem Regler ausgeblendet, damit du den Hintergrund siehst.")}</small></p>
             <div className="section-divider" />
             <h3>{t("Abends dunkler")}</h3>
@@ -610,7 +641,7 @@ export function SettingsDialog({
                 }
               >
                 <Plus size={16} />
-                {t("Seite hinzufügen")}</button>
+                {tIn("studio", "Neue Seite")}</button>
               <div data-tour="raster">
               <ChoiceChips label={t("Raster")} value={profile.settings.columns} columns={3}
                 options={[[24, t("24 Spalten · sehr fein")], [12, t("12 Spalten · fein")], [6, t("6 Spalten · grob")]] as const}
@@ -726,7 +757,7 @@ export function SettingsDialog({
                         setReset(false);
                         const withDevices = resetDevices;
                         setResetDevices(false);
-                        const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+                        const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: dayAndTime(Date.now()) }), profile, auto: true });
                         if (!saved) return;
                         const layouts = defaultProfile().layouts;
                         update((p) => {
@@ -847,7 +878,7 @@ export function SettingsDialog({
                 onClick={() => setHaForget(true)}
               >
                 {t("Token löschen und trennen")}</button>}
-              {haForget && <ConfirmDialog title={t("Home Assistant trennen?")} label={t("Token löschen und trennen")}
+              {haForget && <ConfirmDialog icon={<Unplug size={24} />} title={t("Home Assistant trennen?")} label={t("Token löschen und trennen")}
                 detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
                 onCancel={() => setHaForget(false)}
                 onConfirm={async () => {

@@ -5,7 +5,7 @@ import "../../locales/en-remote-pc";
 import "../../locales/en-webapp";
 import { LockOpen, RefreshCw, Settings2, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import type { RemoteStatus } from "../../commands";
-import { locale, t } from "../../i18n";
+import { t } from "../../i18n";
 import { HomeStepRows } from "../../remote/homeSteps";
 import { PairingQr } from "../../remote/PairingQr";
 import type { DeviceKind } from "../deviceKind";
@@ -14,6 +14,7 @@ import { PairScene } from "./PairScene";
 import { offStep, type TurnOn } from "./turnOn";
 import type { PairWindow } from "./usePairWindow";
 import { Note, Wait, type Repair, type StepView } from "./view";
+import { timeOfDay } from "../../calendarTime";
 
 export type AppleStep = "scan" | "home" | "code";
 export interface AppleContext {
@@ -32,7 +33,7 @@ export function compareView({ device, look, again, againLabel }: { device: strin
     lead: t("Steht im Fenster am PC dieselbe Zahl wie auf deinem {device}?", { device }),
     picture: <PairScene name="compare" kind={look} />,
     more: <>
-      <p className="pairing-say">{t("Dann wähle dort „Zulassen“. Ist die Zahl anders, brich ab.")}</p>
+      <p className="pairing-say">{t("Dann wähle dort „Erlauben“. Ist die Zahl anders, brich ab.")}</p>
       <Wait>{t("Warte auf deine Antwort …")}</Wait>
       <p className="pairing-note"><span>{t("Kein Fenster zu sehen?")}{" "}<button className="text-button link-button" onClick={again}>{againLabel}</button></span></p>
     </>,
@@ -44,7 +45,7 @@ export function compareView({ device, look, again, againLabel }: { device: strin
 export function refusedView({ device, look, declined, next }: { device: string; look: DeviceKind; declined: boolean; next: StepView["next"] }): StepView {
   return {
     id: declined ? "declined" : "dropped", title: t("Nicht gekoppelt"), symptom: "pairing", alert: true,
-    lead: declined ? t("Dein {device} wurde am PC nicht zugelassen.", { device }) : t("Das Koppeln wurde unterbrochen."),
+    lead: declined ? t("Dein {device} wurde am PC nicht erlaubt.", { device }) : t("Das Koppeln wurde unterbrochen."),
     picture: <PairScene name="compare" kind={look} problem />,
     more: <p className="pairing-say">{t("Es wurde nichts gespeichert. Du kannst es gleich noch einmal versuchen.")}</p>,
     next,
@@ -75,7 +76,7 @@ function notReadyView(context: AppleContext): StepView {
   };
 }
 
-const validUntil = (at: string) => t("Der Code gilt bis {time}.", { time: new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
+const validUntil = (at: string) => t("Der Code gilt bis {time}.", { time: timeOfDay(Date.parse(at)) });
 /** The QR code and until when it holds; the same place offers a new one when it is over. `photo`: it is photographed, so a frame
  * shows what belongs on the photo – this square, not the short code beside it (the phone shows the same, remote/PhotoPicture.tsx).
  * Its line takes the place of the time, which the step before said; a code that is over says so by itself. */

@@ -14,12 +14,17 @@ public sealed record GameEntry(string Id, string Title, string Source, string In
     public long LastPlayed { get; init; }
     /// <summary>Launcher address that starts the game (Epic: namespace, catalog item and app name), null = default.</summary>
     public string? LaunchUri { get; init; }
+    /// <summary>The pictures the game's own launcher names for it (Epic), null when it names none.</summary>
+    public OfficialArt? Official { get; init; }
+    /// <summary>An Unreal Engine: listed by Epic like a game, but none. It is never shown; its folder stays known, so Windows' own list of
+    /// games does not bring it back. Whoever wants it among the games adds its program by hand.</summary>
+    public bool Engine { get; init; }
 }
 
 // Standalone game detection. Steam and Epic libraries are read directly from their local manifests.
 // A Console library is only an optional extra source. Artwork order: local Console cache, local Steam
-// library cache, public Steam picture, SteamGridDB (own API key in Windows credentials; for Steam games only
-// when Steam has no picture).
+// library cache, public Steam picture, for Epic and GOG games their launcher's own (OfficialArt, GogPictureAsync),
+// SteamGridDB (own API key in Windows credentials; for Steam games only when Steam has no picture).
 public sealed partial class GameService : IDisposable
 {
     private const long MaxArtwork = 2_500_000;
@@ -27,6 +32,8 @@ public sealed partial class GameService : IDisposable
     private readonly string _cache = Path.Combine(AppPaths.Root, "artwork");
     // Public addresses only: artwork addresses come from SteamGridDB answers and must never reach the home network.
     private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12));
+    // Epic's picture servers only (OfficialArt.Address): no redirect may lead to another one, and nothing links two requests.
+    private readonly HttpClient _official = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12), redirects: false, cookies: false);
     private readonly ConcurrentDictionary<string, byte> _fetching = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = new();
     private GameEntry[] _games = [];
@@ -58,13 +65,42 @@ public sealed partial class GameService : IDisposable
         ForgetMissingArtwork(); // another source now: look for missing artwork again
         return Status();
     }
-    /// <summary>The SteamGridDB game of a title search only when its name is the same title (marks, case and punctuation
-    /// aside); the first hit of an ambiguous or folder-made title would show a wrong cover.</summary>
+    /// <summary>A title as it is compared: marks, case and punctuation aside, "&amp;" and "and" the same word.</summary>
+    private static string TitleKey(string? text) => new((text ?? "").ToLowerInvariant().Replace("&", " and ").Replace("™", "").Replace("®", "").Replace("©", "").Where(char.IsLetterOrDigit).ToArray());
+    /// <summary>The SteamGridDB game of a title search only when its name is the same title (<see cref="TitleKey"/>); the
+    /// first hit of an ambiguous or folder-made title would show a wrong cover.</summary>
     internal static string? MatchingGridId(JsonNode? search, string title)
     {
-        static string Key(string? text) => new((text ?? "").ToLowerInvariant().Replace("™", "").Replace("®", "").Replace("©", "").Where(char.IsLetterOrDigit).ToArray());
-        var wanted = Key(title);
-        return wanted.Length == 0 ? null : (search?["data"] as JsonArray ?? []).FirstOrDefault(hit => Key(hit?["name"]?.ToString()) == wanted)?["id"]?.ToString();
+        var wanted = TitleKey(title);
+        return wanted.Length == 0 ? null : (search?["data"] as JsonArray ?? []).FirstOrDefault(hit => TitleKey(hit?["name"]?.ToString()) == wanted)?["id"]?.ToString();
+    }
+    /// <summary>A title without its subtitle ("Hollow: Of Moths" is "Hollow"), or null: it has none, or too little would be left.</summary>
+    internal static string? MainTitle(string title)
+    {
+        var at = new[] { ": ", " - ", " – ", " — " }.Select(mark => title.IndexOf(mark, StringComparison.Ordinal)).Where(found => found > 0).DefaultIfEmpty(-1).Min();
+        var main = at > 0 ? title[..at].Trim() : "";
+        return TitleKey(main).Length >= 3 ? main : null;
+    }
+    /// <summary>The game of that short title only when exactly one has it, and no other hit shares it as a series does ("Hollow 2",
+    /// "Hollow: The Return"): which of them the game is, nobody could say.</summary>
+    internal static string? SingleGridId(JsonNode? search, string main)
+    {
+        var wanted = TitleKey(main); JsonNode? single = null;
+        foreach (var hit in (search as JsonObject)?["data"] as JsonArray ?? [])
+        {
+            if (hit?["name"]?.ToString() is not { } name) continue;
+            if (TitleKey(name) == wanted) { if (single != null) return null; single = hit; continue; }
+            var shared = TitleKey(MainTitle(name) ?? name);
+            if (shared.StartsWith(wanted, StringComparison.Ordinal) && SeriesNumber().IsMatch(shared[wanted.Length..])) return null;
+        }
+        return single?["id"]?.ToString();
+    }
+    [GeneratedRegex("^(?:[0-9]+|[ivx]{1,4})?$")] private static partial Regex SeriesNumber();
+    /// <summary>The SteamGridDB game of a title: the whole title first, then carefully the one without its subtitle.</summary>
+    private async Task<string?> GridIdAsync(string key, string title)
+    {
+        async Task<JsonNode?> Search(string text) => await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(text));
+        return MatchingGridId(await Search(title), title) ?? (MainTitle(title) is { } main ? SingleGridId(await Search(main), main) : null);
     }
     /// <summary>The stored key, unless SteamGridDB refused it.</summary>
     private static string? GridKey() => InvalidKey ? null : CredentialStore.Read("steamgriddb-key");
@@ -141,14 +177,18 @@ public sealed partial class GameService : IDisposable
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
         // Steam games: Steam's own public picture first; SteamGridDB only when Steam has none, and for other games.
         if (steamId != null && await SavedAsync([$"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg"])) return true;
+        // The launcher's own wide picture, for Epic and GOG games.
+        if (await OwnPictureAsync(game, wide: true, 720) is { } own)
+        {
+            Directory.CreateDirectory(_cache);
+            await File.WriteAllBytesAsync(CacheBase(game.Id) + ".jpg", own);
+            return true;
+        }
         var urls = new List<string>();
         if (GridKey() is { } key)
         {
             string? gridId = null;
-            if (steamId == null)
-            {
-                gridId = MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title);
-            }
+            if (steamId == null) gridId = await GridIdAsync(key, game.Title);
             foreach (var kind in new[] { "heroes", "grids" })
             {
                 var path = steamId != null ? $"{kind}/steam/{steamId}" : gridId != null ? $"{kind}/game/{gridId}" : null;
@@ -254,7 +294,8 @@ public sealed partial class GameService : IDisposable
     /// so both are read; the same game from both counts once.</summary>
     private static GameEntry[] ReadEpic()
     {
-        var games = EpicLibrary.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2")).ToList();
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2");
+        var catalog = EpicCatalog.Read(root); var games = EpicLibrary.Read(root, catalog).ToList();
         try
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
@@ -263,7 +304,7 @@ public sealed partial class GameService : IDisposable
             {
                 try
                 {
-                    if (EpicLibrary.ParseClassicManifest(File.ReadAllText(file)) is { } game && !games.Any(g => g.Id == game.Id)) games.Add(game);
+                    if (EpicLibrary.ParseClassicManifest(File.ReadAllText(file), catalog) is { } game && !games.Any(g => g.Id == game.Id)) games.Add(game);
                 }
                 // A damaged or locked manifest leaves out only that game.
                 catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException) { Log.Swallow("games-epic-manifest", ex); }
@@ -314,7 +355,7 @@ public sealed partial class GameService : IDisposable
     public void Dispose()
     {
         lock (_leaseGate) { _disposed = true; StopWatching(); }
-        _http.Dispose();
+        _http.Dispose(); _official.Dispose();
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int RowCallback(IntPtr state, int count, IntPtr values, IntPtr names);

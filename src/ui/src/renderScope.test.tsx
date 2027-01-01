@@ -45,7 +45,11 @@ beforeEach(async () => {
     </DeckProvider>);
   });
   await act(async () => { store.set(live()); });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  // The volume and the mixer come when they are first shown: until both stand there, however long that takes beside other work.
+  // (Several turns: what came is drawn at the end of one.)
+  const there = () => container.querySelector(".volume-level [role=slider]") && container.querySelector(".mixer-board.large [role=slider]");
+  for (let turn = 0; turn < 2 || (!there() && turn < 500); turn++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(there()).toBeTruthy();
 });
 afterEach(() => {
   act(() => root.unmount());

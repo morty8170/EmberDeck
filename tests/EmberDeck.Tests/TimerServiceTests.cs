@@ -63,6 +63,46 @@ public sealed class TimerServiceTests
         Assert.Equal(Ms(clock.Now.AddSeconds(1400)), Timer(service.Read(), "t1")["end"]!.GetValue<long>());
     }
 
+    /// <summary>The seconds are rounded up, so a timer paused in its first second had its whole length left and looked as if it had never
+    /// begun, with "Nicht stören" still on.</summary>
+    [Theory] [InlineData(0)] [InlineData(.4)] [InlineData(1)] [InlineData(1.2)]
+    public void Paused_right_after_the_start_it_is_a_paused_one(double after)
+    {
+        var (service, clock, _, dnd, _) = Make();
+        service.Start("t1", wantsDnd: true, dndOn: false);
+        clock.Advance(after);
+        var paused = Timer(service.Pause("t1"), "t1");
+        Assert.Null(paused["end"]);
+        Assert.Equal((1500, 1499, true), (paused["duration"]!.GetValue<int>(), paused["remaining"]!.GetValue<int>(), paused["dndSet"]!.GetValue<bool>()));
+        service.Reset("t1");
+        Assert.Equal([true, false], dnd);
+        // A timer of one second has no shorter one.
+        service.SetSeconds("t2", 1);
+        service.Start("t2", false, false);
+        Assert.Equal(1, Timer(service.Pause("t2"), "t2")["remaining"]!.GetValue<int>());
+    }
+
+    /// <summary>A new length ends the running timer and its "Nicht stören", and the start right after it still brings what was true before:
+    /// the interface has not heard of it yet, the saved profile even less. The new run was left without "Nicht stören".</summary>
+    [Fact]
+    public void A_start_right_after_the_timer_gave_do_not_disturb_back_switches_it_on_again()
+    {
+        var (service, clock, _, dnd, _) = Make();
+        service.Start("t1", wantsDnd: true, dndOn: false);
+        clock.Advance(60);
+        service.Set("t1", 50);
+        clock.Advance(.1);
+        var again = Timer(service.Start("t1", wantsDnd: true, dndOn: true), "t1");
+        Assert.True(again["dndSet"]!.GetValue<bool>());
+        Assert.Equal([true, false, true], dnd);
+        // Later it is the person's own again, and no timer takes it away.
+        service.Reset("t1");
+        clock.Advance(10);
+        service.Start("t2", wantsDnd: true, dndOn: true);
+        service.Reset("t2");
+        Assert.Equal([true, false, true, false], dnd);
+    }
+
     [Fact]
     public void Rings_once_on_time_and_resets_to_its_duration()
     {
@@ -189,6 +229,11 @@ public sealed class TimerServiceTests
             """);
         Assert.Equal(["k1", "k2", "k3"], TimerService.KitchenIds(profile).Order(StringComparer.Ordinal));
         Assert.Empty(TimerService.KitchenIds(null));
+        // The Development page's focus timer stands on no saved page and is kept all the same; one whose widget is gone is not.
+        Assert.True(TimerService.IsKept(profile, "k3"));
+        Assert.True(TimerService.IsKept(null, TimerService.FocusId));
+        Assert.False(TimerService.IsKept(profile, "s1"));
+        Assert.False(TimerService.IsKept(profile, "gone"));
     }
 
     [Fact]

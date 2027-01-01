@@ -10,11 +10,13 @@ import { OwnTimeButton } from "./OwnTimeButton";
 import { evenRow } from "./evenRow";
 import { useRadioGroup } from "./radioGroup";
 import { useElementSize, useStoredState } from "./featureHooks";
-import { locale, t } from "./i18n";
+import { t } from "./i18n";
 import { inCard, lazyPart } from "./lazyPart";
+import { hereAt, hostNow } from "./hostClock";
 import { MAX_RECENT, rememberOwn } from "./kitchenTimer";
 import { OWN_MAX_SLEEP_SECONDS } from "./ownLength";
 import { useControlStyle } from "./widgets/direct/controlStyle";
+import { timeOfDay } from "./calendarTime";
 
 /** What the sleep timer's normal controls need in a card on a device, where a person asks for them (the kitchen timer's
  * are timerNormalSize, extraWidgets.tsx); its own view there fits every size (widgets/TimerDirect.tsx). */
@@ -108,17 +110,17 @@ export function useSleepLeft() {
     return () => window.clearInterval(timer);
   }, [state?.active, state?.paused]);
   if (!state?.active) return null;
-  return state.paused || !state.endsAt ? state.left : Math.max(0, (state.endsAt - Date.now()) / 1000);
+  return state.paused || !state.endsAt ? state.left : Math.max(0, (state.endsAt - hostNow()) / 1000);
 }
 
 /** Start choices and the running timer; used by the timer widget (sleep mode), the media view and its sheet. */
 /** Starts the sleep timer with the chosen fade-out and says so. */
 function useSleepStart() {
-  const { run, toast } = useDeckActions();
+  const { run, worked } = useDeckActions();
   const [fade] = useSleepFade();
   return async (mode: "time" | "track", minutes = 0) => {
     const result = await run("sleep.start", { mode, minutes, fade });
-    if (result) toast(mode === "track" ? t("Die Musik stoppt nach diesem Titel.") : t("Die Musik stoppt in {n} Minuten.", { n: minutes }));
+    if (result) worked(mode === "track" ? t("Die Musik stoppt nach diesem Titel.") : t("Die Musik stoppt in {n} Minuten.", { n: minutes }));
   };
 }
 
@@ -142,7 +144,7 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
   const picker = own && <SleepOwnPicker onClose={() => setOwn(false)} />;
   if (state?.active && left !== null) {
     const progress = state.total > 0 ? 1 - left / state.total : 0;
-    const endsAt = state.endsAt && !state.paused ? new Date(state.endsAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : null;
+    const endsAt = state.endsAt && !state.paused ? timeOfDay(hereAt(state.endsAt)) : null;
     return <div className={`sleep-panel running ${compact ? "compact" : ""}`}>
       <div className="sleep-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
         {state.fading ? <Volume1 size={20} /> : <MoonStar size={20} />}
@@ -172,7 +174,7 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
 /** The timer widget in "sleep" mode. Very small cards show the time left (or one start button) and open the rest. `name`: the
  * card's own title, which a device writes into the timer. */
 export function SleepTimerWidget({ name }: { name?: string }) {
-  const { run, toast } = useDeckActions();
+  const { run, worked } = useDeckActions();
   const left = useSleepLeft();
   const [fade] = useSleepFade();
   const root = useRef<HTMLDivElement>(null);
@@ -189,7 +191,7 @@ export function SleepTimerWidget({ name }: { name?: string }) {
   if (tiny) return <div ref={root} className="sleep-widget tiny">
     {left !== null ? <button className="sleep-tiny on" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer: noch {time}", { time: clock(left) })}><MoonStar size={22} /><strong>{clock(left)}</strong></button>
       : single ? <button className="sleep-tiny" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer")}><Moon size={22} /><Plus size={16} /></button>
-      : <button className="sleep-tiny" onClick={async () => { if (await run("sleep.start", { mode: "time", minutes: 30, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); }}
+      : <button className="sleep-tiny" onClick={async () => { if (await run("sleep.start", { mode: "time", minutes: 30, fade })) worked(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); }}
         aria-label={t("Sleep-Timer 30 Minuten starten")}><Moon size={22} /><strong>30 {t("min")}</strong></button>}
     {!single && <button className="icon-button small sleep-more" aria-label={t("Sleep-Timer")} onClick={() => setOpen(true)}><Plus size={18} /></button>}
     {/* The own length is one tap away here as on the kitchen timer's small card (its round "Eigene Zeit" button). */}
@@ -198,18 +200,4 @@ export function SleepTimerWidget({ name }: { name?: string }) {
     {dialog}
   </div>;
   return <div ref={root} className="sleep-widget"><SleepTimerPanel compact /></div>;
-}
-
-/** Moon button for the media view: shows the time left and opens the full sleep timer. */
-export function SleepTimerButton({ className = "" }: { className?: string }) {
-  const left = useSleepLeft();
-  const [open, setOpen] = useState(false);
-  return <>
-    <button className={`sleep-button ${left !== null ? "on" : ""} ${className}`} aria-label={left !== null ? t("Sleep-Timer: noch {time}", { time: clock(left) }) : t("Sleep-Timer")} onClick={() => setOpen(true)}>
-      <MoonStar size={22} />{left !== null && <span>{clock(left)}</span>}
-    </button>
-    {open && <Dialog title={t("Sleep-Timer")} subtitle={t("Pausiert die Musik nach einer Weile")} icon={<Moon size={22} />} onClose={() => setOpen(false)}>
-      <SleepTimerPanel />
-    </Dialog>}
-  </>;
 }

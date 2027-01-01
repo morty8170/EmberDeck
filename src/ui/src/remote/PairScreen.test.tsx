@@ -330,9 +330,9 @@ describe("an iPhone or iPad photographs the code on the PC", () => {
     expect(queryByRole("button", button)).toBeNull();
     expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
     // Missed again: perhaps it was on it, only too small.
-    await take({ problem: "none" }, undefined, "Noch einmal");
+    await take({ problem: "none" }, undefined, "Erneut versuchen");
     expect(queryByRole("alert")?.textContent).toBe("Immer noch kein QR-Code. Geh näher heran.");
-    await take({ secret: vector.secretS }, undefined, "Noch einmal");
+    await take({ secret: vector.secretS }, undefined, "Erneut versuchen");
     expect(link.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "iPhone");
   });
 
@@ -341,8 +341,8 @@ describe("an iPhone or iPad photographs the code on the PC", () => {
     await show(link, null);
     let name = button;
     // Another photo of a code with another address helps nobody: there the button keeps its name.
-    for (const [problem, says, next] of [["none", "Auf dem Foto ist kein QR-Code.", "Noch einmal"], ["other", "Das ist nicht der Code von EmberDeck.", "Noch einmal"],
-      ["address", "Dieser Code gehört zu einer anderen Adresse.", button], ["unreadable", "Das Bild ließ sich nicht öffnen.", "Noch einmal"]] as const) {
+    for (const [problem, says, next] of [["none", "Auf dem Foto ist kein QR-Code.", "Erneut versuchen"], ["other", "Das ist nicht der Code von EmberDeck.", "Erneut versuchen"],
+      ["address", "Dieser Code gehört zu einer anderen Adresse.", button], ["unreadable", "Das Bild ließ sich nicht öffnen.", "Erneut versuchen"]] as const) {
       await take({ problem }, undefined, name);
       expect(queryByRole("alert")?.textContent).toContain(says);
       name = next;

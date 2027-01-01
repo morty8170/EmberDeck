@@ -115,7 +115,7 @@ describe("runHotkeyAction", () => {
     await flush();
     expect(run).toHaveBeenCalledWith("power.setPlan", { id: "a" });
     await flush();
-    expect(toast).toHaveBeenCalledWith("Energiesparplan: Ausbalanciert");
+    expect(toast).toHaveBeenCalledWith("Energieplan: Ausbalanciert");
   });
 
   it("says so when Windows reports no power plans", async () => {

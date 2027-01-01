@@ -14,7 +14,7 @@
 // „Home-Assistant-Skripte und Szenen“); without them a tap names the way instead of sending. The preview shows it but
 // never sends. Thermostats and other devices a phone may not switch (remote/haDomains.ts) stay read-only.
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Lightbulb, ToggleRight } from "lucide-react";
+import { House, Lightbulb, ToggleRight } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { controlStates, domainIcons } from "../extraWidgets";
 import { FitLabel } from "../FitLabel";
@@ -28,11 +28,13 @@ import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
-import { EvenTiles } from "./direct/EvenTiles";
+import { EvenTiles, type EvenTile } from "./direct/EvenTiles";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { Bubble, useBubble } from "./fader/Bubble";
 import { useInSheet, WidgetSheet } from "./sheet/WidgetSheet";
 import "../locales/en-direct-l9h";
+import "./fader/fader.css";
 import "./homeDirect.css";
 
 /** The one-time hint of these tiles. */
@@ -90,7 +92,7 @@ const flipped = (c: HaControl, on: boolean): HaControl =>
 /** One device as a tile. `hint`: the one-time hint chip, in the place of the state line. */
 function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails: () => void; hint?: ReactNode }) {
   const model = tileModel(control);
-  const inSheet = useInSheet();
+  const inSheet = useInSheet(), root = useRef<HTMLDivElement>(null);
   const { run } = useDeckActions();
   const link = useLinkState();
   const allowed = mayControlHome(link, control.domain);
@@ -158,12 +160,15 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
   // Assistant says (with a tap's flip at once).
   const percent = (v: number) => control.domain === "cover" ? [t("{percent} % offen", { percent: v }), t("{v} %", { v })] : [t("{v} %", { v })];
   const levelAtRest = shownOn && (control.domain === "light" || control.domain === "fan");
-  const states = value !== null && (g.dragging || held?.value !== undefined || levelAtRest) ? percent(value)
+  // A player's volume says its number as every volume does, above the finger.
+  const loud = model.drag?.action === "volume", bubble = useBubble(root, { dragging: loud && g.dragging, axis: inSheet ? "x" : "y", part: (value ?? 0) / 100 });
+  const states = value !== null && !loud && (g.dragging || held?.value !== undefined || levelAtRest) ? percent(value)
     : controlStates(held?.on !== undefined ? flipped(control, held.on) : control);
   const stateText = states[0];
-  return <div className={`home-tile${shownOn ? " on" : ""}${model.readOnly ? " read-only" : ""}`} data-domain={control.domain}
+  return <div ref={root} className={`home-tile${shownOn ? " on" : ""}${model.readOnly ? " read-only" : ""}`} data-domain={control.domain}
     data-axis={inSheet ? "x" : "y"} data-dragging={g.dragging || undefined}
-    {...g.surface} style={{ ...g.surface.style, "--fill": `${fill}%` } as CSSProperties}>
+    {...g.surface} style={{ ...g.surface.style, "--fill": `${fill}%` } as CSSProperties}
+    {...(loud ? { onPointerDownCapture: bubble.act.follow, onPointerMoveCapture: bubble.act.follow, onFocus: bubble.act.focus, onBlur: bubble.act.blur, onKeyDown: () => { if (document.activeElement?.getAttribute("role") === "slider") bubble.act.step(); } } : {})}>
     {g.slider ? <div className="home-tile-level" {...g.slider} /> : <div className="home-tile-level" aria-hidden="true" />}
     <button className="home-tile-switch" {...g.button} aria-pressed={scriptLike(control.domain) ? undefined : shownOn}
       aria-haspopup={model.details ? "dialog" : undefined} aria-description={stateText} />
@@ -173,6 +178,7 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
       <small className={`home-tile-state${hint ? " hint-due" : ""}`} title={stateText}><FitLabel options={states} /></small>
     </div>
     {hint}
+    {loud && <Bubble bubble={bubble} value={value ?? 0} name={control.name} muted={false} />}
     {model.details && <button type="button" className="sr-only" onClick={onDetails}>{t("Details zu {name}", { name: control.name })}</button>}
   </div>;
 }
@@ -183,16 +189,16 @@ function MissingTile({ id }: { id: string }) {
   </div>;
 }
 
-/** The direct controls of the Home-Schalter card: `selected` in the order chosen, `controls` as Home Assistant reports
- * them. */
-export function HomeDirect({ controls, selected }: { controls: HaControl[]; selected: string[] }) {
-  const [details, setDetails] = useState<string | null>(null);
+/** The Home-Schalter card of a device: `selected` in the order chosen, `controls` as Home Assistant reports them. `buttons`: its tiles
+ * with the normal controls instead of the direct ones. One component for both, with the open device kept by the card: the way it is
+ * controlled may change when the device is turned, and what is open stays. */
+export function HomeDirect({ controls, selected, buttons, details, onDetails: setDetails }: { controls: HaControl[]; selected: string[]; buttons?: readonly EvenTile[]; details: string | null; onDetails: (id: string | null) => void }) {
   const link = useLinkState();
   const gate = useHomeGate();
   const byId = (id: string) => controls.find((c) => c.id === id);
   // The hint goes to the first tile with a value to drag, while this device may use it.
   const hintTile = selected.find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });
-  const hint = useOnceHint(HOME_DRAG_HINT, !!hintTile);
+  const hint = useOnceHint(HOME_DRAG_HINT, !!hintTile && !buttons);
   const tile = (id: string, withHint = false) => {
     const control = byId(id);
     if (!control) return <MissingTile key={id} id={id} />;
@@ -201,9 +207,9 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   };
   const detail = details ? byId(details) : undefined;
   return <>
-    <EvenTiles title={t("Home-Schalter")} icon={<Lightbulb size={20} />} live tiles={selected.map((id) => ({ names: [byId(id)?.name ?? id], node: tile(id, id === hintTile) }))}
-      sheet={() => <div className="home-direct-list">{selected.map((id) => tile(id))}</div>} />
-    {detail && <WidgetSheet title={detail.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={() => setDetails(null)}>
+    <EvenTiles title={t("Home-Schalter")} icon={<Lightbulb size={20} />} live tiles={buttons ?? selected.map((id) => ({ names: [byId(id)?.name ?? id], node: tile(id, id === hintTile) }))}
+      sheet={buttons ? undefined : () => <div className="home-direct-list">{selected.map((id) => tile(id))}</div>} />
+    {detail && <WidgetSheet icon={<House size={20} />} title={detail.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={() => setDetails(null)}>
       {/* The same check as the tiles before every command of the sheet (the preview never sends). */}
       <HaFineBody control={detail} gate={(method) => gate(method, detail.domain)} />
     </WidgetSheet>}

@@ -121,8 +121,12 @@ export const startBudget = { js: 1_573_500, css: 531_000 };
  * JS +1,500 (0.36.1: the switch for "Starting …" in the device's menu, remote/StartNoticeRow.tsx and startNotice.ts, and the words
  * "saved on the PC" after a shortcut's screenshot; measured JS 2,249,510).
  * JS +1,500 (wishes from the community: the strength of the glass, the mixer's "Stumm" for the microphone of calls as well, music apps
- * taken off a media card; what chooses them stays on the PC; measured JS 2,251,231). */
-export const remoteBudget = { js: 2_252_000, css: 736_000 };
+ * taken off a media card; what chooses them stays on the PC; measured JS 2,251,231).
+ * JS +3,000 (a wish from the community: the sheet of a media card changes over to another player and opens the PC's music apps,
+ * media/parts.tsx, and 5 seconds back and forward there and on the card, useSeek.ts and SkipButton.tsx, 4.8 kB in the
+ * part that loads with the first media card; what only the PC shows left the phone page for it, widgets/PanelMedia.tsx with its
+ * styles; measured JS 2,253,619, 2,248,829 before, CSS 735,442; the panel's start 1,572,646, within its budget). */
+export const remoteBudget = { js: 2_255_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -148,12 +152,23 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "onboarding/Tour.tsx", why: "the tour's card and spotlight: App shows a tour on the PC only" },
   { module: "DiscordText.tsx", why: "Text channels load only in the PC's Discord dialog, after opting in." },
   { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
+  { module: "development/DevelopmentPage.tsx", why: "the view \"Development\" of the PC (ModePages.tsx): a device has a page of its own (development/DeviceDevelopment.tsx)" },
+  { module: "widgets/AgentPanel.tsx", why: "the card of Codex or Claude of a page on the PC (widgets/Agents.tsx): a device has a card of its own (remote/AgentOverview.tsx)" },
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
+  { module: "discord/DiscordWindow.tsx", why: "the Discord window of the PC with the stream tools (shell/PanelDialogs.tsx): a device has a menu of its own (remote/DiscordSheet.tsx)" },
+  { module: "discord/PanelPage.tsx", why: "the Discord page of the PC (ModePages.tsx): a device has the same page with its own rights and channels (remote/DeviceDiscordPage.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "media/MediaPage.tsx", why: "the media view of the PC (ModePages.tsx): a device shows the same player, media/Stage.tsx, in its own view (remote/DeviceViews.tsx)" },
+  { module: "widgets/MediaPanel.tsx", why: "the media card of a page on the PC while something plays (widgets/Media.tsx): a device has one of its own (widgets/MediaDirect.tsx)" },
+  { module: "widgets/PanelMedia.tsx", why: "the media card of a page on the PC while nothing plays (widgets/Media.tsx): a device has a card of its own (widgets/DeviceMusic.tsx)" },
+  { module: "media/MediaWindow.tsx", why: "the window behind \"⋯\" of a media card on the PC (widgets/Media.tsx): a device has a sheet with the same player (widgets/MediaDirect.tsx)" },
+  { module: "widgets/AudioPanel.tsx", why: "the mixer card, the large mixer and the volume card of the PC (widgets/audioPanelParts.ts): a device has cards of its own (widgets/AudioDirect.tsx)" },
   { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets/lateCards.tsx): a device has one of its own (capture/DeviceCapture.tsx)" },
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
+  { module: "dialogs/widgetSettingsWindow.tsx", why: "a card's settings (dialogs/lazyWidgetSettings.tsx): a card is set up on the PC" },
+  { module: "WidgetSetup.tsx", why: "the choice of prices, feeds and repositories right on a card (lateSetup.ts): it changes the profile, which only the PC does" },
   { module: "dialogs/SensorOptions.tsx", why: "the hardware card's own options (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "dialogs/HomeEntities.tsx", why: "the choice of a home card's switches (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "dialogs/MusicAppsChoice.tsx", why: "the music apps a device's media card offers (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
@@ -165,9 +180,14 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
   { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
   { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
+  { module: "gaming/GamingPage.tsx", why: "the PC's Gaming page (ModePages.tsx): a device draws the same scene with its own data and rights (gaming/DeviceGaming.tsx)" },
+  { module: "gaming/PanelGames.tsx", why: "the game card of a page on the PC (widgets/Games.tsx): a device has one of its own (widgets/GamesDirect.tsx)" },
+  { module: "gaming/LibraryDialog.tsx", why: "the window with the whole game library (GamesLibrary.tsx): names, hidden and added games are the PC's; a device only starts games" },
+  { module: "agents/Center.tsx", why: "the KI-Center (agents/lazyCenter.tsx): a device has the agents' card and their requests, never a task of its own" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
   { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
+  { module: "shell/RequestNotice.tsx", why: "where a request that waits is said (the menu bar's entry, a pill): App shows it on the PC only; a device answers on its card (remote/DeviceApprovals.tsx)" },
   { module: "shell/agreeing.ts", why: "what a yes to the question before a start changes in the profile (shell/useAgreedSteps.ts), which only the panel owns" },
   { module: "onboarding/fileMarks.ts", why: "the marks of a file that is taken over (onboarding/Recovery.tsx): the PC reads files, a device never does" },
   { module: "widgets/programButtons.tsx", why: "a card's buttons for the program in front of the PC (widgets/Shortcuts.tsx): a device never hears which one that is" },
@@ -175,7 +195,9 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "editor/LooseShortcuts.tsx", why: "the same editor for shortcuts that stand on no card: the settings of the PC open it" },
   { module: "editor/StudioShortcuts.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
   { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
-  { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
+  { module: "ModePages.tsx", why: "the PC's view pages Gaming, Medien, Discord and Development (App.tsx): a device shows its own cards (remote/DeviceViews.tsx)" },
+  { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device's is black" },
+  { module: "standby/PanelStandby.tsx", why: "the PC's Standby with its stage and the way back over a page of widgets (0.37): a device has remote/DeviceStandby.tsx, which shares the page itself (standby/OneThing.tsx)" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

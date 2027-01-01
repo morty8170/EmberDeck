@@ -1,8 +1,7 @@
 // Starting from a phone or tablet: shortcut and game tiles are live only with the tier "Programme starten" – since ruling
 // R44 over Wi-Fi as over USB; a tap sends the tile's id and nothing else, and the host's refusal "Nur am PC möglich."
-// marks that tile calmly instead of a message, "nicht freigegeben" names the way once (R43). The screen lock is held from
-// the start on a secure link and asked for again when the page comes back. The host is a stand-in socket; invented
-// shortcuts and games.
+// marks that tile calmly instead of a message, "nicht freigegeben" names the way once (R43). The host is a
+// stand-in socket; invented shortcuts and games.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,8 +22,6 @@ import { WidgetContent } from "../widgets";
 import { askSegments, askTexts, askWhy } from "../widgets/DeviceAsk";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
-import { useWakeLock } from "./KeepAwakeHelp";
-import { setSaysStart } from "./startNotice";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -95,13 +92,13 @@ describe("launch tiles on a device", () => {
     // A screen reader hears it: the tile's description, and once as a live text.
     expect(tile.getAttribute("aria-description")).toBe("Nur am PC möglich.");
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Nur am PC möglich.");
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
     // The widget stays: the other tile still starts, and says so.
     expect(placeholder()).toBeNull();
     await click(getByRole("button", "Testordner"));
     expect(sent.at(-1)).toMatchObject({ method: "shortcut.start", args: { id: "s2" } });
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testordner wird gestartet …");
+    expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("Testordner wird gestartet …");
     expect(getByRole("button", "Testordner").dataset.refused).toBeUndefined();
     // Any other answer (the PC is locked) is said, once per tap.
     await click(getByRole("button", "Testordner"));
@@ -135,20 +132,18 @@ describe("launch tiles on a device", () => {
     await click(getByRole("button", "Testspiel"));
     expect(sent.map(({ method, args }) => ({ method, args }))).toEqual([{ method: "shortcut.start", args: { id: "s1" } }]);
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testspiel wird gestartet …");
+    expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("Testspiel wird gestartet …");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("says nothing of a start the person wants no message of, but errors and where a screenshot is", async () => {
-    setSaysStart(false);
-    try {
-      await onPhone("shortcuts", false, "launch");
-      for (const message of [{ result: true }, { error: "Der PC ist gesperrt." }, { result: { saved: true } }]) {
-        await click(getByRole("button", "Testordner"));
-        await answer(message);
-      }
-      expect(fakeDeck.actions.toast.mock.calls).toEqual([["Der PC ist gesperrt."], ["Testordner: am PC gespeichert"]]);
-    } finally { setSaysStart(true); }
+  it("tells a mere „it worked“, which the device can switch off, from an error and from where a screenshot is", async () => {
+    await onPhone("shortcuts", false, "launch");
+    for (const message of [{ result: true }, { error: "Der PC ist gesperrt." }, { result: { saved: true } }]) {
+      await click(getByRole("button", "Testordner"));
+      await answer(message);
+    }
+    expect(fakeDeck.actions.worked.mock.calls).toEqual([["Testordner wird gestartet …"]]);
+    expect(fakeDeck.actions.toast.mock.calls).toEqual([["Der PC ist gesperrt."], ["Testordner: am PC gespeichert"]]);
   });
 
   it("a tile that takes a screenshot says where it is, not that something starts", async () => {
@@ -177,7 +172,7 @@ describe("launch tiles on a device", () => {
       expect(dialog.textContent).toContain("Bitte prüfe, was gleich passiert. Im Zweifel: Abbrechen.");
       expect(dialog.querySelector("input")).toBeNull();
       expect(dialog.textContent).not.toContain("Der PC zeigt danach eine Mitteilung");
-      expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+      expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
       // "Abbrechen": nothing more is sent.
       await click(getByRole("button", "Abbrechen"));
       expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -193,7 +188,7 @@ describe("launch tiles on a device", () => {
       expect(sent.at(-1)).toMatchObject({ method: "shortcut.start", args: { id: "s2", confirmed: true, token: "tok-2" } });
       await answer({ result: true });
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testordner wird gestartet …");
+      expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("Testordner wird gestartet …");
     } finally { vi.useRealTimers(); }
   });
 
@@ -350,13 +345,13 @@ describe("launch tiles on a device", () => {
     expect(placeholder()).toBeNull();
     await click(getByRole("button", "Testspiel"));
     expect(sent).toEqual([]);
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
   });
 
   it("starts games from the library only with Launch, over Wi-Fi too (R44)", async () => {
     // The test page has no layout: the card measures 340 × 260 px.
     const sizes = [vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(340), vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(260)];
-    const games = () => [...document.querySelectorAll<HTMLElement>(".fit-games .fit-list .fit-cell")];
+    const games = () => [...document.querySelectorAll<HTMLElement>(".gm-cover")];
     // Without the tier the library is only looked at: a tap sends nothing, it shows the way to the right.
     await onPhone("game", false, "control");
     expect(games()).toHaveLength(2);
@@ -372,8 +367,8 @@ describe("launch tiles on a device", () => {
     await click(getByRole("button", /^Testspiel Zwei starten/));
     expect(sent.at(-1)).toMatchObject({ method: "games.launch", args: { id: "manual:2" } });
     await answer({ error: "Nur am PC möglich." });
-    expect(getByRole("button", /^Testspiel Zwei starten/).querySelector("[data-said]")?.textContent).toBe("Nur am PC möglich.");
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    expect(getByRole("button", /^Testspiel Zwei starten/).querySelector(".gm-told")?.textContent).toBe("Nur am PC möglich.");
+    expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
     // A device never records the start in the profile (it never edits it).
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
     for (const size of sizes) size.mockRestore();
@@ -445,55 +440,5 @@ describe("shortcut tiles on a device are equal and keep their names", () => {
     expect(getByRole("button", "Ein sehr langer Programmname")).toBeTruthy();
     expect(document.querySelector(".even-tiles")).toBeNull();
     expect(document.querySelector(".quick-shortcuts")).not.toBeNull();
-  });
-});
-
-describe("screen lock over USB", () => {
-  type Listener = () => void;
-  function fakeWakeLock() {
-    const locks: { released: boolean; fire: () => void }[] = [];
-    const request = vi.fn(async () => {
-      const listeners: Listener[] = [];
-      const lock = { released: false, fire: () => { lock.released = true; listeners.forEach((fn) => fn()); },
-        release: async () => lock.fire(), addEventListener: (_name: string, fn: Listener) => { listeners.push(fn); } };
-      locks.push(lock);
-      return lock;
-    });
-    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
-    return { request, locks };
-  }
-  function Probe({ auto }: { auto: boolean }) { const wake = useWakeLock(auto); return <span data-held={wake.held} />; }
-  const visible = (state: "visible" | "hidden") => act(async () => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-  afterEach(() => { delete (navigator as { wakeLock?: unknown }).wakeLock; Reflect.deleteProperty(document, "visibilityState"); });
-
-  it("asks for it at once on a secure link and again when the page comes back", async () => {
-    vi.stubGlobal("isSecureContext", true);
-    const wake = fakeWakeLock();
-    await render(<Probe auto />);
-    expect(wake.request).toHaveBeenCalledTimes(1);
-    expect(document.querySelector("span")?.dataset.held).toBe("true");
-    // Hidden: the browser lets go of it; back in front: asked for again.
-    await visible("hidden");
-    await act(async () => { wake.locks[0].fire(); });
-    expect(document.querySelector("span")?.dataset.held).toBe("false");
-    await visible("visible");
-    expect(wake.request).toHaveBeenCalledTimes(2);
-    expect(document.querySelector("span")?.dataset.held).toBe("true");
-  });
-
-  it("asks for nothing outside a secure context or without a secure link", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const wake = fakeWakeLock();
-    await render(<Probe auto />);
-    await visible("visible");
-    expect(wake.request).not.toHaveBeenCalled();
-    cleanup();
-    vi.stubGlobal("isSecureContext", true);
-    await render(<Probe auto={false} />);
-    await visible("visible");
-    expect(wake.request).not.toHaveBeenCalled();
   });
 });

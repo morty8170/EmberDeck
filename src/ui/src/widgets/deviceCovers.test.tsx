@@ -59,7 +59,7 @@ const fetched = () => act(async () => {
   }
 });
 const sheet = () => document.querySelector<HTMLElement>(".widget-sheet")!;
-const rows = () => [...sheet().querySelectorAll<HTMLElement>(".game-face")];
+const rows = () => [...sheet().querySelectorAll<HTMLElement>(".gm-thumb")];
 /** The card with `count` games, then the list with all of them. */
 async function open(count: number) {
   has(count);
@@ -226,7 +226,7 @@ describe("the covers of a device in a new session, for which the old addresses a
     await show(card("game"));
     await link("closed", true);
     await later(5000);
-    expect(document.querySelector(".game-face[data-plate]")).toBeNull();
+    expect(document.querySelector(".game-cover[data-plate]")).toBeNull();
     await link("open");
     await later(1000);
     expect(pictures().map(of)).toEqual(Array.from({ length: 6 }, (_, i) => `/m/session-1/games/${i}.jpg`));

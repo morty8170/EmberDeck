@@ -1,31 +1,5 @@
-/* Usage limits (a ring per window), media card without playback (weather), hints in the add-widget dialog. */
-/* ===== Usage limits: a ring per window (5 hours, week) =====
-   The card's table is in design/widgetFit.css, the agent cards of the Development view in views.css. */
-.app .limits-widget { height: 100%; min-height: 0; display: grid; }
-.app .limits-agent h4 { margin: 0; font-weight: 650; color: #f1e6e1; white-space: nowrap; }
-.app .limit-gauge { --ring: 72px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.app .limit-ring { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; }
-.app .limit-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
-.app .limit-ring .track { stroke: #ffffff17; }
-.app .limit-ring .value { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .4s ease; }
-.app .limit-gauge.high .limit-ring .value { stroke: #f0b45c; }
-.app .limit-gauge.critical .limit-ring .value { stroke: #ef6a5e; }
-.app .limit-gauge.critical .limit-ring strong { color: #ffb0a6; }
-.app .limit-gauge.empty .limit-ring strong { color: #a99fa7; }
-.app .limit-ring strong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--ring) * .3); font-weight: 700; font-variant-numeric: tabular-nums; color: #fff8f1; line-height: 1; }
-.app .limit-ring strong small { font-size: .55em; font-weight: 600; color: var(--muted); }
-.app .limit-text { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
-.app .limit-text > span { font-size: max(12px, calc(clamp(13px, 3cqw, 17px) * var(--font-scale))); font-weight: 600; color: #e9dfe2; white-space: nowrap; }
-.app .limit-text small { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: max(12px, calc(clamp(12px, 2.6cqw, 15px) * var(--font-scale))); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.app .limit-text small svg { flex-shrink: 0; opacity: .8; }
-/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). Only the
-   rings and meters fade; the numbers turn secondary-text grey instead, so they keep 4.5:1 (see-through text fell to
-   2.2:1 on light cards). */
-.app .limits-agent, .development-limits, .agent-card-limits { position: relative; }
-.app .limits-agent.stale .limit-ring svg, .development-limits.stale .meter, .agent-card-limits.stale .limit-ring svg { opacity: .5; }
-.app .limits-agent.stale :is(.limit-ring strong, .limit-text > span), .development-limits.stale .limit-value, .agent-card-limits.stale :is(.limit-ring strong, .limit-text > span) { color: var(--muted); }
-.app .limits-age { position: absolute; top: 4px; right: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
-.development-limits .limits-age { top: 1px; right: 0; }
+/* Media card without playback (weather), and when an agent's old limits were read. */
+.app .limits-age { line-height: 1.2; color: var(--muted); white-space: nowrap; }
 /* ===== Media card while nothing plays: the weather fills the card (header hidden, like the clock) ===== */
 .grid-stack .widget:has(.media-weather) .widget-title-bar { display: none; }
 .app .widget-body:has(> .media-weather) { padding: 16px; }

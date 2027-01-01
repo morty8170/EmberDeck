@@ -6,8 +6,12 @@
 :root[data-ultra],:root[data-ultra] .app {
  --u-base:var(--surface);--u-ink:#fff8f1;--u-dim:var(--muted);--u-hot:var(--accent);--u-panel:var(--u-base);--u-well:color-mix(in srgb,var(--u-base),var(--u-ink) 7%);--u-edge:color-mix(in srgb,var(--u-ink) 13%,transparent);--u-shadow:none;--u-blur:none;--u-radius:var(--card-radius,22px);--u-ease:cubic-bezier(.23,1,.32,1);
  --state-ok:#8bdca9;--danger:#ff9f9e;
+ /* One word for one thing, everywhere: what can be pressed or lies on a surface (--well), the chosen one of a row of tabs or
+    answers (--pick, a step of ink: the accent is filled for the one main action only), and what ends or deletes (--stop). */
+ --well:color-mix(in srgb,var(--u-ink) 9%,var(--u-base));--pick:color-mix(in srgb,var(--u-ink) 25%,var(--u-base));
+ --stop:color-mix(in srgb,#ff6262 13%,var(--well));--stop-ink:#ffb4ae;--stop-line:color-mix(in srgb,var(--stop-ink) 26%,transparent);
 }
-:root[data-scheme=light],:root[data-scheme=light] .app{--u-ink:#241e27;--state-ok:#11633c;--danger:#a02229}
+:root[data-scheme=light],:root[data-scheme=light] .app{--u-ink:#241e27;--state-ok:#11633c;--danger:#a02229;--stop-ink:#94201a}
 /* Ember's own calm tones, as long as the person has no tint of their own (theme editor: data-own-tint). */
 :root[data-ultra] .app[data-style=ember][data-scheme=dark]:not([data-own-tint]){--u-base:#201f2a;--u-dim:#ccc6d0}
 :root[data-ultra] .app[data-style=flat]{--u-base:var(--flat-card,#100f10);--u-blur:none;--u-shadow:none}
@@ -30,7 +34,7 @@
 :root[data-ultra=classic] .app .glass-surface:is(.widget,.deck-dock,.dialog)::before,
 :root[data-ultra=classic] .app .glass-surface:is(.widget,.deck-dock,.dialog)::after{opacity:0}
 :root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color],[data-own-tint])[data-cards=glass] [data-widget-kind=clock] .widget:not([data-card]){background:linear-gradient(90deg,#181321db 0%,#1813218c 56%,#18132111 85%),url('dusk.svg') center/cover}
-:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color],[data-own-tint])[data-cards=glass] [data-widget-kind=media] .widget:not([data-card]){background:#36252f}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color],[data-own-tint])[data-cards=glass] [data-widget-kind=media] .widget:not([data-card]):not(:has(.media-idle,.media-rest)){background:#36252f}
 :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency){
  --pane-fill:linear-gradient(132deg,#fff8eb14,transparent 52%),rgb(from var(--u-base) r g b / calc(.12 + var(--glass-opacity)*.44));--pane-edge:1px solid var(--u-edge)
 }

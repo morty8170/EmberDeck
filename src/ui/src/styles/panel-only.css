@@ -1,0 +1,47 @@
+/* What only the PC ever shows but no part of its own carries: main.tsx loads it, the phone page does not. */
+/* A closed approval stays one tap away until it is answered (shell/RequestNotice.tsx). With "KI-Center" in the menu bar that entry is
+   the request: another fill, no other size, so nothing beside it moves. */
+.app .deck-dock > .touch-action.dock-asks { background: var(--accent); color: var(--accent-ink); animation: request-comes .5s ease-out; }
+.app .deck-dock > .dock-asks > .dock-asks-name, .dock-asks > [hidden], .dock-asks-word:not([hidden]) + .dock-asks-count { display: none; }
+.dock-asks > b { font-weight: inherit; }
+.dock-asks-word { min-width: 0; line-height: 1.15; text-align: start; text-wrap: balance; }
+.dock-asks-count { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--accent-ink); color: var(--accent); font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1; }
+/* (A black Standby lets the bar recede: not while it says this.) */
+.app .workspace[data-quiet] .deck-dock:has(> .dock-asks) { opacity: 1; }
+@keyframes request-comes { from { background-color: transparent; color: inherit; } }
+@media (forced-colors: active) { .app .deck-dock > .touch-action.dock-asks { forced-color-adjust: none; background: Highlight; color: HighlightText; } .dock-asks-count { background: HighlightText; color: Highlight; } }
+/* Elsewhere it is a pill: in the free room of a window's head line, or – where there is none – in a row of its own at the lower end. The
+   page and every window end above that row, so it never lies on a card, a title or a button, however the panel stands. */
+.app { --pill-row: 60px; }
+.app .pending-float {
+  position: fixed; top: auto; left: 50%; right: auto; bottom: 7px; transform: translateX(-50%); z-index: var(--z-pending); box-sizing: border-box; max-width: calc(100vw - 20px);
+  display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 22px 0 16px; border-radius: 24px;
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: approval-pulse 2s ease-out infinite;
+}
+.app .pending-float[data-in=head] { left: auto; bottom: auto; transform: none; height: 44px; gap: 8px; padding: 0 16px 0 12px; border-radius: 22px; box-shadow: none; animation: request-comes .5s ease-out; }
+.app .pending-float[inert] { visibility: hidden; }
+.app .pending-float svg { flex: none; }
+.app .pending-float span { display: flex; align-items: baseline; gap: 10px; min-width: 0; line-height: 1.2; white-space: nowrap; }
+.app .pending-float strong { flex: none; font-size: clamp(14px, calc(16px * var(--font-scale)), 21px); }
+.app .pending-float small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(12px, calc(13px * var(--font-scale)), 18px); }
+.app:has(> [data-in=row]) > .workspace { margin-bottom: calc(var(--pill-row) - var(--app-pad, 14px)); }
+/* (!important: whatever height a window gives itself, the row stays free.) */
+.app:has(> [data-in=row]) :is(.dialog-backdrop, .widget-sheet-backdrop) { padding-bottom: var(--pill-row) !important; }
+.app:has(> [data-in=row]) .dialog-backdrop > * { max-height: 100% !important; }
+.app:has(> [data-in=row]) > .stream-return { bottom: calc(8px + var(--pill-row)); }
+.app:has(> [data-in=row]) .mixer-apps-panel { max-height: calc(100dvh - 24px - var(--pill-row)); }
+.app:has(> :is([data-in=row], [data-in=below])) .toast-stack:not(.timer-alarm-banner) { bottom: calc(46px + var(--pill-row)); }
+@keyframes approval-pulse { 0% { box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70% { box-shadow: 0 10px 40px #000a, 0 0 0 16px transparent; } 100% { box-shadow: 0 10px 40px #000a, 0 0 0 0 transparent; } }
+.app.reduce-motion :is(.pending-float, .deck-dock > .dock-asks) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .app :is(.pending-float, .deck-dock > .dock-asks) { animation: none !important; } }
+/* Background slider preview: while dragging, only the active slider stays visible over the wallpaper. */
+.app.previewing-background .workspace, .app.previewing-background .deck-dock, .app.previewing-background .banner-layer { opacity: 0; transition: opacity .18s ease; pointer-events: none; }
+.app.previewing-background .dialog-backdrop { background: transparent !important; backdrop-filter: none !important; transition: background .18s ease; }
+.app.previewing-background .dialog { background: transparent !important; border-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; }
+.app.previewing-background .dialog::before, .app.previewing-background .dialog::after { opacity: 0; }
+.app.previewing-background .dialog * { visibility: hidden; }
+.app.previewing-background .dialog .preview-active, .app.previewing-background .dialog .preview-active * { visibility: visible; }
+.app.previewing-background .dialog .preview-active { background: #0b0f17d9; border: 1px solid #ffffff22; border-radius: 18px; box-shadow: 0 12px 36px #0007; }
+.background-slider { padding: 10px 14px; margin-inline: -14px; border: 1px solid transparent; border-radius: 18px; transition: background .18s ease; }
+.background-slider input[type=range] { touch-action: none; }

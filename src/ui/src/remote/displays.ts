@@ -34,11 +34,11 @@ export const panelDisplays = (monitors: readonly Monitor[], deck: string | null 
 export const firstDisplay = (monitors: readonly DisplayEntry[]) =>
   monitors.find((m) => m.primary && !m.panel) ?? monitors.find((m) => !m.panel) ?? monitors[0];
 
-/** The monitors as the host tells this device (or the preview), for the widget the hook runs in; null until known. `on`
+/** The monitors as the host tells this device (or the preview), for the widget the hook runs in (or `card`); null until known. `on`
  * false: not read at all. The second value reads again at once. */
-export function useDisplays(on: boolean): [DisplayList | null, () => void] {
+export function useDisplays(on: boolean, card?: string): [DisplayList | null, () => void] {
   const { run } = useDeckActions();
-  const args = useWidgetArgs();
+  const args = useWidgetArgs(card);
   const [list, setList] = useState<DisplayList | null>(null);
   const [again, setAgain] = useState(0);
   useEffect(() => {

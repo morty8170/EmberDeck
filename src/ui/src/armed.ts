@@ -4,13 +4,34 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { pressCounts } from "./approvalGuard";
 import { confirmArmMs } from "./twoStep";
 
+/** Counts how often the window got another shape: turned, or lower because of an on-screen keyboard. Its buttons stand somewhere else
+ * then, and a finger on its way to one may come down on another: whatever was armed has to be armed anew. (A few pixels, as when a
+ * phone's address bar goes, move nothing.) */
+export function useShape(): number {
+  const [turns, setTurns] = useState(0);
+  useEffect(() => {
+    let { innerWidth: width, innerHeight: height } = window;
+    const look = () => {
+      if (Math.abs(window.innerWidth - width) < 24 && Math.abs(window.innerHeight - height) < 24) return;
+      ({ innerWidth: width, innerHeight: height } = window);
+      setTurns((n) => n + 1);
+    };
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, []);
+  return turns;
+}
+
 /** `ms`: the moment, counted from when it stands there. `unasked`: it came by itself. The answer makes the attributes of a button that does `run`. */
 export function useArmed(ms = confirmArmMs, unasked = false) {
-  const [armed, setArmed] = useState(false), began = useRef<boolean | null>(null);
+  const [armed, setArmed] = useState(false), began = useRef<boolean | null>(null), shape = useShape();
   useEffect(() => {
+    setArmed(false);
+    // A press that is still down began before.
+    if (began.current !== null) began.current = false;
     const arm = window.setTimeout(() => setArmed(true), ms);
     return () => window.clearTimeout(arm);
-  }, [ms]);
+  }, [ms, shape]);
   // A press that ends without a click (scrolled away, dragged off the button) must not count for the next one.
   const forget = () => { began.current = null; };
   return (run: () => void) => ({

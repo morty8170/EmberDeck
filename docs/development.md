@@ -1,8 +1,8 @@
 # Development
 
 How EmberDeck is built, tested and released. The detailed internal notes are in German:
-[ARCHITECTURE.md](../ARCHITECTURE.md), [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md), [INTEGRATIONS.md](../INTEGRATIONS.md),
-[BUGS.md](../BUGS.md) and [docs/RELEASE.md](RELEASE.md).
+[ARCHITECTURE.md](../ARCHITECTURE.md), [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md), [INTEGRATIONS.md](../INTEGRATIONS.md) and
+[docs/RELEASE.md](RELEASE.md). The known limits and fixed bugs are in English: [BUGS.md](../BUGS.md).
 
 ## Architecture at a glance
 
@@ -76,13 +76,15 @@ with `scripts/release/UpdateSigningKey.ps1` (see [docs/RELEASE.md](RELEASE.md#up
 
 ## Anonymous usage numbers
 
-The anonymous usage numbers are opt-in (users' view: [PRIVACY.md](PRIVACY.md#anonymous-usage-numbers); the exact
-consent text: [usage-consent-text.md](usage-consent-text.md)).
+The anonymous usage numbers are sent only while they are switched on. On the last page of a new installation their box is
+ticked in advance; everywhere else nothing is preselected (users' view: [PRIVACY.md](PRIVACY.md#anonymous-usage-numbers);
+the exact texts: [usage-consent-text.md](usage-consent-text.md)).
 
 - **Decision:** the file `usage-consent` in the data folder, read and written through `src/Shared/UsageConsentFile.cs`
   (compiled into the app, the setup and the tests). Plain `key=value` lines: `schema=1`, `choice` (`granted`, `denied`
-  or `unknown`), `text` (the consent text version, `UsageConsentFile.TextVersion`, now 1), `at` (UTC), `source`
-  (`setup`, `prompt`, `settings`, `legacy-off`) and `app` (the version that showed the question). A `granted` on an
+  or `unknown`), `text` (the text version, `UsageConsentFile.TextVersion`, now 2; 1 still counts), `at` (UTC), `source`
+  (`setup-preselected` for a yes from the installer's box, `setup` for a tick taken out there or an answer up to 0.36.1,
+  `prompt`, `settings`, `legacy-off`) and `app` (the version that showed it). A `granted` on an
   older text than `RequiredTextVersion` counts as not decided; a damaged file means nothing is sent and nothing is
   asked automatically. The decision is never part of the profile; profile migration 8 (`src/ui/src/profile.ts`) removes
   0.32.0's `settings.usageStats`.
@@ -90,22 +92,26 @@ consent text: [usage-consent-text.md](usage-consent-text.md)).
   (without a decision file it migrates 0.32.0: `usage-off` or `usageStats: false` become `denied`, anything else
   `unknown`), and `usage-id` exists only while there is a valid `granted`. Commands: `usage.consent` (state for the
   interface, including `prompt` and `sends`), `usage.consent.set` (`{ choice, source }`) and `usage.community`.
-  `Tick` sends `POST /v1/ping` (`{ id, v }`) about 60 seconds after start or consent, then every 30 minutes; a
-  withdrawal cancels a message on its way, deletes `usage-id` and sends `POST /v1/forget` once (best effort).
+  `Tick` sends `POST /v1/ping` (`{ id, v }`) about 60 seconds after start or switching on, then every 30 minutes; a
+  switch-off cancels a message on its way, deletes `usage-id` and sends `POST /v1/forget` once (best effort).
 - **Interface:** `src/ui/src/usage/` holds the one-time question (`ConsentDialog.tsx`, timed by `useUsagePrompt.ts`:
   after the setup and its tour, before **New in EmberDeck**, never on devices), the community statistic
   (`CommunityStats.tsx`, `community.ts`), the privacy details (`PrivacyDetails.tsx`) and the section in **Help & info**
-  (`UsageSection.tsx`). The installer's question lives in `src/EmberDeck.Setup/ConsentStep.cs`, `CommunityStats.cs`
-  and `MainWindow.xaml(.cs)`.
-- **Never counted:** Release builds send only with consent; Debug builds and copies with their own data folder
+  (`UsageSection.tsx`).
+- **Installer:** the last page of a new installation (`FinishPage` in `src/EmberDeck.Setup/MainWindow.xaml(.cs)`) offers what
+  `FinishPlan` (`SetupFlow.cs`) says: start, autostart and usage numbers, all ticked. **Done** writes the decision
+  (`ConsentStep.Write`, never over an existing one), sets the autostart entry for the signed-in user
+  (`Engine.SetAutostart`, not the elevated engine) and starts EmberDeck; closing the window does none of it. Over kept data
+  (`ConsentStep.HasData`) there is no usage box and nothing is switched on; under another Windows account than the
+  signed-in one only the start is offered. Updates, repairs and the silent installer never touch any of it.
+- **Never counted:** Release builds send only with a valid `granted`; Debug builds and copies with their own data folder
   (`--data-dir`, used by the UI tests and the showcase) never send and never ask, so development runs are not counted.
 - **Local tests (Debug builds only):** `--usage-preview` shows the question in a Debug copy (it still never sends to
   the real service); `--stats-url=http://127.0.0.1:<port>/` points the messages and the community numbers at a test
   server of your own on this PC (loopback only, short intervals). Both exist only in Debug builds; the security gate
   checks that a Release build has neither (`scripts/security/Test-BuildPolicy.ps1`,
   `scripts/security/Test-ReleaseArtifacts.ps1`). For screenshots the setup shows its page with
-  `--page=consent` or `--page=consent-details` without writing anything (`scripts/showcase/Capture-Installer.ps1`;
-  `--stats=offline|loading` or a loopback `--stats-url=` sets the numbers).
+  `--page=finish` or `--page=finish-details` without writing or starting anything (`scripts/showcase/Capture-Installer.ps1`).
 
 ## Requirements
 
@@ -248,7 +254,7 @@ It starts the real Debug host with an empty data folder and the showcase's demo 
 layouts (small, medium, wide, tall, large …) and renders each on 16 screens: 800×480 up to 1920×1080 and 1080×1920,
 bar panels, and 125 % to 200 % scaling. It also opens the light themes and the dialogs, and resizes a widget in edit
 mode to check that the preview while dragging, the size after release and the page after **Done** show the same
-variant (`-Only edit`). The fixed views (Media, Discord Stream, Development, Gaming, Standby) run on the same 16
+variant (`-Only edit`). The fixed views (Media, Discord, Development, Gaming, Standby) run on the same 16
 screens and report every control that their card or the window cuts off (`-Only views`). `-Only text` puts every widget at
 its smallest and usual size on 800×480 and 1280×800 at 80, 100 and 140 % text size and fails on text that is cut off,
 overlaps or is below 12 px, on cut controls and on a drive or battery list that scrolls. Findings (content that does
@@ -279,6 +285,19 @@ powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -Sweep         # on
 The check on the dashboard fails when text is cut off or broken, parts lie on each other or a control cannot be hit;
 `-Design glass`, `-Light` and `-TextSize 1.4` look at it in another style. The tables (`sweep.txt`) and pictures go to
 `artifacts/qa/panelfit-<language>/` and `artifacts/qa/phonefit-<language>/`.
+
+**Every place of the program**: cards, windows, sheets, dialogs, settings, the setup, messages, and what is shown when
+something is empty, away or not allowed, on the PC, a phone and a tablet (in `src/ui`, after `npm run build`):
+
+```powershell
+npx playwright test -c playwright.showcase.config.ts everywhere -g sheets                      # contact sheets, one per kind
+npx playwright test -c playwright.showcase.config.ts everywhere -g "matrix pc classic-de-100"  # one machine in one look
+```
+
+The matrix opens each place once and turns it through every size while it stays open. It fails when text is cut off, parts
+lie on each other, a target is smaller than 44 px, the page scrolls or a window closes by itself. A look is a theme, a
+language and a text size; `EMBERDECK_EVERY_LOOKS=all` offers all 18. A new window gets a line in
+`showcase/everywherePlaces.ts`. Findings go to `artifacts/qa/everywhere/`.
 
 **Phone & tablet window**: it must look right in every size, stay still where nothing should move, and do what it says:
 
@@ -412,6 +431,11 @@ stops if a name, path or other string from this PC's real data appears in the vi
 proof: review every image before committing it. The demo profiles switch **Reduce motion** off on purpose (with the
 current `settings.schema`, so the one-time migrations leave them alone): the pictures and clips show each theme's
 full look. The first-run setup pictures start from a fresh profile and show the default (animations off).
+
+The states of Codex and Claude Code (not installed, signing in, failed and so on) have pictures and a check of their own
+without a host, `src/ui/showcase/agents.showcase.ts`; the head of the file says how to run it. So have the AI Center
+(`center`) and the views with every card, window and sheet that belongs to them (`gaming`, `development`, `discord`,
+`standby`), in portrait and landscape, on the PC, phones and tablets.
 
 The phone and tablet pictures
 (`-Only setup-usage,remote-settings,device-center,device-rights,phone-portrait,tablet-landscape`) and the clip

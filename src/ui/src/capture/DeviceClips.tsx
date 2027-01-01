@@ -22,7 +22,7 @@ const refused = ({ error }: Answer) => error === "tooFast" ? captureWords.wait()
 
 /** `seconds`: of the key it was opened with. `onDone`: something may have changed, ask the PC again. */
 export function DeviceClips({ replay, seconds, args, onDone, onClose }: { replay: CaptureState["replay"]; seconds: number; args: ReturnType<typeof useWidgetArgs>; onDone: () => void; onClose: () => void }) {
-  const { run, toast } = useDeckActions(), guard = useDirectGuard(), off = replay.state === "off", [first] = useState(off);
+  const { run, toast, worked } = useDeckActions(), guard = useDirectGuard(), off = replay.state === "off", [first] = useState(off);
   const [asked, setAsked] = useState<Answer | null>(null), [asking, setAsking] = useState(false), done = useRef(false);
   // Switched at the PC meanwhile: nothing left to answer here.
   useEffect(() => {
@@ -37,7 +37,9 @@ export function DeviceClips({ replay, seconds, args, onDone, onClose }: { replay
     done.current = true;
     onClose();
     const answer = await (mode === "last" ? send("last") : send("off"));
-    if (answer) toast(answer.ok ? mode === "last" ? isOn() : t("Clips sind aus.") : refused(answer));
+    // On: these words alone say how they are switched off again.
+    if (answer?.ok && mode === "off") worked(t("Clips sind aus."));
+    else if (answer) toast(answer.ok ? isOn() : refused(answer));
     onDone();
   };
   const long = Math.max(replay.holds, seconds), last = long === 60 ? t("die letzte Minute") : t("die letzten {length}", { length: lengthText(long) });

@@ -46,7 +46,7 @@ export function CardTools({ place, others, cols, rows, gap, label, onConfigure, 
   return <div ref={tools} className="widget-edit-tools" role="group" aria-label={label}>
     <GripHorizontal size={20} className="drag-grip" aria-hidden="true" />
     <span className="widget-edit-name" aria-hidden="true">{label}</span>
-    <button className="icon-button small" aria-label={t("{name} konfigurieren", { name: label })} title={t("{name} konfigurieren", { name: label })} data-tour="widget-config" onClick={onConfigure}>
+    <button className="icon-button small" aria-label={t("{name} einstellen", { name: label })} title={t("{name} einstellen", { name: label })} data-tour="widget-config" onClick={onConfigure}>
       <Settings2 size={20} aria-hidden="true" />
     </button>
     {onRemove && <button className="icon-button small catalog-remove" aria-label={t("{name} entfernen", { name: label })} title={t("{name} entfernen", { name: label })} onClick={onRemove}>

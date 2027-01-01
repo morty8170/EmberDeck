@@ -6,10 +6,10 @@ import { en } from "./en";
 
 export const enWebapp: Record<string, string> = {
   // ---- The last line of the device's menu (remote/DeviceSheet.tsx) ----
-  "Karten änderst du am PC unter Handy & Tablet → {device}: Tippe auf eine Karte und dann auf „Einstellen“.": "You change cards on the PC under Phone & tablet → {device}: tap a card, then “Set up”.",
-  // ---- The switch for the message of a start (remote/StartNoticeRow.tsx) ----
-  "Meldung beim Starten": "Message when something starts",
-  "Zeigt nach dem Tippen kurz „… wird gestartet“. Fehler siehst du immer.": "Briefly shows “Starting …” after a tap. You always see errors.",
+  "Karten änderst du am PC unter Handy & Tablet → {device}: Tippe auf eine Karte und dann auf „Einstellen“.": "You change cards on the PC under Phone & tablet → {device}: tap a card, then “Configure”.",
+  // ---- The switch for "it worked" after a tap (remote/WorkedRow.tsx) ----
+  "Bestätigung nach dem Tippen": "Confirmation after a tap",
+  "Sagt kurz, dass es geklappt hat, zum Beispiel „… wird gestartet“. Fehler siehst du immer.": "Briefly says that it worked, for example “Starting …”. You always see errors.",
   // ---- The way to the Home Screen: Apple's own names, looked up in one place (remote/homeSteps.tsx) ----
   "So startet EmberDeck wie eine App.": "EmberDeck then opens like an app.",
   "Tippe unten auf **…** und dann auf **Teilen**.": "Tap **…** at the bottom, then **Share**.",
@@ -39,7 +39,6 @@ export const enWebapp: Record<string, string> = {
   "Fotografiere am PC das Quadrat im Rahmen.": "Photograph the framed square on the PC.",
   "Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code.": "There is no QR code on the photo. It is the square beside the code.",
   "Immer noch kein QR-Code. Geh näher heran.": "Still no QR code. Move closer.",
-  "Noch einmal": "Try again",
   "Das ist nicht der Code von EmberDeck. Fotografiere den, den der PC gerade zeigt.": "This is not EmberDeck's code. Photograph the one the PC is showing right now.",
   "Dieser Code gehört zu einer anderen Adresse. Lösche dieses EmberDeck-Symbol und scanne den Code mit der Kamera-App.": "This code belongs to another address. Delete this EmberDeck icon and scan the code with the Camera app.",
   "Dieser Code gehört zu einer anderen Adresse. Scanne ihn mit der Kamera-App.": "This code belongs to another address. Scan it with the Camera app.",

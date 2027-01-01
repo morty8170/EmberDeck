@@ -4,10 +4,12 @@ import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
 import { isPowerAction, powerTitles, type PowerAction } from "./power";
 import { microphones } from "./mixer";
 import type { Notification, Snapshot } from "./types";
+import { hereAt } from "./hostClock";
 import { labels, locale, msg, t } from "./i18n";
 import { en } from "./locales/en";
 import { newId } from "./ids";
 import { nameLike, needsNewer } from "./newer";
+import { timeOfDay } from "./calendarTime";
 
 export const blockTypes = ["text", "value", "ring", "bar", "graph", "image", "button", "toggle"] as const;
 export type BlockType = (typeof blockTypes)[number];
@@ -152,7 +154,7 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
     case "time": {
       const d = ctx.now;
       if (source.field === "seconds") return num(d.getSeconds());
-      const text = source.field === "time" ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+      const text = source.field === "time" ? timeOfDay(d.getTime())
         : source.field === "date" ? d.toLocaleDateString(locale(), { day: "numeric", month: "long" }) : d.toLocaleDateString(locale(), { weekday: "long" });
       return { value: null, text };
     }
@@ -182,7 +184,7 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       }
       if (source.field === "powerPlan") return txt(s.powerPlan?.plans.find((p) => p.id === s.powerPlan?.active)?.name ?? null, true);
       const sleep = s.sleepTimer;
-      return num(sleep?.active ? Math.ceil((sleep.paused || !sleep.endsAt ? sleep.left : Math.max(0, (sleep.endsAt - ctx.now.getTime()) / 1000)) / 60) : null);
+      return num(sleep?.active ? Math.ceil((sleep.paused || !sleep.endsAt ? sleep.left : Math.max(0, (hereAt(sleep.endsAt) - ctx.now.getTime()) / 1000)) / 60) : null);
     }
     case "formula": {
       if (depth > 2) return { value: null, text: null };

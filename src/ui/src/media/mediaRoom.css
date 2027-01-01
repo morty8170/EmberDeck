@@ -1,0 +1,15 @@
+/* The ground of the media view (MediaRoom.tsx): a small picture stretched over everything, without a filter. */
+.media-room { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; background: color-mix(in srgb, var(--u-base) 62%, #000 /* keep-color */); border-radius: inherit; }
+:root[data-scheme="light"] .media-room { background: color-mix(in srgb, var(--u-base) 88%, var(--u-ink)); }
+.media-room > i { position: absolute; inset: 0; background: inherit; background-size: 100% 100%; }
+.media-room > i[data-new] { animation: media-room-in .7s ease-out both; }
+@keyframes media-room-in { from { opacity: 0; } }
+/* At once (the animation has to end all the same: then the layer below goes). */
+.app:is(.game-running, .reduce-motion) .media-room > i { animation-duration: 1ms !important; }
+@media (prefers-reduced-motion: reduce) { .media-room > i { animation-duration: 1ms !important; } }
+@media (forced-colors: active) { .media-room { display: none; } }
+/* The menu bar lies in the same room: a calm shade of it, no second pane of glass over a picture that is soft already. */
+@media not (forced-colors: active) {
+  .app:has(> .media-room):not([data-role="device"]) .deck-dock { background: #00000042 /* keep-color */ !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  :root[data-scheme="light"] .app:has(> .media-room):not([data-role="device"]) .deck-dock { background: color-mix(in srgb, var(--u-base) 46%, transparent) !important; }
+}

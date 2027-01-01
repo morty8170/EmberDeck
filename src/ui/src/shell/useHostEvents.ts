@@ -21,10 +21,11 @@ export function useRemoteOpen(openSettings: (tab: string) => void) {
 /** How long the next request waits after the open one went (longer than a double tap). */
 export const nextRequestMs = 500;
 
-/** Approval requests: a new one opens by itself unless it was closed before; a closed one stays one tap away (the
- * pill at the top, `pending`). The open request goes away when the host no longer lists it (answered, withdrawn); the next
- * one then waits a moment, so a tap meant for the one that just went never answers another. */
-export function useRequestQueue(requests: PendingRequest[]) {
+/** Approval requests: a new one opens by itself unless it was closed before; a closed one stays one tap away
+ * (RequestNotice.tsx, `pending`). The open request goes away when the host no longer lists it (answered, withdrawn); the next
+ * one then waits a moment, so a tap meant for the one that just went never answers another. `quiet`: Standby says itself who
+ * waits and opens the request at a tap; what came meanwhile opens once Standby ends. */
+export function useRequestQueue(requests: PendingRequest[], quiet = false) {
   const [requestKey, setRequestKey] = useState("");
   const [pause, setPause] = useState(false);
   const dismissed = useRef(new Set<string>());
@@ -38,8 +39,8 @@ export function useRequestQueue(requests: PendingRequest[]) {
     const next = requests.find(
       (request) => !request.stale && !dismissed.current.has(request.key),
     );
-    if (next && !requestKey && !pause) setRequestKey(next.key);
-  }, [requests, requestKey, pause]);
+    if (next && !requestKey && !pause && !quiet) setRequestKey(next.key);
+  }, [requests, requestKey, pause, quiet]);
   const closeRequest = () => {
     if (requestKey) dismissed.current.add(requestKey);
     setRequestKey("");
@@ -72,10 +73,12 @@ export function mayPopUp(item: Notification, settings: Profile["settings"]): boo
 
 /** The banner for a new notification (with its sound if switched on). Only ids never seen before count as new:
  * the notifications present at the start do not appear, and deleting the newest entry does not announce the next
- * older one again. */
-export function useNotificationPopup(ready: boolean, notifications: Notification[], settings: Profile["settings"]) {
+ * older one again. `elsewhere`: Standby says it in its own line (standby/PanelStandby.tsx), so only the sound is left here, and a
+ * banner that stands goes. */
+export function useNotificationPopup(ready: boolean, notifications: Notification[], settings: Profile["settings"], elsewhere = false) {
   const { run } = useDeckActions();
   const [popup, setPopup] = useState<Notification | null>(null);
+  if (elsewhere && popup) setPopup(null);
   const seenNotifications = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!ready) return;
@@ -87,8 +90,8 @@ export function useNotificationPopup(ready: boolean, notifications: Notification
     const item = notifications.find((n) => !seen.has(n.id));
     notifications.forEach((n) => seen.add(n.id));
     if (!item || !mayPopUp(item, settings)) return;
-    setPopup(item);
+    if (!elsewhere) setPopup(item);
     if (settings.sound) void run("notification.sound");
-  }, [notifications, ready, settings, run]);
+  }, [notifications, ready, settings, run, elsewhere]);
   return [popup, setPopup] as const;
 }

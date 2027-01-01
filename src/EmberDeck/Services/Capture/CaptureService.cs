@@ -60,6 +60,7 @@ internal sealed class CaptureService : IAsyncDisposable
     private CaptureResult? _result;
     /// <summary>What could not be saved, the newest last; all of them wait until the same moment.</summary>
     private readonly List<Unsaved> _waiting = [];
+    private readonly Func<string, JsonNode?, bool?>? _hasKey;
     private DateTimeOffset _until;
     private int _turn;
     private ITimer? _over;
@@ -78,8 +79,11 @@ internal sealed class CaptureService : IAsyncDisposable
     private long _version;
 
     /// <param name="area">Lets the person choose a part of a screen; null: not possible here.</param>
-    public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock, IAreaPicker? area = null)
+    /// <param name="hasKey">Whether a paired device has the clip key of its Gaming page, with this profile; null: nobody can say right now.</param>
+    public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock, IAreaPicker? area = null,
+        Func<string, JsonNode?, bool?>? hasKey = null)
     {
+        _hasKey = hasKey;
         _area = area;
         (_engine, _config, _files, _library, _shell, _world, _clock) = (engine, config, files, library, shell, world, clock);
         (_breaks, _since) = (world.Breaks, Now());
@@ -604,7 +608,7 @@ internal sealed class CaptureService : IAsyncDisposable
         Touch();
     }
 
-    /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.
+    /// <summary>The saved profile, at the start and after every change of it or of the paired devices: whether anything needs clips, and how long ones.
     /// <para>A yes belongs to what the person had then. Left on with nothing of theirs that saves clips, it would begin to record with
     /// the first card or button out of somebody else's file; so that yes ends here, before anything starts, and the next key asks
     /// again. The same while they are off: a device, or one tap here, would switch them on by that yes. Clips in use stay on.</para></summary>
@@ -617,7 +621,7 @@ internal sealed class CaptureService : IAsyncDisposable
         try
         {
             var choices = _config.Current;
-            seconds = CaptureNeeds.Seconds(profile, choices.Hotkeys.Clip, choices.ClipLength);
+            seconds = Math.Max(CaptureNeeds.Seconds(profile, choices.Hotkeys.Clip, choices.ClipLength), ForPhones(choices, profile));
             int before; lock (_gate) before = _holds;
             // Also what is not in use yet, a template or a hidden page: it can be tomorrow, when the file is long forgotten.
             if (fromFile && before == 0 && _config.Current.Asked && CaptureNeeds.Anywhere(profile))
@@ -629,6 +633,23 @@ internal sealed class CaptureService : IAsyncDisposable
         _keeper.Needs(seconds);
         Touch();
         return written;
+    }
+
+    /// <summary>A phone or tablet uses the clip key of its Gaming page, or was told at the PC that it gets none. The page stands in no profile, so
+    /// this alone says that the PC has to keep as many seconds as the key saves. It switches nothing on: that takes the yes at the PC, as ever.</summary>
+    public void PhoneKey(string device, bool used, JsonNode? profile)
+    {
+        if (_config.Current.ClipDevices.Contains(device) == used) return;
+        _config.Update(c => c with { ClipDevices = [.. c.ClipDevices.Where(id => id != device), .. used ? [device] : Array.Empty<string>()] });
+        ProfileChanged(profile);
+    }
+    /// <summary>How many seconds the paired devices need for that key. One that has it no more (its right, its pages or the pairing are gone) is
+    /// forgotten: given back later, it is a key nobody has used yet.</summary>
+    private int ForPhones(CaptureChoices choices, JsonNode? profile)
+    {
+        var gone = choices.ClipDevices.Where(id => _hasKey?.Invoke(id, profile) == false).ToArray();
+        if (gone.Length > 0) _config.Update(c => c with { ClipDevices = [.. c.ClipDevices.Except(gone, StringComparer.Ordinal)] });
+        return choices.ClipDevices.Count > gone.Length ? CaptureNeeds.Usual : 0;
     }
 
     /// <summary>Once after the start: half files and previews of a run that ended in between, and captures that are gone.</summary>

@@ -372,6 +372,27 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void Turning_the_phone_keeps_the_window_and_with_it_the_lit_display()
+    {
+        // An activity Android makes anew for a turn would load the page again and lose what the page said about the display.
+        var activity = Regex.Match(Repository.Read("android/AndroidManifest.xml"), @"android:name=""\.MainActivity""[\s\S]*?android:configChanges=""([^""]+)""");
+        Assert.True(activity.Success);
+        Assert.Superset(new HashSet<string> { "orientation", "screenSize", "screenLayout", "smallestScreenSize" }, activity.Groups[1].Value.Split('|').ToHashSet());
+    }
+
+    [Fact]
+    public void The_page_and_the_app_s_own_screens_wait_as_long_for_a_PC_that_is_gone()
+    {
+        // One rule for every device: the display stays on while the PC is there, and three minutes longer. The page counts it
+        // itself (setKeepAwake), the app for the screens it shows instead of the page.
+        var app = Regex.Match(Repository.Read("android/src/io/github/morty8170/emberdeck/ScreenAwake.java"), @"RETRY_WINDOW_MS = (\d+) \* (\d+) \* (\d+);");
+        var page = Regex.Match(Repository.Read("src/ui/src/remote/KeepAwakeHelp.tsx"), @"export const GONE_AFTER_MS = ([0-9_]+);");
+        Assert.True(app.Success && page.Success);
+        Assert.Equal(app.Groups.Values.Skip(1).Aggregate(1L, (ms, part) => ms * long.Parse(part.Value)), long.Parse(page.Groups[1].Value.Replace("_", "")));
+        Assert.Equal(TimeSpan.FromMinutes(3).TotalMilliseconds, double.Parse(page.Groups[1].Value.Replace("_", ""), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void No_service_worker_can_get_past_the_request_filter()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

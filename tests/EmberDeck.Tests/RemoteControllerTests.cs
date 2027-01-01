@@ -113,7 +113,8 @@ public sealed partial class RemoteControllerTests : IDisposable
 
     private RemoteSession Connect(RemoteDevice device, Link link)
     {
-        var session = new RemoteSession("s" + Guid.NewGuid().ToString("N")[..8], device, link.Send, link.Close);
+        // The time stands still: on a busy PC the grace of a close would otherwise run out before its bye.
+        var session = new RemoteSession("s" + Guid.NewGuid().ToString("N")[..8], device, link.Send, link.Close, time: new SteppedTime());
         _hub.Add(session);
         return session;
     }

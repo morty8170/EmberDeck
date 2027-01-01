@@ -37,7 +37,7 @@ public sealed class RemoteCommandsCaptureTests
         public bool Gone => false;
     }
 
-    private readonly List<string> _taken = [], _told = [], _ran = [], _clips = [];
+    private readonly List<string> _taken = [], _told = [], _ran = [], _clips = [], _keys = [];
     private JsonObject _answer = new() { ["ok"] = true };
     private bool _locked;
     private DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
@@ -54,6 +54,7 @@ public sealed class RemoteCommandsCaptureTests
             SessionLocked = () => _locked, Session = () => _locked ? SessionPresence.LockedHere : SessionPresence.Unlocked,
             Captures = State,
             Capture = key => { _taken.Add(key); return Task.FromResult((JsonObject)_answer.DeepClone()); },
+            ClipKeyUsed = device => _keys.Add(device.Id),
             Clips = (mode, device) => { _clips.Add($"{mode} {device.Id} {device.Name}"); return Task.FromResult((JsonObject)_answer.DeepClone()); },
             PcControl = (caller, what) => _told.Add($"{caller.Device.Id} {what} {_taken.Count}"),
             Question = _ => null,
@@ -112,6 +113,9 @@ public sealed class RemoteCommandsCaptureTests
         Assert.Equal("""{"state":"off","holds":60,"asked":false}""", await Replay(asked: false));
         _replay = _replay with { Mode = CaptureMode.Always };
         Assert.Equal("""{"state":"starting","holds":60}""", await Replay()); // the PC has not counted the keys yet
+        // On, but nothing on this PC needs seconds, so none are kept and none will be: for this key they are off, and a tap switches them on.
+        _replay = _replay with { Holds = 0 };
+        Assert.Equal("""{"state":"off","holds":0,"asked":true}""", await Replay());
     }
 
     [Fact]
@@ -176,6 +180,41 @@ public sealed class RemoteCommandsCaptureTests
         _replay = _replay with { Mode = CaptureMode.Off, State = ReplayState.Off };
         Assert.Equal("""{"ok":true}""", (await Run(phone, "capture.replay", new { widget = "w-cap", mode = "off" }))!.ToJsonString());
         Assert.Equal((3, 3), (_clips.Count, _told.Count));
+    }
+
+    /// <summary>The Gaming page of a device stands in no profile, so the PC cannot count its key as it counts a card's: whoever switches clips on
+    /// with it, asks for them there or saves one says that seconds are needed for it.</summary>
+    [Fact]
+    public async Task The_clip_key_of_the_gaming_page_tells_the_pc_that_it_needs_seconds()
+    {
+        var phone = new Caller();
+        async Task<int> After(string method, object args) { Later(1); await Run(phone, method, args); return _keys.Count; }
+        Assert.Equal(1, await After("capture.replay", new { widget = "view-capture", mode = "last" }));
+        Assert.Equal(2, await After("capture.replay", new { widget = "view-capture", mode = "ask" }));
+        // Clips are on for a card of 15 seconds at the PC: the first tap saves what there is, and from then on there are 30.
+        Assert.Equal(3, await After("capture.clip", new { widget = "view-capture", seconds = 30 }));
+        Assert.Equal(["d1", "d1", "d1"], _keys);
+        // Looking, a screenshot and switching off need none, and a card is counted where it stands.
+        await After("capture.read", new { widget = "view-capture" });
+        await After("capture.shot", new { widget = "view-capture", key = "screen:main" });
+        await After("capture.replay", new { widget = "view-capture", mode = "off" });
+        await After("capture.replay", new { widget = "w-cap", mode = "last" });
+        Assert.Equal(3, await After("capture.clip", new { widget = "w-cap", seconds = 60 }));
+        // Nothing came of it: never allowed at the PC, nobody there who could see the question, nothing to save.
+        _answer = new() { ["ok"] = false, ["error"] = "never" };
+        await After("capture.replay", new { widget = "view-capture", mode = "last" });
+        await After("capture.replay", new { widget = "view-capture", mode = "ask" });
+        Assert.Equal(3, await After("capture.clip", new { widget = "view-capture", seconds = 30 }));
+    }
+
+    [Fact]
+    public void A_device_has_that_key_with_the_right_and_while_it_can_open_the_page()
+    {
+        static RemoteDevice Device(RemoteTier tier = RemoteTier.Control, bool pcControl = true, string? layout = null) =>
+            new("d1", "Demo-Pixel", "phone", tier, RemoteScopes.None, false, layout, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { PcControl = pcControl };
+        var profile = JsonNode.Parse("""{ "deviceLayouts": [ { "id": "on", "mode": "auto" }, { "id": "off", "mode": "auto", "autoViews": false } ] }""");
+        Assert.All(new[] { Device(), Device(RemoteTier.Launch), Device(layout: "on"), Device(layout: "gone") }, device => Assert.True(RemoteCommandTable.HasGamingClip(device, profile)));
+        Assert.All(new[] { Device(pcControl: false), Device(RemoteTier.View), Device((RemoteTier)9), Device(layout: "off") }, device => Assert.False(RemoteCommandTable.HasGamingClip(device, profile)));
     }
 
     [Fact]
@@ -278,8 +317,10 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         var world = new CaptureWorld(() => SessionPresence.Unlocked, false, () => null, () => false, 32L << 30);
         world.Screens([new MonitorInfo(@"\\?\DISPLAY#AAA1111#1#{x}", @"\\.\DISPLAY1", true, 0, 0, 800, 400)]);
         _config = new CaptureConfig(Path.Combine(_folders.Data, "capture.json"));
-        _service = new(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
+        _service = new(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock, hasKey: (id, _) => _paired.TryGetValue(id, out var has) ? has : false);
     }
+    /// <summary>The paired devices, and whether they have the key of the Gaming page (null: nobody can say right now).</summary>
+    private readonly Dictionary<string, bool?> _paired = new() { ["phone-01"] = true, ["tablet-1"] = true };
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() { await _service.DisposeAsync(); _folders.Dispose(); }
     private async Task<string> Take(string key = "screen:main") => (await CaptureForDevices.TakeAsync(_service, key, _clock)).ToJsonString();
@@ -320,6 +361,87 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         _config.Update(c => c with { Asked = true, Crashed = true });
         Assert.Equal(never, Switch(true));
         Assert.Equal((CaptureMode.Off, true), (_config.Current.Mode, _config.Current.Crashed));
+    }
+
+    private static JsonNode Keys(string? key = null) => JsonNode.Parse($$"""{ "layouts": { "a": [ { "widgets": [ { "kind": "capture", "config": { "captureKeys": ["{{key ?? "screen:main"}}"] } } ] } ] } }""")!;
+    private (string? State, int Holds, int Started) Now => ((string?)_service.State()["replay"]!["state"], (int)_service.State()["replay"]!["holds"]!, _engine.Replays.Count);
+
+    /// <summary>No card, button or shortcut of this PC saves clips, only the Gaming page of a phone has a key for them. Switched on from there,
+    /// they were on and nothing was ever kept: the key said "Startet …" for good.</summary>
+    [Fact]
+    public async Task Clips_switched_on_from_the_gaming_page_of_a_phone_begin()
+    {
+        _service.ProfileChanged(Keys());
+        // The PC has allowed them once; now they are off.
+        _service.SetMode(CaptureMode.Always); _service.SetMode(CaptureMode.Off);
+        Assert.True((bool)CaptureForDevices.Switch(_service, true)["ok"]!);
+        Assert.Equal(("off", 0, 0), Now);
+        // As long as nobody has said that the page needs them, its key is off and not "starting".
+        Assert.Equal("""{"state":"off","holds":0,"asked":true}""", CaptureForDevices.Read(_service.State(), ["clip:30"], true, false, 0)["replay"]!.ToJsonString());
+        _service.PhoneKey("phone-01", used: true, Keys());
+        await Until(() => Now == ("running", 30, 1));
+        Assert.StartsWith("""{"ok":true""", await Take("clip:30"), StringComparison.Ordinal);
+        // Also after a restart, and saved profiles change nothing about it.
+        Assert.Equal(["phone-01"], new CaptureConfig(Path.Combine(_folders.Data, "capture.json")).Current.ClipDevices);
+        _service.ProfileChanged(Keys());
+        Assert.Equal(("running", 30, 1), Now);
+    }
+
+    [Fact]
+    public async Task Nothing_is_kept_for_a_phone_without_the_yes_at_the_pc()
+    {
+        _service.PhoneKey("phone-01", used: true, Keys());
+        Assert.Equal(("off", 30, 0), Now);
+        Assert.Equal((CaptureMode.Off, false), (_config.Current.Mode, _config.Current.Asked));
+        // The yes comes at the PC, whichever way: then there are the seconds the phone asked for.
+        _service.SetMode(CaptureMode.Always);
+        await Until(() => Now == ("running", 30, 1));
+        // "Nicht jetzt" to its question: it needs none.
+        _service.SetMode(CaptureMode.Off);
+        _service.PhoneKey("phone-01", used: false, Keys());
+        Assert.Equal(("off", 0), (Now.State, Now.Holds));
+        Assert.Empty(_config.Current.ClipDevices);
+    }
+
+    /// <summary>The PC's own card has a key for 15 seconds, the phone's page one for 30: that never got past "Erst 15 s".</summary>
+    [Fact]
+    public async Task The_phones_key_raises_what_is_kept_and_never_lowers_it()
+    {
+        _service.ProfileChanged(Keys("clip:15"));
+        _service.SetMode(CaptureMode.Always);
+        await Until(() => Now == ("running", 15, 1));
+        _service.PhoneKey("phone-01", used: true, Keys("clip:15"));
+        await Until(() => Now == ("running", 30, 2));
+        _service.ProfileChanged(Keys("clip:120"));
+        await Until(() => Now == ("running", 120, 3));
+        // Used once more: nothing begins anew.
+        _service.PhoneKey("phone-01", used: true, Keys("clip:120"));
+        Assert.Equal(("running", 120, 3), Now);
+    }
+
+    /// <summary>The right taken away, its pages switched off, no longer paired: that device has the key no more.</summary>
+    [Fact]
+    public async Task What_a_phone_needed_ends_with_its_key()
+    {
+        _service.SetMode(CaptureMode.Always);
+        _service.PhoneKey("phone-01", used: true, Keys()); _service.PhoneKey("tablet-1", used: true, Keys());
+        await Until(() => Now == ("running", 30, 1));
+        _paired["phone-01"] = false;
+        _service.ProfileChanged(Keys());
+        Assert.Equal(("running", 30, 1), Now);
+        Assert.Equal(["tablet-1"], _config.Current.ClipDevices);
+        // The list of devices cannot be read for a moment: nobody has lost anything.
+        _paired["tablet-1"] = null;
+        _service.ProfileChanged(Keys());
+        Assert.Equal(("running", 30), (Now.State, Now.Holds));
+        _paired.Remove("tablet-1");
+        _service.ProfileChanged(Keys());
+        Assert.Equal(("off", 0), (Now.State, Now.Holds));
+        Assert.Empty(_config.Current.ClipDevices);
+        // Given back later it is a key nobody has used yet.
+        _paired["phone-01"] = true;
+        _service.ProfileChanged(Keys());
+        Assert.Equal(("off", 0), (Now.State, Now.Holds));
     }
 
     /// <summary>"Off" ends the keeping of seconds. What the person tapped for before and could not be saved yet is theirs: it waits on, with its

@@ -21,7 +21,9 @@ export const tours: Record<string, TourStep[]> = {
   "0.24.0": [
     { enter: "settings-integrations", target: ".online-services", title: msg("Verbunden auf einen Blick"), text: msg("Eingerichtete Dienste zeigen jetzt „Verbunden“ mit grünem Haken. Einen Schlüssel ersetzt oder entfernst du mit einem Tipp, statt in ein leeres Feld zu tippen; Home Assistant und die Discord-Anwendung genauso.") },
     { enter: "start", target: '[data-widget-kind="media"]', title: msg("Spotify auf der Karte"), text: msg("Mit verbundenem Spotify hat das Medien-Widget ein Herz und die Spotify-Bibliothek, wo Platz ist; große Karten zeigen die nächsten drei Titel.") },
-    { enter: "mode-discord", target: ".discord-page-actions", title: msg("Discord-Textkanäle"), text: msg("Textkanäle liest du im Fenster „Server & Kanäle“ der Discord-Ansicht mit. Einschalten kannst du sie unter Einstellungen → Integrationen.") },
+    // (The chat of the Discord view, or the key that switches it on; without a connection there is neither.)
+    { enter: "mode-discord", target: ".discord-page :is(.dp-chat, .dc-chat-on)", fallback: ".discord-page .dp-call", title: msg("Discord-Textkanäle"), text: msg("Textkanäle liest du hier im „Chat“ mit. Ein- und ausschalten kannst du ihn auch unter Einstellungen → Integrationen."),
+      fallbackText: msg("Ist Discord verbunden, liest du Textkanäle hier im „Chat“ mit. Einschalten kannst du ihn unter Einstellungen → Integrationen.") },
     { enter: "start", title: msg("Ruhiger und sparsamer"), text: msg("Hintergrund-Animationen laufen mit ruhiger Bildrate und Album-Cover werden nur einmal übertragen statt mit jeder Positionsänderung. EmberDeck braucht dadurch deutlich weniger Rechenleistung.") },
     later,
   ],
@@ -55,7 +57,7 @@ export const tours: Record<string, TourStep[]> = {
   "0.28.0": [
     { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet (optional)"), text: msg("Neu: iPhone, iPad oder Android zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein. iPhone und iPad koppelst du per QR-Code im WLAN, Android zuerst per USB-Kabel. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.") },
     { enter: "settings-display", target: '[data-tour="settings-tab-display"]', title: msg("Anzeige & Geräte"), text: msg("„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.") },
-    { enter: "start", target: ".volume-tile", title: msg("Lautstärke auf der Kachel"), text: msg("Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.") },
+    { enter: "start", target: ".volume-tile", title: msg("Lautstärke auf der Kachel"), text: msg("Die ganze Lautstärke-Kachel ist jetzt der Regler: Ziehen stellt ein, antippen schaltet stumm. Der Knopf mit den drei Reglern öffnet den Mixer.") },
     later,
   ],
   // 0.29: the phone connection's help "Es klappt nicht?" and the setup by device, both in the area Handy & Tablet. The
@@ -69,7 +71,7 @@ export const tours: Record<string, TourStep[]> = {
   "0.30.0": [
     { enter: "settings-layouts", target: '[data-tour="raster"]', title: msg("Feineres Raster"), text: msg("Mit „24 Spalten · sehr fein“ hat jede Start-Seite 24 × 12 Zellen: Widgets lassen sich in halben Schritten setzen, Uhr, Hardware und Netzwerk auch niedriger. Deine Seiten sehen nach dem Umschalten genauso aus wie vorher.") },
     { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Min/Max-Temperatur"), text: msg("In den Einstellungen des Hardware-Widgets zeigt „Min/Max-Temperatur zeigen“ den Tiefst- und Höchstwert jeder Temperatur seit dem Start von EmberDeck.") },
-    { enter: "start", target: '[data-widget-kind="media"]', title: msg("Visualizer im Media-Widget"), text: msg("Das Media-Widget kann das Live-Spektrum hinter Titel und Tasten zeigen: als Säulen, Linie, Blöcke oder Welle. Die Medien-Seite stellst du unter Feste Seiten ein.") },
+    { enter: "start", target: '[data-widget-kind="media"]', title: msg("Visualizer im Media-Widget"), text: msg("Im Media-Widget bewegt sich die Musik rund um das Cover: als Säulen, Linie, Blöcke oder Welle. Das wählst du in seinen Einstellungen. Die Medien-Seite stellst du unter Feste Seiten ein.") },
     later,
   ],
   // 0.31: the Android app (USB assistant in the settings area Handy & Tablet), everything allowed by default (a device's
@@ -131,12 +133,19 @@ export const tours: Record<string, TourStep[]> = {
     { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("iPhone und iPad: QR-Code fotografieren"), text: msg("Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den QR-Code am PC. Abtippen geht weiter.") },
     later,
   ],
-  // 0.37: the strength of the glass, which is only there with the design Glass (else the design's own choice stands in), and the
-  // music apps of a phone's or tablet's media card.
+  // 0.37: the way to the five new views, the record, the one fader (the output's in the large mixer), where the AI agents are connected
+  // and the strength of the glass, which is only there with the design Glass (else the design's own choice stands in). The menu bar
+  // can be without "Ansichten": then the settings stand in. The last one is for a phone's or tablet's media card.
   "0.37.0": [
+    { enter: "start", target: '[data-tour="dock"] [aria-label="Ansichten"]', fallback: dockSettings, title: msg("Fünf neue Ansichten"),
+      text: msg("Gaming, Medien, Development, Discord und Standby sehen neu aus. Hier wechselst du zwischen ihnen. Handy und Tablet zeigen dieselben."),
+      fallbackText: msg("Gaming, Medien, Development, Discord und Standby sehen neu aus. Den Knopf „Ansichten“ holst du dir unter Einstellungen → Menüleiste.") },
+    { enter: "mode-media", target: ".mp-plate", title: msg("Das Cover ist eine Schallplatte"), text: msg("Antippen spielt oder pausiert, am Ring ziehst du zu einer anderen Stelle. Daneben öffnest du andere Musik-Apps. Mit dem Stift wählst du, welche dort stehen.") },
+    { enter: "mixer", target: ".mix-strips .fader", title: msg("Ein Regler für jede Lautstärke"), text: msg("Die ganze Säule ist der Regler: Ziehen stellt ein, antippen schaltet stumm. So geht es jetzt bei jeder Lautstärke, am PC, am Handy und am Tablet.") },
+    { enter: "settings-integrations", target: '[data-tour="settings-tab-agents"]', title: msg("Codex und Claude Code (optional)"), text: msg("Hier verbindest du sie mit einem Knopf. Das KI-Center zeigt dann jede Aufgabe mit dem ganzen Gespräch.") },
     { enter: "settings-themes", target: '[data-tour="glass-strength"]', fallback: '[data-tour="design-choice"]', title: msg("Glas, wie du es magst"), text: msg("Von „Klar“ bis „Dicht“: Hier stellst du ein, wie viel vom Hintergrund durch die Karten scheint. Es gilt auch für Handy und Tablet."),
       fallbackText: msg("Mit dem Design „Glass“ wählst du hier jetzt auch die Glasstärke: wie viel vom Hintergrund durch die Karten scheint, von klar bis dicht.") },
-    { enter: "devices", target: '[data-tour="device-shelf"]', also: stageDevice, devicesOnly: true, title: msg("Nur deine Musik-Apps"), text: msg("Tippe am Gerät auf die Medienkarte. In ihren Optionen nimmst du die Musik-Apps weg, die du nicht brauchst.") },
+    { enter: "devices", target: '[data-tour="device-shelf"]', also: stageDevice, devicesOnly: true, title: msg("Player wechseln am Handy"), text: msg("Tippe am Handy oder Tablet auf der Medienkarte auf „⋯“. Dort wechselst du den Player und öffnest andere Musik-Apps. Welche, wählst du hier in den Optionen der Karte.") },
     later,
   ],
 };
@@ -226,7 +235,7 @@ export const tourTitles: Record<string, string> = {
   "0.34.0": msg("Bibliothek, Hardware und unterwegs"),
   "0.35.0": msg("Designs, Karten und Geräte"),
   "0.36.0": msg("Vom Handy, Aufnahme und Shortcuts"),
-  "0.37.0": msg("Glasstärke und Musik-Apps"),
+  "0.37.0": msg("Neue Ansichten, Regler und KI-Center"),
 };
 tourTitles["0.25.1"] = tourTitles["0.25.0"];
 tourTitles["0.26.1"] = tourTitles["0.26.0"];

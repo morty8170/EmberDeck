@@ -422,6 +422,9 @@ const sweepEntries: Entry[] = [...entries, ...([
     controls: { play: true, next: false, previous: false, seek: false, shuffle: false, repeat: false } }) },
   { label: "media:spotify", kind: "media", config: { visualizer: "bars" }, state: player({ source: "Spotify", appName: "Spotify", shuffle: true }, { answers: { "spotify.read": spotify } }) },
   { label: "media:none", kind: "media", config: {}, state: player(null, { answers: { "media.apps": musicApps } }) },
+  { label: "media:apps", kind: "media", config: {}, state: player(null, { answers: { "media.apps": [...musicApps, ...musicApps.map((app) => ({ ...app, id: `${app.id}-2`, name: `${app.name} 2` }))] } }) },
+  { label: "media:skip", kind: "media", config: { mediaSkip: true }, state: player({}) },
+  { label: "media:skip-spotify", kind: "media", config: { mediaSkip: true }, state: player({ source: "Spotify", appName: "Spotify", shuffle: true }, { answers: { "spotify.read": spotify } }) },
   { label: "media:quiet", kind: "media", config: {}, state: player(null, { answers: { "media.apps": [] }, patch: { mediaLast: null } }) },
   { label: "media:error", kind: "media", config: {}, state: player(null, { answers: { "media.apps": [] }, patch: { mediaLast: null, mediaError: "Die Windows-Mediensteuerung antwortet gerade nicht." } }) },
   { label: "media:weather", kind: "media", config: { idleWeather: true }, state: player(null) },
@@ -940,7 +943,8 @@ function measure(): Measured[] {
       // (The direct controls' player has its title in its own button, widgets/MediaDirect.tsx; the weather side has none.)
       [".media-player .media-title strong, .media-player .media-direct-title strong", kind === "media" && !card.querySelector(".media-weather") && cb.width >= 200 && cb.height >= 100],
       // (In and outside a call, on every size: the channel's line opens the Discord menu, remote/discordPlan.ts.)
-      [".remote-call-name, .solo-info strong", kind === "discord"],
+      // (Without a connection it is the card every empty widget has, widgets/direct/DeviceEmpty.tsx.)
+      [".remote-call-name, .solo-info strong, .device-empty strong", kind === "discord"],
       [".remote-placeholder-name", !!card.querySelector(".remote-placeholder")],
     ];
     for (const [selector, wanted] of essentials) {

@@ -43,7 +43,6 @@
  :root[data-ultra=glass] .app{--u-blur:none!important;--u-panel:var(--u-base)!important;--u-well:color-mix(in srgb,var(--u-base),var(--u-ink) 7%)!important}
  :root[data-ultra=glass] .app .glass-surface:is(.widget,.deck-dock,.dialog){backdrop-filter:none!important;background:var(--u-base)!important}
  :root[data-ultra=glass] .app .glass-surface::after {display:none!important}
- :root[data-ultra=glass] .app .gaming-page .gaming-stats{backdrop-filter:none!important;background:var(--u-base)!important}
  :root[data-ultra=glass] .remote-overlay.over-dashboard{backdrop-filter:none!important;background:#121117!important}
  :root[data-ultra=glass] .remote-overlay .remote-card{background:#24232e!important}
  :root[data-ultra=glass] .app[data-role=device] .remote-sheet{backdrop-filter:none!important;background:var(--m-surface)!important}

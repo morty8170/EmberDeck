@@ -3,7 +3,7 @@
 // still switches) or with a tap on covers, thermostats and players. Every value goes to the host as "ha.call", which
 // checks it against the device again; sliders send "newest wins".
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowDown, ArrowUp, Minus, Pause, Plus, Power, SkipBack, SkipForward, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, House, Minus, Pause, Plus, Power, SkipBack, SkipForward, Square, Volume2 } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { throttleLatest } from "./latestWins";
@@ -12,6 +12,7 @@ import type { HaFineAction } from "./commands";
 import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
 import { withUnit } from "./numberFormat";
+import { LateFader } from "./widgets/fader/lateFader";
 
 /** Long press (550 ms) without blocking the normal tap; the tap after a long press is swallowed. */
 export function useHold(onHold: () => void) {
@@ -48,7 +49,7 @@ function Slider({ label, value, min, max, step = 1, unit, refused = 0, onChange 
 const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t("Kühlen"), heat_cool: t("Heizen und Kühlen"), auto: t("Automatisch"), dry: t("Entfeuchten"), fan_only: t("Nur Lüfter") } as Record<string, string>)[mode] ?? mode;
 
 export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
-  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
+  return <Dialog icon={<House size={24} />} title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
     <HaFineBody control={control} />
   </Dialog>;
 }
@@ -85,6 +86,9 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
   useEffect(() => () => Object.values(senders).forEach((s) => s.cancel()), [senders]);
   const [target, setTarget] = useState(fine?.temperature?.value ?? null);
   useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value, refused]);
+  /** The volume as it was set, until Home Assistant reports one: a player may take its time. */
+  const [loud, setLoud] = useState<number | null>(null);
+  useEffect(() => { setLoud(null); }, [fine?.media?.volume, refused]);
   const unavailable = control.state === "unavailable" || control.state === "unknown";
   return <div className="ha-fine">
       {unavailable && <p className="muted">{t("Das Gerät ist gerade nicht erreichbar.")}</p>}
@@ -123,7 +127,7 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
             {fine.media.playPause && <button className="secondary-button" onClick={() => void call("playPause")}><Pause size={18} />{t("Wiedergabe/Pause")}</button>}
             {fine.media.next && <button className="icon-button" aria-label={t("Weiter")} onClick={() => void call("next")}><SkipForward size={20} /></button>}
           </div>
-          {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" refused={refused} onChange={senders.volume} />}
+          {fine.media.volume !== undefined && <div className="ha-fine-volume"><LateFader axis="x" name={t("Lautstärke")} label={t("Lautstärke")} target={control.id} value={loud ?? fine.media.volume ?? 0} detail={fine.media.volume === null && t("unbekannt")} sign={<Volume2 />} refusal={null} onVolume={(v) => { setLoud(v); senders.volume(v); }} /></div>}
         </>}
       </>}
   </div>;

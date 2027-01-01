@@ -1,10 +1,10 @@
 // What the capture card and the view of the last captures share: a picture, its words, and the four things to do with one.
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Copy, FolderOpen, ImageOff, Play, SquareArrowOutUpRight, Trash2, TriangleAlert } from "lucide-react";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 import "../locales/en-capture";
 import "../locales/en-capture-pc";
 import { num } from "../numberFormat";
@@ -15,6 +15,8 @@ import { evenGrid, type EvenGrid } from "../widgets/direct/evenGrid";
 import type { CaptureItem, CaptureState } from "./captureTypes";
 import { lengthText } from "./captureWords";
 import "./capture.css";
+import { saidAt } from "../clock/clockTime";
+import { useHour12 } from "../clock/useHour12";
 
 /** Never rounded up: a name fills its line exactly where it decides about the letters' size. */
 export const px = (value: number) => `${Math.floor(value * 100) / 100}px`;
@@ -31,8 +33,8 @@ export const captureTitle = (item: { kind: CaptureItem["kind"]; seconds?: number
 export const captureTitles = (item: Parameters<typeof captureTitle>[0]) => { const title = captureTitle(item); return item?.kind === "clip" && item.seconds ? [title, t("Clip")] : [title]; };
 /** "14:03", as the settings write the time. */
 export function useCaptureTime() {
-  const { clock24 } = useProfile().settings;
-  return (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: clock24 === false });
+  const hour12 = useHour12();
+  return (at: number) => saidAt(at, hour12);
 }
 /** "3,4 MB". */
 export const captureSize = (bytes: number) => bytes >= 1e9 ? `${num(bytes / 1e9, 1)} GB` : `${num(Math.max(.1, bytes / 1e6), bytes < 1e7 ? 1 : 0)} MB`;

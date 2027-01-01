@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { en } from "./locales/en";
 import { defaultProfile, newWidget, widgetCatalog } from "./profile";
-import { cardFor, settingHomes, settingIndex, type SettingKey } from "./settingsSearch";
+import { setLanguage } from "./i18n";
+import { cardFor, searchSettings, settingHomes, settingIndex, type SettingKey } from "./settingsSearch";
 
 // The search scrolls to a control by finding its label on the page: a label that is renamed in the interface but not
 // here would break that silently. Every label must still start a text the interface shows (a string literal outside
@@ -64,12 +65,23 @@ describe("every global option is in the settings and found by the search", () =>
     expect(settingHomes.claudeTurnNotices).toBe("agents");
     // Options kept by the host (Claude's own settings, Windows): no profile key, but a place and a search entry.
     const hostOptions: [string, string][] = [
-      ["Lokales Claude anbinden", "agents"],
-      ["Freigaben externer Claude-Sitzungen am Panel beantworten", "agents"],
+      ["Gespräche hier zeigen", "agents"],
+      ["Freigaben hier beantworten", "agents"],
       ["EmberDeck mit Windows starten", "display"],
       ["Home Assistant verbinden", "ha"],
     ];
     for (const [label, tab] of hostOptions) expect(settingIndex.some((e) => e.label === label && e.tab === tab), label).toBe(true);
+  });
+  it("finds the connection of Codex and Claude Code by what people type, and the options by their former names", () => {
+    const first = (query: string) => { const [hit] = searchSettings(query); return `${hit?.tab}: ${hit?.label}`; };
+    for (const language of ["de", "en"] as const) {
+      setLanguage(language);
+      for (const query of ["Codex", "Codex verbinden", "connect Codex", "Codex anmelden", "ChatGPT", "install Codex"]) expect(first(query), query).toBe("agents: Codex");
+      for (const query of ["Claude Code", "Claude Code installieren", "Claude sign in"]) expect(first(query), query).toBe("agents: Claude Code");
+      for (const [former, now] of [["Lokales Claude anbinden", "Gespräche hier zeigen"], ["Connect local Claude", "Gespräche hier zeigen"], ["Anbindung entfernen", "Gespräche hier zeigen"], ["Jede Antwort beobachteter Sitzungen melden", "Bei jeder Antwort melden"],
+        ["Freigaben externer Claude-Sitzungen am Panel beantworten", "Freigaben hier beantworten"], ["Claude-Limits automatisch aktualisieren", "Limits von selbst aktualisieren"]]) expect(first(former), former).toBe(`agents: ${now}`);
+    }
+    setLanguage("de");
   });
   it("finds where EmberDeck shows and the phone and tablet options, which the host keeps instead of the profile", () => {
     expect(settingIndex.find((e) => e.label === "EmberDeck zeigen auf")?.tab).toBe("display");
@@ -86,7 +98,7 @@ describe("every global option is in the settings and found by the search", () =>
 });
 
 describe("options of a single card", () => {
-  const cardSources = ["dialogs/WidgetSettings.tsx", "dialogs/SensorOptions.tsx", "dialogs/HomeEntities.tsx", "FeatureSettings.tsx", "clock/ClockSettings.tsx", "phone/PhoneSettings.tsx", "phone/ReceivedFolder.tsx"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
+  const cardSources = ["dialogs/WidgetSettings.tsx", "dialogs/SensorOptions.tsx", "dialogs/HomeEntities.tsx", "dialogs/MusicAppsChoice.tsx", "FeatureSettings.tsx", "clock/ClockSettings.tsx", "phone/PhoneSettings.tsx", "phone/ReceivedFolder.tsx"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
   it("are found by the search with the card they belong to, labelled as the card's settings show them", () => {
     const cards = settingIndex.filter((e) => e.widget);
     expect(cards.length).toBeGreaterThan(20);

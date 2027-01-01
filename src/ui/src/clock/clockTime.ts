@@ -25,6 +25,11 @@ export function timeParts(date: Date, zone: string | undefined, hour12: boolean)
   return { h24: h, h: shown, m, s, hh: hour12 ? String(shown) : pad(shown), mm: pad(m), ss: pad(s), ampm: hour12 ? (h < 12 ? "AM" : "PM") : undefined };
 }
 
+/** The time of a moment as the clock setting writes it: "15:30", "3:30 PM" (useHour12.ts). */
+export function saidAt(at: number, hour12: boolean): string {
+  const p = timeParts(new Date(at), undefined, hour12);
+  return `${p.hh}:${p.mm}${p.ampm ? ` ${p.ampm}` : ""}`;
+}
 /** The time as the digital clock writes it ("09:41", with 12 h "9:41 AM"), optionally with seconds. */
 export function timeText(date: Date, zone: string | undefined, hour12: boolean, seconds = false): string {
   return date.toLocaleTimeString(hour12 ? "en-US" : locale(), { hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", hour12, timeZone: zone, ...(seconds ? { second: "2-digit" } : {}) });

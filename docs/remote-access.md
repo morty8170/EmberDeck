@@ -7,8 +7,8 @@ pairing and the same rights**: no second pairing, no second address to handle. T
 default**, and it builds on the [phone and tablet display](phone-and-tablet.md): set that up first.
 
 > [!IMPORTANT]
-> So far remote access is checked with automated tests only. It has not been tried with a real phone over a VPN yet.
-> Reports are welcome.
+> So far remote access is checked with automated tests and, for the EmberDeck app, in the Android emulator only. It has not
+> been tried with a real phone over a VPN yet. Reports are welcome.
 
 - [What it is and what it is not](#what-it-is-and-what-it-is-not)
 - [Requirements](#requirements)

@@ -191,8 +191,9 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    // A page a list does not show now (inert, reachable with its "+N" button) is not cut off.
-    if (!parent || !node.textContent?.trim() || parent.closest("svg") || parent.closest("[inert]")) continue;
+    // A page a list does not show now (inert, reachable with its "+N" button) is not cut off, nor is what lies over all cards
+    // (a popover, such as the number above the finger: widgets/fader/Bubble.tsx).
+    if (!parent || !node.textContent?.trim() || parent.closest("svg, [inert], [popover]")) continue;
     let clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }, skip = false, half = false;
     let boxes: DOMRect[] | null = null;
     const range = root.ownerDocument.createRange();

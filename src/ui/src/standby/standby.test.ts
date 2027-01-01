@@ -8,7 +8,7 @@ import { validPlacement } from "../portrait";
 import { oledNoticeVisible } from "../oled";
 import { standbyDrift, standbyShift, nightDim } from "../shell/display";
 import type { Page, Profile } from "../types";
-import { repairStandbyDesign, standbyBackgrounds, standbyDarkBackground, standbyDesigned, standbyOf, standbySurface, standbyTemplateIds, standbyTemplateLooks, validStandbyDesign } from "./standbyDesign";
+import { repairStandbyDesign, standbyBackgrounds, standbyDesigned, standbyIsDark, standbyOf, standbySurface, standbyTemplateIds, standbyTemplateLooks, validStandbyDesign } from "./standbyDesign";
 import { applyStandbyTemplate, classicPage, photoSourceInProfile, standbyCaps, templatePage, type StandbyCaps } from "./standbyTemplates";
 import { standbyPages, standbyTarget } from "./standbyTarget";
 
@@ -22,11 +22,15 @@ function changed(profile: Profile, change: (p: Profile) => void): Profile {
 }
 
 describe("the saved Standby design", () => {
-  it("is the view of before without a design of its own", () => {
-    expect(standbyOf(defaultProfile().settings)).toEqual({ template: "classic", background: "theme", photoSource: undefined, photoSeconds: 60, cover: false, drift: false });
+  it("is Klassisch on black without a design of its own, also in a profile from before 0.37", () => {
+    expect(standbyOf(defaultProfile().settings)).toEqual({ template: "classic", background: "black", photoSource: undefined, photoSeconds: 60, cover: false, drift: false });
     expect(standbyDesigned(defaultProfile().settings)).toBe(false);
     expect(standbyDesigned({ standby: { template: "nightstand" } })).toBe(true);
     expect(standbyDesigned({ standby: { template: "custom" } })).toBe(true);
+    // What somebody chose for it stays; the theme's wallpaper lies behind the other templates only.
+    expect(standbyOf({ standby: { template: "classic", background: "photo", cover: true } })).toMatchObject({ background: "photo", cover: true });
+    expect(standbyOf({ standby: { template: "classic", background: "theme" } }).background).toBe("black");
+    expect(standbyOf({ standby: { template: "infoWall" } }).background).toBe("theme");
   });
 
   it("checks every field strictly and repairs a foreign or newer one when loading", () => {
@@ -101,7 +105,7 @@ describe("Standby templates", () => {
 
   it("give every template a clock drawn with ClockFace in a fitting design", () => {
     const design = (id: (typeof standbyTemplateIds)[number]) => templatePage(id, allCaps[0]).widgets.find((w) => w.kind === "clock")!.config.clockDesign;
-    expect(design("classic")).toBeUndefined(); // digital, as the fixed view
+    expect(design("classic")).toBeUndefined(); // digital
     expect(design("nightstand")).toBe("minimal");
     expect(design("clockWeather")).toBe("flip");
     expect(design("infoWall")).toBeUndefined();
@@ -124,7 +128,9 @@ describe("Standby templates", () => {
     expect(standbySurface("black")).toBe("own-bg bg-black");
     expect(standbySurface("gradient")).toBe("own-bg bg-gradient");
     expect(standbySurface("photo")).toBe("own-bg bg-photo");
-    expect(standbyBackgrounds.filter(standbyDarkBackground)).toEqual(["black", "photo"]);
+    expect(standbyBackgrounds.filter((background) => standbyIsDark({ template: "infoWall", background }))).toEqual(["black", "photo"]);
+    // Klassisch is light on dark on every ground.
+    expect(standbyBackgrounds.filter((background) => standbyIsDark({ template: "classic", background }))).toEqual([...standbyBackgrounds]);
   });
 
   it("make Klassisch of exactly the parts its four switches show", () => {
@@ -139,11 +145,11 @@ describe("Standby templates", () => {
     expect(some.widgets.find((w) => w.kind === "clock")).toMatchObject({ x: 0, y: 0, w: 14, h: 12 });
   });
 
-  it("choosing Klassisch is the view of before: no page written, the theme's background, no drift", () => {
+  it("choosing Klassisch writes no page and no background: it is black by itself, without drift", () => {
     const before = changed(defaultProfile(), (p) => { p.settings.standby = { template: "custom", background: "black", drift: true, cover: true, photoSeconds: 300 }; });
     const after = changed(before, (p) => applyStandbyTemplate(p, "classic", allCaps[0]));
     expect(after.settings.standby).toEqual({ template: "classic", cover: true, photoSeconds: 300 });
-    expect(standbyOf(after.settings)).toMatchObject({ template: "classic", background: "theme", drift: false });
+    expect(standbyOf(after.settings)).toMatchObject({ template: "classic", background: "black", drift: false });
     expect(after.layouts.standby).toEqual(before.layouts.standby);
   });
 
@@ -208,6 +214,16 @@ describe("the Standby page as a layout target", () => {
     expect(t.profile.layouts.standby).toHaveLength(1);
     t.target().write(() => []);
     expect(t.profile.layouts.standby).toHaveLength(1);
+  });
+});
+
+describe("Anpassen from Klassisch", () => {
+  it("keeps the black ground when the first change makes the page custom", () => {
+    let profile = changed(defaultProfile(), (p) => { p.layouts.standby = [classicPage()]; });
+    const target = () => standbyTarget(profile, (change) => { profile = changed(profile, change); }, false, 8);
+    target().write((pages) => pages.map((page) => ({ ...page, widgets: page.widgets.slice(1) })));
+    expect(profile.settings.standby).toEqual({ template: "custom", background: "black" });
+    expect(standbyIsDark(standbyOf(profile.settings))).toBe(true);
   });
 });
 

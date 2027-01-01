@@ -216,7 +216,7 @@ describe("„Später“", () => {
     await show(offer());
     await putOff();
     expect(card()).toBeNull();
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("EmberDeck erinnert dich morgen wieder.");
+    expect(fakeDeck.actions.worked).toHaveBeenCalledWith("EmberDeck erinnert dich morgen wieder.");
     expect(sent).toEqual([]);
     // Also after the page was loaded again, and whatever the PC says about this version meanwhile.
     cleanup();
@@ -251,7 +251,7 @@ describe("„Später“", () => {
     await read();
     await tapBeside();
     expect([card(), beside()]).toEqual([null, null]);
-    expect(fakeDeck.actions.toast).toHaveBeenCalledExactlyOnceWith("EmberDeck erinnert dich morgen wieder.");
+    expect(fakeDeck.actions.worked).toHaveBeenCalledExactlyOnceWith("EmberDeck erinnert dich morgen wieder.");
     localStorage.clear();
     cleanup();
     await show(offer({ state: "installing" }));

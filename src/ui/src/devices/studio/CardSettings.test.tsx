@@ -177,9 +177,9 @@ describe("what has to be set up first", () => {
   it("follows what the card is set to", async () => {
     await start(["agent", "agents"]);
     await open("agent");
-    expect(says()).toBe("Codex ist nicht verbunden.");
+    expect(says()).toBe("Codex ist noch nicht eingerichtet.");
     await click([...settings()!.querySelectorAll("button")].find((e) => e.textContent === "Claude Code")!);
-    expect(says()).toBe("Claude Code ist auf diesem PC nicht eingerichtet.");
+    expect(says()).toBe("Claude Code ist noch nicht eingerichtet.");
   });
 
   it("offers what a card can use, once, and says nothing where there is nothing to set up", async () => {

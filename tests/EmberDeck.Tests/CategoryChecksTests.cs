@@ -96,12 +96,21 @@ public sealed class CategoryChecksTests
     {
         Assert.Equal(["connected", "paused", "disconnected", "other", "unknown"],
             new[] { "Verbunden", "Bereit (pausiert)", "Nicht verbunden", "x", null }.Select(CategoryChecks.CodexState));
-        Assert.Equal(["hooks", "signedIn", "signedOut", "off", "other", "unknown"],
-            new[] { "Lokale Hooks eingerichtet", "CLI angemeldet", "CLI nicht angemeldet", "Nicht verbunden", "x", null }.Select(CategoryChecks.ClaudeState));
-        var codex = Repository.Read("src/EmberDeck/Agents/CodexAdapter.cs");
+        Assert.Equal(["hooks", "signedIn", "off", "other", "unknown"],
+            new[] { "Lokale Hooks eingerichtet", "CLI angemeldet", "Nicht verbunden", "x", null }.Select(CategoryChecks.ClaudeState));
+        var codex = Repository.Read("src/EmberDeck/Agents/CodexAdapter.Connection.cs");
         var claude = Repository.Read("src/EmberDeck/Agents/ClaudeAdapter.cs");
-        Assert.All(new[] { "\"Verbunden\"", "\"Bereit (pausiert)\"", "\"Nicht verbunden\"" }, literal => Assert.Contains(literal, codex));
-        Assert.All(new[] { "\"Lokale Hooks eingerichtet\"", "\"CLI angemeldet\"", "\"CLI nicht angemeldet\"", "\"Nicht verbunden\"" }, literal => Assert.Contains(literal, claude));
+        Assert.All(new[] { "\"Verbunden\"", "\"Bereit (pausiert)\"" }, literal => Assert.Contains(literal, codex));
+        Assert.All(new[] { "\"Lokale Hooks eingerichtet\"", "\"CLI angemeldet\"" }, literal => Assert.Contains(literal, claude));
+        // Not ready: the same words and codes for both.
+        var states = new Dictionary<string, string>
+        {
+            [EmberDeck.Agents.AgentSetup.Missing] = "missing", [EmberDeck.Agents.AgentSetup.Installing] = "installing", [EmberDeck.Agents.AgentSetup.SignedOut] = "signedOut",
+            [EmberDeck.Agents.AgentSetup.OtherAccount] = "otherAccount", [EmberDeck.Agents.AgentSetup.SigningIn] = "signingIn", [EmberDeck.Agents.AgentSetup.Failed] = "failed",
+        };
+        foreach (var (setup, code) in states)
+            Assert.Equal((code, code), (CategoryChecks.CodexState(EmberDeck.Agents.AgentConnection.Status(setup)), CategoryChecks.ClaudeState(EmberDeck.Agents.AgentConnection.Status(setup))));
+        foreach (var setup in new[] { EmberDeck.Agents.AgentSetup.Off, EmberDeck.Agents.AgentSetup.Checking }) Assert.Equal("Nicht verbunden", EmberDeck.Agents.AgentConnection.Status(setup));
     }
 
     [Fact]
@@ -217,8 +226,8 @@ public sealed class CategoryChecksTests
             _ => [],
         };
         Assert.Equal(expected.Order(), new[] { "display", "sensors", "integrations", "update", "capture" }.Where(checks.ContainsKey).Order());
-        // The facts' webview version is used as it is (no second query).
-        Assert.Equal("143.0.3650.80", ReportFacts.Str(checks, "webview.version"));
+        // Under the real limit a busy PC may not get to it; what it says when it does is checked with a clock that stands still.
+        Assert.Contains(ReportFacts.Str(checks, "webview.version"), new[] { "143.0.3650.80", null });
     }
 
     [Fact]
@@ -232,6 +241,8 @@ public sealed class CategoryChecksTests
         var facts = ProblemRulesTests.Facts();
         var checks = await CategoryChecks.RunAsync(null, facts, CancellationToken.None, sources, new SteppedTime()); // no check runs out of time on a busy PC
         AssertFixedFields(checks);
+        // The facts' webview version is used as it is (no second query).
+        Assert.Equal("143.0.3650.80", ReportFacts.Str(checks, "webview.version"));
         Assert.Equal("error", ReportFacts.Str(checks, "update.status"));
         Assert.Equal("checkFailed", ReportFacts.Str(checks, "update.error"));
         Assert.Equal("missing", ReportFacts.Str(checks, "display.assigned"));

@@ -70,7 +70,7 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   the edges of the cards, and ten themes in light and dark. Even Standby is yours to design: six templates with live
   previews, your own background and any widget.
 - **Local and honest.** No account, no cloud service for your data; anonymous usage numbers (a random ID and the
-  version) only if you agree. Values that are not available are shown as unavailable, never made up. Smart home, AI
+  version) that you can switch off, in the installer and any time later. Values that are not available are shown as unavailable, never made up. Smart home, AI
   agents and Discord are optional add-ons, not requirements.
 
 ## A look around
@@ -81,20 +81,20 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/view-gaming.webp" alt="Gaming view: the running game's artwork with FPS including 1 % and 0.1 % lows, CPU, GPU and RAM load, quick toggles and the game library"></td>
-    <td width="50%"><img src="docs/media/view-media.webp" alt="Media view: large album cover, title, timeline, playback controls, a colourful live spectrum, music apps and audio output"></td>
+    <td width="50%"><img src="docs/media/view-gaming.webp" alt="Gaming view: the frame rate large on the running game's picture, the line of the last ten minutes, graphics card, processor and RAM, the people of a Discord call and a row of large keys"></td>
+    <td width="50%"><img src="docs/media/view-media.webp" alt="Media view: the cover as a record with a ring for the timeline, beside it the open players, title, buttons, music apps, volume and output device"></td>
   </tr>
   <tr>
-    <td><b>Gaming</b>: FPS with 1 % and 0.1 % lows, temperatures, load and your game library.</td>
-    <td><b>Media</b>: the current track from any Windows media player, with a live spectrum as bars, line, blocks or wave.</td>
+    <td><b>Gaming</b>: FPS with the last ten minutes, graphics card, processor and RAM, your Discord call (optional) and your game library.</td>
+    <td><b>Media</b>: the cover of whatever plays as a record you tap and pull, with your open players and music apps.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/view-development.webp" alt="Development view: Codex and Claude Code cards with their current task, status and usage limits for the 5-hour and weekly windows"></td>
-    <td><img src="docs/media/view-standby.webp" alt="Standby view: large clock, weather, upcoming appointments, a short status and OLED protection"></td>
+    <td><img src="docs/media/view-development.webp" alt="Development view: what Codex and Claude Code do right now on two large cards with their usage limits, and the last hour below them"></td>
+    <td><img src="docs/media/view-standby.webp" alt="Standby view: a very large clock on black, with the next appointment, the weather and the way back small around it"></td>
   </tr>
   <tr>
-    <td><b>Development</b> (optional): tasks, approvals and usage limits of Codex and Claude Code.</td>
-    <td><b>Standby</b>: a calm clock with weather, appointments and a short status.</td>
+    <td><b>Development</b>: what Codex and Claude Code (both optional) do right now, and the last hour.</td>
+    <td><b>Standby</b>: one thing, very large: mostly the clock, otherwise what is coming up or who is waiting for you.</td>
   </tr>
   <tr>
     <td><img src="docs/media/dashboard-evening.webp" alt="A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, keys for screenshots and clips, From your phone and the audio mixer"></td>
@@ -113,12 +113,12 @@ gallery](docs/screenshots.md).
 
 | Area | What you get |
 | --- | --- |
-| **Dashboard** | Up to 12 swipeable Home pages on a fine 24 × 12 grid (12 × 24 in portrait, arranged automatically or by you; two coarser grids to choose from), plus fixed Gaming, Media, Development, Discord Stream and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
+| **Dashboard** | Up to 12 swipeable Home pages on a fine 24 × 12 grid (12 × 24 in portrait, arranged automatically or by you; two coarser grids to choose from), plus fixed Gaming, Media, Development, Discord and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
 | **37 widget types** | Clock (14 designs from digital and flip to word clock and day arc, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, HDR (one switch per screen that supports it, also from your phone or tablet), **Capture** (a screenshot of any screen with one tap and, if you switch it on, the last 5 seconds to 5 minutes as a clip), shortcuts, open windows, timer (own time, repeating alarm) and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, **From your phone** (your Android phone's notifications, and the photos and files your devices send), calendar, home switches, Discord, AI Center, usage limits, market prices, GitHub and **your own widgets**, put together right on the dashboard from ready-made ones or piece by piece. Small cards show the essentials, large ones add charts and controls. |
 | **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it; SATA drives on Windows 10 only when EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (whatever Windows knows, Logitech receivers, and lists of Razer mice, Flydigi controllers and wireless keyboards), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds, and optionally each temperature's lowest and highest value since start. A tap on the hardware card opens detail views: the last hour, clocks and temperatures by part, and the programs that use the most processor, graphics or memory (by name only). A speed test in the network view, started only by you, measures your line against Cloudflare's servers or, if you choose it, a LibreSpeed server in Frankfurt. |
 | **Shortcuts** | One tap starts an app or a game, opens a page, a folder or a Windows setting, presses keys, types a text or takes a screenshot, and switches music, sound, HDR, brightness, do not disturb, power plan, view or theme, also several things in a row. You build them right on the dashboard from a shelf with a search that understands everyday words. On request the card shows other buttons while a certain program is in front (off by default). Discord, Home Assistant, Claude Code and Codex add more (all optional). |
-| **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
-| **Audio and media** | Controls any Windows media session, per-app volume, output and microphone; the mixer shows your game and what you actually hear, every app once, and keeps the apps you pin; switches between headset and speakers with one tap, saves audio profiles (output, microphone and volumes in one tap, optionally per view), and pauses the music with a sleep timer (a time of your own, optionally fading out over 1, 3 or 5 minutes). Optional Spotify extension with queue, playlists (open one and play from any song), liked songs and devices. |
+| **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, draws the last ten minutes as a line, shows graphics card, processor and RAM large beside it and marks high temperatures, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
+| **Audio and media** | Controls any Windows media session, switches between open players and opens your music apps. Every volume is one large fader, for the output, each app and the microphone: drag anywhere on it, tap to mute. The mixer shows your game and what you actually hear, every app once, and keeps the apps you pin. EmberDeck also switches between headset and speakers with one tap, saves audio profiles (output, microphone and volumes in one tap, optionally per view), and pauses the music with a sleep timer (a time of your own, optionally fading out over 1, 3 or 5 minutes). Optional Spotify extension with queue, playlists (open one and play from any song), liked songs and devices. |
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
 | **Personalisation** | Two designs (**Classic**, **Glass**), eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass) and a Christmas one from 1 December to 6 January, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, settings that reopen where you left them, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
@@ -134,8 +134,8 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, dim lights, move blinds, set thermostats and speaker volume (checked against what each device reports), see appointments, get household notifications | Your Home Assistant address (HTTPS also with its own certificate, after you confirm its fingerprint) and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
-| [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join, microphone, speaker and per-member volume; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
-| [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals and Claude's multiple-choice questions on the panel (optionally also for Claude sessions in your own terminal), usage limits with a forecast until the reset | The official CLI tools, installed and signed in |
+| [Discord](docs/integrations.md#discord) | A view arranged like Discord itself: the channels with the people in them, the call with large faces, and your text channels if you want them (writing stays in Discord). Tap a face to mute that person for you; a large microphone key says whether the others hear you; a popped-out stream onto the panel | Discord desktop app and your own free Discord application |
+| [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Tasks with their whole conversation in the AI Center, approvals and Claude's multiple-choice questions on the panel (optionally also for Claude sessions in your own terminal), usage limits with a forecast until the reset | A ChatGPT account (a free one is enough) or a paid Claude account; [installing and signing in](docs/integrations.md#connecting-codex-or-claude-code) start with a button in the settings |
 | [Better game art](docs/integrations.md#games-and-fps) | Covers and wide artwork from SteamGridDB | A free SteamGridDB API key |
 | [GitHub](docs/integrations.md#github) | Stars, downloads per release, issues, pull requests and Actions builds of any repository; report bugs or wishes | Nothing for public repositories; a token for more requests, private repositories and creating issues directly |
 | [News](docs/integrations.md#news-feeds) | Headlines from RSS and Atom feeds you add | Feed addresses |
@@ -166,7 +166,7 @@ tablet** alone the button is called **Customise phone layout** and opens the pho
 ## Phone and tablet (optional)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and shortcut tiles, all invented demo data">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: clock, weather, the volume tile filled up to its level, the audio device, hardware, mute mic and shortcut tiles, all invented demo data">
   <img src="docs/media/clip-phone.webp" width="72%" alt="Pairing in the window Phone and tablet on the PC: Pair a device asks which device it is and leads through the steps, the demo phone is paired, and the window shows its real page (demo data; the comparison code is confirmed in a Windows dialog of its own, not shown)">
 </p>
 
@@ -174,7 +174,7 @@ No second monitor, or want the dashboard in your hand as well? An iPhone, iPad o
 network can show it, without an app store app, an account or a cloud service: your PC serves the page itself, only in
 your own network. It is **off by default**. iPhone and iPad scan a QR code, add the page to the Home
 Screen and photograph the same QR code there; from then on it opens like an app.
-Android uses the **EmberDeck app**, which shows it full screen and keeps the screen on: EmberDeck installs it once over
+Android uses the **EmberDeck app**, which shows it full screen and keeps the screen on while the PC is connected: EmberDeck installs it once over
 a USB cable (adb) and pairs it; afterwards it also works over Wi-Fi as the same device, and it says when an update waits
 for the cable. You pair a device once and confirm a comparison code on the PC.
 
@@ -224,7 +224,9 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
    missing (on by default; you can switch it off under **Options**). Or choose **Just for me** under **Options** to
    install without administrator rights. **Cancel** stops the installation; a new installation removes the files it
    already copied.
-3. EmberDeck starts with a short setup: language, screen and orientation, your interests and a dashboard template. You
+3. The last page has three boxes, all ticked in advance: start EmberDeck now, start it with Windows, and send [anonymous
+   usage numbers](docs/PRIVACY.md#anonymous-usage-numbers). Take out what you do not want, then press **Done**.
+4. EmberDeck starts with a short setup: language, screen and orientation, your interests and a dashboard template. You
    can skip it and run it again later from **Settings → Help & info**.
 
 > [!IMPORTANT]
@@ -244,19 +246,19 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 ## Privacy and security
 
-- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. EmberDeck sends
-  nothing to the project unless you agree to the anonymous usage numbers: then a random installation ID and the version,
-  every 30 minutes, so active installations can be counted. It asks once (on the installer's last page, otherwise in the
-  app; 0.33.1 asks once more whoever said no in 0.33.0); until you say yes, nothing is sent. Change it any time under
-  **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any ID
-  ([details](docs/PRIVACY.md#anonymous-usage-numbers)). The optional [phone and tablet
+- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. The only
+  thing EmberDeck can send to the project are the anonymous usage numbers: a random installation ID and the version, every
+  30 minutes, so active installations can be counted. On the last page of a new installation their box is ticked in
+  advance; take the tick out if you do not want them. Nothing is sent before you press **Done** there, and without a
+  decision EmberDeck asks once in the app, with nothing preselected. Change it any time under **Settings → Help & info →
+  Usage numbers** ([details](docs/PRIVACY.md#anonymous-usage-numbers)). The optional [phone and tablet
   display](docs/phone-and-tablet.md) is a local server on your own network, off by default; on the road it is reachable
   only if you switch on the optional [remote access](docs/remote-access.md) over your own Tailscale network; the
   optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe Browsing lookups and
   metrics are off).
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in
   Claude Code or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15
-  minutes; covers of your Steam games), from the speed test only when you start it (Cloudflare, or Clouvider in
+  minutes; covers of your Steam and Epic games), from the speed test only when you start it (Cloudflare, or Clouvider in
   Frankfurt if you choose LibreSpeed, sees your IP address and the measurement), from a network latency check (a ping to
   `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on
   GitHub (every 30 minutes) with the download of a new version. News, market prices, GitHub, Steam friends and
@@ -283,6 +285,9 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   been tried on one setup. The interface is checked with automated tests in the real Windows app.
 - The design **Glass** with the theme's animations switched on needs noticeably more computing power than **Classic**;
   with **Reduce motion** (the default) the difference is small.
+- New in 0.37: an earlier test version was used on a real touch panel: the Gaming and Media views, a Discord call, Standby with Home
+  Assistant and the audio mixer. What was rebuilt after that was tried with demo data and automatic tests only. Not tried yet: the
+  new views on a real phone or tablet, and installing or signing in to Codex and Claude Code from EmberDeck.
 - New in 0.36 and tried only briefly so far: switching HDR and taking screenshots on one PC with two screens, and pairing one
   iPhone with a photo of the QR code. Clips beside a real game are not tried yet (tested with test windows).
 - The notifications of an Android phone on the PC, and sending photos and files to the PC, were tried with the Android emulator

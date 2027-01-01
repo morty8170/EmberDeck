@@ -106,7 +106,7 @@ describe("dialog frame", () => {
 describe("guide page over the settings", () => {
   function Screen({ guide, settingsClose, guideClose }: { guide: boolean; settingsClose: () => void; guideClose: () => void }) {
     return <>
-      <Dialog title="Dein EmberDeck" onClose={settingsClose}>
+      <Dialog title="Einstellungen" onClose={settingsClose}>
         <button id="open-guide">Anleitung als eigene Seite öffnen</button>
         <label>Adresse<input /></label>
         <button>Verbindung speichern</button>

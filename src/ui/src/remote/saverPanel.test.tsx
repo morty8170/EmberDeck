@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
+import { emptySnapshot } from "../snapshotStore";
 import { cleanup, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
-import type { Weather } from "../types";
+import type { Snapshot, Weather } from "../types";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { saverLines } from "./SaverPanel";
 import type { Scope } from "./scopes";
@@ -31,6 +32,7 @@ const events = { failed: [], events: [
   { calendar: "Familie", title: "Zahnarzt", start: "2026-12-21T09:30:00", end: "2026-12-21T10:30:00", allDay: false },
 ] };
 const saver = () => document.querySelector<HTMLElement>(".remote-saver");
+const lines = () => [...saver()!.querySelectorAll(".remote-saver-info > *")].map((line) => line.textContent);
 const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([name]) => name === method);
 const onPhone = (settings: StandbySettings, scopes: Scope[] | null) => render(
   <RemoteLinkContext.Provider value={fakeLink(scopes)}><Standby settings={settings}><span>Widget</span></Standby></RemoteLinkContext.Provider>);
@@ -41,7 +43,7 @@ const withWeather = () => { const profile = defaultProfile(); profile.settings.w
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0));
-  fakeDeck.reset({ profile: withWeather() });
+  fakeDeck.reset({ profile: withWeather(), snapshot: { ...emptySnapshot, haStatus: "Verbunden", haControls: [{ id: "calendar.demo", domain: "calendar", state: "off", name: "Familie" }] } as unknown as Snapshot });
   fakeDeck.actions.run.mockImplementation(async (method: string) => method === "weather.read" ? weather : method === "ha.events" ? events : undefined);
   setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
 });
@@ -57,8 +59,9 @@ describe("the clock screen saver with a design and info lines", () => {
     const face = saver()!.querySelector(".remote-saver-face .cf");
     expect(face?.getAttribute("role")).toBe("img");
     expect(face?.getAttribute("aria-label")).toMatch(/^12:01/);
-    const lines = [...saver()!.querySelectorAll(".remote-saver-info li")].map((li) => li.textContent);
-    expect(lines).toEqual(["Sonntag, 20. Dezember", "4° · Bedeckt", "Morgen 09:30 · Zahnarzt"]);
+    // The words of the Standby page; the symbol says the sky.
+    expect(lines()).toEqual(["Sonntag, 20. Dezember", "4°Heute bis 6°", "Morgen 09:30 Zahnarzt"]);
+    expect(saver()!.querySelector(".ot-sky svg")!.getAttribute("aria-label")).toBe("Bedeckt");
     // A device sends no place and no widget: the PC takes its saved place and checks the layout's saver itself.
     expect(calls("weather.read")[0][1]).toEqual({});
     expect(calls("ha.events")[0][1]).toEqual({});
@@ -67,7 +70,7 @@ describe("the clock screen saver with a design and info lines", () => {
   it("shows nothing a device may not see: without the data areas no weather and no appointment, and nothing is asked", async () => {
     await onPhone({ dimNight: false, saver: "clock", saverMinutes: 1, shift: false, infoDate: true, infoWeather: true, infoCalendar: true }, ["system", "homeAssistant"]);
     await sleep(60_000);
-    expect([...saver()!.querySelectorAll(".remote-saver-info li")].map((li) => li.textContent)).toEqual(["Sonntag, 20. Dezember"]);
+    expect(lines()).toEqual(["Sonntag, 20. Dezember"]);
     expect(calls("weather.read")).toHaveLength(0);
     expect(calls("ha.events")).toHaveLength(0);
     // Without a design the clock stays the plain dim time.
@@ -81,7 +84,7 @@ describe("the clock screen saver with a design and info lines", () => {
     fakeDeck.actions.run.mockImplementation(async () => undefined);
     await onPhone({ dimNight: false, saver: "clock", saverMinutes: 1, shift: false, infoWeather: true, infoCalendar: true }, ["weather", "homeAssistant", "calendar"]);
     await sleep(60_000);
-    expect(saver()!.querySelectorAll(".remote-saver-info li")).toHaveLength(0);
+    expect(lines()).toEqual([]);
   });
 
   it("keeps the saver's choices only when valid and offers every design but the world clock", () => {

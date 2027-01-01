@@ -2,7 +2,8 @@
 
 **What does EmberDeck cost?**
 Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, no account and no
-advertising, and nothing is collected unless you agree (see **Does EmberDeck collect data?** below).
+advertising. The only data the project gets are anonymous usage numbers, which you can switch off (see **Does EmberDeck
+collect data?** below).
 
 **Do I need a touchscreen?**
 No. EmberDeck is designed for small touch panels but works with mouse and keyboard on any monitor, including your
@@ -13,7 +14,8 @@ Yes. An iPhone, iPad or Android phone or tablet on the same home network can sho
 **Phone & tablet** (**Handy & Tablet**) in the installer or the setup, or later under **Settings → Display & devices →
 Show EmberDeck on**. It is optional and off by default. On the PC you then pair the device and arrange what it shows, in
 the window **Phone & tablet** with the device's real page in the middle. Android uses the EmberDeck app, which EmberDeck
-installs once over a USB cable; it shows the dashboard full screen, keeps the screen on and afterwards runs over Wi-Fi.
+installs once over a USB cable; it shows the dashboard full screen, keeps the screen on while
+the PC is connected and afterwards runs over Wi-Fi.
 iPhone and iPad use the page as a Home Screen app over Wi-Fi. By default a new device may do everything, from music to
 shortcuts, PC actions and AI approvals; you can choose less in the installer, the setup, the pairing dialog or later per
 device. The Wi-Fi connection is not encrypted (with rights that act on the PC, someone who can change your Wi-Fi traffic
@@ -42,6 +44,17 @@ No. They are optional integrations. Without them, EmberDeck shows performance, m
 choose a place), shortcuts and everything else that runs on your PC. The same goes for the online services GitHub,
 news feeds, market prices, Steam friends and Spotify: each is set up only if you want it, and notes, checklists, the
 picture frame, drives, batteries, power plans and the sleep timer need no account at all.
+
+**How do I connect Codex or Claude Code?**
+Under **Settings → AI agents** (**Einstellungen → KI-Agenten**): the card of each agent has the next step as a button,
+from installing to signing in, without a terminal. Codex works with every ChatGPT plan, the free one included; Claude Code needs
+Pro, Max, Ultra, Team, Enterprise or a Console account. You sign in at OpenAI or Anthropic, EmberDeck never sees your
+password. See [connecting Codex or Claude Code](integrations.md#connecting-codex-or-claude-code).
+
+**How do I set a volume?**
+Drag anywhere on the column or card, tap it to mute. It works the same in the mixer, on the **Volume** card, in the Media and
+Discord views and on a phone or tablet; the number shows above your finger while you drag. See [Setting a
+volume](user-guide.md#setting-a-volume).
 
 **Can EmberDeck show the battery of my mouse or headset?**
 If the device reports it: devices whose level Windows knows (Bluetooth, controllers), Logitech devices on their
@@ -91,19 +104,19 @@ Tap the magnifier in **Settings** and type; typos and other words are fine ("ton
 **Does EmberDeck send data anywhere?**
 Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you
 choose, every 5 seconds while a ping is on screen), the update check on GitHub every 30 minutes with the download of new
-versions, and the anonymous usage numbers only if you agreed to them (see below). The complete list is in
+versions, and the anonymous usage numbers while they are switched on (see below). The complete list is in
 [PRIVACY.md](PRIVACY.md).
 
 **Does EmberDeck collect data?**
-Only if you agree. EmberDeck asks once, on the installer's last page or, if it has no answer yet, in the app
-(**Support EmberDeck**); 0.33.1 asks once more whoever said **No, thanks** in 0.33.0. Until you say yes, nothing is
-sent and no ID exists. With your consent it sends anonymous
-usage numbers every 30 minutes, so the project knows how many installations are in use and which versions run: a
-random installation ID (file `usage-id`, not derived from your PC or account) and its version, nothing else. No names,
-paths, widgets, games or settings, and EmberDeck stores no IP addresses. Change your answer any time under
-**Settings → Help & info → Usage numbers**; switching it off deletes the ID and asks the counting service to delete
-the entry. The community numbers in the question are fetched without any ID. Details:
-[anonymous usage numbers](PRIVACY.md#anonymous-usage-numbers).
+Only two things, and only while the anonymous usage numbers are switched on: a random installation ID (file `usage-id`,
+not derived from your PC or account) and the version, every 30 minutes, so the project knows how many installations are in
+use and which versions run. **On the last page of a new installation their box is ticked in advance; take the tick out if
+you do not want them.** Nothing is sent before you press **Done**. Without a decision (after closing that page, after a
+silent installation or after the update from 0.32.0) nothing is sent either, and EmberDeck asks once in the app
+(**Support EmberDeck**), with nothing preselected. No names, paths, widgets, games or settings are sent, and EmberDeck
+stores no IP addresses. Change it any time under **Settings → Help & info → Usage numbers**; switching it off deletes the
+ID and asks the counting service to delete the entry. The community numbers shown there are fetched without any ID.
+Details: [anonymous usage numbers](PRIVACY.md#anonymous-usage-numbers).
 
 **Why does Windows warn me about the setup?**
 The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen) and, for
@@ -124,7 +137,7 @@ several profiles, for example one per person. Tokens and keys are never part of 
 data** (on by default) makes an export you can share: without weather location, monitor, hotkeys, program paths and
 addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories, favourites, audio devices and
 Home Assistant devices; switch it off for a complete backup for yourself. An import keeps this PC's panel monitor, full screen,
-hotkeys, game processes and weather location.
+hotkeys, game processes and weather location, and what you allowed here (Discord text channels, refreshing the Claude limits by itself, how updates are installed).
 
 **How do I update?**
 You do not have to: EmberDeck downloads new versions in the background and installs them by itself, at the earliest 30
@@ -132,6 +145,14 @@ minutes after their release and after a 60-second countdown (with **Later**), on
 your dashboards and settings. If you prefer to decide yourself, choose **Manual** under **Settings → Help & info →
 Updates**: EmberDeck then reminds you at every start, and a phone or tablet with the right **PC actions** offers
 **Install now**. The update check cannot be switched off. You can also run the setup of the new version by hand.
+
+**What do I lose if I go back from 0.37 to 0.36.1?**
+Nothing. Your pages, cards, settings and paired devices stay. The views, the volumes and the AI Center look as they did before.
+What 0.36.1 does not know, it leaves alone: the glass has its normal strength again, and the media card offers every music app,
+has no buttons for 5 seconds and shows its **Visualizer** only if you ever chose a look for it. Back in 0.37, your choices count again. At its first start 0.36.1 says that a newer version
+saved the profile and that settings may be lost; here none are. What 0.37 fixed is open again, also for approvals. If updates are
+**Automatic**, 0.36.1 soon installs the newer version by itself: choose **Manual** first, under **Settings → Help & info →
+Updates**.
 
 **What do I lose if I go back from 0.36 to 0.35.3?**
 Dashboards and settings stay, but 0.35.3 takes out for good what it does not know: the cards **HDR**, **Capture** and **From

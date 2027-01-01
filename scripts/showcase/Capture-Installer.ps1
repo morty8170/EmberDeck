@@ -3,26 +3,19 @@
 # window is captured with PrintWindow (the whole client area, also when another window covers it) as PNG into
 # <Raw>/shots/<scene>.png; Update-Showcase.ps1 turns it into WebP like every other capture.
 #   installer-rights            "What may a phone or tablet do?" with everything preselected (the default of a new installation)
-#   installer-consent           done page of a new installation: "Support EmberDeck" (the usage numbers question)
-#   installer-consent-details   the same with "More about privacy" open
-#   installer-consent-thanks    after "Yes, happy to support": thanks and the invitation to the Discord server
-#   installer-done             the plain done page (update, or a decision already made)
-# The consent scenes show the community numbers of the counting service unless -Stats or -StatsUrl say otherwise:
-#   -Stats offline   the fallback, without any request      -Stats loading   the loading skeleton
-#   -StatsUrl http://127.0.0.1:<port>/...   fixed numbers from a server on this PC (demo data; the setup refuses other hosts)
+#   installer-finish            last page of a new installation: three boxes, all ticked in advance, and "Done"
+#   installer-finish-details    the same with "Details" about the usage numbers open
+#   installer-done              the done page of an update or a repair
 # Only the setup started here is closed again. It reads nothing of this PC into the page except the language chosen here.
 param(
     [string]$Raw = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'artifacts/showcase'),
     [ValidateSet('en', 'de')][string]$Language = 'en',
     [string[]]$Scenes = @('installer-rights'),
-    [ValidateSet('', 'offline', 'loading')][string]$Stats = '',
-    [string]$StatsUrl = '',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$pages = @{ 'installer-rights' = 'rights'; 'installer-consent' = 'consent'; 'installer-consent-details' = 'consent-details'; 'installer-consent-thanks' = 'consent-thanks'; 'installer-done' = 'done' }
-if ($StatsUrl -and $StatsUrl -notmatch '^http://(127\.0\.0\.1|localhost):[0-9]{1,5}/') { throw "-StatsUrl must be http://127.0.0.1:<port>/... or http://localhost:<port>/... (got '$StatsUrl')" }
+$pages = @{ 'installer-rights' = 'rights'; 'installer-finish' = 'finish'; 'installer-finish-details' = 'finish-details'; 'installer-done' = 'done' }
 # -Scenes a,b from another PowerShell process arrives as one string.
 $Scenes = @($Scenes | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 # Its own output folder. The window shows the version of its payload.txt, so that file alone is embedded (the app's
@@ -80,16 +73,12 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 foreach ($scene in $Scenes) {
     if (-not $pages.ContainsKey($scene)) { throw "Unknown installer scene: $scene" }
     $arguments = @("--page=$($pages[$scene])", "--language=$Language")
-    $consent = $pages[$scene] -like 'consent*'
-    if ($consent -and $Stats) { $arguments += "--stats=$Stats" }
-    elseif ($consent -and $StatsUrl) { $arguments += "--stats-url=$StatsUrl" }
     $process = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru
     try {
         for ($i = 0; $i -lt 60 -and $process.MainWindowHandle -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $process.Refresh() }
         if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw "The setup window did not open ($scene)." }
-        # The page slides in (320 ms) and the fonts settle; the consent pages also wait for the numbers (at most 6 s) and
-        # their count-up (900 ms).
-        Start-Sleep -Milliseconds $(if ($consent -and -not $Stats) { 3500 } else { 1500 })
+        # The page slides in (320 ms) and the fonts settle.
+        Start-Sleep -Milliseconds 1500
         [ShowcaseWindowCapture]::Save($process.MainWindowHandle, (Join-Path $shots "$scene.png"))
         Write-Host "installer capture: $scene"
     } finally {

@@ -44,6 +44,10 @@ type Vars = Record<string, unknown>;
 const fill = (text: string, vars?: Vars) =>
   vars ? text.replace(/\{(\w+)\}/g, (all, key: string) => (key in vars ? String(vars[key]) : all)) : text;
 
+/** The English of a text; undefined where the catalog has none. Some texts are somebody else's (an error, a name): none of them
+ * may find what every object has ("constructor"). */
+const inEnglish = (text: string): string | undefined => Object.hasOwn(en, text) ? en[text] : Object.hasOwn(enHost, text) ? enHost[text] : undefined;
+
 /** Host texts with a variable part, compiled once: "Fehler: {0}" matches "Fehler: HTTP 401". */
 let patterns: { match: RegExp; to: string; keys: string[] }[] | null = null;
 function compiled() {
@@ -65,7 +69,7 @@ function fromPattern(text: string): string | undefined {
     if (!m) continue;
     const vars: Vars = {};
     // "{reason}" is a host text of its own, which can have a variable part, too.
-    p.keys.forEach((key, i) => { const part = m[i + 1]; vars[key] = en[part] ?? enHost[part] ?? (key === "reason" ? fromPattern(part) : undefined) ?? part; });
+    p.keys.forEach((key, i) => { const part = m[i + 1]; vars[key] = inEnglish(part) ?? (key === "reason" ? fromPattern(part) : undefined) ?? part; });
     return fill(p.to, vars);
   }
   return undefined;
@@ -84,7 +88,7 @@ const keepPercent = (text: string) => text.includes("%") ? text.replace(/(\d)[ \
 export function t(text: string, vars?: Vars): string {
   if (!text) return text;
   if (current === "de") return keepWords(keepPercent(fill(text, vars)));
-  return keepWords(keepPercent(fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars)));
+  return keepWords(keepPercent(fill(inEnglish(text) ?? fromPattern(text) ?? text, vars)));
 }
 
 /** One German word with two meanings needs another English text in one place: `tIn("device", "Bedienung")` looks up

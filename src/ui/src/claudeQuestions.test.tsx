@@ -4,17 +4,19 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PendingRequest, Profile } from "./types";
+import type { PendingRequest, Profile, Snapshot } from "./types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("./DeckContext", () => ({
   useDeck: () => deck.value,
   useDeckActions: () => deck.value,
   useProfile: () => deck.value.profile as Profile,
+  useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(deck.value.snapshot as Snapshot),
 }));
 
 import { defaultProfile } from "./profile";
 import { RequestDialog } from "./AgentDialogs";
+import { emptySnapshot } from "./snapshotStore";
 import { claudeQuestionsOf, selectionComplete, toggleOption } from "./claudeQuestions";
 
 const questions = () => [
@@ -36,7 +38,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   run = vi.fn(async () => true);
-  deck.value = { run, toast: vi.fn(), profile: defaultProfile() };
+  deck.value = { run, toast: vi.fn(), profile: defaultProfile(), snapshot: emptySnapshot };
 });
 afterEach(() => {
   act(() => root.unmount());

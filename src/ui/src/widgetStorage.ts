@@ -5,6 +5,7 @@
 // kept unreadable profile has them either (switching back to another profile keeps its chosen note and running timer).
 import { call } from "./bridge";
 import { allPages } from "./deviceLayouts";
+import { focusTimer } from "./kitchenTimer";
 import { localWritesAllowed } from "./localWrites";
 import type { Profile } from "./types";
 
@@ -21,7 +22,8 @@ const askHost: AskUnused = (ids) => call("profiles.unusedIds", { ids });
  * one device layout) removes nothing and asks nothing. */
 export async function pruneWidgetStorage(profile: Profile, store: Store, today = new Date().toISOString().slice(0, 10), ask: AskUnused = askHost): Promise<string[]> {
   if (!localWritesAllowed()) return [];
-  const ids = new Set(allPages(profile).flatMap((page) => page.widgets.map((w) => w.id)));
+  // (The Development page's timer belongs to no widget.)
+  const ids = new Set([focusTimer, ...allPages(profile).flatMap((page) => page.widgets.map((w) => w.id))]);
   const removed: string[] = [];
   const candidates = new Map<string, string[]>();
   try {

@@ -11,7 +11,7 @@ public enum RemoteSetting
     /// <summary>Required by the interface's types, but PC-only or personal: sent as a fixed neutral value.</summary>
     Neutral,
     /// <summary>Sent reduced, as <see cref="RemoteProjection"/> describes: the weather place (data area Weather, coarse
-    /// coordinates), a picture background only, themes without video or web backgrounds, the game list without paths.</summary>
+    /// coordinates), a picture background only, themes without video or web backgrounds, the game list without paths, the hidden music apps (data area Media).</summary>
     Reduced,
     /// <summary>Never sent.</summary>
     Drop,
@@ -186,6 +186,8 @@ public static partial class RemoteFieldPolicy
         ["splash"] = RemoteSetting.Keep,
         ["audioIsland"] = RemoteSetting.Keep,
         ["visualizer"] = RemoteSetting.Keep,
+        // The choice of the media page, which a device shows as its view "Medien" too (data area Media); a card has its own (below).
+        ["musicAppsHidden"] = RemoteSetting.Reduced,
         ["dockItems"] = RemoteSetting.Keep,
         ["autoMode"] = RemoteSetting.Keep,
         ["colors"] = RemoteSetting.Keep,
@@ -268,6 +270,7 @@ public static partial class RemoteFieldPolicy
         ["mixerPinned"] = RemoteScopes.Media,
         ["mixerHidden"] = RemoteScopes.Media,
         ["musicAppsHidden"] = RemoteScopes.Media,
+        ["mediaSkip"] = RemoteScopes.None,
         ["controlTiles"] = RemoteScopes.None,
         // Structured ids (SensorIdWords): only with System (review U3, I1).
         ["sensorIds"] = RemoteScopes.System,
@@ -287,6 +290,7 @@ public static partial class RemoteFieldPolicy
         ["timerMode"] = RemoteScopes.None,
         ["idleWeather"] = RemoteScopes.None,
         ["visualizer"] = RemoteScopes.None,
+        ["visualizerOff"] = RemoteScopes.None,
         ["powerAction"] = RemoteScopes.None,
         ["clockStyle"] = RemoteScopes.None,
         ["clockFace"] = RemoteScopes.None,

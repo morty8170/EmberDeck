@@ -48,13 +48,26 @@ internal static partial class CaptureNeeds
                     if (key.StartsWith("clip:", StringComparison.Ordinal)) most = Math.Max(most, int.Parse(key.AsSpan(5), System.Globalization.CultureInfo.InvariantCulture));
             most = Math.Max(most, Asked(widget["config"]));
         }
-        return Math.Max(most, Asked(saved["shortcuts"]));
+        return Math.Max(Math.Max(most, PageKey(saved) ? Usual : 0), Asked(saved["shortcuts"]));
+    }
+
+    /// <summary>The key "Letzte 30 s" of the Gaming page is in use: the person switched the last seconds on with it (settings.pages.gamingClip,
+    /// gaming/GamingPage.tsx). The page is there for everybody, so it alone never makes the PC keep anything.</summary>
+    private static bool PageKey(JsonObject saved) => (saved["settings"] as JsonObject)?["pages"] is JsonObject pages && pages["gamingClip"] is JsonValue flag && flag.GetValueKind() == JsonValueKind.True;
+
+    /// <summary>Takes that out of a file somebody else may have made: whoever used the key there is not the person here. The interface
+    /// leaves it out as well (profileShare.ts), but what is recorded must not hang on that alone. A file with a field that stands there
+    /// twice stays as it is, the check that follows refuses it (<see cref="Steps.ForeignSteps.Arrived"/>).</summary>
+    public static void WithoutPageKey(JsonNode? file)
+    {
+        try { if (((file as JsonObject)?["settings"] as JsonObject)?["pages"] is JsonObject pages) pages.Remove("gamingClip"); }
+        catch (ArgumentException) { /* a field stands there twice: the check that follows refuses the whole file */ }
     }
 
     /// <summary>Whether anything in there could ask for clips one day, wherever it stands and whether it is in use or not: a file somebody
     /// else made, or what a saved profile holds of one.</summary>
     /// <exception cref="ArgumentException">A field stands there twice.</exception>
-    public static bool Anywhere(JsonNode? node) => Asked(node) > 0 || Cards(node).Any(card => Keys(card["config"]).Any(key => key.StartsWith("clip:", StringComparison.Ordinal)));
+    public static bool Anywhere(JsonNode? node) => Asked(node) > 0 || node is JsonObject saved && PageKey(saved) || Cards(node).Any(card => Keys(card["config"]).Any(key => key.StartsWith("clip:", StringComparison.Ordinal)));
     private static IEnumerable<JsonObject> Cards(JsonNode? node) => node switch
     {
         JsonObject o => (Text(o["kind"]) == "capture" ? [o] : Enumerable.Empty<JsonObject>()).Concat(o.SelectMany(field => Cards(field.Value))),

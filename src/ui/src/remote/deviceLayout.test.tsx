@@ -221,7 +221,7 @@ describe("a layout with a fixed orientation", () => {
     await phonePage();
     expect(hint()?.dataset.to).toBe("landscape");
     expect(hint()?.textContent).toContain("Ins Querformat drehen");
-    expect(hint()?.textContent).toContain("Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → dieses Handy → Einstellungen → Aussehen.");
+    expect(hint()?.textContent).toContain("Dieses Gerät steht auf „Querformat“. Ändern lässt sich das am PC unter Handy & Tablet → dieses Handy → Einstellungen → Aussehen.");
     // An iPhone may hold portrait with its lock.
     expect(hint()?.textContent).toContain("Dreht sich nichts? Im Kontrollzentrum die Hochformatsperre ausschalten.");
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(true);
@@ -258,7 +258,7 @@ describe("a layout with a fixed orientation", () => {
   });
 
   it("never takes the panel's orientation for a layout that never chose one", async () => {
-    // The panel is set to landscape (Einstellungen); the phone's own settings say "Dreht mit".
+    // The panel is set to landscape (Einstellungen); the phone's own settings say "Automatisch".
     setDeck(undefined, (p) => { p.settings.orientation = "landscape"; });
     screen(430, 932);
     await phonePage();

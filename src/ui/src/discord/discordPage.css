@@ -1,0 +1,66 @@
+/* fixed-colors */
+/* The Discord page (DiscordPage.tsx): its places come from pageGrid.ts as the page's grid-template, here stands what each of them looks
+   like. The parts themselves: discord.css. */
+.app .discord-page { --dp-gap: var(--page-gap, 12px); box-sizing: border-box; display: grid; gap: var(--dp-gap); overflow: hidden; }
+.app[data-role="device"] .discord-page { height: 100%; padding: calc(var(--card-gap, 12px) / 2); }
+.app .discord-page > .dp-call { grid-area: call; }
+.app .discord-page > .dp-tree { grid-area: tree; }
+.app .discord-page > .dp-side, .app .discord-page > .dp-chat { grid-area: side; }
+.app .discord-page > .dp-keys { grid-area: keys; }
+.discord-page > .dp-tabs { grid-area: tabs; }
+.discord-page > .dp-levels { grid-area: levels; }
+.app .discord-page[data-form="phone"] > :is(.dp-tree, .dp-chat) { grid-area: call; }
+.app .discord-page .mode-card > .mode-card-body { gap: 12px; padding: 14px 16px 16px; }
+.app .discord-page .dp-tree > .mode-card-body { gap: 2px; padding: 8px 10px 10px; }
+.app .discord-page .dp-chat > .mode-card-body { padding: 8px 10px 12px; }
+.dc-texts { flex: 1; min-height: 0; display: flex; & > * { flex: 1; min-width: 0; } }
+
+/* The mixer, what plays and two keys, one below the other; on a bar the mixer beside the others. */
+.dp-stack { display: grid; grid-template: "mix" minmax(0, 1fr) "media" clamp(150px, 29.8%, 232px) / minmax(0, 1fr); gap: var(--dp-gap); min-width: 0; min-height: 0;
+  &[data-quick] { grid-template: "mix" minmax(0, 1fr) "media" clamp(150px, 29.8%, 232px) "quick" clamp(78px, 14.6%, 132px) / minmax(0, 1fr); }
+  & > .dp-mix { grid-area: mix; } & > .dp-media { grid-area: media; } & > .dp-quick { grid-area: quick; }
+}
+.app .discord-page .dp-mix > .mode-card-body { gap: 4px; padding: 6px 14px 14px; & > :not(.dc-side-head) { flex: 1; min-height: 0; } }
+.discord-page[data-form="bar"] > .dp-stack { grid-template: "mix media" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); &[data-quick] { grid-template: "mix media" minmax(0, 1fr) "mix quick" clamp(78px, 24%, 110px) / minmax(0, 1fr) minmax(0, 1fr); } }
+.discord-page[data-form="tall"] > .dp-stack[data-quick] { grid-template-rows: minmax(0, 1fr) clamp(140px, 37%, 212px) clamp(64px, 16%, 96px); }
+
+/* A key is its own card, without a margin around it. */
+.app .discord-page .dp-keys.dp-keys { --dc-gap: var(--dp-gap); min-height: 0; & .mode-card { container: none; & > .mode-card-body.mode-card-body { padding: 0; } & .dc-key { border-radius: inherit; background-clip: border-box; } & .dc-key:not([data-kind="mic"], [aria-pressed="true"]) { background: none; } } }
+.app .discord-page .dp-quick { grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
+.dp-keys:has(> :only-child) { grid-template-columns: minmax(0, 1fr) !important; }
+.app .discord-page:is([data-form="bar"], [data-form="across"]) > .dp-keys { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-auto-rows: clamp(60px, 21%, 84px); }
+.app .discord-page[data-form="bar"] > .dp-keys .dc-key > .dc-key-in { flex-direction: column; & > .dc-key-words { text-align: center; } }
+
+/* The heads of the cards, all of one height. */
+.dc-side-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px;
+  & h2 { min-width: 0; margin: -.1em 0; padding: .1em 0 .1em 8px; overflow: hidden; font-size: max(15px, calc(18px * var(--card-text, 1))); font-weight: 650; letter-spacing: -.015em; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+  & > .dc-tabs { flex: 1; }
+}
+.dp-mix .dc-side-head h2 { padding-left: 2px; }
+.app .dc-all { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 2px 0 8px; border: 0; border-radius: 14px; background: none; color: var(--u-dim); font-size: max(14px, calc(15px * var(--card-text, 1))); font-weight: 580; white-space: nowrap; & > svg { flex: none; width: 18px; height: 18px; } &:active { background: color-mix(in srgb, var(--u-ink) 8%, transparent); } }
+
+/* ---------- outside a call ---------- */
+.dc-lobby-head { flex: none;
+  & h2 { margin: -.1em 0; padding: .1em 0; font-size: max(18px, calc(clamp(20px, 3.9cqw, 27px) * var(--card-text, 1))); font-weight: 660; letter-spacing: -.025em; line-height: 1.2; }
+  & p { margin: 2px 0 0; color: var(--u-dim); font-size: max(14px, calc(clamp(14px, 2.5cqw, 16px) * var(--card-text, 1))); line-height: 1.35; }
+}
+.dc-joins { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 116px); gap: 8px; }
+.app .dc-joins .dc-join { min-height: 0; }
+
+/* ---------- each screen ---------- */
+.app .discord-page[data-form="low"] { & .mode-card > .mode-card-body { gap: 8px; padding: 10px 12px 12px; } & .dp-tree > .mode-card-body { padding: 6px 8px 8px; } & .dc-head > .dc-server { --server: 42px; } & .dc-levels > li { height: 48px; } & .dc-brand { display: none; } & .dc-ways { margin-top: 0; & > button { min-height: 48px; } } & .dc-lobby-head p { display: none; } }
+.app .discord-page[data-form="phone"] { gap: 9px; --dp-gap: 9px; & .mode-card > .mode-card-body { gap: 8px; padding: 10px 12px 12px; } & .dp-tree > .mode-card-body { padding: 6px 10px 8px; }
+  & .dc-head { gap: 11px; & > .dc-server { --server: 44px; } }
+  &[data-large] .dc-head > .dc-server { display: none; }
+  & .dc-guild { display: none; }
+  & .dc-levels > li { height: 54px; }
+  & .dc-sits { --face: 30px; min-height: max(38px, calc(32px * var(--card-text, 1))); }
+}
+.app .discord-page[data-form="across"] { gap: 9px; --dp-gap: 9px; & .mode-card > .mode-card-body { gap: 6px; padding: 10px 12px; } & .dp-tree > .mode-card-body { padding: 2px 8px 8px; }
+  & .dc-head { gap: 10px; & > .dc-server { --server: 40px; } }
+  & .dc-guild { display: none; }
+  & .dc-leave { width: 48px; height: 48px; }
+  & .dc-lobby-head p { display: none; }
+  & .dc-levels > li { height: clamp(48px, 15.5vh, 60px); border-radius: 18px; background: var(--u-panel); }
+}
+.app[data-role="device"] .discord-page .dc-side-head h2 { font-size: max(15px, calc(17px * var(--card-text, 1))); }

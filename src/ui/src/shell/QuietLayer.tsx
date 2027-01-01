@@ -16,8 +16,10 @@ import "./quietLayer.css";
 
 let closeOpenOne: (() => void) | null = null;
 
-export function QuietLayer({ title, onClose, actions, children, className = "", onKey, guest }: {
-  title: string; onClose: () => void;
+export function QuietLayer({ title, icon, onClose, actions, children, className = "", onKey, guest }: {
+  title: string;
+  /** Its symbol in the head, as every window has one (24 px). */
+  icon: ReactNode; onClose: () => void;
   /** It came by itself: it closes no layer the person has open and is closed by none. Who shows it takes it away as long as another one is there. */
   guest?: boolean;
   /** The buttons at the lower end, all equally wide; they stay whole when the window is low. */
@@ -58,6 +60,7 @@ export function QuietLayer({ title, onClose, actions, children, className = "", 
     <div className="quiet-backdrop" aria-hidden="true" onClick={() => { if (performance.now() - opened.current >= confirmArmMs) onClose(); }} />
     <div ref={root} className={`quiet-layer ${className}`} role="region" aria-labelledby={titleId}>
       <header>
+        <span className="quiet-icon" aria-hidden="true">{icon}</span>
         <h2 id={titleId}>{title}</h2>
         <button type="button" className="quiet-close" aria-label={t("Schließen")} onClick={onClose}><X size={22} aria-hidden="true" /></button>
       </header>

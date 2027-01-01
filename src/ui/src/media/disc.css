@@ -1,0 +1,39 @@
+/* The record (Disc.tsx): the cover in a dark ring with the music (ringMusic.css), the timeline around it. On the media page, in the window
+   and the sheet. Its owner gives it a width; --ground: the cover's own dark tone (coverTones.ts). */
+.disc { position: relative; container-type: size; aspect-ratio: 1; border-radius: 50%; isolation: isolate;
+  --hole: color-mix(in srgb, #000 /* keep-color */ 46%, var(--ground, var(--u-base))); --groove: color-mix(in srgb, var(--u-ink) 30%, var(--ground, var(--u-base))); }
+:root[data-scheme="light"] .disc { --hole: color-mix(in srgb, #fff /* keep-color */ 55%, var(--ground, var(--u-base))); }
+.disc::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--hole); box-shadow: 0 16px 44px -10px #0009; }
+.disc > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.disc-ring { stroke-linecap: round; pointer-events: none; }
+.disc-groove { stroke: var(--groove); stroke-width: 8; }
+.disc-gone { stroke: var(--accent); stroke-width: 8; transition: stroke .5s ease-out; }
+.disc-knob { fill: var(--u-ink); }
+/* (Its edge: ring.ts RING.record, 208 of 320.) */
+.app .disc-cover { position: absolute; inset: 17.5%; isolation: isolate; display: grid; place-items: center; box-sizing: border-box; width: auto; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--u-ink) 8%, var(--hole)); color: var(--u-dim); box-shadow: none; cursor: pointer; touch-action: manipulation;
+  /* The pin in the middle. */
+  &::after { content: ""; position: absolute; inset: 0; margin: auto; width: 4.2%; height: 4.2%; border-radius: 50%; background: var(--hole); }
+  & > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  & > svg { width: 34%; height: 34%; stroke-width: 1.3; }
+  &:disabled { opacity: 1; cursor: default; }
+  &:focus-visible { outline: 3px solid var(--u-ink); outline-offset: -6px; } }
+.disc[data-empty] img { filter: grayscale(1) brightness(.62); }
+:root[data-scheme="light"] .disc[data-empty] img { filter: grayscale(1) opacity(.55); }
+/* What a tap does: a paused record says it all the time, a playing one while it is pressed. */
+.disc-state { position: absolute; inset: 0; z-index: 1; margin: auto; display: grid; place-items: center; width: clamp(34px, 24%, 92px); height: max-content; aspect-ratio: 1; border-radius: 50%; background: #0000008c /* keep-color */; color: #fff /* keep-color */; pointer-events: none; transition: opacity .16s ease-out;
+  & > svg { width: 44%; height: 44%; }
+  &[data-press] { opacity: 0; } }
+:is(.disc-cover, .mp-picture):active > .disc-state[data-press] { opacity: 1; transition-duration: 0s; }
+/* (touch-action counts on the picture itself; browsers ignore it on a shape inside one, and would take the finger away to scroll.) */
+.disc-hold { pointer-events: none; outline: none; touch-action: none; }
+.disc-reach { stroke: transparent; pointer-events: stroke; cursor: grab; }
+.disc[data-pulled] .disc-reach { cursor: grabbing; }
+.disc-focus { stroke: none; }
+/* Round like the ring, in place of the interface's square one (with a contrast theme that one stays). */
+@media not (forced-colors: active) {
+  .app .disc-hold:focus-visible { outline: none !important; box-shadow: none !important; & > .disc-focus { stroke: var(--u-ink); stroke-width: 3; r: 314px; } }
+}
+.disc-time { position: absolute; inset: 0; z-index: 2; margin: auto; width: max-content; height: max-content; padding: .1em .55em .16em; border-radius: 99px; background: var(--u-ink); color: var(--u-base); font-size: clamp(20px, 12cqmin, 52px); font-weight: 720; letter-spacing: -.02em; font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px #0009; pointer-events: none; }
+
+/* The time beside a record, whose ring is the timeline. */
+.mp-clock { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; & > .time-toggle { background: none; } }

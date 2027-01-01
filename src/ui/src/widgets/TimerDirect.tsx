@@ -16,7 +16,8 @@ import { Bell, BellOff, MoonStar, Music2, Pause, Play, RotateCcw, Square, Timer,
 import { timeOfDay } from "../calendarTime";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t, tIn } from "../i18n";
-import { hereAt, type KitchenTimer } from "../kitchenTimer";
+import { hereAt } from "../hostClock";
+import type { KitchenTimer } from "../kitchenTimer";
 import { OWN_MAX_SLEEP_SECONDS, ownWords } from "../ownLength";
 import { OwnDuration } from "../OwnDuration";
 import type { LinkState } from "../remote/remoteLink";
@@ -305,14 +306,14 @@ const sleepClock = (seconds: number) => {
 
 /** The chosen minutes stay on this page only: nothing is sent for them, Start sends them. */
 export function SleepTimerDirect({ name }: { name?: string }) {
-  const { run, toast } = useDeckActions(), { sleepTimer, media } = useSnapshotOf("sleepTimer", "media");
+  const { run, worked } = useDeckActions(), { sleepTimer, media } = useSnapshotOf("sleepTimer", "media");
   const { allowed, guard, open } = useGuard("control", "sleep.start");
   const left = useSleepLeft(), [fade] = useSleepFade(), [minutes, setMinutes] = useState(30), [own, setOwn] = useState(false), [recent, remember] = useSleepRecent();
   const on = sleepTimer?.active && left !== null ? sleepTimer : null, phase: Phase = !on ? "ready" : on.paused ? "paused" : "running";
   const start = async (length: number) => {
-    if (await run("sleep.start", { mode: "time", minutes: length, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: length }));
+    if (await run("sleep.start", { mode: "time", minutes: length, fade })) worked(t("Die Musik stoppt in {n} Minuten.", { n: length }));
   };
-  const track = async () => { if (await run("sleep.start", { mode: "track", minutes: 0, fade })) toast(t("Die Musik stoppt nach diesem Titel.")); };
+  const track = async () => { if (await run("sleep.start", { mode: "track", minutes: 0, fade })) worked(t("Die Musik stoppt nach diesem Titel.")); };
   const command = (method: "sleep.pause" | "sleep.resume" | "sleep.cancel") => guard(() => void run(method));
   const longer = (n: number) => guard(() => void run("sleep.extend", { minutes: n }));
   // "Eigene Zeit": hours and minutes beyond the ring's range, with the fade-out; the length starts the timer at once.
@@ -322,7 +323,7 @@ export function SleepTimerDirect({ name }: { name?: string }) {
     remember(seconds);
     void start(seconds / 60);
   };
-  const after = [t("Nach diesem Titel"), t("Titelende")], ends = on?.endsAt ? timeOfDay(on.endsAt) : "", stops = t("Stoppt um {time}", { time: ends }), what = t("Sleep-Timer");
+  const after = [t("Nach diesem Titel"), t("Titelende")], ends = on?.endsAt ? timeOfDay(hereAt(on.endsAt)) : "", stops = t("Stoppt um {time}", { time: ends }), what = t("Sleep-Timer");
   const byTrack = on?.mode === "track", paused = phase === "paused", softer = t("Wird leiser …");
   const line: Line = paused ? { texts: [t("Pausiert")] } : on?.fading ? { texts: [softer] } : byTrack ? { texts: after } : on ? { texts: ends ? [stops, ends] : [t("Läuft")] } : { texts: name ? [""] : [what, ""] };
   const state = !on ? t("{value} Minuten", { value: minutes }) : paused ? t("Pausiert") : spoken(t("Läuft"), on.fading ? softer : byTrack ? on.estimated ? t("Nach diesem Titel (bis zu 1 Std., Länge unbekannt)") : after[0] : ends && stops);

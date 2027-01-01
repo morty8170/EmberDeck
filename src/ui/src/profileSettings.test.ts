@@ -165,7 +165,7 @@ describe("schema and saving version", () => {
     expect(loadSavedProfile(copy(migrated)).deviceLayouts?.[0].standby?.dimNight).toBe(true);
   });
   it("drops the 0.32 usage numbers field once (8), so an imported or restored profile carries nothing about them", () => {
-    // The decision is opt-in and lives on the PC (host UsageStats, usage-consent): a profile never switches it on.
+    // The decision lives on the PC (host UsageStats, usage-consent): a profile never switches it on.
     for (const value of [true, false]) {
       const old: Profile = copy(defaultProfile());
       old.settings.schema = 7; old.settings.usageStats = value;

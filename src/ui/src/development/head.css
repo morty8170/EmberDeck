@@ -1,0 +1,22 @@
+/* On glass a step of ink lies on the pane, whatever shines through it; on a light card a command stands on a lighter ground. */
+:root[data-ultra=glass] .app:not([data-style=flat], .reduce-transparency) :is(.dev-card, .dev-focus, .dev-hour, .dev-invite) { --dev-well: color-mix(in srgb, var(--u-ink) 11%, transparent) !important; --dev-on: color-mix(in srgb, var(--u-ink) 27%, transparent) !important; }
+:root[data-ultra] .app[data-scheme=light] .dev-card { --dev-ground: color-mix(in srgb, var(--u-base) 88%, var(--u-ink)) !important; }
+/* What every card about an agent begins with: its sign in a tile, its name, how it is doing (AgentCard.tsx, FocusCard.tsx, on a
+   phone or tablet DeviceDevelopment.tsx). And the colours they share with the KI-Center: a well is a step of ink on the card, the
+   accent is filled for the one main action only. */
+:root[data-ultra] .app :is(.dev-card, .dev-focus, .dev-hour, .dev-invite) {
+  --dev-well: color-mix(in srgb, var(--u-ink) 9%, var(--u-base)); --dev-on: color-mix(in srgb, var(--u-ink) 25%, var(--u-base));
+  --dev-bar: color-mix(in srgb, var(--u-ink) 18%, transparent); --dev-edge: color-mix(in srgb, var(--u-ink) 13%, transparent);
+  /* Behind what an agent wants to run. */
+  --dev-ground: color-mix(in srgb, var(--u-base) 52%, #000 /* keep-color */);
+  color: var(--u-ink);
+  & :is(h2, h3, p) { margin: 0; }
+  & .dev-card-head { display: flex; align-items: center; gap: calc(14px * var(--card-text)); min-width: 0; line-height: 1.25; }
+  & .dev-tile { flex: none; display: grid; place-items: center; width: calc(46px * var(--card-text)); height: calc(46px * var(--card-text)); border-radius: 15px; background: var(--dev-well); color: var(--accent); }
+  & .dev-card-name { flex: 1 1 auto; min-width: 0; display: grid; }
+  & .dev-card-name > strong { font-size: max(14px, calc(var(--name, 20px) * var(--card-text))); font-weight: 680; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .dev-card-name > :is(small, .agent-state) { font-size: max(12px, calc(.78 * var(--name, 20px) * var(--card-text))); line-height: 1.36; color: var(--u-dim); white-space: nowrap; }
+  & .dev-card-name > .agent-state:is([data-tone=ask], [data-tone=todo]) { color: color-mix(in srgb, var(--accent) 74%, var(--u-ink)); font-weight: 600; }
+  & .dev-card-name > .agent-state > span { overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  & .dev-card-name > .agent-state[data-tone=busy] { color: var(--u-dim); & > svg { color: var(--accent); } }
+}

@@ -103,6 +103,9 @@ public sealed class RemoteHostHooks
     /// <summary>The last seconds: "off", "last" (on again as the person at the PC had them) or "ask" (the PC's own question comes up there, with
     /// the device's name). Answers whether it worked. Null: that stays at the PC.</summary>
     public Func<string, RemoteDevice, Task<JsonObject>>? Clips { get; init; }
+    /// <summary>A device has switched the last seconds on with the key of its Gaming page, asked for them there, or saved some: from now on
+    /// the PC has to keep as many as that key says.</summary>
+    public Action<RemoteDevice>? ClipKeyUsed { get; init; }
     /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
     /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
     /// its rights change. Null: nothing saved starts from a device.</summary>
@@ -211,7 +214,7 @@ public sealed partial class RemoteCommandTable
     /// <summary>At most this many news pictures per "feeds.images".</summary>
     private const int MaxFeedImages = 50;
     private static readonly FrozenSet<string> MediaActions = new[] { "toggle", "next", "previous", "seek", "shuffle", "repeat" }.ToFrozenSet(StringComparer.Ordinal);
-    private static readonly FrozenSet<string> SpotifyParts = new[] { "player", "queue", "playlists", "liked", "recent", "devices", "search", "playlist" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> SpotifyParts = new[] { "player", "art", "queue", "playlists", "liked", "recent", "devices", "search", "playlist" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> SpotifyActions = new[] { "play", "queue", "like", "unlike", "device" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> SleepModes = new[] { "time", "track" }.ToFrozenSet(StringComparer.Ordinal);
     /// <summary>GitHub lists a device may read; issue templates belong to writing an issue, which stays on the PC.</summary>
@@ -251,11 +254,11 @@ public sealed partial class RemoteCommandTable
         // Appointments of the Home Assistant calendars: both data areas.
         ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
         // The hardware detail views (0.34): the hour of history of one group (graphics adapters as in the sensor ids) and
-        // the stored speed test results (time, rates, ping, the connection's kind).
-        ["hardware.history"] = View(RemoteScopes.System, async (t, c) => RemoteProjection.HardwareHistory(await t.Host("hardware.history", HistoryArgs(c.Args)), c.Caller.Handles)),
+        // the stored speed test results (time, rates, ping, the connection's kind). The frame rate's hour also needs Games (HistoryArgs).
+        ["hardware.history"] = View(RemoteScopes.System, async (t, c) => RemoteProjection.HardwareHistory(await t.Host("hardware.history", HistoryArgs(c)), c.Caller.Handles, c.Caller.Scopes)),
         ["speedtest.history"] = View(RemoteScopes.System, async (t, _) => RemoteProjection.SpeedTestHistory(await t.Host("speedtest.history", []))),
         // ---- Control ("Bedienen"): granted per device ----
-        ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
+        ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c))),
         ["media.source"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.source", MediaSource(c))),
         ["spotify.act"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("spotify.act", SpotifyAct(c.Args))),
         ["audio.set"] = Control(RemoteScopes.Media, (t, c) => t.SetAudio(c)),
@@ -445,6 +448,8 @@ public sealed partial class RemoteCommandTable
         var device = caller.Device;
         var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, device.LayoutId, device.InterfaceDesign) : null;
         var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
+        // The state is up to an update old; the device tells the PC's clock by this answer (hostClock.ts).
+        snapshot["time"] = Clock();
         RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, device.LayoutId));
         RemoteUpdateOffer.AddTo(snapshot, RemoteUpdateOffer.Of(_hooks.Snapshot(), saved), caller);
         return new JsonObject
@@ -628,23 +633,26 @@ public sealed partial class RemoteCommandTable
 
     /* ---------------- control ---------------- */
 
-    private static JsonObject MediaControl(JsonObject args)
+    /// <summary>With the player the tap was for, if the page names it (<see cref="MediaService.Meant"/>).</summary>
+    private static JsonObject MediaControl(Call c)
     {
+        var args = c.Args;
         var control = new JsonObject { ["action"] = Choice(args, "action", MediaActions) };
         if (Text(control["action"]) == "seek")
             control["position"] = Arg.OptNumber(args, "position") is { } position && double.IsFinite(position) ? position : throw Arg.Invalid("position");
+        if (Arg.OptStr(args, "source") is { } source) control["source"] = Player(c, source);
         return control;
     }
 
+    /// <summary>The player to show; null lets Windows choose.</summary>
+    private static JsonObject MediaSource(Call c) => new() { ["source"] = Arg.OptStr(c.Args, "source") is { } source ? Player(c, source) : null };
     /// <summary>A player of the state: a plain id ("Spotify.exe") as it is, a path-like one (the projection sends those
-    /// as <see cref="RemoteHandles.MediaSource"/> handles) only as a handle of this session; null lets Windows choose.</summary>
-    private static JsonObject MediaSource(Call c)
+    /// as <see cref="RemoteHandles.MediaSource"/> handles) only as a handle of this session.</summary>
+    private static string Player(Call c, string source)
     {
-        var source = Arg.OptStr(c.Args, "source");
-        if (source is null) return new JsonObject { ["source"] = null };
-        if (c.Caller.Handles.TryResolve(RemoteHandles.MediaSource, source, out var real)) return new JsonObject { ["source"] = real };
+        if (c.Caller.Handles.TryResolve(RemoteHandles.MediaSource, source, out var real)) return real;
         var plain = source.Length <= 300 && !source.Contains('\\') && !RemoteFieldPolicy.LocalPath(source);
-        return plain ? new JsonObject { ["source"] = source } : throw Arg.Invalid("source");
+        return plain ? source : throw Arg.Invalid("source");
     }
 
     private static JsonObject SpotifyAct(JsonObject args)
@@ -741,12 +749,14 @@ public sealed partial class RemoteCommandTable
         return call;
     }
 
-    /// <summary>"hardware.history": one of the groups and at most SensorHistory.MaxPoints points.</summary>
-    private static JsonObject HistoryArgs(JsonObject args) => new()
+    /// <summary>"hardware.history": one of the groups and at most SensorHistory.MaxPoints points. "fps" needs the data area
+    /// of the frame rate in the state (Games) as well: its hour tells when somebody played.</summary>
+    private static JsonObject HistoryArgs(Call c)
     {
-        ["group"] = Choice(args, "group", HistoryGroups),
-        ["points"] = Math.Clamp(Arg.Int(args, "points", SensorHistory.MaxPoints), 10, SensorHistory.MaxPoints),
-    };
+        var group = Choice(c.Args, "group", HistoryGroups);
+        if (group == "fps") Needs(c, RemoteScopes.Games);
+        return new() { ["group"] = group, ["points"] = Math.Clamp(Arg.Int(c.Args, "points", SensorHistory.MaxPoints), 10, SensorHistory.MaxPoints) };
+    }
 
     private static JsonObject SleepStart(JsonObject args) => new()
     {

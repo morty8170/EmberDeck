@@ -250,7 +250,7 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     <form onSubmit={submit} noValidate>
       {photo && <>
         <button type="button" className="primary-button" aria-busy={reading} onClick={() => { left.current = false; if (!reading) picker.current?.click(); }}>
-          {reading ? <LoaderCircle size={19} className="spin" aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}{missed && missed !== "address" ? t("Noch einmal") : t("QR-Code fotografieren")}</button>
+          {reading ? <LoaderCircle size={19} className="spin" aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}{missed && missed !== "address" ? t("Erneut versuchen") : t("QR-Code fotografieren")}</button>
         {/* No camera is asked for by name: some Home Screen apps show it black, and the library works everywhere. */}
         <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
         <p className="remote-pair-or">{t("oder eintippen")}</p>

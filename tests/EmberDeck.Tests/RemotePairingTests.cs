@@ -465,11 +465,11 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Null(pairing.Confirm(pending, null, "phone", new Viewport(390, 844, 3), store, T0.AddSeconds(5)));
         Assert.Empty(store.All);
         Assert.Empty(NewStore().All);
-        // A pending pairing is answered once: a late "Zulassen" for the declined one stores nothing (its key is wiped).
+        // A pending pairing is answered once: a late "Erlauben" for the declined one stores nothing (its key is wiped).
         Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteDefaults.Conservative, null), "phone", null, store, T0.AddSeconds(6)));
         Assert.Empty(store.All);
 
-        // "Zulassen": stored with the chosen rights and layout, and the derived key.
+        // "Erlauben": stored with the chosen rights and layout, and the derived key.
         offer = pairing.Start(T0.AddMinutes(1));
         Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS, "Evil‮gnp.exe", nonceC), T0.AddMinutes(1), out pending));
         var key = pending!.Key.ToArray();
@@ -520,7 +520,7 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Contains("Flur[U+202E]", choices[2].Label);
         Assert.Single(RemotePairPrompt.LayoutChoices(null));
 
-        // Only "Zulassen" pairs; the rights are the ticked ones ("Nur ansehen" when none is); a layout only from the offered
+        // Only "Erlauben" pairs; the rights are the ticked ones ("Nur ansehen" when none is); a layout only from the offered
         // list.
         var control = new HashSet<string>(["control"]);
         var none = new HashSet<string>();

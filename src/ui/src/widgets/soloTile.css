@@ -36,7 +36,7 @@
 /* Not possible now: symbol and name step back, the line that says why stays readable. */
 .app .solo-tile:is(:disabled, [data-refused]) { opacity: 1; cursor: default; }
 .app .solo-tile:is(:disabled:not([aria-busy]), [data-refused]) :is(.solo-tile-icon, strong) { opacity: .55; }
-.app .solo-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+.app .solo-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; }
 /* A card that only says something (SoloInfo): no button, below it what explains it. */
 .app .solo-info { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .app .solo-info > .solo-tile { height: auto; overflow: visible; cursor: default; }

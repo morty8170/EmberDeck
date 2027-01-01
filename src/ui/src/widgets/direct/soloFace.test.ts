@@ -9,11 +9,11 @@ const em = (text: string, light = false) => nameWidth(text, 1) * (light ? .95 : 
 const says = (names: string[], ...all: string[][]): SoloText[] => all.map((states) => ({ names, states, live: true }));
 const switches = {
   de: [
-    ...says(["Mikrofon", "Mikro"], ["Offen"], ["Stumm"], ["Nicht gefunden", "Fehlt"]), ...says(["Nicht stören", "Stille"], ["Aus"], ["Ein"]),
+    ...says(["Mikrofon", "Mikro"], ["An"], ["Stumm"], ["Nicht gefunden", "Fehlt"]), ...says(["Nicht stören", "Stille"], ["Aus"], ["Ein"]),
     ...says(["OLED-Schutz", "OLED"], ["Aus · Monitor 2", "Aus"], ["Läuft auf Monitor 2", "Ein"], ["2. Monitor fehlt", "Kein Ziel"], ["Ziel am PC wählen", "Kein Ziel"]),
   ],
   en: [
-    ...says(["Microphone", "Mic"], ["Live"], ["Muted"], ["Not found", "Missing"]), ...says(["Do not disturb", "Quiet"], ["Off"], ["On"]),
+    ...says(["Microphone", "Mic"], ["On"], ["Muted"], ["Not found", "Missing"]), ...says(["Do not disturb", "Quiet"], ["Off"], ["On"]),
     ...says(["OLED protection", "OLED"], ["Off · Monitor 2", "Off"], ["Running on Monitor 2", "On"], ["No second monitor", "No target"], ["Choose target on PC", "No target"]),
   ],
 };

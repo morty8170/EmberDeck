@@ -34,7 +34,7 @@
   position: absolute; top: 0; right: 0; z-index: 2; width: 44px; height: 44px; display: grid; place-items: start end; padding: 8px;
   border: 0; background: transparent; color: var(--muted); cursor: pointer;
 }
-.app .direct-plan-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
+.app .direct-plan-list:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: 12px; }
 /* On a small tile the mark would lie on its symbol or name and its target on half of the tile: there a long press opens
    the list, and the button only shows for the keyboard. */
 @container tile (width < 110px) or (height < 84px) { .app .direct-plan-list:not(:focus-visible) { opacity: 0; pointer-events: none; } }

@@ -217,7 +217,7 @@ describe("Home-Schalter with the direct controls on a phone", () => {
 
   it("says what is missing and sets nothing up: Home Assistant away, no switch chosen", async () => {
     await home({ role: "remote", haStatus: "Nicht verbunden" });
-    expect(card().textContent).toBe("Nicht verbundenHome Assistant ist nicht verbunden.");
+    expect(card().textContent).toBe("Home Assistant nicht verbundenEmberDeck versucht es von selbst wieder.");
     cleanup();
     await home({ role: "remote", controls: [] });
     expect(card().textContent).toBe("Noch keine SchalterAm PC einrichten.");

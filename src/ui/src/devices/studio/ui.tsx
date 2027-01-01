@@ -5,6 +5,7 @@ import "../../locales/en-studio-shelf";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
+import { freeHeight } from "../../freeHeight";
 import { evenRow, nameWidth } from "../../evenRow";
 import { t } from "../../i18n";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../../overlayStack";
@@ -16,19 +17,17 @@ export interface Option<T extends string> { id: T; label: string; icon?: Icon; d
 
 /** One of two to four: a bar with one field per option. Where the names do not fit beside each other, the fields stand in
  * rows; with `oneRow` the letters get a little smaller instead. */
-export function Segmented<T extends string>({ label, options, value, onChange, calm = false, oneRow = false, className = "" }: {
+export function Segmented<T extends string>({ label, options, value, onChange, oneRow = false, className = "" }: {
   /** What is chosen here (for screen readers). */
   label: string;
   options: readonly Option<T>[];
   value: T | null;
   onChange: (id: T) => void;
-  /** Only says how something is shown: without the accent. */
-  calm?: boolean;
   oneRow?: boolean;
   className?: string;
 }) {
   const group = useRadioGroup(options.map((o) => o.id), value ?? undefined);
-  return <div className={`studio-ui studio-segmented even-row ${className}`} role="radiogroup" aria-label={label} data-calm={calm || undefined} data-row={oneRow || undefined}
+  return <div className={`studio-ui studio-segmented even-row ${className}`} role="radiogroup" aria-label={label} data-row={oneRow || undefined}
     style={evenRow(options.map((o) => (o.icon ? `${o.label}mmm` : o.label)))} onKeyDown={group.onKeyDown}>
     {options.map(({ id, label: name, icon: Symbol, disabled, title }, index) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-disabled={disabled || undefined} title={title}
       tabIndex={group.tabIndex(index)} onClick={() => { if (!disabled && id !== value) onChange(id); }}>{Symbol && <Symbol size={18} aria-hidden="true" />}<span>{name}</span></button>)}
@@ -92,7 +91,10 @@ function Panel({ anchor, label, onClose, placement = "bottom", level = false, cl
     const follow = () => {
       const at = own(), box = root.current;
       if (at && box) {
-        const next = spotFor(at, { width: box.offsetWidth, height: box.offsetHeight }, placement, { width: window.innerWidth, height: window.innerHeight }, level);
+        // A panel that can be higher than what a keyboard leaves takes this as its limit (ki-pop).
+        const free = freeHeight();
+        if (box.style.getPropertyValue("--free-height") !== `${free}px`) box.style.setProperty("--free-height", `${free}px`);
+        const next = spotFor(at, { width: box.offsetWidth, height: box.offsetHeight }, placement, { width: window.innerWidth, height: free }, level);
         setSpot((old) => (old && old.left === next.left && old.top === next.top && old.placement === next.placement ? old : next));
       }
       frame = requestAnimationFrame(follow);

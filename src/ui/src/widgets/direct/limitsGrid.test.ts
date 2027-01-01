@@ -1,12 +1,11 @@
-// How the usage limits share a card on a phone or tablet (limitsGrid.ts), at every size a card can have there: everything
+// How the usage limits share a card (limitsGrid.ts), at every size a card can have on a phone, a tablet and the PC: everything
 // it says fits, a larger card never says less than a smaller one, and the values stay the largest.
 import { describe, expect, it } from "vitest";
 import { nameWidth } from "../../evenRow";
-import { linesOf } from "./cardRoom";
 import { LINE, limitsGrid, NAME_LINE, SIGN, SPACE, type LimitsGrid, type LimitsOptions, type LimitsText } from "./limitsGrid";
 
 const em = (text: string) => nameWidth(text, 1);
-const window = (label: string, when: string | null) => ({ label, when });
+const window = (label: string, when: string | null) => ({ label, when, reset: when && (when.length > 7 || /^M|^F/.test(when) ? `Reset ${when}` : `Reset um ${when}`) });
 const german = [window("5 Std.", "16:20"), window("Woche", "Mo 09:30")], english = [window("5 hrs", "4:20 PM"), window("Week", "Mon 9:30 AM")];
 const both = (gauges: LimitsText["gauges"]): LimitsText[] => [{ name: "Codex", gauges }, { name: "Claude", gauges }];
 /** What a card may have to show: both agents, old values that run out, one agent, one of two without limits, a single window,
@@ -26,7 +25,7 @@ const cards: Record<string, LimitsOptions & { texts: LimitsText[] }> = {
 const boards = [[58, 47, 6, 12], [70, 67, 6, 12], [52, 38, 12, 6], [73, 60, 12, 6], [97, 118, 6, 12], [120, 90, 12, 6]] as const;
 const sizes = (board: (typeof boards)[number]) => Array.from({ length: board[2] - 2 }, (_, x) => Array.from({ length: board[3] - 1 }, (_, y) => ({ cols: x + 3, rows: y + 2, width: (x + 3) * board[0] - 12, height: (y + 2) * board[1] - 12 }))).flat();
 /** What a card says besides the values (LimitsGrid `steps`): how many of names, windows and times, and the rest one by one. */
-const says = ({ steps }: LimitsGrid) => ({ words: steps >> 3, old: !!(steps & 4), ring: !!(steps & 2), warning: !!(steps & 1) });
+const says = ({ steps }: LimitsGrid) => ({ words: steps >> 3, old: !!(steps & 4), warning: !!(steps & 1) });
 
 /** The room a card's words and pictures take against what they have; what does not fit is named. */
 function problems(g: LimitsGrid, { texts, aged = 0, warnings = [] }: (typeof cards)[string], cardWidth: number, cardHeight: number): string[] {
@@ -43,7 +42,7 @@ function problems(g: LimitsGrid, { texts, aged = 0, warnings = [] }: (typeof car
     fits("strip's lines", rest.name * NAME_LINE + (rest.lines - 1) * rest.note * LINE, rest.at === "side" ? height : rest.size);
   }
   const widest = (wide: (one: (typeof all)[number]) => number) => Math.max(0, ...all.map(wide)) * g.note;
-  const label = widest((one) => em(one.label)), when = widest((one) => one.when ? em(one.when) + (g.sign ? SIGN : 0) : 0), value = (em("100") + em("%") * Math.max(.56, 12 / g.value)) * g.value;
+  const label = widest((one) => em(one.label)), when = widest((one) => one.when ? g.sign === "words" ? em(one.reset!) : em(one.when) + (g.sign ? SIGN : 0) : 0), value = (em("100") + em("%") * Math.max(.56, 12 / g.value)) * g.value;
   const name = Math.max(...known.map(({ name }) => em(name))) * g.name;
   fits("card", 2 * g.margin + g.row + (g.agents === "rows" ? known.length : 1) * g.part.height, height);
   fits("agents", (g.agents === "cols" ? known.length : 1) * (g.part.width + 2 * g.edge), width);
@@ -53,22 +52,15 @@ function problems(g: LimitsGrid, { texts, aged = 0, warnings = [] }: (typeof car
   fits("windows", g.lead + g.apart + (g.windows === "cols" ? g.places * (g.cell.width + g.between) - g.between : g.cell.width), g.part.width);
   fits("agent", 2 * g.air + (g.head === "above" ? g.name * NAME_LINE + g.under : 0) + (g.windows === "rows" ? g.places * (g.cell.height + g.between) - g.between : g.cell.height), g.part.height);
   // A column's head may take a little of the space beside it.
-  if (g.label === "heads") fits("head", label, g.look === "side" ? g.ring : g.cell.width + (g.look === "bar" ? 4 : 0));
-  if (g.look === "bar") {
+  if (g.label === "heads") fits("head", label, g.cell.width + 4);
+  {
     const line = [g.label === "line" ? label : 0, g.when === "line" && g.label !== "top" ? when : 0, value].filter(Boolean);
     fits("line", line.reduce((sum, one) => sum + one) + (line.length - 1) * SPACE * g.note, g.cell.width);
     fits("line above", g.label === "top" ? label + (g.when === "line" ? when + SPACE * g.note : 0) : 0, g.cell.width);
     fits("time", g.when === "below" ? when : 0, g.cell.width);
-    const lines = (g.label === "top" ? 1 : 0) + (g.when === "below" ? 1 : 0);
+    const lines = (g.label === "top" ? 1 : 0) + (g.when === "below" ? 1 : 0) + g.warn;
     fits("gauge", g.value + g.gap + g.bar + lines * (g.note * LINE + g.gap / 2), g.cell.height);
-    if (g.warn) found.push("a warning with a bar");
-  } else {
-    const under = g.look === "under", words = Math.max(g.label === "text" ? label : 0, g.when ? when : 0), high = ((g.label === "text" ? 1 : 0) + (g.when ? 1 : 0) + g.warn) * g.note * LINE;
-    fits("ring", under ? Math.max(g.ring, words) : g.ring + g.gap + g.words, g.cell.width);
-    fits("ring and words", under ? g.ring + (high ? g.gap + high : 0) : Math.max(g.ring, high), g.cell.height);
-    fits("words", under ? 0 : words, g.words);
-    fits("value", value, g.ring * .8);
-    if (g.warn) for (const warning of warnings) fits(`lines of ${warning}`, linesOf(warning, (under ? g.cell.width : g.words) / g.note + .01, em), g.warn);
+    if (g.warn) for (const warning of warnings) fits(warning, em(warning) * g.note, g.cell.width);
   }
   if (Math.min(g.note, rest?.note ?? 12) < 12 || Math.min(g.name, rest?.name ?? 13) < 13 || g.value < 13) found.push(`letters ${g.note} ${g.name} ${g.value}`);
   if (g.value < g.note) found.push(`value ${g.value} below ${g.note}`);
@@ -88,14 +80,14 @@ describe("the usage limits' layout on phones and tablets", () => {
         told.set(`${cols}x${rows}`, grid);
         for (const size of [`${cols - 1}x${rows}`, `${cols}x${rows - 1}`]) {
           const smaller = told.get(size), before = smaller && says(smaller);
-          if (before && (before.words > now.words || (before.ring && !now.ring) || (before.warning && !now.warning) || smaller.rest?.text.length! > grid.rest?.text.length!)) wrong.push(`${at} says less than ${size}`);
+          if (before && (before.words > now.words || (before.warning && !now.warning && before.old === now.old) || smaller.rest?.text.length! > grid.rest?.text.length!)) wrong.push(`${at} says less than ${size}`);
           // Letters stay steady from one size to the next; only large ones make way for words.
           if (smaller && text < 1.1 && grid.note < smaller.note / 1.2) wrong.push(`${at} has much smaller letters than ${size}`);
           // An old reading's time only gives way to the times when the windows start again.
           if (before?.old && !now.old && before.words === now.words) wrong.push(`${at} drops the old reading's time of ${size}`);
         }
-        // A ring is a picture for cards that have already said everything.
-        if (grid.ring && !(grid.head && grid.label)) wrong.push(`${at} ring without words`);
+        // A warning is for cards that have already said everything.
+        if (grid.warn && now.words < 3) wrong.push(`${at} warning without words`);
       }
     }
     expect(wrong).toEqual([]);
@@ -103,9 +95,10 @@ describe("the usage limits' layout on phones and tablets", () => {
 
   it("says which value is whose even on the smallest card, and when it starts again as soon as there is room", () => {
     const { texts, ...options } = cards.english, at = (width: number, height: number) => limitsGrid({ width, height }, texts, options);
-    expect(at(144, 64)).toMatchObject({ look: "bar", agents: "rows", head: "beside", label: "heads", when: "", each: false });
-    expect(at(340, 200)).toMatchObject({ when: "text", each: true });
-    expect(says(at(340, 200))).toEqual({ words: 3, old: false, ring: true, warning: false });
+    expect(at(144, 64)).toMatchObject({ agents: "rows", head: "beside", label: "heads", when: "", each: false });
+    // Every window with its own name beside its value, and its time in words below the bar.
+    expect(at(340, 200)).toMatchObject({ label: "line", when: "below", sign: "words", each: true });
+    expect(says(at(340, 200))).toEqual({ words: 3, old: false, warning: false });
     // Two by two an agent's windows always follow its name.
     for (const board of boards) for (const { width, height } of sizes(board)) if (at(width, height).agents === "cols") expect(at(width, height).windows).toBe("cols");
   });
@@ -114,7 +107,7 @@ describe("the usage limits' layout on phones and tablets", () => {
     const { texts, ...options } = cards["one without limits"], at = (width: number, height: number) => limitsGrid({ width, height }, texts, options);
     expect(at(144, 64).rest).toMatchObject({ at: "foot", text: "Keine Daten" });
     expect(at(340, 300).rest).toMatchObject({ at: "foot", lines: 1, text: "Nicht angemeldet" });
-    expect(at(600, 64).rest).toMatchObject({ at: "side", text: "Nicht angemeldet" });
+    expect(at(600, 64).rest).toMatchObject({ text: "Nicht angemeldet" });
     // The other one is as large as if it had the rest of the card for itself, and the card is one button for both.
     const { rest, each, ...grid } = at(340, 300);
     expect(limitsGrid({ width: 340, height: 300 - rest!.size }, texts.slice(0, 1), options)).toEqual({ ...grid, each: true, rest: null });
@@ -122,11 +115,11 @@ describe("the usage limits' layout on phones and tablets", () => {
   });
 
   it("draws the smallest table before the card is laid out, with every agent on it", () => {
-    expect(limitsGrid({ width: 0, height: 0 }, cards.german.texts, { heads: cards.german.heads })).toMatchObject({ look: "bar", label: "heads", value: 13, note: 12, rest: null });
+    expect(limitsGrid({ width: 0, height: 0 }, cards.german.texts, { heads: cards.german.heads })).toMatchObject({ label: "heads", value: 13, note: 12, rest: null });
     expect(limitsGrid({ width: 0, height: 0 }, cards["one without limits"].texts).rest).toMatchObject({ text: "Nicht angemeldet" });
   });
 
-  it("never leaves out a name or a time for an old reading or a warning, and gives a warning at most two lines", () => {
+  it("never leaves out a name or a time for an old reading or a warning, and shows a warning where there is room", () => {
     for (const [plain, running] of [["german", "running out in German"], ["english", "running out in English"]]) {
       const { texts, ...options } = cards[plain], { texts: _, ...more } = cards[running], lines = new Set<number>();
       for (const board of boards) for (const box of sizes(board)) {
@@ -134,7 +127,7 @@ describe("the usage limits' layout on phones and tablets", () => {
         expect(says(now).words).toBe(says(before).words);
         lines.add(now.warn);
       }
-      expect([...lines].sort()).toEqual([0, 1, 2]);
+      expect([...lines].sort()).toEqual([0, 1]);
     }
   });
 });

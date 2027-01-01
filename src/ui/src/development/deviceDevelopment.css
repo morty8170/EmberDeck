@@ -1,0 +1,31 @@
+/* The view "Development" on a phone or tablet (DeviceDevelopment.tsx): the present above, the last hour below; beside each other on a
+   phone held sideways. The agents' cards draw themselves for the room they get (remote/agentOverview.css). */
+:root[data-device][data-ultra] .app[data-role=device] .device-view.device-view-development {
+  grid-template: var(--nows) minmax(0, 1.5fr) auto / minmax(0, 1fr);
+  &[data-nows="0"] { grid-template-rows: minmax(0, 1fr) auto; }
+  & > .dev-device-nows { display: grid; grid-template: var(--shares, minmax(0, 1fr)) / minmax(0, 1fr); gap: var(--view-gap); min-width: 0; min-height: 0; & > * { min-width: 0; min-height: 0; } }
+  & > .dev-hour { min-height: 0; }
+  & .mode-card-body:has(> .dev-focus) { padding: 14px 16px 16px; }
+  & .device-view-heading:has(+ .mode-card-body > .dev-focus) { display: none; }
+  & > .dev-device-note { margin: 0; padding: 2px 16px 6px; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.35; }
+}
+@media (orientation: landscape), (min-width: 650px) {
+  :root[data-device][data-ultra] .app[data-role=device] .device-view.device-view-development {
+    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+    & > .dev-device-nows { grid-template: minmax(0, 1fr) / none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  }
+}
+/* A tablet that stands upright: the cards below each other, each over the whole width. */
+:root[data-device][data-ultra] .app[data-role=device] .device-view.device-view-development[data-tall] {
+  grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+  & > .dev-device-nows { grid-template: var(--shares, minmax(0, 1fr)) / minmax(0, 1fr); grid-auto-flow: row; }
+}
+/* A phone held sideways. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root[data-device][data-ultra] .app[data-role=device] .device-view.device-view-development {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.1fr);
+    &[data-nows="0"] { grid-template-columns: minmax(0, 1fr); }
+    & > .dev-device-nows { grid-template: var(--shares, minmax(0, 1fr)) / minmax(0, 1fr); grid-auto-flow: row; }
+    & > .dev-device-note { grid-column: 1 / -1; }
+  }
+}

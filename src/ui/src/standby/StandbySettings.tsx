@@ -9,17 +9,18 @@ import { ChoiceChips, Stepper, Toggle } from "../dialogs/controls";
 import { WidgetGrid } from "../Grid";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
-import { ModePage } from "../ModePages";
 import { modeRules } from "../modes";
 import { PhotoPicker } from "../PhotoFrame";
 import { useRadioGroup } from "../radioGroup";
 import { resolveOrientation } from "../portrait";
 import type { Page, PageOptions } from "../types";
 import { inkOnAccent, readableAccent } from "../color";
-import { StandbyBackdrop, StandbyPhotoHint } from "./lazyStandby";
+import { PanelStandby, StandbyBackdrop, StandbyPhotoHint } from "./lazyStandby";
+import { nowhere } from "./standbyNav";
+import "./standbyStage.css";
 import { paletteVars, resolveDecor } from "../themePacks";
 import { appearanceFor } from "../themes";
-import { editStandbyEvent, standbyDarkBackground, standbyOf, standbyPhotoIntervals, standbySurface, standbyTemplateLooks, type StandbyBackground, type StandbyLook, type StandbyTemplate, type StandbyTemplateId } from "./standbyDesign";
+import { defaultStandbyBackground, editStandbyEvent, standbyIsDark, standbyOf, standbyPhotoIntervals, standbySurface, standbyTemplateLooks, type StandbyBackground, type StandbyLook, type StandbyTemplate, type StandbyTemplateId } from "./standbyDesign";
 import { applyStandbyTemplate, standbyCapKeys, standbyCaps, standbyTemplateIds, standbyTemplateInfo, templatePage, type StandbyCaps } from "./standbyTemplates";
 import { standbyPages } from "./standbyTarget";
 import "./standbySettings.css";
@@ -74,7 +75,7 @@ function useDarkPalette(dark: boolean) {
 export function StandbyPreview({ look, page }: { look: StandbyLook; page: Page | null }) {
   const profile = useProfile();
   const size = useStageSize();
-  const dark = useDarkPalette(standbyDarkBackground(look.background));
+  const dark = useDarkPalette(standbyIsDark(look));
   const surface = standbySurface(look.background);
   const [box, seen] = useSeen<HTMLSpanElement>();
   const [scale, setScale] = useState(0.2);
@@ -92,9 +93,9 @@ export function StandbyPreview({ look, page }: { look: StandbyLook; page: Page |
     {seen && <span className={`standby-thumb-stage ${surface}${dark ? " dark-island" : ""}`} inert
       style={{ ...dark, width: size.w, height: size.h, transform: `scale(${scale})` } as CSSProperties}>
       {look.background !== "theme" || look.cover ? <StandbyBackdrop look={look} reducedTransparency={profile.settings.reducedTransparency} /> : <span className="standby-thumb-theme" />}
-      {look.template === "classic" || !page ? <ModePage mode="standby" onOpen={noop} />
+      {look.template === "classic" || !page ? <PanelStandby nav={nowhere} onOpen={noop} onRequest={noop} />
         : <WidgetGrid page={page} editing={false} gap={profile.settings.gap} columns={24} orientation={portrait ? "portrait" : "landscape"} onLayout={noop} onConfigure={noop} onOpenWidget={noop} />}
-      {/* As the view: the note where the background shows (a page of widgets); Klassisch covers it with its cards. */}
+      {/* As the view. */}
       {look.background === "photo" && !look.photoSource && look.template !== "classic" && page && <StandbyPhotoHint />}
     </span>}
   </span>;
@@ -150,8 +151,8 @@ export function StandbySettings() {
   const setPages = (patch: Partial<PageOptions>) => update((p) => { p.settings.pages = { ...(p.settings.pages ?? {}), ...patch }; });
   const setLook = (patch: Partial<StandbyLook>) => update((p) => {
     const next = { ...(p.settings.standby ?? { template: "classic" as const }), ...patch };
-    // Defaults are not written: a Standby without own choices stays the plain view of before.
-    if (next.background === "theme") delete next.background;
+    // Defaults are not written: a Standby without own choices stays without any.
+    if (next.background === defaultStandbyBackground(next.template)) delete next.background;
     if (!next.cover) delete next.cover;
     if (!next.drift) delete next.drift;
     p.settings.standby = next;
@@ -183,8 +184,8 @@ export function StandbySettings() {
       <Toggle label={t("Termine")} checked={options.standbyCalendar ?? true} onChange={(v) => setPages({ standbyCalendar: v })} />
       <Toggle label={t("Status (Meldungen, Musik, Gespräch)")} checked={options.standbyStatus ?? true} onChange={(v) => setPages({ standbyStatus: v })} />
     </>}
-    <ChoiceChips<StandbyBackground> label={t("Hintergrund im Standby")} value={look.background} columns={4}
-      options={[["theme", t("Wie Theme")], ["black", t("Schwarz")], ["gradient", t("Farbverlauf")], ["photo", t("Fotos")]]}
+    <ChoiceChips<StandbyBackground> label={t("Hintergrund im Standby")} value={look.background} columns={look.template === "classic" ? 3 : 4}
+      options={[...(look.template === "classic" ? [] : [["theme", t("Wie Theme")] as const]), ["black", t("Schwarz")], ["gradient", t("Farbverlauf")], ["photo", t("Fotos")]]}
       onChange={(background) => setLook({ background })} />
     {look.background === "photo" && <div className="field standby-photos">
       <span className="field-label">{t("Fotos für den Standby")}</span>
@@ -199,7 +200,7 @@ export function StandbySettings() {
       checked={look.cover} onChange={(cover) => setLook({ cover })} />
     <Toggle label={t("Langsam wandern")} detail={t("Der ganze Inhalt wandert über die Minuten ein Stück, zusätzlich zur Pixelverschiebung. Schont OLED-Bildschirme.")}
       checked={look.drift} onChange={(drift) => setLook({ drift })} />
-    <p className="muted">{t("Pixelverschiebung und Nachtdimmung (22 bis 7 Uhr) laufen im Standby immer.")}</p>
+    <p className="muted">{t("Pixelverschiebung und die dunklen, warmen Farben am Abend (22 bis 7 Uhr) laufen im Standby immer.")}</p>
     <h4 className="editor-label">{t("Wann Standby kommt")}</h4>
     {standbyRule ? <Stepper label={t("Nach Inaktivität")} unit="min" value={Math.round(profile.settings.standbyAfter / 60)} min={1} max={240}
       onChange={(minutes) => update((p) => { p.settings.standbyAfter = Math.min(86400, Math.max(60, (minutes ?? 10) * 60)); })} />

@@ -12,12 +12,12 @@
 
 | | |
 | --- | --- |
-| ![Home view with clock, weather, music, hardware, PC controls and shortcuts](media/view-overview.webp) | ![Gaming view with game artwork, FPS, CPU, GPU, RAM, quick toggles and library](media/view-gaming.webp) |
+| ![Home view with clock, weather, music, hardware, PC controls and shortcuts](media/view-overview.webp) | ![Gaming view: the frame rate on the game's picture, the line of the last ten minutes, graphics card, processor and RAM, the people of a call and a row of large keys](media/view-gaming.webp) |
 | **Home**, the default template *Balanced* | **Gaming** while a game runs |
-| ![Media view with album cover, timeline, controls and live spectrum](media/view-media.webp) | ![Development view with Codex and Claude Code tasks and usage limits](media/view-development.webp) |
-| **Media** | **Development** (needs Codex or Claude Code) |
-| ![Discord Stream view with four people in a voice channel](media/view-discord.webp) | ![Standby view with a large clock, weather and appointments](media/view-standby.webp) |
-| **Discord Stream** (needs the Discord integration) | **Standby** |
+| ![Media view with the cover as a record, its ring as the timeline, the open players, the buttons and the volume](media/view-media.webp) | ![Development view with what Codex and Claude Code do right now, their usage limits and the last hour](media/view-development.webp) |
+| **Media** | **Development** (Codex and Claude Code are optional) |
+| ![Discord view during a call: the channels with the people in them, four round faces, the chat and the large microphone key](media/view-discord.webp) | ![Standby view with a very large clock on black and the next appointment](media/view-standby.webp) |
+| **Discord** (needs the Discord integration) | **Standby** |
 
 ## Small panels
 
@@ -30,10 +30,10 @@
 
 ## The 24-column grid
 
-![The Home view in the 24-column grid: a low clock and network card, the hardware widget with lowest and highest temperatures, the media widget with a wave visualizer behind its controls, PC controls and weather](media/overview-fine-grid.webp)
+![The Home view in the 24-column grid: a low clock and network card, the hardware widget with lowest and highest temperatures, the media widget with a round cover and the music as a wave around it, PC controls and weather](media/overview-fine-grid.webp)
 
 **24 columns · extra fine**: clock and network lower than the 12-column grid allows, **Show min/max temperature** on
-the hardware widget and the media widget's **Visualizer** (all optional, off by default).
+the hardware widget (off by default) and the media widget's **Visualizer** as a **Wave** (the default).
 
 ## Dashboard templates
 
@@ -120,7 +120,7 @@ The hardware values, drive names and speed test results are invented demonstrati
 | Interests | Dashboard template with live preview |
 | ![Design step](media/setup-design.webp) | ![Connections step with Home Assistant and the opened Discord guide](media/setup-connections.webp) |
 | Design | Connections, with the optional step-by-step guides |
-| ![Help and info](media/settings-help.webp) | ![Search in the settings with a typo, the monitor brightness found first](media/settings-search.webp) |
+| ![Help and info](media/settings-help.webp) | ![Search in the settings with a typo, the hardware brightness found first](media/settings-search.webp) |
 | **Help & info** | Search in the settings (typos are fine) |
 | ![Guide page for Discord with numbered steps, the fields and the live status](media/guide-discord.webp) | ![Security and compatibility: Windows blocks one part, the CPU sensor service, confirmed; starting EmberDeck is allowed](media/settings-security.webp) |
 | Guide page for an optional integration | **Security & compatibility** (demo state: Smart App Control on) |
@@ -143,7 +143,7 @@ appears only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |
-| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcut tiles](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
+| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: clock, weather, the volume tile filled up to its level, the audio device, hardware, mute mic and the shortcut tiles](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
 | Phone, portrait (**Same as the PC**) | Tablet, landscape |
 | ![The window Phone and tablet with three demo devices at the top, the widgets to add at the left, the phone with its real page in the middle and its pages at the right](media/device-center.webp) | ![The rights of a demo phone in two parts beside each other: the three answers with the switches of what it may do, and what it may show with the switch for its notifications](media/device-rights.webp) |
 | [Arranging a device](phone-and-tablet.md#arranging-and-setting-up-a-device) in the window **Phone & tablet**, half **Design** | **Rights** in the settings of a device (demo state) |

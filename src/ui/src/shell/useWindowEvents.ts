@@ -2,9 +2,11 @@
 // settings, a settings section, a card's settings or a guide page to open.
 import { useEffect, useEffectEvent, useState } from "react";
 import { backgroundPreviewEvent, type BackgroundPreview } from "../dialogs";
-import { openWidgetSettingsEvent } from "../dialogs/WidgetSettings";
+import { openWidgetSettingsEvent } from "../dialogs/openWidgetSettings";
 import { openGuideEvent, type GuidePageTopic } from "../guidePages";
 import { openSettingsEvent } from "../IntegrationGuide";
+import { openAgentsEvent, openRequestEvent } from "../agents/open";
+import type { CenterPlace } from "../agents/centerPlace";
 import { particlePreviewEvent } from "../design/interfaceDesign";
 
 /** Calls `listener` with the detail of each window event `name`; always the latest listener, registered once. */
@@ -46,6 +48,20 @@ export function useGuideRequest() {
 /** Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event. */
 export function useSettingsRequest(openSettings: (tab: string) => void) {
   useWindowEvent<unknown>(openSettingsEvent, (tab) => { if (typeof tab === "string") openSettings(tab); });
+}
+
+/** A settings card, the first setup or the Development page asks for the KI-Center with one of the agents, or at one place. */
+export function useAgentsRequest(openAgents: (place: CenterPlace) => void) {
+  useWindowEvent<unknown>(openAgentsEvent, (asked) => {
+    const { agent, session, fresh, text } = (typeof asked === "string" ? { agent: asked } : asked ?? {}) as Record<string, unknown>;
+    if (agent !== "codex" && agent !== "claude") return;
+    openAgents({ agent, ...(typeof session === "string" && session ? { session } : {}), ...(fresh === true ? { fresh } : {}), ...(typeof text === "string" && text ? { text } : {}) });
+  });
+}
+
+/** An agent's card or the Development page asks for the approval dialog of a request that waits. */
+export function useOpenRequest(open: (key: string) => void) {
+  useWindowEvent<unknown>(openRequestEvent, (key) => { if (typeof key === "string" && key) open(key); });
 }
 
 /** The settings search asks for the settings of one card (an option each card keeps for itself), with the label to mark. */

@@ -33,9 +33,12 @@ internal static class RemoteServerIcons
         }).ToList();
     }
 
-    /// <summary>The picture as a JPEG of the same size, or null when it has transparent parts, is larger than
-    /// <see cref="Side"/> or cannot be read.</summary>
-    private static string? Jpeg(string image)
+    /// <summary>The first picture of a moving one, as a JPEG or, with transparent parts, a PNG; null: it cannot be read.</summary>
+    internal static string? First(string image) => Jpeg(image, orPng: true);
+
+    /// <summary>The picture as a JPEG of the same size, or null when it has transparent parts (<paramref name="orPng"/>: then a PNG), is larger
+    /// than <see cref="Side"/> or cannot be read.</summary>
+    private static string? Jpeg(string image, bool orPng = false)
     {
         try
         {
@@ -46,13 +49,14 @@ internal static class RemoteServerIcons
             var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
             var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
             bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
-            for (var alpha = 3; alpha < pixels.Length; alpha += 4)
-                if (pixels[alpha] != byte.MaxValue) return null;
-            var encoder = new JpegBitmapEncoder { QualityLevel = 88 };
+            var clear = false;
+            for (var alpha = 3; alpha < pixels.Length && !clear; alpha += 4) clear = pixels[alpha] != byte.MaxValue;
+            if (clear && !orPng) return null;
+            BitmapEncoder encoder = clear ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 88 };
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var output = new MemoryStream();
             encoder.Save(output);
-            return "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
+            return $"data:image/{(clear ? "png" : "jpeg")};base64," + Convert.ToBase64String(output.ToArray());
         }
         // Windows cannot read it: it goes as Discord gave it, the device's browser may know the format.
         catch (Exception ex) when (ex is FormatException or NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException

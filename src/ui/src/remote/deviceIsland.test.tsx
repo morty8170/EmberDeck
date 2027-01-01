@@ -92,7 +92,7 @@ describe("the audio island on a device", () => {
     expect(named("Vorheriger Titel")).toBeDefined();
     expect(named("Nächster Titel")).toBeDefined();
     await act(async () => { named("Abspielen")!.click(); });
-    expect(fakeDeck.actions.run).toHaveBeenCalledWith("media.control", { action: "toggle" });
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("media.control", { action: "toggle", source: "Demo-Player" });
   });
 
   it("closes on Escape (focus back on the capsule), a swipe up and a tap outside", async () => {

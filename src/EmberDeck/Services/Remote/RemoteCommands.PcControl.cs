@@ -40,8 +40,10 @@ public sealed partial class RemoteCommandTable
         // for a device whose dashboard shows PC controls or OLED protection.
         // With "hdr" HDR of the screens for the HDR card, which needs the right as well (HdrList).
         entries["display.list"] = View(RemoteScopes.None, async (t, c) => Arg.Flag(c.Args, "hdr") ? await t.HdrList(c) : t.DisplayList(c));
-        // The kitchen timers of the device's own dashboard.
-        entries["timer.read"] = View(RemoteScopes.None, async (t, c) => KitchenTimers(await t.Host("timer.read", []), t.KitchenTimerIds(c)));
+        // The kitchen timers of the device's own pages, and with the right the focus timer of its Development page. With "running" the ones that run on the PC, wherever their card is,
+        // for the Standby page (RunningTimers).
+        entries["timer.read"] = View(RemoteScopes.None, async (t, c) => Arg.Flag(c.Args, "running") ? await t.RunningTimers(c)
+            : KitchenTimers(await t.Host("timer.read", []), t.KitchenTimerIds(c)));
         // Window titles leave the PC only with the data area "Fenster", and only for a window switcher on its dashboard.
         entries["windows.list"] = View(RemoteScopes.Windows, async (t, c) => WindowList(c, await t.Host("windows.list", t.WindowSwitcherShown(c))));
         // How the keys of a capture card stand; needs the right as well (RemoteCommands.Capture.cs).
@@ -149,9 +151,11 @@ public sealed partial class RemoteCommandTable
         };
     }
 
-    /// <summary>The kitchen timers of the device's dashboard (timer widgets that are not sleep timers).</summary>
+    /// <summary>The kitchen timers the device may look at (timer widgets that are not sleep timers): those somebody put on its own pages, and
+    /// the focus timer of the Development page for a device with "PC-Steuerung", the only one whose page has it. When the person at the
+    /// PC works is personal, and nearly every device can open that page.</summary>
     private IReadOnlySet<string> KitchenTimerIds(Call c) =>
-        RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).Where(TimerService.IsKitchen).Select(w => Text(w["id"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        ControlWidgets(c).Where(TimerService.IsKitchen).Select(w => Text(w["id"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A timer answer (<c>{ now, timers }</c>, TimerService.Read) with the timers of <paramref name="ids"/> only,
     /// each with its known plain fields.</summary>
@@ -168,6 +172,23 @@ public sealed partial class RemoteCommandTable
                     timers[id] = kept;
                 }
         return new JsonObject { ["now"] = Number((answer as JsonObject)?["now"]) is { } now ? (long)now : null, ["timers"] = timers };
+    }
+
+    /// <summary>At most this many running timers, the ones that end first.</summary>
+    internal const int MaxRunningTimers = 10;
+
+    /// <summary>"timer.read" with "running": when each kitchen timer that runs on the PC ends and how long it is, for the
+    /// notifications card the device names (its Standby page has one). To look at only, and only with the data area
+    /// "Meldungen" on top: a timer that is on no page of the device says something about the person at the PC, as the notice
+    /// it ends with does. Neither its id nor its card's title goes along, so no other command can name it.</summary>
+    private async Task<JsonNode?> RunningTimers(Call c)
+    {
+        if (!RemoteFieldPolicy.Granted(c.Caller.Scopes, RemoteScopes.Notifications)) throw RemoteRefused.NotGranted();
+        WidgetOf(c, "notifications");
+        var answer = await Host("timer.read", []) as JsonObject;
+        var running = (answer?["timers"] as JsonObject ?? []).Select(timer => Pick(timer.Value, "end", "duration")).OfType<JsonObject>()
+            .Where(timer => Number(timer["end"]) is not null && Number(timer["duration"]) is not null).OrderBy(timer => Number(timer["end"])).Take(MaxRunningTimers);
+        return new JsonObject { ["now"] = Number(answer?["now"]) is { } now ? (long)now : null, ["timers"] = new JsonObject(), ["running"] = new JsonArray([.. running]) };
     }
 
     /// <summary>The host's arguments of "windows.list" (none), once the device's dashboard shows a window switcher:
@@ -314,9 +335,10 @@ public sealed partial class RemoteCommandTable
     private JsonObject Offering(Call c, string? kind, string? tile) =>
         Arg.OptStr(c.Args, "widget") is { } id && DashboardWidget(c, id, kind, tile) is { } widget ? widget : throw RemoteRefused.NotGranted();
 
-    /// <summary>The widgets of the device's dashboard that this part looks at. The fixed pages' cards (their OLED protection)
-    /// only for a device that holds "PC-Steuerung" with at least "Bedienen": nearly every device can open these pages, and
-    /// "display.list" is a read without a right of its own, which must not tell of the PC's monitors because of them.</summary>
+    /// <summary>The widgets of the device's dashboard that this part looks at. The fixed pages' cards (their OLED protection, the focus
+    /// timer) only for a device that holds "PC-Steuerung" with at least "Bedienen": nearly every device can open these pages, and
+    /// "display.list" and "timer.read" are reads without a right of their own, which must not tell of the PC's monitors or of the
+    /// person's work because of them.</summary>
     private IReadOnlyList<JsonObject> ControlWidgets(Call c) =>
         Permits(c.Caller, RemoteTier.Control, RemoteScopes.None, Grant.PcControl)
             ? RemoteDashboard.Widgets(_savedProfile(), c.LayoutId) : RemoteDashboard.PageWidgets(_savedProfile(), c.LayoutId);
@@ -344,28 +366,34 @@ public sealed partial class RemoteCommandTable
     private async Task<JsonNode?> Changing(Call c, string what, string? target, Func<Task<JsonNode?>> change)
     {
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
-        (string, string, string)? key = target == null ? null : (c.Caller.Device.Id, what, target);
-        var report = true;
-        DateTimeOffset? before = null;
-        if (key is { } k)
-            lock (_reportedAt)
-            {
-                var now = DateTimeOffset.UtcNow;
-                if (_reportedAt.TryGetValue(k, out var at)) before = at;
-                report = before is not { } last || now - last >= ContinuousQuiet;
-                // Held while the change runs (two values of one slider are one report), given back if it fails.
-                if (report) _reportedAt[k] = now;
-            }
-        if (report) _hooks.PcControl?.Invoke(c.Caller, what);
+        if (Reports(c, what, target, out var failed)) _hooks.PcControl?.Invoke(c.Caller, what);
         try { return await change(); }
-        catch when (report && key is { } failed)
+        catch { failed(); throw; }
+    }
+
+    /// <summary>Whether a change is reported: always, but one of a continuous input (<paramref name="target"/>) only once per device,
+    /// kind and target within <see cref="ContinuousQuiet"/>. <paramref name="failed"/>, called when the change did not go through,
+    /// has the next one reported again.</summary>
+    private bool Reports(Call c, string what, string? target, out Action failed)
+    {
+        failed = () => { };
+        if (target == null) return true;
+        var key = (c.Caller.Device.Id, what, target);
+        lock (_reportedAt)
         {
-            lock (_reportedAt)
+            var now = DateTimeOffset.UtcNow;
+            DateTimeOffset? before = _reportedAt.TryGetValue(key, out var at) ? at : null;
+            if (before is { } last && now - last < ContinuousQuiet) return false;
+            // Held while the change runs (two values of one slider are one report), given back if it fails.
+            _reportedAt[key] = now;
+            failed = () =>
             {
-                if (before is { } last) _reportedAt[failed] = last;
-                else _reportedAt.Remove(failed);
-            }
-            throw;
+                lock (_reportedAt)
+                    if (before is { } earlier) _reportedAt[key] = earlier; else _reportedAt.Remove(key);
+            };
+            // People of many calls: what is over says nothing any more.
+            if (_reportedAt.Count > 200) foreach (var old in _reportedAt.Where(r => now - r.Value >= ContinuousQuiet).Select(r => r.Key).ToList()) _reportedAt.Remove(old);
+            return true;
         }
     }
 

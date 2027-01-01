@@ -8,13 +8,14 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { Gauge, LoaderCircle, X } from "lucide-react";
 import { useDeckActions, useSnapshot } from "../../DeckContext";
 import { ChoiceChips } from "../../dialogs/controls";
-import { locale, msg, t } from "../../i18n";
+import { msg, t } from "../../i18n";
 import { num } from "../../numberFormat";
 import { useMayControl } from "../../remote/deviceControl";
 import { hostRole } from "../../transport";
 import { RefusalTextContext } from "../../widgetContext";
 import { chartPaths } from "./HistoryChart";
 import type { ConnectionKind, SpeedPhase, SpeedTestHistory, SpeedTestState } from "./hardwareTypes";
+import { dayAndTime } from "../../calendarTime";
 
 const phaseLabels: Partial<Record<SpeedPhase, string>> = {
   latency: msg("Ping wird gemessen …"),
@@ -142,7 +143,7 @@ function Outcome({ state, mayChange }: { state: SpeedTestState; mayChange: boole
       <div><dt>{t("Ping unter Last")}</dt><dd><strong>{ms(state.loadedPing)}</strong></dd></div>
     </dl>
     <p className="muted hw-small">{[
-      state.at ? new Date(state.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : null,
+      state.at ? dayAndTime(new Date(state.at).getTime()) : null,
       state.connection ? t(connectionLabels[state.connection]) : null,
       origin(state),
     ].filter(Boolean).join(" · ")}</p>
@@ -162,7 +163,7 @@ function SpeedHistory({ history }: { history: SpeedTestHistory | null }) {
       <SpeedChart title={t("Upload")} values={shown.map((r) => r.upload)} />
     </div>}
     <ul className="hw-speed-list">{results.slice(0, 5).map((r) => <li key={r.at}>
-      <span>{new Date(r.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}{r.connection ? ` · ${t(connectionLabels[r.connection])}` : ""}{r.provider ? ` · ${r.provider}` : ""}</span>
+      <span>{dayAndTime(new Date(r.at).getTime())}{r.connection ? ` · ${t(connectionLabels[r.connection])}` : ""}{r.provider ? ` · ${r.provider}` : ""}</span>
       <span aria-label={t("Download {down} Mbit/s, Upload {up} Mbit/s, Ping {ping}", { down: mbit(r.download), up: mbit(r.upload), ping: ms(r.ping) })}>
         <span aria-hidden="true">↓ {mbit(r.download)} · ↑ {mbit(r.upload)} · {ms(r.ping)}</span></span>
     </li>)}</ul>

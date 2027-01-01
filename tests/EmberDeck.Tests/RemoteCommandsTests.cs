@@ -1131,6 +1131,9 @@ public sealed class RemoteCommandsTests
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control);
         Assert.Equal("/m/CAP/games/cover-steam-730.jpg?v=2", (await table.RunAsync(phone, "games.cover", A("""{"id":"steam:730"}""")))!.GetValue<string>());
+        // A program's symbol that stands in for a cover keeps the colour of its ground.
+        host.Answers["games.cover"] = _ => "https://games.emberdeck.local/0123456789abcdef0123456789abcdef.png?v=2&c=a03020";
+        Assert.Equal("/m/CAP/games/0123456789abcdef0123456789abcdef.png?v=2&c=a03020", (await table.RunAsync(phone, "games.cover", A("""{"id":"steam:731"}""")))!.GetValue<string>());
         Assert.Equal("""[{"id":"steam:730","title":"Spiel","source":"Steam","lastPlayed":5,"manual":false}]""", (await table.RunAsync(phone, "games.library", A("{}")))!.ToJsonString());
         Assert.Equal("""[{"id":"spotify","name":"Spotify","icon":"data:image/png;base64,AAAA","running":true}]""", (await table.RunAsync(phone, "media.apps", A("{}")))!.ToJsonString());
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "games.cover", A("""{"id":"C:\\Games\\x.exe"}""")));
@@ -1155,6 +1158,13 @@ public sealed class RemoteCommandsTests
         foreach (var wrong in new[] { pathLike, @"C:\Apps\player.exe", @"Apps\player.exe", "C:/Apps/player.exe" })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "media.source", A($$"""{"source":{{System.Text.Json.JsonSerializer.Serialize(wrong)}}}""")));
         Assert.Equal(3, host.Calls.Count(c => c.Name == "media.source"));
+        // The player a tap means goes with it, by the same rule; an older page names none.
+        foreach (var source in new[] { "Spotify.exe", handle })
+            await table.RunAsync(phone, "media.control", A($$"""{"action":"toggle","source":"{{source}}"}"""));
+        await table.RunAsync(phone, "media.control", A("""{"action":"next","source":null}"""));
+        Assert.Equal(["Spotify.exe", pathLike, null], host.Calls.Where(c => c.Name == "media.control").Skip(1).Select(c => c.Args["source"]?.GetValue<string>()));
+        Assert.False(host.Calls.Last(c => c.Name == "media.control").Args.ContainsKey("source"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "media.control", A($$"""{"action":"toggle","source":{{System.Text.Json.JsonSerializer.Serialize(pathLike)}}}""")));
         await table.RunAsync(phone, "sleep.start", A("""{"mode":"time","minutes":30,"fade":10}"""));
         var sleep = host.Only("sleep.start").Args;
         Assert.Equal(("time", 30.0, 10), (Arg.Str(sleep, "mode"), Arg.Number(sleep, "minutes", 0), Arg.Int(sleep, "fade", 0)));
@@ -1188,16 +1198,20 @@ public sealed class RemoteCommandsTests
     [Theory]
     [InlineData(RemoteScopes.All, true)]
     [InlineData(RemoteScopes.System, false)]
-    public async Task Init_brings_the_glass_strength_and_with_the_media_the_apps_taken_off_a_card(RemoteScopes scopes, bool media)
+    public async Task Init_brings_the_glass_strength_and_the_music_apps_taken_off_the_media_page_and_a_card(RemoteScopes scopes, bool media)
     {
         var host = new Host();
         host.Profile!["settings"]!["glassStrength"] = "frosted";
+        host.Profile["settings"]!["musicAppsHidden"] = JsonNode.Parse("""["vlc",{"path":"C:\\Musik"}]""");
         var widget = host.Profile["layouts"]!["standard"]![0]!["widgets"]![0]!;
-        widget["config"] = JsonNode.Parse("""{"musicAppsHidden":["itunes",{"path":"C:\\Musik"}]}""");
+        widget["config"] = JsonNode.Parse("""{"mediaSkip":true,"musicAppsHidden":["itunes",{"path":"C:\\Musik"}]}""");
         var profile = (await host.Table().RunAsync(new Caller(RemoteTier.View, scopes, layoutId: null), "init", A("{}")))!["profile"]!;
         Assert.Equal("frosted", profile["settings"]!["glassStrength"]!.GetValue<string>());
+        Assert.Equal(media, profile["settings"]!.AsObject().ContainsKey("musicAppsHidden"));
+        if (media) Assert.Equal("""["vlc"]""", profile["settings"]!["musicAppsHidden"]!.ToJsonString());
         var config = profile["layouts"]!["standard"]![0]!["widgets"]!.AsArray().Single(w => w!["id"]!.ToString() == widget["id"]!.ToString())!["config"]!.AsObject();
         Assert.Equal(media ? "itunes" : null, config["musicAppsHidden"] is JsonArray apps ? string.Join(",", apps.Select(app => app!.ToString())) : null);
+        Assert.True(config["mediaSkip"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -1215,9 +1229,13 @@ public sealed class RemoteCommandsTests
                 new JsonObject { ["id"] = "lock.front_door", ["domain"] = "lock", ["state"] = "locked", ["name"] = "Tür" }),
         };
         var table = host.Table();
+        // The state may be seconds old, the time is the moment of the answer: the device sets its idea of the PC's clock by it.
+        table.Clock = () => new DateTimeOffset(2026, 12, 13, 10, 0, 7, TimeSpan.Zero);
         var phone = new Caller(RemoteTier.View);
         var init = (await table.RunAsync(phone, "init", A("{}")))!.AsObject();
 
+        Assert.Equal(table.Clock(), init["snapshot"]!["time"]!.GetValue<DateTimeOffset>());
+        Assert.Equal("2026-12-13T10:00:00Z", host.State["time"]!.GetValue<string>());
         Assert.Equal("auto-1", init["layoutId"]!.GetValue<string>());
         Assert.Equal("9.9.9", init["version"]!.GetValue<string>());
         Assert.Empty(init["requests"]!.AsArray());

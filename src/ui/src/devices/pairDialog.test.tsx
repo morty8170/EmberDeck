@@ -359,7 +359,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     await emit({ pairing: null, pairingState: "asking" });
     await emit({ pairingState: "declined" });
     expect(title()).toBe("Nicht gekoppelt");
-    expect(getByRole("alert").textContent).toContain("Dein iPad wurde am PC nicht zugelassen.");
+    expect(getByRole("alert").textContent).toContain("Dein iPad wurde am PC nicht erlaubt.");
     expect(text()).toContain("Es wurde nichts gespeichert.");
     expect(text()).not.toContain("Warte auf deine Antwort");
     // Going back shows no code that works no longer.
@@ -550,7 +550,7 @@ describe("pairing dialog: Android", () => {
     expect(title()).toBe("Zahlen vergleichen");
     await emit({ pairingState: "declined" });
     expect(title()).toBe("Nicht gekoppelt");
-    expect(getByRole("alert").textContent).toContain("Dein Handy wurde am PC nicht zugelassen.");
+    expect(getByRole("alert").textContent).toContain("Dein Handy wurde am PC nicht erlaubt.");
     await press("Erneut versuchen");
     expect(calls("remote.app.open")).toHaveLength(2);
     await emit({ usb: { ...confirmed, opened: { serial: "TESTSERIAL01", ok: true, state: "opening" } }, pairingState: null });
@@ -1158,7 +1158,7 @@ describe("pairing dialog: keyboard and screen reader", () => {
     const quiet = getByRole("status", undefined, document.querySelector(".pairing")!);
     await emit({ pairing: null, pairingState: "declined" });
     const alert = getByRole("alert");
-    expect(alert.textContent).toBe("iPhone, Schritt 3 von 4: Nicht gekoppelt. Dein iPhone wurde am PC nicht zugelassen.");
+    expect(alert.textContent).toBe("iPhone, Schritt 3 von 4: Nicht gekoppelt. Dein iPhone wurde am PC nicht erlaubt.");
     expect(document.contains(quiet)).toBe(true);
     expect(quiet.textContent).toBe("");
     // Another problem right after it is a new one for the screen reader too.

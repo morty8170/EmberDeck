@@ -1,5 +1,6 @@
 // The quiet layers of the capture card: the one question about the last seconds, why something does not work, what is not saved yet,
 // another screen for a key, the last captures, and all keys of a small card. Loaded when the first one opens.
+import { Camera, CircleHelp, History, Monitor, TriangleAlert } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 import { approvalArmMs } from "../approvalGuard";
 import { useArmed } from "../armed";
@@ -32,7 +33,7 @@ export function CaptureLayers({ layer, state, keys, scale, onTap, onLayer, onClo
     case "unsaved": return <Unsaved state={state} onClose={onClose} />;
     case "screen": return <OtherScreen state={state} lost={layer.key} onClose={onClose} />;
     case "view": return <CaptureView state={state} start={layer.id} ask={layer.ask} scale={scale} onQuestion={() => onLayer({ about: "ask" })} onClose={onClose} />;
-    case "keys": return <QuietLayer title={t("Aufnahme")} onClose={onClose}>
+    case "keys": return <QuietLayer icon={<Camera size={24} />} title={t("Aufnahme")} onClose={onClose}>
       <div className="cap-all cap-tiles" data-look="stack" data-lines="1" data-state="">
         {keys.map((key) => <KeyTile key={key.at.key} shown={key} state={state} wording={0} inside onTap={() => { onClose(); onTap(key); }} />)}
       </div>
@@ -44,7 +45,7 @@ export function CaptureLayers({ layer, state, keys, scale, onTap, onLayer, onClo
 function Why({ topic, onClose }: { topic: WhyTopic; onClose: () => void }) {
   const { run } = useDeckActions(), { title, text, way } = whyWords(topic);
   const go = () => { if (way!.settings) openSettingsTab("capture"); else void run("capture.replay", { mode: way!.mode! }); onClose(); };
-  return <QuietLayer title={title} onClose={onClose} actions={<><button type="button" onClick={onClose}>{t("Schließen")}</button>{way && <button type="button" className="main" onClick={go}>{way.name}</button>}</>}><p>{text}</p></QuietLayer>;
+  return <QuietLayer icon={<CircleHelp size={24} />} title={title} onClose={onClose} actions={<><button type="button" onClick={onClose}>{t("Schließen")}</button>{way && <button type="button" className="main" onClick={go}>{way.name}</button>}</>}><p>{text}</p></QuietLayer>;
 }
 
 /** The one question, at the first tap on a clip key: nothing of the PC is kept before somebody has said yes here. "Nicht jetzt" changes
@@ -53,7 +54,7 @@ function Ask({ memory, onClose, device, onNo = onClose }: { memory: number; onCl
   const { run } = useDeckActions(), say = (mode: CaptureMode) => () => { void run("capture.replay", { mode }); onClose(); };
   // A device's question comes up without a tap here, perhaps under a finger that is on its way to something else.
   const armed = useArmed(approvalArmMs, true), yes = (mode: CaptureMode) => device ? armed(say(mode)) : { onClick: say(mode) };
-  return <QuietLayer title={t("Die letzten Sekunden bereithalten?")} className={`cap-ask${device ? " cap-asked" : ""}`} guest={!!device} onClose={onNo} actions={<>
+  return <QuietLayer icon={<History size={24} />} title={t("Die letzten Sekunden bereithalten?")} className={`cap-ask${device ? " cap-asked" : ""}`} guest={!!device} onClose={onNo} actions={<>
     <button type="button" onClick={onNo}>{t("Nicht jetzt")}</button>
     <button type="button" {...yes("always")}>{t("Immer")}</button>
     <button type="button" className="main" {...yes("games")}>{t("Nur in Spielen")}</button></>}>
@@ -93,7 +94,7 @@ function OtherScreen({ state, lost, onClose }: { state: CaptureState; lost: stri
     change((config) => { config.captureKeys = withOther(config.captureKeys, lost, `screen:${key}`); });
     onClose();
   };
-  return <QuietLayer title={t("Welcher Bildschirm?")} onClose={onClose}>
+  return <QuietLayer icon={<Monitor size={24} />} title={t("Welcher Bildschirm?")} onClose={onClose}>
     <p className="cap-other">{known ? t("Der gewählte Bildschirm ist nicht angeschlossen.") : t("Diese Karte kommt von einem anderen PC.")}</p>
     <ScreenMap screens={state.screens} onPick={(screen) => void pick(screen)} label={t("Welcher Bildschirm?")} />
   </QuietLayer>;
@@ -103,7 +104,7 @@ function OtherScreen({ state, lost, onClose }: { state: CaptureState; lost: stri
 function Unsaved({ state, onClose }: { state: CaptureState; onClose: () => void }) {
   const { cause, left, working, sure, retry, elsewhere, discard } = useUnsaved(state);
   if (!state.waiting) return null; // the card closes the layer now
-  return <QuietLayer title={t("Noch nicht gespeichert")} onClose={onClose} actions={<>
+  return <QuietLayer icon={<TriangleAlert size={24} />} title={t("Noch nicht gespeichert")} onClose={onClose} actions={<>
     <button type="button" disabled={working} onClick={discard}>{sure ? t("Wirklich?") : t("Verwerfen")}</button>
     <button type="button" disabled={working} onClick={retry}>{t("Nochmal")}</button>
     <button type="button" className="main" disabled={working} onClick={elsewhere}>{t("Anderer Ordner")}{state.game && <small>{t("verlässt das Spiel")}</small>}</button></>}>

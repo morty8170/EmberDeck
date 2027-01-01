@@ -1,7 +1,8 @@
 namespace EmberDeck.Services.Remote;
 
 // The fixed pages of a phone or tablet ("Automatische Ansichten": Gaming, Medien, Development, Discord, Standby). The
-// device draws them as cards of its own, not as saved widgets (src/ui/src/remote/DeviceViews.tsx, deviceViewCards), and a
+// device draws them as cards of its own, not as saved widgets (src/ui/src/remote/DeviceViews.tsx, deviceViewCards; Standby as
+// one page whose lines are these cards, src/ui/src/remote/DeviceStandby.tsx), and a
 // card's command names it like a widget ("view-claude"). Which cards there are, their kind and their settings stand here:
 // the PC knows them as part of the device's dashboard, so every check that asks for a widget of it (WidgetOf, Offering …)
 // treats them alike, and nothing the device says about a card counts. A card opens nothing by itself: the tier, the data
@@ -15,18 +16,19 @@ public static partial class RemoteDashboard
       "gaming": [
         { "id": "view-game", "kind": "game", "config": {} },
         { "id": "view-sensors", "kind": "sensors", "config": { "display": "graph" } },
-        { "id": "view-network", "kind": "network", "config": {} },
-        { "id": "view-mic", "kind": "micmute", "config": {} },
+        { "id": "view-capture", "kind": "capture", "config": {} },
+        { "id": "view-discord", "kind": "discord", "config": {} },
+        { "id": "view-friends", "kind": "friends", "config": {} },
+        { "id": "view-dnd", "kind": "dnd", "config": {} },
         { "id": "view-oled", "kind": "oled", "config": {} }
       ],
       "media": [
-        { "id": "view-media", "kind": "media", "config": {} },
-        { "id": "view-mixer", "kind": "mixer", "config": {} },
-        { "id": "view-audio", "kind": "audiodevices", "config": {} }
+        { "id": "view-media", "kind": "media", "config": {} }
       ],
       "development": [
         { "id": "view-codex", "kind": "agents", "config": { "agent": "codex" } },
-        { "id": "view-claude", "kind": "agents", "config": { "agent": "claude" } }
+        { "id": "view-claude", "kind": "agents", "config": { "agent": "claude" } },
+        { "id": "view-focus", "kind": "timer", "config": { "timerDnd": true } }
       ],
       "discord": [
         { "id": "view-discord", "kind": "discord", "config": {} },
@@ -36,10 +38,15 @@ public static partial class RemoteDashboard
         { "id": "view-clock", "kind": "clock", "config": { "showDate": true } },
         { "id": "view-weather", "kind": "weather", "config": {} },
         { "id": "view-calendar", "kind": "calendar", "config": {} },
+        { "id": "view-notifications", "kind": "notifications", "config": {} },
         { "id": "view-oled", "kind": "oled", "config": {} }
       ]
     }
     """;
+
+    /// <summary>The card in whose name a fixed page asks for its capture keys: the Gaming page and the Discord page have the same two. No command
+    /// says which page is open, so the right "PC-Steuerung" covers them on both alike.</summary>
+    internal const string GamingCapture = "view-capture";
 
     /// <summary>Every card once (two pages may show the same one). Shared by all devices: read only.</summary>
     private static readonly JsonObject[] ViewCards =

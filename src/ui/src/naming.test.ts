@@ -23,7 +23,8 @@ afterEach(() => setLanguage("de"));
 
 describe("names of the AI Center", () => {
   it("are the same for dock button, window and widget, in both languages", () => {
-    expect(read("AgentDialogs.tsx")).toContain('title={t("KI-Center")}');
+    expect(read("agents/lazyCenter.tsx")).toContain('title={t("KI-Center")}');
+    expect(read("agents/Rail.tsx")).toContain('<span>{t("KI-Center")}</span>');
     expect(widgetCatalog.agents.name).toBe("KI-Center");
     expect(dockLabels.agents).toBe("KI-Center");
     setLanguage("en");
@@ -45,8 +46,8 @@ describe("names of the AI Center", () => {
 describe("input fields", () => {
   const css = readStyles();
   it("take their colour from one token that follows the surface", () => {
-    expect(css).toMatch(/--field-bg:\s*oklch\(from var\(--surface\)/);
-    expect(css).toMatch(/input:not\(\[type=range\]\):not\(\[type=checkbox\]\):not\(\[type=color\]\), select \{[^}]*background-color: var\(--field-bg\)/);
+    // On a card and in a sheet: the well of everything that can be pressed (design/dashboard.css), with a visible edge.
+    expect(css).toMatch(/input:not\(\[type=range\]\):not\(\[type=checkbox\]\):not\(\[type=color\]\), select \{[^}]*background-color: var\(--field-fill, var\(--well\)\); border-color: var\(--field-edge, /);
     // Dialogs: two tokens of the design layer, set once for every dialog (the refused value changes the edge token only,
     // designLayer.test.ts).
     const dialog = cssRules(css).filter((r) => r.declarations.some((d) => d.prop === "--field-fill"));

@@ -8,7 +8,7 @@ import { fakeDeck } from "../test/fakeDeck";
 import { asRole } from "../test/roles";
 import { forgetHintsForTests } from "./direct/OnceHint";
 
-const surface = () => document.querySelector<HTMLElement>(".volume-level")!;
+const surface = () => document.querySelector<HTMLElement>(".volume-level")!, under = () => document.querySelector(".fader-detail")?.textContent;
 /** The audio with an output at this level. */
 const at = (volume: number, mute = false) => { const audio = testAudio(); Object.assign(audio.devices[0], { volume, mute }); return audio; };
 
@@ -23,17 +23,19 @@ describe("the volume card on a phone", () => {
       const slider = getByRole("slider", "Lautstärke");
       expect(slider.getAttribute("aria-orientation")).toBe(way);
       expect(slider.getAttribute("aria-valuetext")).toBe("50\u202f%");
-      // A quarter of the card along its way: 25 % more, shown at once.
-      if (way === "vertical") await drag(surface(), [50, 150], [50, 135], [50, 125]);
-      else await drag(surface(), [0, 100], [15, 100], [25, 100]);
+      // No number on the card: the sound is seen, and read while it is set.
+      expect(surface().textContent).not.toMatch(/\d/);
+      // 10 px make it a pull, 30 of 120 px are a quarter: 25 % more, shown at once.
+      if (way === "vertical") await drag(surface(), [50, 150], [50, 130], [50, 110]);
+      else await drag(surface(), [0, 100], [20, 100], [40, 100]);
       expect(sets().at(-1)).toEqual({ deviceId: OUT, volume: 0.75 });
       expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("75");
-      expect(document.querySelector(".level-number")?.textContent).toBe("75\u202f%");
+      expect(document.querySelector(".fader-bubble b")?.textContent).toBe("75\u202f%");
       await click(getByRole("button", "Ausgabe stummschalten"));
       expect(sets().at(-1)).toEqual({ deviceId: OUT, mute: true });
       // Muted at once, before the PC answers (also right after a drag), and the word says so.
       expect(getByRole("button", "Ausgabe: Stummschaltung aufheben").getAttribute("aria-pressed")).toBe("true");
-      expect(document.querySelector(".level-word")?.textContent).toBe("Stumm");
+      expect(surface().dataset.muted).toBe("true");
       expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     });
 
@@ -46,7 +48,7 @@ describe("the volume card on a phone", () => {
   it("unmutes a muted output with a new volume, as Windows does; a tap only unmutes", async () => {
     await showAudio("volume", { audio: at(0.5, true) });
     expect(surface().dataset.muted).toBe("true");
-    await drag(surface(), [50, 150], [50, 135], [50, 125]);
+    await drag(surface(), [50, 150], [50, 130], [50, 110]);
     expect(sets().at(-1)).toEqual({ deviceId: OUT, volume: 0.75, mute: false });
     expect(surface().dataset.muted).toBeUndefined();
     cleanup();
@@ -58,16 +60,16 @@ describe("the volume card on a phone", () => {
   it("opens the mixer from its button where there is room, by holding the card, and always for keyboards", async () => {
     await showAudio("volume", { width: 336, height: 324 });
     const button = getByRole("button", "Mixer öffnen");
-    expect(button.textContent).toBe("Mixer");
+    expect(button.dataset.place).toBe("corner");
     await click(button);
-    expect(sheet("Dein Audiomixer")).not.toBeNull();
+    expect(sheet("Audiomixer")).not.toBeNull();
     // Never the PC's own dialog.
     expect(onOpen).not.toHaveBeenCalled();
     cleanup();
     await showAudio("volume", { width: 104, height: 100 });
-    expect(getByRole("button", "Mixer öffnen").classList.contains("level-tucked")).toBe(true);
+    expect(getByRole("button", "Mixer öffnen").classList.contains("tucked")).toBe(true);
     await hold(surface());
-    expect(sheet("Dein Audiomixer")).not.toBeNull();
+    expect(sheet("Audiomixer")).not.toBeNull();
     // The hold itself mutes nothing.
     expect(sets()).toEqual([]);
   });
@@ -88,28 +90,19 @@ describe("the volume card on a phone", () => {
     expect(document.querySelector(".hint-chip")).toBeNull();
   });
 
-  it("names the output under the number; only a word wider than the card ends with “…”", async () => {
-    const named = (name: string) => { const audio = testAudio(); audio.devices[0].name = name; return { width: 162, height: 156, role: "preview", audio } as const; };
-    await showAudio("volume", named("Digitalausgang (Testgerät)"));
-    expect(document.querySelector(".volume-under")?.textContent).toBe("Digitalausgang");
-    expect(document.querySelector(".volume-under .level-part")).toBeNull();
-    cleanup();
-    await showAudio("volume", named("Donaudampfschifffahrtsgesellschaftskopfhörer (Testgerät)"));
-    expect(document.querySelector(".volume-under .level-part")?.textContent).toBe("Donaudampfschifffahrtsgesellschaftskopfhörer");
-  });
-
-  it("has that name on a small card too, whole or not at all", async () => {
-    const small = (width: number, height: number, name = "Kopfhörer (Testgerät)") => { const audio = testAudio(); audio.devices[0].name = name; return { width, height, role: "preview", audio } as const; };
-    for (const [width, height] of [[104, 100], [162, 100], [197, 103], [250, 65]]) {
-      await showAudio("volume", small(width, height));
-      expect(document.querySelector(".volume-under")?.textContent, `${width} × ${height}`).toBe("Kopfhörer");
+  it("says which output it is under its own name, whole or not at all; the tooltip has it in any case", async () => {
+    const named = (width: number, height: number, name = "Kopfhörer (Testgerät)") => { const audio = testAudio(); audio.devices[0].name = name; return { width, height, role: "preview", audio } as const; };
+    for (const [width, height] of [[162, 156], [104, 120], [250, 65], [336, 324]]) {
+      await showAudio("volume", named(width, height));
+      expect(under(), `${width} × ${height}`).toBe("Kopfhörer");
+      expect(surface().querySelector(".fader-name")?.textContent).toBe("Lautstärke");
       cleanup();
     }
-    await showAudio("volume", small(104, 100, "Digitalausgang mit Raumklang (Testgerät)"));
-    expect(document.querySelector(".volume-under")).toBeNull();
-    cleanup();
-    await showAudio("volume", small(93, 65));
-    expect(document.querySelector(".volume-under")).toBeNull();
+    for (const [width, height, name] of [[93, 65, undefined], [104, 120, "Digitalausgang mit Raumklang (Testgerät)"], [162, 156, "Donaudampfschifffahrtsgesellschaftskopfhörer (Testgerät)"]] as const) {
+      await showAudio("volume", named(width, height, name));
+      expect([under(), surface().title], `${width} × ${height}`).toEqual([undefined, name ?? "Kopfhörer (Testgerät)"]);
+      cleanup();
+    }
   });
 
   it("with “Nur ansehen” sends nothing, shows a lock and names the way to the right", async () => {
@@ -140,7 +133,14 @@ describe("the volume card on a phone", () => {
 });
 
 describe("the volume card with its buttons", () => {
-  it.each([["a tablet card with room", { form: "tablet" }], ["„Knöpfe wie am PC“ on a phone", { controlMode: "buttons" }]] as const)(
+  it("a tablet card with room is the fader of the PC, without − and +", async () => {
+    await showAudio("volume", { form: "tablet", width: 400, height: 300 });
+    expect([queryByRole("button", "Lautstärke erhöhen"), queryByRole("button", "Lautstärke verringern")]).toEqual([null, null]);
+    await click(getByRole("button", "Ausgabe stummschalten"));
+    expect(sets()).toEqual([{ deviceId: OUT, mute: true }]);
+  });
+
+  it.each([["„Knöpfe wie am PC“ on a tablet", { form: "tablet", controlMode: "buttons" }], ["„Knöpfe wie am PC“ on a phone", { controlMode: "buttons" }]] as const)(
     "%s: −, mute, + and the mixer; the surface is still the slider", async (_, options) => {
       await showAudio("volume", { ...options, width: 400, height: 300 });
       expect(cardStyle()).toBe("normal");
@@ -153,27 +153,27 @@ describe("the volume card with its buttons", () => {
       // A tap beside the buttons does nothing: there is no second, invisible mute.
       expect(document.querySelector(".level-tap")).toBeNull();
       await click(getByRole("button", "Mixer öffnen"));
-      expect(sheet("Dein Audiomixer")).not.toBeNull();
+      expect(sheet("Audiomixer")).not.toBeNull();
     });
 
   it("stops at the ends", async () => {
-    await showAudio("volume", { form: "tablet", width: 400, height: 300, audio: at(1) });
+    await showAudio("volume", { controlMode: "buttons", width: 400, height: 300, audio: at(1) });
     expect(getByRole("button", "Lautstärke erhöhen").hasAttribute("disabled")).toBe(true);
     expect(getByRole("button", "Lautstärke verringern").hasAttribute("disabled")).toBe(false);
     cleanup();
-    await showAudio("volume", { form: "tablet", width: 400, height: 300, audio: at(0) });
+    await showAudio("volume", { controlMode: "buttons", width: 400, height: 300, audio: at(0) });
     expect(getByRole("button", "Lautstärke verringern").hasAttribute("disabled")).toBe(true);
   });
 
   it("names the way to the right with “Nur ansehen”", async () => {
-    await showAudio("volume", { form: "tablet", width: 400, height: 300, tier: "view" });
+    await showAudio("volume", { controlMode: "buttons", width: 400, height: 300, tier: "view" });
     await click(getByRole("button", "Lautstärke erhöhen"));
     expect(sets()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
   });
 
-  it("is the slider alone on a tablet card too small for them", async () => {
-    await showAudio("volume", { form: "tablet", width: 90, height: 80 });
+  it("is the slider alone on a card too small for them", async () => {
+    await showAudio("volume", { controlMode: "buttons", width: 90, height: 80 });
     expect(cardStyle()).toBe("direct");
     expect(queryByRole("button", "Lautstärke erhöhen")).toBeNull();
   });

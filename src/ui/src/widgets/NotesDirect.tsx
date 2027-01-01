@@ -276,7 +276,7 @@ export function ChecklistDirect({ list, showDone, showProgress }: { list?: Check
     <FitList kind={may ? "checklist taps" : "checklist"} entries={entries} spec={may ? tapSpec : readSpec} title={titleOf(list)} icon={<ListChecks size={20} />} count={progress(list)}
       onPick={pick(list, writing)} add={add} onAll={(opener) => open(list, false, opener)} quick={may} pop={pop}
       always={lists.length > 1 || entries.length < total} mark={total ? `${done}/${total}` : undefined}
-      empty={<Empty icon={total ? CircleCheck : ListChecks} title={total ? t("Alles erledigt.") : t("Noch keine Aufgaben.")} />} />
+      empty={<Empty icon={total ? CircleCheck : ListChecks} title={total ? t("Alles erledigt") : t("Noch keine Aufgaben")} />} />
     <Said text={said} />
   </Fragment>;
 }

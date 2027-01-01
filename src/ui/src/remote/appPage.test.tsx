@@ -15,8 +15,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const info = (api = 1, code = 1, via = "wifi") => JSON.stringify({ api, version: "1.0.0", code, webview: "124", via });
 
-function Wake({ auto }: { auto: boolean }) {
-  const wake = useWakeLock(auto);
+function Wake() {
+  const wake = useWakeLock(true);
   return <output>{wake.available ? "available" : "none"}|{wake.held ? "held" : "free"}</output>;
 }
 
@@ -26,7 +26,7 @@ describe("the phone page in the Android app", () => {
     vi.stubGlobal("EmberDeckApp", { info: () => info(), setKeepAwake });
     // An unencrypted Wi-Fi link: the page's own Wake Lock would not exist here.
     expect(globalThis.isSecureContext).not.toBe(true);
-    const host = await render(<Wake auto />);
+    const host = await render(<Wake />);
     expect(setKeepAwake).toHaveBeenCalledWith(true);
     expect(host.textContent).toBe("available|held");
     cleanup();
@@ -34,7 +34,7 @@ describe("the phone page in the Android app", () => {
   });
 
   it("keepAwakeUsesBridgeOverWifi: without the app nothing is asked of it", async () => {
-    const host = await render(<Wake auto />);
+    const host = await render(<Wake />);
     expect(host.textContent).toBe("none|free");
   });
 
@@ -43,10 +43,11 @@ describe("the phone page in the Android app", () => {
     const request = vi.fn(async () => ({ release, addEventListener: () => undefined }));
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("navigator", { ...globalThis.navigator, wakeLock: { request } });
-    const host = await render(<Wake auto />);
+    const host = await render(<Wake />);
     expect(request).toHaveBeenCalledWith("screen");
     expect(host.textContent).toBe("available|held");
     cleanup();
+    expect(release).toHaveBeenCalled();
     vi.stubGlobal("isSecureContext", false);
     const help = await render(<KeepAwakeHelp platform="iphone" wake={{ available: false, held: false, toggle: () => undefined }} />);
     expect(help.textContent).toContain("Automatische Sperre: Nie");

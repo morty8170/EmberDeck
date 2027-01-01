@@ -89,6 +89,29 @@ public sealed class RemoteHardwareTests
     }
 
     [Fact]
+    public async Task The_hour_of_the_frame_rate_needs_the_area_of_the_frame_rate_and_that_of_the_history()
+    {
+        var host = new Host();
+        host.Answers["hardware.history"] = _ => JsonNode.Parse("""
+        { "now": 100, "from": 0, "times": [10, 20],
+          "series": { "fps.avg": { "unit": "FPS", "values": [144, null], "min": 144, "avg": 144, "max": 144 }, "fps.low": { "unit": "FPS", "values": [21, null], "min": 21, "avg": 21, "max": 21 },
+                      "fps.game": { "unit": "FPS", "values": [1, 1] } } }
+        """);
+        var table = host.Table();
+        // "fps" of the state belongs to Spiele, every history to System: one alone is not enough.
+        Assert.Equal(RemoteScopes.Games, RemoteFieldPolicy.SnapshotKeys["fps"]);
+        foreach (var scopes in new[] { RemoteScopes.System, RemoteScopes.Games, RemoteScopes.All & ~RemoteScopes.Games, RemoteScopes.All & ~RemoteScopes.System })
+            Assert.Equal(NotGranted, (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.Launch, scopes), "hardware.history", A("""{"group":"fps"}""")))).Message);
+        Assert.Empty(host.Calls);
+        var answer = (await table.RunAsync(new Caller(RemoteTier.View, RemoteScopes.System | RemoteScopes.Games), "hardware.history", A("""{"group":"fps","points":120}""")))!;
+        Assert.Equal("""{"group":"fps","points":120}""", Assert.Single(host.Calls).Args.ToJsonString());
+        Assert.Equal("""{"fps.avg":{"min":144,"avg":144,"max":144,"unit":"FPS","values":[144,null]},"fps.low":{"min":21,"avg":21,"max":21,"unit":"FPS","values":[21,null]}}""", answer["series"]!.ToJsonString());
+        // Should another group's answer ever carry it: still not without the area.
+        var system = (await table.RunAsync(new Caller(RemoteTier.View, RemoteScopes.System), "hardware.history", A("""{"group":"cpu"}""")))!;
+        Assert.Empty(system["series"]!.AsObject());
+    }
+
+    [Fact]
     public async Task Starting_a_test_needs_Bedienen_and_only_forwards_the_two_boolean_options()
     {
         var host = new Host();

@@ -31,5 +31,5 @@
 .clock-thumb.saver-thumb .words-sentence { font-size: min(11.5cqw, 13cqh); line-height: 1.05; }
 .saver-plain-thumb { display: grid; place-items: center; height: 100%; color: #8d929c /* keep-color */; font-weight: 300; font-size: min(27cqw, 52cqh); font-variant-numeric: tabular-nums; }
 /* The saver at the device's size, scaled into a black box (SaverPreview). */
-.saver-preview { position: relative; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #000 /* keep-color */; border: 1px solid #51464e; }
+.saver-preview { position: relative; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #000 /* keep-color */; border: 1px solid var(--u-edge); }
 .saver-preview-screen { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; pointer-events: none; }

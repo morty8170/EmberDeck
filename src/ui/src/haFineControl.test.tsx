@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 import { act } from "react";
 import { fakeDeck } from "./test/fakeDeck";
-import { cleanup, render, settle } from "./test/dom";
+import { cleanup, getByRole, key, render, settle } from "./test/dom";
 import { HaFineBody } from "./HaFineControl";
 import type { HaControl } from "./haControls";
 
@@ -36,6 +36,30 @@ async function afterSend() {
 
 beforeEach(() => { fakeDeck.reset(); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("a player's volume", () => {
+  const player: HaControl = { id: "media_player.demo", domain: "media_player", state: "playing", name: "Demo-Player", attributes: { supported_features: 4, volume_level: .4 } };
+  const now = () => getByRole("slider", "Lautstärke").getAttribute("aria-valuenow");
+  it("has the fader every volume has, and keeps what was set until Home Assistant reports, however long that takes", async () => {
+    await render(<HaFineBody control={player} />);
+    expect([now(), document.querySelector(".ha-fine-volume .fader")!.getAttribute("data-axis"), document.querySelector('input[type="range"]')]).toEqual(["40", "x", null]);
+    await key(getByRole("slider", "Lautstärke"), "PageUp");
+    await afterSend();
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("ha.call", { entity: "media_player.demo", action: "volume", value: 50 });
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(now()).toBe("50");
+    await render(<HaFineBody control={{ ...player, attributes: { ...player.attributes, volume_level: .2 } }} />);
+    expect(now()).toBe("20");
+  });
+
+  it("shows the real level again when it was refused", async () => {
+    await render(<HaFineBody control={player} gate={() => false} />);
+    await key(getByRole("slider", "Lautstärke"), "PageUp");
+    await afterSend();
+    await act(async () => { vi.advanceTimersByTime(1600); });
+    expect([fakeDeck.actions.run.mock.calls.length, now()]).toEqual([0, "40"]);
+  });
+});
 
 describe("HaFineBody slider", () => {
   it("snaps back to the real value when the gate refuses a keyboard move", async () => {

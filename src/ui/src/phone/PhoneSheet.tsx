@@ -22,7 +22,7 @@ export function PhoneSheet({ at, onClose }: { at: string; onClose: () => void })
   const unread = items.some(({ read }) => !read);
   useEffect(() => { if (unread) void run("phone.read"); }, [unread, run]);
   useLayoutEffect(() => { [...(list.current?.children ?? [])].find((row) => (row as HTMLElement).dataset.notice === at)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
-  return <Dialog title={t("Vom Handy")} subtitle={noticeCount(items.length)} icon={<Smartphone size={22} />} onClose={onClose} className="phone-sheet">
+  return <Dialog title={t("Vom Handy")} subtitle={noticeCount(items.length)} icon={<Smartphone size={24} />} onClose={onClose} className="phone-sheet">
     <div ref={list} className="phone-sheet-list" role="list">
       {rows.map(({ item, going }) => {
         const Icon = noticeIcon(item.kind), who = whoOf(item), text = textOf(item);
@@ -32,7 +32,7 @@ export function PhoneSheet({ at, onClose }: { at: string; onClose: () => void })
             <header><strong dir="auto">{who}</strong><small>{item.app !== who && <><bdi>{item.app}</bdi> · </>}<time dateTime={item.at}>{shortTime(item.at)}</time></small></header>
             {text !== item.app && <p dir="auto">{text}</p>}
           </div>
-          <button type="button" className="secondary-button" aria-label={`${t("Löschen")}: ${who}`} onClick={() => void run("phone.delete", { id: item.id })}><Trash2 size={18} aria-hidden="true" /><span>{t("Löschen")}</span></button>
+          <button type="button" className="icon-button" aria-label={`${t("Löschen")}: ${who}`} title={t("Löschen")} onClick={() => void run("phone.delete", { id: item.id })}><Trash2 size={20} aria-hidden="true" /></button>
         </article>;
       })}
     </div>

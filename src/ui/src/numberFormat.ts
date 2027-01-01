@@ -30,5 +30,5 @@ export const unitText = (unit: string): string => unit === "%" ? percentSign() :
 
 /** A full hour as a time of day: "21:00" with the 24-hour clock, "9:00 pm" (or "PM") with the 12-hour clock. */
 export function hourLabel(hour: number, clock24: boolean): string {
-  return new Date(2000, 0, 1, hour).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit", hour12: !clock24 });
+  return new Date(2000, 0, 1, hour).toLocaleTimeString(locale(), { hour: clock24 ? "2-digit" : "numeric", minute: "2-digit", hour12: !clock24 });
 }

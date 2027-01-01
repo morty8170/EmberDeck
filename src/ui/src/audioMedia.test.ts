@@ -81,8 +81,7 @@ describe("Spotify heart and visualizer", () => {
     expect(heart).not.toMatch(/run(<[^>]*>)?\("spotify\.read"/);
   });
   it("reloads the library's player every 15 s quietly (no error toast while Spotify is down)", () => {
-    const spotify = source("Spotify.tsx");
-    const library = spotify.slice(spotify.indexOf("export function SpotifyLibrary"));
+    const library = source("media/Library.tsx");
     const reads = [...library.matchAll(/run(<[^>]*>)?\("spotify\.read",[^\n]*/g)].map((m) => m[0]);
     expect(reads.length).toBeGreaterThan(0);
     for (const read of reads) expect(read).toContain("{ quiet: true }");

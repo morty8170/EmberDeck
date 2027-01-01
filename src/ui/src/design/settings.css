@@ -8,11 +8,11 @@
  &.u-prefs .dialog-header {justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap;padding-block:12px;min-height:78px}
  &.u-prefs .u-sections {gap:4px;flex:1;align-items:center;padding:3px}
  &.u-prefs .u-sections button {min-height:46px;padding:8px 14px;line-height:1.15;color:var(--p-dim);border-radius:14px}
- &.u-prefs .u-sections button[aria-current=page] {background:var(--pref-soft);color:var(--p-ink);font-weight:680;box-shadow:none}
+ &.u-prefs .u-sections button[aria-current=page] {background:var(--pick);color:var(--u-ink);font-weight:640;box-shadow:none}
  &.u-prefs :is(.u-sections,.u-groups) button:not([aria-current]):hover {color:var(--p-ink);background:var(--pref-subtle)}
  &.u-prefs .settings-search.open {flex:1}
+ &.u-compact-prefs .dialog-header:has(.settings-search.open) .dialog-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  &.u-compact-prefs .settings-strip button {border-radius:14px;min-height:44px}
- &.u-compact-prefs .settings-strip button.active {background:var(--pref-soft);color:var(--p-ink);border-color:transparent}
  .settings-overview .settings-tile {border-radius:16px;box-shadow:none}
  /* text-wrap: no sentence leaves its last word alone on a line. */
  .settings-pane {container:pref / inline-size;scroll-padding-block:10px;text-wrap:pretty}
@@ -26,8 +26,8 @@
  .settings-pane .secondary-button:not(.active,[aria-pressed=true]) {color:var(--p-ink);background:var(--p-well);border:1px solid var(--pref-line);box-shadow:none}
  .settings-pane :is(.button-row,.form-row) {gap:10px;flex-wrap:wrap}
  .settings-pane .button-row > * {min-width:0;white-space:normal;overflow-wrap:anywhere}
- .settings-pane :is(.info-box,.remote-device,.connected-banner,.saved-secret,.agent-connected,.place-results,.integration-guide) {border:0;border-radius:16px;background:var(--p-well);color:var(--p-ink);box-shadow:none;padding:15px 18px}
- .settings-pane .info-box[role=alert] {border-left:4px solid var(--danger)}
+ .settings-pane :is(.info-box,.remote-device,.connected-banner,.saved-secret,.place-results,.integration-guide) {border:0;border-radius:16px;background:var(--p-well);color:var(--p-ink);box-shadow:none;padding:15px 18px}
+ .settings-pane .info-box[role=alert] {border-inline-start:3px solid var(--danger)}
  .settings-pane .toggle-row {
    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
    border-bottom:1px solid var(--pref-line); padding:13px 0; gap:16px;
@@ -35,6 +35,7 @@
  }
  .settings-pane .toggle-row > span {min-width:0;gap:4px;line-height:1.32}
  .settings-pane .toggle-row strong {font-size:var(--pref-label);font-weight:630;line-height:1.32}
+ .settings-pane .toggle-row .service-state {font-size:inherit;font-weight:inherit;line-height:inherit}
  .settings-pane .toggle-row small {
    display:block; font-size:clamp(14px,calc(14px * var(--font-scale)),22px);
    color:color-mix(in srgb,var(--p-ink) 24%,var(--p-dim)); line-height:1.45; max-width:76ch; white-space:normal
@@ -87,20 +88,14 @@
  .standby-template.active {background:var(--pref-soft);border-color:var(--p-accent);box-shadow:none}
  .shortcut-card {min-height:82px;padding:14px 16px;border:0;border-radius:17px}
  .shortcut-preview-tile {border:0;box-shadow:none;background:var(--pref-subtle);color:var(--p-ink);border-radius:14px}
- .settings-pane :is(.agent-preferences,.agent-connection,.online-services,.pref-service-inner) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;min-width:0}
- .agent-connection {padding:18px 20px;border:0;background:var(--p-panel);border-radius:20px}
- .agent-connection :is(h3,p) {margin:0}
- .agent-connection header {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
- .agent-connection header span {border-radius:12px;background:var(--p-well);color:var(--p-dim);padding:7px 12px}
- .agent-connection .info-box {display:grid;gap:12px;justify-items:start}
- .agent-connection .toggle-row:last-child {border-bottom:0}
+ .settings-pane :is(.online-services,.pref-service-inner) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;min-width:0}
  .settings-pane .pref-service {padding:0;border:0;background:var(--p-panel);border-radius:18px}
  .settings-pane .pref-service summary {display:flex;align-items:center;gap:16px;list-style:none;padding:14px 18px;cursor:pointer;min-height:70px;font-size:var(--pref-label);color:var(--p-ink);border-radius:18px}
  .pref-service summary>span:nth-child(2) {flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
  .pref-service .service-icon {width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:14px;background:var(--p-well);color:var(--p-ink);border:0}
  .pref-service .service-state {font-size:max(13px,calc(13px * var(--font-scale)));font-weight:460;color:var(--p-dim)}
 
- .settings-pane :is(.service-state,.agent-connection .service-state) {
+ .settings-pane .service-state {
    display:inline-flex;align-items:center;gap:7px;min-width:0;line-height:1.4;color:var(--p-dim);overflow-wrap:anywhere
  }
  .settings-pane .service-state svg {flex:none}
@@ -110,7 +105,6 @@
  .settings-pane .pref-service[data-state=ok] .service-icon {color:var(--state-ok);background:color-mix(in srgb,currentColor 10%,transparent)}
  .settings-pane .pref-service[data-state=warn] .service-icon {color:var(--danger);background:color-mix(in srgb,currentColor 10%,transparent)}
  .settings-pane .connected-banner-icon {background:var(--state-ok);color:var(--p-panel)}
- .settings-pane .agent-connection header {flex-wrap:wrap;gap:8px}
  .pref-service[open] summary>svg {transform:rotate(180deg)}
  .pref-service-inner {padding:0 18px 18px}
  .pref-service-inner .steps {padding-inline-start:24px;color:var(--p-dim)}
@@ -147,16 +141,15 @@
  .settings-pane .dock-add {min-height:62px}
  .settings-pane :is(.mode-chips>button,.hotkey-combo,.page-setting .icon-button,.profile-slot .icon-button,.hotkey-row .icon-button.small,.help-chapters button) {min-height:46px;background:var(--p-well);border:1px solid var(--pref-line);color:var(--p-ink);border-radius:14px}
  .settings-pane :is(.page-setting .icon-button,.profile-slot .icon-button,.hotkey-row .icon-button.small) {width:46px}
- .settings-pane :is(.mode-chips>button[aria-pressed=true],.hotkey-combo.recording) {background:var(--p-accent);color:var(--accent-ink);border-color:transparent}
+ .settings-pane .mode-chips>button[aria-pressed=true] {background:var(--pref-soft);color:var(--p-ink);border-color:var(--p-accent)}
+ .settings-pane .hotkey-combo.recording {background:var(--p-accent);color:var(--accent-ink);border-color:transparent}
  /* Whatever folds shows the triangle: without it "Systemübersicht", "Koordinaten" and "Alle Änderungen" read as labels. */
  .settings-pane :is(.mode-more:not(.remote-advanced),.mode-rule details,.report-more,.report-system,.release-details,.update-notes,details:not([class]))>summary {display:list-item;padding-left:4px;list-style:revert;cursor:pointer;font-size:var(--pref-label)}
  .settings-pane .mode-game-list {grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))}
  .settings-pane :is(.pref-service,.online-services,.online-services>h3,.online-services>.muted,.pref-service-inner>.muted) {margin-block:0}
  .settings-pane .pref-service summary>span:nth-child(2) {gap:3px}
  .settings-pane .pref-service summary {padding-block:11px}
- .settings-pane .agent-connection .toggle-row {padding-block:10px}
- .settings-pane .agent-connection .agent-connected {padding-block:7px}
- .settings-pane :is(.mode-rule,.agent-connection,.pref-service) .secondary-button {background:var(--p-well);box-shadow:none}
+ .settings-pane :is(.mode-rule,.pref-service) .secondary-button {background:var(--p-well);box-shadow:none}
  .settings-pane :is(.hotkey-row,.profile-slot,.cap-folder) {padding:8px 12px;border-radius:16px;border:0;background:color-mix(in srgb,var(--p-ink) 6%,var(--u-base));min-height:60px}
  .settings-pane .profile-slot.active {background:var(--pref-soft)}
  .settings-pane .hotkey-state {overflow-wrap:anywhere}
@@ -199,12 +192,10 @@
  .settings-pane :is(input,textarea)::placeholder {color:color-mix(in srgb,var(--p-ink) 61%,transparent)}
  .settings-pane select option {background:var(--u-base);color:var(--p-ink)}
  @media (max-width:530px) {
-  &.u-compact-prefs .dialog-header:has(.dialog-back) .dialog-logo {display:none}
+  &.u-compact-prefs .dialog-header:has(.dialog-back) .dialog-icon {display:none}
   &.u-compact-prefs .dialog-header .dialog-title h2 {font-size:18px}
-  &.u-compact-prefs .dialog-header:has(.settings-search.open) .dialog-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .settings-pane .pref-service summary {padding:10px;gap:10px}
   .settings-pane .pref-service-inner {padding-inline:10px}
-  .settings-pane .agent-connection {padding:14px}
  }
 }
 

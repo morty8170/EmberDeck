@@ -11,6 +11,13 @@ public partial class MainWindow
     private DateTimeOffset _mediaPushedAt;
     private int _coverRetries;
     private string? _coverTrack;
+    /// <summary>The media state with the program in the mixer its player sounds through: the media page sets that one's volume.</summary>
+    private JsonNode WithMixer(JsonNode media)
+    {
+        if (media is not JsonObject state) return media;
+        if (_audio.MixerKeyOf(state["source"]?.GetValue<string>()) is { } key) state["mixer"] = key; else state.Remove("mixer");
+        return state;
+    }
     private async Task PushMediaAsync()
     {
         if (_closed) return;
@@ -26,7 +33,7 @@ public partial class MainWindow
                 if (_closed) return;
                 _mediaPushAgain = false; _mediaPushedAt = DateTimeOffset.UtcNow;
                 JsonNode media;
-                try { media = await _media.ReadAsync(); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
+                try { media = WithMixer(await _media.ReadAsync()); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
                 Patch(new JsonObject { ["media"] = media.DeepClone(), ["mediaLast"] = _music.Last });
                 // A new track without its cover yet: look again shortly (up to five times) instead of waiting for the poll.
                 var track = media["title"]?.ToString() + "|" + media["artist"]?.ToString();
@@ -52,6 +59,8 @@ public partial class MainWindow
         if (Arg.OptStr(args, "action") == "favorite") return await WriteDeviceEntryAsync(Arg.Node(args, "entry"));
         var result = await _discordConnection.ActionAsync(args);
         if (Arg.OptStr(args, "action") is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
+        // Somebody muted for this PC only: the tap is answered first, every display hears of it right after.
+        else if (Arg.OptStr(args, "action") == "userMute") PushDiscordAsync().Forget("discord-push");
         return result;
     }
     private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); PushMediaAsync().Forget("media-push"); return result; }
@@ -139,7 +148,10 @@ public partial class MainWindow
                 _audioPushAgain = false;
                 var audio = await Task.Run(_audio.Read);
                 if (_closed) return;
-                Patch(new JsonObject { ["audio"] = audio });
+                var patch = new JsonObject { ["audio"] = audio };
+                // The player's session may have opened or closed just now: both go together, so its volume never points to nothing.
+                if (_publisher.Snapshot["media"]?.DeepClone() is { } known && known["mixer"]?.GetValue<string>() is var before && WithMixer(known)["mixer"]?.GetValue<string>() != before) patch["media"] = known;
+                Patch(patch);
             } while (_audioPushAgain);
         }
         catch (Exception ex) { Log.Error("audio-push", ex); }

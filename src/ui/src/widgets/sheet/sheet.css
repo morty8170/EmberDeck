@@ -12,7 +12,7 @@
 .widget-sheet-backdrop[data-placement="bottom"] { align-items: flex-end; justify-content: center; }
 .widget-sheet-backdrop[data-placement="side"] { align-items: stretch; justify-content: flex-end; }
 
-.widget-sheet { display: flex; flex-direction: column; min-height: 0; background: #1b1c22; color: var(--text, #f1f1f3);
+.widget-sheet { display: flex; flex-direction: column; min-height: 0; background: var(--u-base, #201f2a); color: var(--u-ink, #f1f1f3);
   box-shadow: 0 -8px 30px #0008; }
 .widget-sheet:focus { outline: none; }
 .widget-sheet[data-placement="bottom"] { width: min(100%, 640px); max-height: 85vh; max-height: min(85dvh, calc(100dvh - var(--status-fade, 0px) - var(--safe-top, env(safe-area-inset-top, 0px)) - 24px));
@@ -28,12 +28,13 @@
   padding-bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px);
   padding-left: 16px; }
 
-.widget-sheet-head { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; padding: 4px 0 10px; }
+/* The head of every window (Dialog.tsx, design/panels.css): symbol, title, a round button to close. */
+.widget-sheet-head { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; padding: 4px 0 12px; }
 .widget-sheet-icon { display: grid; place-items: center; flex: 0 0 auto; color: var(--accent); }
 .widget-sheet-heading { flex: 1 1 auto; min-width: 0; }
-.widget-sheet-title { margin: 0; font-size: calc(17px * var(--font-scale)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.widget-sheet-subtitle { margin: 2px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
-:is(.widget-sheet-close, .widget-sheet-back) { display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 14px; background: #ffffff10; }
+.widget-sheet-title { margin: 0; font-size: clamp(20px, calc(20px * var(--font-scale)), 32px); font-weight: 650; line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.widget-sheet-subtitle { margin: 2px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--u-dim, var(--muted)); }
+:is(.widget-sheet-close, .widget-sheet-back) { display: grid; place-items: center; flex: 0 0 auto; width: 48px; height: 48px; min-width: 44px; min-height: 44px; border-radius: 50%; background: var(--well, #ffffff10); color: inherit; }
 
 /* The one place that scrolls: kept inside (no scroll chaining to the page), vertical pans only. */
 .widget-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }

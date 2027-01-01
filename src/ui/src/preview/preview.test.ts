@@ -403,9 +403,38 @@ describe("preview frame between panel and phone page", () => {
     expect(previewSnapshot(panel, ["media", "games"]).audio).toBe(withGames.audio);
     expect(panel.audio?.sessions[0].mic).toBe(true);
   });
+  it("never shows how an agent is set up, least of all a sign-in's one-time code", () => {
+    const connection = { setup: "signingIn" as const, login: { way: "code" as const, code: "ABCD-12345", since: "2026-12-31T12:00:00Z" } };
+    const panel = { ...snapshot(), codex: { status: "Anmeldung läuft", sessions: [], connection }, claude: { status: "Anmeldung läuft", sessions: [], connection } } as Snapshot;
+    const cut = previewSnapshot(panel, ["agents"]);
+    expect(cut.codex).toEqual({ status: "Anmeldung läuft", sessions: [] });
+    expect(JSON.stringify(cut)).not.toMatch(/ABCD-12345|connection/);
+    expect(previewSnapshot(panel, ["agents"]).codex).toBe(cut.codex);
+  });
+
+  it("tells when the agents worked without saying which task it was, as the device is told", async () => {
+    const activity = { since: "2026-12-31T10:00:00Z", spans: [{ agent: "codex", state: "working", from: "2026-12-31T11:00:00Z", to: null, session: "thread-1" }] };
+    const { ask, replies } = setUp({ scopes: ["agents"], call: async () => activity });
+    await ask("agents.activity");
+    expect(replies().at(-1)?.result).toEqual({ since: activity.since, spans: [{ agent: "codex", state: "working", from: "2026-12-31T11:00:00Z", to: null }] });
+    const without = setUp({ scopes: ["media"] });
+    await without.ask("agents.activity");
+    expect(without.call).not.toHaveBeenCalled();
+  });
+
+  it("answers the hour of the frame rate only with the area of the frame rate too", async () => {
+    const without = setUp({ scopes: ["system"] });
+    await without.ask("hardware.history", { group: "fps" });
+    expect(without.replies().at(-1)?.error).toBe("Für dieses Gerät nicht freigegeben.");
+    await without.ask("hardware.history", { group: "cpu" });
+    expect(without.call).toHaveBeenCalledTimes(1);
+    const both = setUp({ scopes: ["system", "games"] });
+    await both.ask("hardware.history", { group: "fps" });
+    expect(both.call).toHaveBeenCalledWith("hardware.history", { group: "fps" });
+  });
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
-    expect([...previewReads].sort()).toEqual(["audio.spectrum", "capture.read", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
+    expect([...previewReads].sort()).toEqual(["agents.activity", "audio.spectrum","capture.read", "demand.set", "discord.members", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
       "github.stars", "ha.events", "ha.watch", "hardware.history", "markets.quotes", "media.apps", "network.ping", "notifications.list", "photos.list", "speedtest.history",
       "spotify.read", "steam.friends", "timer.read", "weather.read", "windows.list"]);
     expect(Object.keys(previewSnapshot(snapshot(), [])).sort()).toEqual(["time"]);

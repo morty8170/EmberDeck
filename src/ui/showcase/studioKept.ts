@@ -428,7 +428,7 @@ export async function walkKept(rig: StudioRig, part: KeptPart, look: Look, note:
       for (let i = 0; i < 12 && await scale() < before - .01; i++) await larger.click(short);
       return until(scale, before);
     });
-    await check("what turning it does", "phone", async () => every(await open("look"), "Beim Drehen", [[said("Dreht mit"), "auto"], [said("Immer hoch"), "portrait"], [said("Immer quer"), "landscape"]], () => own((l) => l.orientation ?? "auto"), (value) => (value === "auto" ? Promise.resolve(null) : until(side, value))));
+    await check("what turning it does", "phone", async () => every(await open("look"), "Beim Drehen", [[said("Automatisch"), "auto"], [said("Hochformat"), "portrait"], [said("Querformat"), "landscape"]], () => own((l) => l.orientation ?? "auto"), (value) => (value === "auto" ? Promise.resolve(null) : until(side, value))));
     await check("which side the PC shows first", "phone", async () => every(await open("look", true), "Hier am PC zuerst zeigen", [[said("Wie das Gerät"), null], [said("Hochformat"), "portrait"], [said("Querformat"), "landscape"]], () => info("preferredOrientation"), (value) => (value ? until(side, value) : Promise.resolve(null))));
     await check("operated by gestures or with buttons", "phone", async () => {
       const styles = () => inDevice(() => [...new Set([...document.querySelectorAll<HTMLElement>("[data-control-style]")].map((el) => el.dataset.controlStyle!))].sort().join()), seen: Record<string, string> = {};

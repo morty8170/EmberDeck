@@ -27,6 +27,8 @@ public sealed class AudioService : IDisposable
     private Debounce? _debounce;
     private volatile bool _renew;
     private volatile Game _game = new(null, []);
+    /// <summary>The programs with a session, as last read.</summary>
+    private volatile IReadOnlyCollection<PlayerPrograms.Sounding> _sounding = [];
     private Task _last = Task.CompletedTask;
     private readonly TimeProvider _time;
     private readonly ITimer _again;
@@ -124,6 +126,10 @@ public sealed class AudioService : IDisposable
         else Changed?.Invoke();
     }
 
+    /// <summary>The mixer's key of the program a player of the media control sounds through (see <see cref="PlayerPrograms"/>), or null:
+    /// it has no session now, or nobody can say which one is its.</summary>
+    public string? MixerKeyOf(string? source) => PlayerPrograms.KeyOf(source, _sounding);
+
     /// <summary>A session's program as the mixer shows it.</summary>
     private sealed record Entry(AudioProgram Program, bool Game)
     {
@@ -159,7 +165,7 @@ public sealed class AudioService : IDisposable
         var seen = _heard.Now;
         var picture = _windows.Read();
         CheckSilenced(picture, seen);
-        var devices = new JsonArray(); var sessions = new JsonArray();
+        var devices = new JsonArray(); var sessions = new JsonArray(); var sounding = new HashSet<PlayerPrograms.Sounding>();
         foreach (var device in picture.Devices)
             devices.Add((JsonNode)new JsonObject
             {
@@ -188,9 +194,11 @@ public sealed class AudioService : IDisposable
                 if (entry.Program.Owner is { } owner) node["owner"] = owner.Name;
                 if (entry.Whole.Windows || Deck(entry.Whole)) node["helper"] = true;
                 if (entry.Game) node["game"] = true;
+                foreach (var part in new[] { entry.Program, entry.Whole }) sounding.Add(new(entry.Key, part.Name, part.Path, part.AppId));
             }
             sessions.Add((JsonNode)node);
         }
+        _sounding = sounding;
         var state = new JsonObject { ["devices"] = devices, ["sessions"] = sessions, ["outputSelection"] = "in-app" };
         if (Listening.Reads) state["levels"] = true;
         return state;

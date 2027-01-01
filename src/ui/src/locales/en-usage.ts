@@ -1,4 +1,4 @@
-// English texts of the anonymous usage numbers (opt-in): the one-time question (usage/ConsentDialog.tsx), the community
+// English texts of the anonymous usage numbers: the one-time question (usage/ConsentDialog.tsx), the community
 // statistic (usage/CommunityStats.tsx), the privacy details (usage/PrivacyDetails.tsx) and the section in Hilfe & Info
 // (usage/UsageSection.tsx). The setup's last page says the same in src/EmberDeck.Setup. Spread into en.ts like en-app.ts.
 export const enUsage: Record<string, string> = {
@@ -36,8 +36,8 @@ export const enUsage: Record<string, string> = {
   // ---- privacy details ----
   "Datenschutz bei den Nutzungszahlen": "Privacy of the usage numbers",
   "Was gesendet wird": "What is sent",
-  "Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst nach deiner Zustimmung, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.":
-    "A random installation ID and the EmberDeck version. The ID is only created after you agree, lives in the file usage-id in EmberDeck's data folder and is derived from nothing – not from hardware, your Windows account or the network.",
+  "Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst, wenn das Senden eingeschaltet ist, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.":
+    "A random installation ID and the EmberDeck version. The ID is only created once sending is switched on, lives in the file usage-id in EmberDeck's data folder and is derived from nothing – not from hardware, your Windows account or the network.",
   "Wiedererkennung": "Recognition",
   "Über die ID erkennt der Zähldienst dieselbe Installation wieder, damit sie nur einmal zählt. Gespeichert wird nicht die ID selbst, sondern nur ein Prüfwert (Hash) davon.":
     "The ID lets the counting service recognise the same installation so it is counted once. It does not store the ID itself, only a hash of it.",

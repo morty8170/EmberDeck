@@ -1,0 +1,35 @@
+/* fixed-colors */
+/* The Discord card of the PC, placed and sized for the card by discordDeck.ts and drawn by DiscordPanel.tsx; its people, channels
+   and keys: discord/discord.css. The plan sets px at the normal text size as variables, --card-text is the person's. Loaded with
+   the first card, never on a phone or tablet. */
+:root[data-ultra] .app:not([data-role=device]) .widget {
+  & .discord-deck {position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--gap) * var(--card-text));color:var(--u-ink)}
+  & .discord-deck > * {flex:none;min-width:0}
+  & .deck-head {display:flex;align-items:center;gap:calc(var(--face-size) * .24 * var(--card-text));min-width:0}
+  & .deck-picture {flex:none;display:grid;place-items:center;overflow:hidden;width:calc(var(--face-size) * var(--card-text));height:calc(var(--face-size) * var(--card-text));border-radius:28%;
+    &[data-round] {border-radius:50%;background:#5865f2;color:#fff} & > :is(img,canvas,.server-initials.server-initials) {width:100%;height:100%;border-radius:inherit;object-fit:cover} & > svg,& > .server-initials > svg {width:58%;height:58%}}
+  & .deck-words {flex:1;min-width:0;display:block;
+    /* (The feet of g and y have room of their own.) */
+    & > * {margin-block:-.12em;padding-block:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    & > strong {display:flex;align-items:center;font-size:max(13px,calc(var(--title) * var(--card-text)));font-weight:680;letter-spacing:-.018em;line-height:1.22;& > bdi {flex:0 1 auto;min-width:0;margin-block:-.12em;padding-block:.12em;overflow:hidden;text-overflow:ellipsis} & > .info-cue {margin-inline:3px auto !important}}
+    & > small {display:block;color:var(--u-dim);font-size:max(12px,calc(var(--line) * var(--card-text)));line-height:1.25}}
+  & .deck-head[data-inline] > .deck-picture {width:calc(var(--title) * 1.45 * var(--card-text));height:calc(var(--title) * 1.45 * var(--card-text));margin-block:-4px;margin-right:7px}
+  & .deck-head[data-inline] > .deck-words {display:flex;align-items:baseline;gap:10px;& > strong {flex:0 1 auto;min-width:0} & > small {flex:1;min-width:0}}
+  /* In a call the card opens the Discord window: its button lies on all of it, the people and the keys above it. */
+  & .discord-deck > .info-cover {background:none;box-shadow:none;border-radius:12px;cursor:pointer;&:hover {background:color-mix(in srgb,var(--u-ink) 5%,transparent)} &:active {background:color-mix(in srgb,var(--u-ink) 10%,transparent)}}
+  & .discord-deck.in-call > :is(.deck-keys,.deck-middle) {position:relative;z-index:2}
+  & .discord-deck.in-call > .deck-middle {pointer-events:none;& button {pointer-events:auto}}
+  & .discord-deck > :is(.deck-middle,.deck-message) {box-sizing:border-box;width:calc(var(--wide) * var(--card-text));max-width:100%;height:calc(var(--high) * var(--card-text));margin:0}
+  & .deck-middle {display:flex}
+  & .discord-deck > .deck-message {display:grid;align-content:center;overflow:visible;text-align:center;color:var(--u-dim);font-size:max(13px,calc(var(--say) * var(--card-text)));line-height:1.3}
+  /* A centred line has its "…" beside it, half of it outside: room for that half in the box that cuts. */
+  & .discord-deck > .deck-message > span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);overflow:hidden;padding-inline:.45em;margin-inline:-.45em}
+  & .discord-deck > .deck-keys {width:100%;height:calc(var(--key) * var(--card-text))}
+  & .discord-deck > .deck-setup {display:grid;grid-template-columns:repeat(var(--ways),minmax(0,440px));justify-content:center;gap:8px;& > button {display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;height:calc(var(--key) * var(--card-text));min-height:44px;padding:0 10px;border-radius:15px;font-size:max(13px,min(calc(15px * var(--card-text)),calc(var(--key) * var(--card-text) * .36)));font-weight:600;line-height:1.12} & svg {flex:none;width:20px;height:20px}}
+  /* A long flat card in three parts, or the channels beside the keys. */
+  & .discord-deck:is([data-look=row],[data-look=line]) {flex-direction:row;align-items:center;justify-content:space-between;& > .deck-keys {width:auto;grid-template-columns:none;grid-auto-columns:calc(var(--key-wide) * var(--card-text))} & > .deck-setup {grid-template-columns:repeat(var(--ways),calc(var(--key-wide) * var(--card-text)))}}
+  & .discord-deck[data-look=line] {gap:calc(8px * var(--card-text))}
+  & .discord-deck[data-look=row] > .deck-head {width:calc(var(--head) * var(--card-text))}
+}
+/* (Where the card's own title line leads to the window, its „›“ is enough.) */
+.widget:has(.widget-open) .deck-words > strong > .info-cue {display:none !important}

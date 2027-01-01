@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { bytes, usedPercent } from "../../featureConfig";
 import { useDemand } from "../../featureHooks";
 import { defaultSensorIds, graphicsTemperature, mainGpuLoad, memoryInUse, processorTemperature, vramLoad } from "../../hardware";
-import { language, locale, msg, t } from "../../i18n";
+import { language, msg, t } from "../../i18n";
 import { rate as netRate, rateUnitLabel } from "../../network";
 import { num, percent, unitText } from "../../numberFormat";
 import { usePingDemand } from "../../pingDemand";
@@ -24,12 +24,17 @@ import type { Sensor } from "../../types";
 import { WidgetSheet } from "../sheet/WidgetSheet";
 // The facts of a drive and of the connection share their words with the phone's sheets (a catalog that loads with them).
 import "../../locales/en-direct-l9i1-sheet";
+import "../../locales/en-gaming";
+import type { HotPart } from "../../gaming/rules";
+import { Temperature, useHot } from "../../gaming/Temperature";
+import { processorClocks } from "../../gaming/values";
 import { adapterOf, detailSections, deviceNames, deviceOf, type DetailSection, type DetailTarget } from "./detailTarget";
 import type { HardwareHistory, HistoryGroup } from "./hardwareTypes";
 import { HistoryChart } from "./HistoryChart";
 import { SpeedTest } from "./SpeedTest";
 import { TopPrograms } from "./TopPrograms";
 import "./hardwareDetail.css";
+import { timeWithSeconds } from "../../calendarTime";
 
 const titles: Record<DetailSection, string> = {
   cpu: msg("Prozessor"), gpu: msg("Grafikkarte"), ram: msg("Arbeitsspeicher"), drives: msg("Laufwerke"), network: msg("Netzwerk"), temps: msg("Temperaturen"),
@@ -138,10 +143,16 @@ function Big({ value: shown, unit, label }: { value: string; unit?: string; labe
 
 /** Label and value as tiles (label above, so a long value never squeezes it); a value the PC does not report reads
  * "Nicht verfügbar". */
-function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="hw-facts">{rows.map(([label, shown]) => <div key={label}>
     <dt>{label}</dt><dd className={shown == null ? "unavailable" : undefined}>{shown ?? unavailable()}</dd>
   </div>)}</dl>;
+}
+
+/** The temperature of a part, marked from the same degrees on as on the Gaming page (gaming/rules.ts); null where there is none. */
+function useHeat(part: HotPart, sensor: Sensor | undefined): ReactNode {
+  const degrees = value(sensor), hot = useHot(part, degrees);
+  return degrees === null ? null : <Temperature part={part} value={degrees} hot={hot} />;
 }
 
 /** The last hour of a group, read when the view opens and every 10 s (the live values come with every update). */
@@ -163,12 +174,18 @@ function useHardwareHistory(group: HistoryGroup) {
 }
 
 type ChartSpec = { key: string; title: string; format: (value: number) => string; range?: [number | null, number | null] };
-function Charts({ group, charts }: { group: HistoryGroup; charts: ChartSpec[] }) {
+/** The frame rate of the games of the last hour, with the lowest reading as its lowest value; nothing where none ran, or where a device may not
+ * see it (data areas "System" and "Spiele"). */
+function useFrameRate(): ReactNode {
+  const { history } = useHardwareHistory("fps"), rate = history?.series["fps.avg"], low = history?.series["fps.low"];
+  return history && rate ? <HistoryChart title={t("Bildrate")} series={low ? { ...rate, min: low.min } : rate} times={history.times} from={history.from} now={history.now} format={(v) => `${num(v, 0)} FPS`} range={[0, null]} /> : null;
+}
+function Charts({ group, charts, before }: { group: HistoryGroup; charts: ChartSpec[]; before?: ReactNode }) {
   const { history, failed } = useHardwareHistory(group);
   return <section className="hw-charts" aria-label={t("Verlauf der letzten Stunde")}>
     <h3>{t("Verlauf der letzten Stunde")}</h3>
     {!history ? <p className="muted">{failed ? t("Der Verlauf ist gerade nicht lesbar.") : t("Verlauf wird geladen …")}</p>
-      : <div className="hw-chart-grid">{charts.map((chart) => <HistoryChart key={chart.key} title={chart.title} series={history.series[chart.key]}
+      : <div className="hw-chart-grid">{before}{charts.map((chart) => <HistoryChart key={chart.key} title={chart.title} series={history.series[chart.key]}
         times={history.times} from={history.from} now={history.now} format={chart.format} range={chart.range} />)}</div>}
   </section>;
 }
@@ -190,28 +207,13 @@ function processorCounts(cpu: Sensor[]) {
   return { cores: cores.size, threads };
 }
 
-function cpuClocks(cpu: Sensor[], sensors: Sensor[]) {
-  // Match HardwareService.CoreClocks. A Ryzen can expose both raw and effective clocks plus two averages.
-  const clocks = cpu.filter((s) => s.kind === "Clock" && s.value != null && s.value > 0 && s.value < 20000
-    && /core/i.test(s.name) && !/average|bus/i.test(s.name));
-  const primary = clocks.filter((s) => !/effective/i.test(s.name));
-  const mhz = (primary.length ? primary : clocks).map((s) => s.value!);
-  if (mhz.length) return { estimate: null, mean: mhz.reduce((a, b) => a + b, 0) / mhz.length, peak: Math.max(...mhz) };
-  return {
-    mean: value(sensors.find((s) => s.id === "windows/cpu/clock/0")),
-    peak: value(sensors.find((s) => s.id === "windows/cpu/clock/1")),
-    // Only the clock of the current power state, often the base clock (HardwareService.EstimatedClock).
-    estimate: value(sensors.find((s) => s.id === "windows/cpu/clock/2")),
-  };
-}
-
 function CpuView() {
   const sensors = useSnapshot((s) => s.sensors);
   const names = useSnapshot((s) => s.hardwareNames);
   const cpu = sensors.filter(cpuSensor);
   const load = value(sensors.find((s) => s.id === "windows/cpu/load"));
-  const temperature = processorTemperature(sensors);
-  const { mean, peak, estimate } = cpuClocks(cpu, sensors);
+  const heat = useHeat("cpu", processorTemperature(sensors));
+  const { mean, peak, estimate } = processorClocks(sensors);
   const power = cpu.filter((s) => s.kind === "Power" && s.value != null);
   const packagePower = power.find((s) => /package/i.test(s.name)) ?? power[0];
   const { cores, threads } = processorCounts(cpu);
@@ -220,11 +222,11 @@ function CpuView() {
     <Facts rows={[
       estimate != null ? [t("Takt (Schätzung)"), ghz(estimate)] : [t("Takt (Durchschnitt)"), mean == null ? null : ghz(mean)],
       [t("Schnellster Kern"), peak == null ? null : ghz(peak)],
-      [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
+      [t("Temperatur"), heat],
       [t("Leistungsaufnahme"), packagePower?.value == null ? null : watts(packagePower.value)],
       [t("Kerne"), cores ? String(cores) : null],
       // The logical processors only where they differ from the cores (a processor with two threads per core).
-      ...(threads > cores ? [[t("Threads"), String(threads)] satisfies [string, string]] : []),
+      ...(threads > cores ? [[t("Threads"), String(threads)] satisfies [string, ReactNode]] : []),
     ]} />
     <Charts group="cpu" charts={[
       { key: "cpu.load", title: t("Auslastung"), format: pct, range: [0, 100] },
@@ -255,6 +257,7 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
   const core = find("Clock", /^gpu core$/i), memory = find("Clock", /^gpu memory$/i);
   const power = find("Power", /package|gpu power|board/i) ?? own.find((s) => s.kind === "Power" && s.value != null);
   const fan = own.find((s) => s.kind === "Fan" && s.value != null), fanShare = own.find((s) => s.kind === "Control" && s.value != null);
+  const heat = useHeat("gpu", temperature), played = useFrameRate();
   return <>
     {adapters.length > 1 && <div className="hw-choice" role="group" aria-label={t("Grafikkarte wählen")}>
       {adapters.map((a) => <button key={a} type="button" aria-pressed={a === chosen}
@@ -264,14 +267,14 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
       <Big value={load?.value == null ? "—" : num(load.value, 0)} unit={load?.value == null ? undefined : "%"} label={(chosen && names.get(chosen)) || null} />
       <Facts rows={[
         [t("Grafikspeicher"), inUse ? `${inUse.text} (${pct(full.value ?? 0)})` : null],
-        [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
+        [t("Temperatur"), heat],
         [t("Hotspot"), hotspot?.value == null || hotspot === temperature ? null : celsius(hotspot.value)],
         [t("Takt"), core?.value == null ? null : `${num(core.value, 0)} MHz`],
         [t("Speichertakt"), memory?.value == null ? null : `${num(memory.value, 0)} MHz`],
         [t("Leistungsaufnahme"), power?.value == null ? null : watts(power.value)],
         [t("Lüfter"), fan?.value != null ? rpm(fan.value) : fanShare?.value != null ? pct(fanShare.value) : null],
       ]} />
-      <Charts group="gpu" charts={[
+      <Charts group="gpu" before={played} charts={[
         { key: `${chosen}|load`, title: t("Auslastung"), format: pct, range: [0, 100] },
         { key: `${chosen}|temp`, title: t("Temperatur"), format: celsius },
         { key: `${chosen}|vram`, title: t("Grafikspeicher belegt"), format: mb, range: [0, inUse ? inUse.mb : null] },
@@ -428,7 +431,7 @@ function TemperaturesView({ tapped }: { tapped?: string }) {
     <section className="hw-status" aria-label={t("Sensorstatus")}>
       <h3>{t("Sensorstatus")}</h3>
       {error && <p className="hw-note" role="status">{t(error)}</p>}
-      {sensorsAt ? <p className="muted">{t("Letzter Sensorabruf:")} {new Date(sensorsAt).toLocaleTimeString(locale())}</p> : null}
+      {sensorsAt ? <p className="muted">{t("Letzter Sensorabruf:")} {timeWithSeconds(sensorsAt)}</p> : null}
       <p className="info-box">{issue ? t(issue) : t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p>
       {hostRole() === "panel" && <SensorServiceStart issue={issue} />}
     </section>

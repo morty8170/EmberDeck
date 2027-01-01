@@ -117,10 +117,6 @@
   .top-actions {
     gap: 6px;
   }
-  .agent-center {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 20px;
-  }
 }
 @media (max-height: 650px) {
   h1 {
@@ -133,19 +129,6 @@
     max-height: calc(100dvh - 28px);
     border-radius: 20px;
   }
-  .dialog-header h2 {
-    font-size: calc(21px * var(--font-scale));
-  }
-  .dialog-header p {
-    font-size: max(12px, calc(11px * var(--font-scale)));
-    margin-top: 5px;
-  }
-  .session-list {
-    max-height: 300px;
-  }
-  .agent-center {
-    min-height: 320px;
-  }
 }
 @media (max-width: 850px) {
   h1 {
@@ -153,10 +136,6 @@
   }
   .top-actions {
     gap: 5px;
-  }
-  .agent-center {
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 16px;
   }
   .add-widget {
     padding: 9px;

@@ -15,7 +15,7 @@ import type { Symptom, TroubleDevice, TroublePlace, TroubleVia } from "./trouble
 const FrameContext = createContext<{ close: () => void; backdrop?: string }>({ close: () => undefined });
 function Frame({ children }: { children: ReactNode }) {
   const { close, backdrop } = useContext(FrameContext);
-  return <Dialog title={t("Es klappt nicht?")} backdropClassName={backdrop} onClose={close}>{children}</Dialog>;
+  return <Dialog icon={<LifeBuoy size={24} />} title={t("Es klappt nicht?")} backdropClassName={backdrop} onClose={close}>{children}</Dialog>;
 }
 const Troubleshoot = lazyPart(notOnPhone("dialogs/RemoteTroubleshoot.tsx", () => import("./RemoteTroubleshoot").then((m) => m.RemoteTroubleshoot)), {
   frame: (content, state) => (state === "waiting" ? null : <Frame>{content}</Frame>),

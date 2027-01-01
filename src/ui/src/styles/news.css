@@ -7,7 +7,7 @@
   inset: 0;
   z-index: var(--z-hint);
   background: #07060a99;
-  animation: news-fade 0.3s ease-out;
+  animation: news-fade .16s ease-out;
 }
 .hint-card.news-spotlight {
   inset: 24px;
@@ -22,7 +22,7 @@
   background: #1d1a20;
   border-color: color-mix(in srgb, var(--accent) 28%, #ffffff1f);
   box-shadow: 0 30px 90px #000b, inset 0 1px 0 #ffffff0d;
-  animation: news-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: news-in .22s cubic-bezier(.2, .8, .2, 1);
 }
 .news-spotlight .hint-card-body { gap: 18px; }
 .news-head { display: flex; align-items: center; gap: 16px; }

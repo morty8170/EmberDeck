@@ -1,6 +1,7 @@
 // The editor of own widgets → "Aus Datei laden": what a widget file reads and does, shown before anything is loaded
 // (widgetShare.ts). Nothing runs and nothing is saved here. The widget has its marks already (importMarks.ts), so the
 // preview says which actions ask, once, before they first run.
+import { Blocks } from "lucide-react";
 import "./locales/en-editors";
 import { asksOnce } from "./actions/catalogue";
 import { fromAction } from "./actions/fromAction";
@@ -24,7 +25,7 @@ const sourceFields: Record<string, [string, string][]> = {
   audio: [["volume", msg("Lautstärke %")], ["micMuted", msg("Mikro stumm (1/0)")]],
   game: [["title", msg("Laufendes Spiel")], ["fps", msg("FPS")], ["low1", msg("1 %-Low")]],
   deck: [["unread", msg("Ungelesene Meldungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
-  system: [["storageUsed", msg("Laufwerk C: belegt %")], ["storageFree", msg("Laufwerk C: frei GB")], ["battery", msg("Niedrigster Akku %")], ["powerPlan", msg("Energiesparplan")], ["sleepLeft", msg("Sleep-Timer Minuten")]],
+  system: [["storageUsed", msg("Laufwerk C: belegt %")], ["storageFree", msg("Laufwerk C: frei GB")], ["battery", msg("Niedrigster Akku %")], ["powerPlan", msg("Energieplan")], ["sleepLeft", msg("Sleep-Timer Minuten")]],
 };
 
 /** PC action names by id; an id from a file may be unknown. */
@@ -65,7 +66,7 @@ export function WidgetImportPreview({ widget, onCancel, onLoad }: { widget: Widg
   const profile = useProfile();
   const here = { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] };
   const blockName = (block: PreviewAction["block"]) => block.label ? t("{type} „{label}“", { type: blockTypeName(block.type), label: block.label }) : blockTypeName(block.type);
-  return <Dialog title={t("Widget „{name}“ importieren?", { name: widget.name })} subtitle={t("Vorschau: Noch läuft nichts und nichts wird gespeichert.")} onClose={onCancel}>
+  return <Dialog icon={<Blocks size={24} />} title={t("Widget „{name}“ importieren?", { name: widget.name })} subtitle={t("Vorschau: Noch läuft nichts und nichts wird gespeichert.")} onClose={onCancel}>
     <div className="import-preview">
       <h4>{t("Bausteine ({n})", { n: widget.custom.blocks.length })}</h4>
       <ul>{widget.custom.blocks.map((block) => <li key={block.id}>{blockName(block)}</li>)}</ul>

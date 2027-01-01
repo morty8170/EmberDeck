@@ -28,16 +28,18 @@ export function oklch({ r, g, b }: Rgba) {
 export const lightness = (hex: string) => { const c = parseHex(hex); return c ? oklch(c).l : 0; };
 
 const gamma = (v: number) => { const c = v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055; return Math.round(Math.min(1, Math.max(0, c)) * 255); };
-/** sRGB hex of an OKLCH colour (out-of-gamut chroma is reduced until it fits). */
-export function fromOklch(l: number, c: number, h: number): string {
+/** sRGB (0 to 255) of an OKLCH colour; out-of-gamut chroma is reduced until it fits, its lightness stays. */
+export function rgbOfOklch(l: number, c: number, h: number): [number, number, number] {
   for (let chroma = c; ; chroma *= .9) {
     const a = chroma * Math.cos(h * Math.PI / 180), b = chroma * Math.sin(h * Math.PI / 180);
     const L = (l + .3963377774 * a + .2158037573 * b) ** 3, M = (l - .1055613458 * a - .0638541728 * b) ** 3, S = (l - .0894841775 * a - 1.291485548 * b) ** 3;
     const r = 4.0767416621 * L - 3.3077115913 * M + .2309699292 * S, g = -1.2684380046 * L + 2.6097574011 * M - .3413193965 * S, bl = -.0041960863 * L - .7034186147 * M + 1.707614701 * S;
     if ((r >= -.001 && r <= 1.001 && g >= -.001 && g <= 1.001 && bl >= -.001 && bl <= 1.001) || chroma < .002)
-      return "#" + [gamma(r), gamma(g), gamma(bl)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      return [gamma(r), gamma(g), gamma(bl)];
   }
 }
+/** The same as hex. */
+export const fromOklch = (l: number, c: number, h: number) => "#" + rgbOfOklch(l, c, h).map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** sRGB hex of a computed CSS colour, in the forms a browser answers with: `rgb()`, `oklch()` and, for a mix in sRGB,
  * `color(srgb …)`. Null for any other form and for a colour that lets something through. */

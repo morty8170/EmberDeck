@@ -18,7 +18,7 @@ nutzen die gekoppelten Geräte auf Wunsch den [Fernzugriff über ein privates VP
 > einem iPhone ausprobiert und der Android-Weg (die EmberDeck-App) in einem Android-Emulator; ein echtes Android-Gerät
 > ist noch nicht ausprobiert, alles andere ist nur mit automatischen Tests geprüft.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Systemwerte, Mikro stumm und Shortcut-Kacheln, aus erfundenen Demodaten (englische Oberfläche)"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Uhr, Wetter, die bis zur Lautstärke gefüllte Kachel, Audiogerät, Systemwerte, Mikro stumm und Shortcut-Kacheln, aus erfundenen Demodaten (englische Oberfläche)"></p>
 
 - [So funktioniert es](#so-funktioniert-es)
 - [Voraussetzungen](#voraussetzungen)
@@ -60,7 +60,7 @@ es dein Dashboard und verbindet sich von selbst neu.
 - **Jedes Widget passt in seine Karte.** Auf Handy und Tablet ist nichts abgeschnitten, und nichts scrollt innerhalb
   einer Karte. Sie zeigt so viele ganze Einträge oder gleich große Kacheln, wie hineinpassen; eine größere zeigt mehr
   davon oder zeigt sie größer, und **+N** führt zum Rest. Eine flache Karte lässt ihre Titelzeile weg, und was trotzdem
-  nicht passt, wird etwas kompakter. Die Discord-Karte im Sprachkanal zeigt eine Kopfzeile und so viele Avatare, wie
+  nicht passt, wird etwas kompakter. Die Discord-Karte im Sprachkanal zeigt eine Kopfzeile und so viele Personen, wie
   passen, mit **+N** für den Rest; ein Platzhalter zeigt so viel, wie passt, und ein Antippen zeigt den ganzen Text.
   Jedes Widget hat auf Handy und Tablet eine kleinste Größe, im Hoch- und Querformat dieselbe. Eine Seite vom PC bleibt
   auf dem Gerät eine Seite, solange ihre Karten so hineinpassen; der Rest kommt auf eine weitere Seite, ein Handy kann
@@ -287,7 +287,7 @@ koppeln?** mit Name, Art des Geräts, Kopplungsweg (zum Beispiel **EmberDeck-App
    Standardrechten. Nimm weg, was dieses Gerät nicht darf, siehe [Rechte und Datenschutz](#rechte-und-datenschutz).
 3. Wähle das Layout: **Wie am PC** (nur mit Handys und Tablets heißt es **Standardseiten**) oder ein vorhandenes, das
    dann geteilt wird, siehe [Die Seiten vom PC oder eigene](#die-seiten-vom-pc-oder-eigene).
-4. Wähle **Zulassen**. Erst danach wird das Gerät gespeichert.
+4. Wähle **Erlauben**. Erst danach wird das Gerät gespeichert.
 
 Der Dialog hat die Farben deines Themes und passt auf den Bildschirm, auf dem er aufgeht. Auf einem kleinen scrollst du
 den Inhalt mit Finger, Mausrad oder Tastatur; die beiden Knöpfe bleiben immer zu sehen.
@@ -420,13 +420,13 @@ Zwischen beidem wählst du unter **Einstellungen → Layout**. Dort kannst du au
 
 | Gruppe | Was du dort einstellst |
 | --- | --- |
-| **Aussehen** | Das **Design** dieses Geräts (**Wie am PC**, **Classic** oder **Glass**), bei **Glass** auch die **Glasstärke** (gilt für den PC und alle Geräte), die **Textgröße** und **Beim Drehen**: **Dreht mit**, **Immer hoch** oder **Immer quer**. Unter **Mehr anzeigen**: **Hier am PC zuerst zeigen**, die [Bedienung](#direkte-bedienung) der Karten, die **Audio-Insel** eines Tablets, **Automatische Ansichten**, **Hardware in der Gaming-Ansicht** und die **Startseite**. |
+| **Aussehen** | Das **Design** dieses Geräts (**Wie am PC**, **Classic** oder **Glass**), bei **Glass** auch die **Glasstärke** (gilt für den PC und alle Geräte), die **Textgröße** und **Beim Drehen**: **Automatisch**, **Hochformat** oder **Querformat**. Unter **Mehr anzeigen**: **Hier am PC zuerst zeigen**, die [Bedienung](#direkte-bedienung) der Karten, die **Audio-Insel** eines Tablets, **Automatische Ansichten**, **Hardware in der Gaming-Ansicht** und die **Startseite**. |
 | **Standby** | Was das Gerät zeigt, **Wenn es gerade niemand benutzt**: das Dashboard, eine Uhr oder Schwarz, und nach wie vielen Minuten. Dazu [Design und Zeilen der Uhr](#der-uhr-bildschirmschoner), **Nacht abdunkeln** (22 bis 7 Uhr, aus, bis du es einschaltest) und **Pixelverschiebung**. |
 | **Rechte** | **Alles erlauben**, **Nur ansehen** oder **Selbst wählen**, siehe [Rechte und Datenschutz](#rechte-und-datenschutz). |
 | **Layout** | Die Seiten vom PC oder eigene, siehe oben. |
 | **Gerät** | Sein Name, was für ein Gerät EmberDeck erkannt hat, wie es verbunden ist und wann es zuletzt da war, **Name am Gerät zeigen** (5 Sekunden lang, um es zu erkennen), die Kennung, unter der das lokale Protokoll des PCs es führt, **Einstellungen zurücksetzen** (Name und Rechte bleiben) und **Gerät entfernen**. |
 
-- **Immer hoch oder immer quer:** Anders gehalten zeigt das Gerät statt eines gequetschten Layouts einen ruhigen Hinweis
+- **Hochformat oder Querformat:** Anders gehalten zeigt das Gerät statt eines gequetschten Layouts einen ruhigen Hinweis
   über den ganzen Bildschirm, zum Beispiel **Ins Querformat drehen**, mit einem Tipp zur Drehsperre. Er verschwindet,
   sobald du das Gerät drehst. Eine Webseite kann den Bildschirm nicht selbst drehen, die EmberDeck-App für Android
   schon. Die Ausrichtung des PCs gilt nie für Handy oder Tablet.
@@ -479,23 +479,23 @@ Geräts neben der Einstellung zeigt eine Änderung sofort.
   am PC zeigt die direkte Bedienung, sendet aber nie etwas. Im WLAN gehen diese Befehle wie alles dort unverschlüsselt
   (siehe die Warnung unter [Rechte und Datenschutz](#rechte-und-datenschutz)).
 - **Einmal-Hinweise.** Beim ersten Mal erklärt ein kurzer Hinweis in der Kopfzeile der Karte oder in einer eigenen Zeile
-  die Geste, zum Beispiel **Person antippen: für dich stumm**. Er verdeckt nie den Inhalt und verschwindet, sobald du
+  die Geste, zum Beispiel **Tippen: für dich stumm**. Er verdeckt nie den Inhalt und verschwindet, sobald du
   ihn antippst oder die Geste nutzt, einmal je Gerät.
 
 Was jedes Widget direkt bedient:
 
 | Widget | Direkte Bedienung |
 | --- | --- |
-| **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Knöpfe, die nie wandern: das Mikrofon des PCs, sein Ton und **Verlassen**. Auf dich tippen: Mikrofon des PCs aus oder an. Auf eine andere Person tippen: für dich am PC stummschalten (Discords lokale Stummschaltung, die anderen hören sie weiter; noch einmal tippen, um sie zu hören). **+N** öffnet alle, mit denselben Tipps. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: deine Lieblings-Sprachkanäle als Kacheln zum Beitreten. Der Name oben öffnet das Discord-Menü, in jeder Größe und auch im Gespräch; ebenso **Alle Server** neben den Favoriten und der dritte Knopf, **Beitreten**. Das Menü zeigt das Gespräch, deine Favoriten und alle deine Server (ab 13 mit **Server suchen**). Ein Server führt zu seinen Sprachkanälen: **Beitreten** oder **Wechseln**, und der Stern merkt einen Kanal als Favorit (**Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Ohne das Recht bleiben die Personen sichtbar, ohne die Knöpfe und das Menü, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
-| **Medien** (Recht **Bedienen**) | Cover antippen: Wiedergabe oder Pause. Über die Karte wischen: nächster oder vorheriger Titel. Titel oder den Knopf **⋯** (**Mehr**) antippen: ein Blatt mit Album und App, Zeitleiste, Zufall und Wiederholen, wo der Player sie anbietet, und mit der freiwilligen Spotify-Anbindung Herz, **Als Nächstes** und **Spotify-Bibliothek**. Lautstärke und Windows-Ausgabegerät bleiben bei den Widgets **Lautstärke**, **Audiomixer** und **Audiogerät**. |
-| **Lautstärke** (Recht **Bedienen**) | Die ganze Karte ist der Regler: darauf ziehen für die Lautstärke (hoch und runter, auf einer breiten Karte seitwärts), antippen zum Stummschalten, halten für den Mixer. Wo Platz ist, hat der Mixer einen eigenen Knopf. Mit **Knöpfe** hat die Karte statt des Tippens die Knöpfe −, Stumm, + und Mixer. |
-| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Er zeigt dasselbe wie am PC: die Ausgabe, dein Spiel (mit dem Datenbereich **Spiele**), was du hörst und das Mikrofon. So viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Welche Apps er zeigt, wählst du am PC in den Einstellungen der Karte unter **Handy & Tablet**. Auch die Ansichten **Medien** und **Discord Stream** haben diesen Mixer. |
+| **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Tasten, die nie wandern: Die große ist das Mikrofon des PCs, mit deinem Bild, und sagt, ob die anderen dich hören, daneben **Ton aus** und **Verlassen**. Alle anderen sind runde Gesichter, so groß, wie die Karte es zulässt, mit grünem Ring, solange sie sprechen. Tippe auf ein Gesicht, um die Person für dich stummzuschalten (Discords lokale Stummschaltung, die anderen hören sie weiter), noch einmal, um sie zu hören. **+N** öffnet alle. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: deine Lieblings-Sprachkanäle zum Beitreten, mit den Leuten darin. Der Name oben öffnet das Discord-Menü, in jeder Größe und auch im Gespräch; ebenso **Alle Server** neben den Favoriten und die dritte Taste, **Beitreten**. Das Menü zeigt das Gespräch, deine Favoriten und alle deine Server (ab 13 mit **Server suchen**). Ein Server führt zu seinen Sprachkanälen: Ein Tipp tritt bei oder wechselt, und der Stern merkt einen Kanal als Favorit oder entfernt ihn, auch direkt neben dem Favoriten (**Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Die Ansicht **Discord** hat das alles auf einer Seite: auf dem Handy hinter den Reitern **Gespräch** und **Kanäle**, mit den Lautstärken der wichtigsten Programme unter den Gesichtern; auf dem Tablet alles zugleich, mit Mixer, Musik und den Tasten **Nicht stören** und **Letzte 30 s** oder **Screenshot** (Recht **PC-Steuerung**). Ohne das Recht bleiben die Personen sichtbar, ohne die Tasten und das Menü, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
+| **Medien** (Recht **Bedienen**) | Cover antippen: Wiedergabe oder Pause. Über die Karte wischen: nächster oder vorheriger Titel. Das Cover ist rund, und die Musik bewegt sich darum, so wie du es in den Optionen der Karte am PC wählst (**Visualizer**). Eine Karte mit Platz hat eine Zeitleiste: daran ziehen für eine andere Stelle im Titel. Titel oder den Knopf **⋯** (**Mehr**) antippen: ein Blatt mit dem Player der Ansicht **Medien**: ein Knopf je Player, wenn am PC mehrere offen sind (etwa ein Video im Browser und Spotify; **Automatisch** lässt Windows wieder wählen), die Schallplatte mit ihrem Ring, 5 Sekunden zurück und vor, Zufall und Wiederholen, wo der Player sie anbietet, der Sleep-Timer, die Lautstärke des Programms, das spielt, das Ausgabegerät mit seiner eigenen Lautstärke und mit der freiwilligen Spotify-Anbindung Herz, **Als Nächstes** und **Spotify-Bibliothek**. **Apps** öffnet deine anderen Musik-Apps am PC (Recht **Programme und Shortcuts starten**; ohne es sagt ein Tipp, wo es sich freigeben lässt). Mit **Tasten für 5 Sekunden zurück und vor** in den Optionen der Karte am PC stehen die beiden auch auf der Karte, wo sie Platz hat. Die automatische Ansicht **Medien** ist dieser Player auf dem ganzen Bildschirm, über dem weichen Cover. |
+| **Lautstärke** (Recht **Bedienen**) | Die ganze Karte ist der [Regler](user-guide.md#setting-a-volume), derselbe wie am PC: darauf ziehen für die Lautstärke (hoch und runter, auf einer breiten Karte seitwärts), antippen zum Stummschalten, halten für den Mixer. Die Zahl steht beim Ziehen in einer Blase über dem Finger. Wo Platz ist, hat der Mixer einen eigenen Knopf. Mit **Knöpfe** hat die Karte statt des Tippens die Knöpfe −, Stumm, + und Mixer. |
+| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist derselbe Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Er zeigt dasselbe wie am PC: die Ausgabe, dein Spiel (mit dem Datenbereich **Spiele**), was du hörst und immer zuletzt das Mikrofon. So viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Welche Apps er zeigt, wählst du am PC in den Einstellungen der Karte unter **Handy & Tablet**. Auch die Ansicht **Discord** hat diesen Mixer; **Medien** hat die Lautstärke der Ausgabe unter den Tasten. |
 | **Mikro stumm** (Recht **Bedienen**), **Nicht stören** und **OLED-Schutz** (Recht **PC-Steuerung**) | Die ganze Karte ist der Schalter. |
 | **Audiogerät** (Recht **Bedienen**) | Jede Ausgabe ist eine Kachel, die aktive trägt ein Häkchen: eine andere antippen, und sie wird der Windows-Standard. Wo Platz ist, stehen auch die Mikrofone da. Die kleinste Karte wechselt mit einem Tipp zwischen zwei Ausgaben; bei mehr öffnet sie die Liste. Halten oder **+N** zeigt alle Ausgaben und Mikrofone. |
 | **Home-Schalter** (freiwillig Home Assistant; Recht **Bedienen** und Datenbereich **Smart Home**) | Jedes Gerät ist eine Kachel: antippen schaltet, hoch oder runter ziehen dimmt ein Licht, bewegt eine Abdeckung oder stellt die Stufe eines Ventilators bzw. die Lautstärke eines Players, lange drücken zeigt Details. Ein Skript oder eine Szene startet mit einem Tipp (mit **Home-Assistant-Skripte und Szenen**). **+N** öffnet alle Geräte. Thermostate nur zum Ansehen. |
-| **Aufnahme** (Recht **PC-Steuerung**) | Ein Tipp macht den Screenshot oder speichert die letzten Sekunden als Clip, am PC, und die Taste sagt **Am PC gespeichert**. Die Datei bleibt dort, die Zwischenablage des PCs, wie sie ist: Kein Bild, kein Name und kein Ordner geht an das Gerät. Die Taste sagt, ob gerade Sekunden bereitliegen (**Hebt 30 s auf**). Hat am PC schon jemand Clips erlaubt, schaltet ein Tipp auf die Taste sie wieder ein, und gedrückt halten schaltet sie aus; beides fragt vorher nach. Vorher erklärt der Tipp, wie es geht, und **Am PC fragen** bringt die Frage dort auf das Dashboard, immer nur eine und für zwei Minuten; ohne Ja kann dieses Gerät erst nach zehn Minuten wieder fragen. Einen Bereich wählen, Aufnahmen ansehen und alle Einstellungen gibt es nur am PC, und nichts davon geht, solange Windows gesperrt ist. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. |
+| **Aufnahme** (Recht **PC-Steuerung**) | Ein Tipp macht den Screenshot oder speichert die letzten Sekunden als Clip, am PC, und die Taste sagt **Am PC gespeichert**. Die Datei bleibt dort, die Zwischenablage des PCs, wie sie ist: Kein Bild, kein Name und kein Ordner geht an das Gerät. Die Taste sagt, ob gerade Sekunden bereitliegen (**Hebt 30 s auf**). Hat am PC schon jemand Clips erlaubt, schaltet ein Tipp auf die Taste sie wieder ein, und gedrückt halten schaltet sie aus; beides fragt vorher nach. Vorher erklärt der Tipp, wie es geht, und **Am PC fragen** bringt die Frage dort auf das Dashboard, immer nur eine und für zwei Minuten; ohne Ja kann dieses Gerät erst nach zehn Minuten wieder fragen. Einen Bereich wählen, Aufnahmen ansehen und alle Einstellungen gibt es nur am PC, und nichts davon geht, solange Windows gesperrt ist. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. Die Tasten **Letzte 30 s** und **Screenshot** der [Gaming-Ansicht](#die-gaming-ansicht-auf-einem-gerät) tun dasselbe für den Hauptbildschirm, auch auf einem Gerät ohne diese Karte; auf einem Tablet steht eine davon auch in der Ansicht **Discord**. |
 | **HDR** (Recht **PC-Steuerung**) | Ein Schalter für jeden Bildschirm des PCs, der HDR kann, mit dem Namen aus den Windows-Einstellungen (**Monitor 1**, **Monitor 2**). Bei nur einem ist die ganze Karte der Schalter. **+N** öffnet die Bildschirme, die nicht passen. |
-| **PC-Steuerung** (Recht **PC-Steuerung**) | Gleich große Kacheln. Auf Helligkeit oder Lautstärke ziehen stellt sie ein, antippen öffnet alle Monitore oder den Mixer; **Nicht stören** oder OLED-Schutz antippen schaltet; den Energiesparplan antippen für den nächsten, lange drücken (oder **Alle Energiepläne**) für die Liste. Die Lautstärke-Kachel folgt **Bedienen**, und Sperren, Energiesparen, Neu starten und Herunterfahren brauchen **PC-Aktionen** und fragen weiter vorher. **+N** öffnet die Kacheln, die nicht passen. |
+| **PC-Steuerung** (Recht **PC-Steuerung**) | Gleich große Kacheln. Auf Helligkeit oder Lautstärke ziehen stellt sie ein; Helligkeit antippen öffnet alle Monitore, Lautstärke antippen schaltet stumm, halten öffnet den Mixer; **Nicht stören** oder OLED-Schutz antippen schaltet; den Energieplan antippen für den nächsten, lange drücken (oder **Alle Energiepläne**) für die Liste. Die Lautstärke-Kachel folgt **Bedienen**, und Sperren, Energiesparen, Neu starten und Herunterfahren brauchen **PC-Aktionen** und fragen weiter vorher. **+N** öffnet die Kacheln, die nicht passen. |
 | **Energieplan** (Recht **PC-Steuerung**) | Jeder Plan ist ein Knopf, der aktive trägt ein Häkchen. Eine Karte mit Platz für nur einen Knopf wechselt mit einem Tipp zum nächsten Plan; halten zeigt alle. |
 | **Timer** und der Musik-Sleep-Timer | Den Ring antippen: starten, anhalten oder fortsetzen. Vor dem Start daran drehen: die Minuten (eine Umdrehung ist eine Stunde, wie bei einem Küchenwecker; der Sleep-Timer geht in 5-Minuten-Schritten). Eine Karte mit Platz hat Knöpfe neben oder unter dem Ring: **Starten** und **Eigene Zeit**, während der Timer läuft **Pause** und **Zurücksetzen** (beim Sleep-Timer **Beenden**), auf größeren Karten auch Zeiten zur Auswahl und weitere Minuten. Auf einer kleinen Karte ist die ganze Karte der Knopf; lange drücken zeigt alle Knöpfe in einem Blatt. **Eigene Zeit** öffnet ein Blatt für eine Länge auf die Sekunde genau (beim Sleep-Timer Stunden und Minuten) mit deinen letzten fünf eigenen Zeiten, die ein Tipp wieder startet. Ist am PC **Alarm wiederholen, bis ich ihn beende** eingeschaltet, wiederholt ein abgelaufener Küchentimer seinen Ton, bis du die Karte antippst (**Alarm beenden**) oder 30 Minuten vergangen sind (das Beenden braucht **PC-Steuerung**; ohne sie verstummt nur dieses Gerät). Der Küchentimer braucht **PC-Steuerung**, der Sleep-Timer **Bedienen**. |
 | **Notizen** (Hinzufügen: Recht **Bedienen**) | Die Notiz antippen und im Blatt ganz lesen; weitere Notizen hinter **+N**. Das **+** auf der Karte legt eine neue Notiz an: Überschrift, wenn du magst, der Text, dann **Speichern**. |
@@ -506,7 +506,7 @@ Was jedes Widget direkt bedient:
 | **Wetter** | Die Karte antippen: das Wetter jetzt mit gefühlter Temperatur, die nächsten 24 Stunden als eine Reihe zum seitlichen Wischen, mit Regenwahrscheinlichkeit, Sonnenaufgang und Sonnenuntergang, und eine Zeile je Tag, deren Balken vom Tiefst- zum Höchstwert reicht. |
 | **Nachrichten**, **Kurse**, **GitHub** | Ganze Schlagzeilen, Kurse und Repositorys, **+N** für den Rest. Antippen für Details: die ganze Überschrift und Zusammenfassung mit **Im Browser öffnen** (öffnet den Artikel im Browser des Geräts), ein Kurs mit Verlauf und Quelle, die Detailansicht des Repositorys. |
 | **Spiele** | Die Bibliothek als Bilder: ein Spiel antippen startet es am PC (mit **Programme und Shortcuts starten**; ohne das Recht zeigt ein Tipp Details und wo es sich freigeben lässt); **+N** öffnet alle Spiele. Das laufende Spiel antippen zeigt Details. |
-| **Uhr & Datum**, **KI-Center**, **Nutzungslimits** | Die Uhr im Design, das am PC gewählt ist (der Tagesbogen braucht den Datenbereich **Wetter**, ohne ihn zeigt das Gerät nur die Uhrzeit). Die Uhrzeit ist so groß, wie die Karte es erlaubt; Ort, Datum und Sekunden kommen dazu, sobald Platz ist. Antippen zeigt Details: die Uhr mit Sekunden, Datum und Kalenderwoche (die Weltuhr mit ihren Orten); Sitzungen und Limits eines Agenten; beide Limitfenster mit Rücksetzzeit und Prognose. Mit **KI-Freigaben** steht eine offene Anfrage auf der Agenten-Karte an erster Stelle (siehe [Rechte und Datenschutz](#rechte-und-datenschutz)). |
+| **Uhr & Datum**, **KI-Center**, **Nutzungslimits** | Die Uhr im Design, das am PC gewählt ist (der Tagesbogen braucht den Datenbereich **Wetter**, ohne ihn zeigt das Gerät nur die Uhrzeit). Die Uhrzeit ist so groß, wie die Karte es erlaubt; Ort, Datum und Sekunden kommen dazu, sobald Platz ist. Antippen zeigt Details: die Uhr mit Sekunden, Datum und Kalenderwoche (die Weltuhr mit ihren Orten); Sitzungen und Limits eines Agenten; beide Limitfenster mit Rücksetzzeit und Prognose. Die Ansicht **Development** zeigt die Agenten, die du nutzt, groß, darunter die letzte Stunde (mit **System** auch die Last des Prozessors, mit einer GitHub-Karte auf diesem Gerät deren Builds) und, solange es keinen Agenten gibt, mit **PC-Steuerung** den Fokus-Timer. Mit **KI-Freigaben** steht eine offene Anfrage auf der Agenten-Karte an erster Stelle (siehe [Rechte und Datenschutz](#rechte-und-datenschutz)). |
 | **Bilderrahmen** | Das Bild füllt die ganze Karte. Antippen: das Bild groß. Seitwärts wischen: nächstes oder vorheriges Bild; Karten mit Platz haben dafür auch Pfeile. |
 | **Fenster** (Recht **PC-Steuerung**, Datenbereich **Fenster**) | Ein Fenster antippen: Es kommt am PC nach vorne. **+N** öffnet alle Fenster. |
 | **Kalender** | Der nächste Termin steht zuerst und am größten da: wann, was und wo. Weitere kommen dazu, solange sie ganz hineinpassen. Einen antippen für Details; **+N** öffnet alle, Tag für Tag. |
@@ -514,6 +514,31 @@ Was jedes Widget direkt bedient:
 
 Listen und Notizen liegen am PC. Ein Gerät schickt nur den Text oder den Haken; dein PC trägt ihn in die Karte ein und
 speichert, und wenn das nicht klappt, sagt es das Gerät. Ändern, Umbenennen, Sortieren und Löschen bleiben am PC.
+
+### Die Gaming-Ansicht auf einem Gerät
+
+Ein Gerät zeigt dieselbe [Gaming-Ansicht](user-guide.md#the-gaming-view) wie der PC, mit dem Cover des Spiels als Bild: die
+Bildrate mit 1 % Low und ihrer Linie, Grafikkarte, Prozessor und RAM, die Leute eines Discord-Gesprächs und eine Reihe großer Tasten. Die
+Zeile unter den Tasten sagt in Worten das Wichtigste, zum Beispiel, dass das Mikrofon stumm ist. Ein Tipp auf einen
+Wert oder auf die Leute öffnet ein Blatt. Ansicht und Blätter haben für Hoch- und Querformat je eine eigene Anordnung, und
+ein Blatt bleibt beim Drehen offen. Ein Tablet hat oben außerdem **Nicht stören** und den OLED-Schutz (Recht
+**PC-Steuerung**) und die **Bibliothek**. **Hardware in der Gaming-Ansicht** in den Einstellungen des Geräts ergänzt jede
+Auslastung um einen Balken oder die letzten zehn Minuten.
+
+| Teil | Braucht |
+| --- | --- |
+| Das Spiel, die Cover und die Bildrate | Datenbereich **Spiele** |
+| Grafikkarte, Prozessor, RAM und die Linie | Datenbereich **System**, die Linie der Bildrate auch **Spiele** |
+| Das Mikrofon | Recht **Bedienen**; was Windows über das Mikrofon sagt, auch den Datenbereich **Medien** |
+| **Letzte 30 s** und **Screenshot** (vom Hauptbildschirm des PCs; die Datei bleibt am PC) | Recht **PC-Steuerung**; eine Karte Aufnahme braucht das Gerät dafür nicht. Sobald du mit **Letzte 30 s** Clips einschaltest, danach fragst oder einen speicherst, hält der PC für diese Taste 30 Sekunden bereit, auch wenn dort sonst nichts Clips speichert. Das endet, wenn das Gerät das Recht oder seine automatischen Ansichten verliert oder entfernt wird |
+| Die Leute im Gespräch | Datenbereich **Discord-Sprachkanal** |
+| **Ton aus**, **Verlassen** und einem Kanal beitreten | Recht **Discord bedienen** |
+| **Weiterspielen** und die Cover | Recht **Programme und Shortcuts starten** |
+| Das Bild eines Freundes auf einem Cover | Datenbereich **Steam-Freunde** |
+
+Was ein Gerät nicht sehen darf, fehlt, und eine Zeile sagt, wo es sich freigeben lässt. Eine Taste ohne ihr Recht bleibt mit
+einem Schloss an ihrem Platz; ein Tipp sagt, wo es sich freigeben lässt. Wie lange du ein Spiel gespielt hast und das Bild
+einer Aufnahme gehen nie an ein Gerät.
 
 ## Rechte und Datenschutz
 
@@ -537,8 +562,8 @@ Das sind die Rechte, in der Reihenfolge, in der sie überall stehen:
 | **Home-Assistant-Skripte und Szenen** | Skripte und Szenen aus den Smart-Home-Kacheln. |
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
 | **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten; außerdem [ein EmberDeck-Update installieren](#ein-emberdeck-update-vom-gerät-installieren), das am PC bereitliegt. |
-| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer, Fenster des PCs nach vorne holen, HDR und Aufnahme. |
-| **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
+| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energieplan, OLED-Schutz, Küchentimer und Fokus-Timer der Development-Ansicht, Fenster des PCs nach vorne holen, HDR und Aufnahme (mit der Karte Aufnahme und, auch ohne sie, mit den Tasten **Letzte 30 s** und **Screenshot** der Gaming-Ansicht und, auf einem Tablet, der Discord-Ansicht). |
+| **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch stummschalten (nur für den PC), deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
 | **KI-Freigaben** | Anfragen von Claude Code und Codex annehmen oder ablehnen. |
 | **Dateien an den PC senden** | Fotos und andere Dateien an den PC senden, nur in einen eigenen Ordner. |
 
@@ -568,7 +593,7 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
   sein lokales Protokoll (`emberdeck.log`) mit einer verkürzten, zufälligen Geräte-Kennung und der Art der Aktion, nie
   mit dem Gerätenamen, einem Titel oder einem Pfad (siehe [Datenschutz](PRIVACY.de.md)). Willst du eine Aktion
   verhindern, nimm das Recht weg oder entferne das Gerät; beides wirkt sofort. Starts, PC-Steuerung, Discord-Aktionen
-  und **Zulassen** einer KI-Anfrage laufen nie bei gesperrtem Windows (**Der PC ist gesperrt.**).
+  und **Erlauben** einer KI-Anfrage laufen nie bei gesperrtem Windows (**Der PC ist gesperrt.**).
 - **PC-Aktionen:** Das Gerät darf das Widget **PC-Aktionen** wie am Panel benutzen: Sperren, Bildschirme aus,
   Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren – auch über WLAN. Nie mehr, als Windows selbst
   anbietet: Bei gesperrtem Windows alles außer **Abmelden** (der Sperrbildschirm bietet kein Abmelden); ist deine
@@ -577,7 +602,7 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
   Jede Aktion außer **Bildschirme aus** fragt vorher am Gerät nach, genau wie am Panel. Ohne das Recht sagen das Widget
   und die Kacheln Sperren, Energiesparen, Neu starten und Herunterfahren der **PC-Steuerung**, wo man es einschaltet.
 - **PC-Steuerung:** Das Gerät ändert die Helligkeit jedes Monitors am PC (DDC/CI, die Kachel **Helligkeit** des Widgets
-  **PC-Steuerung**), **Nicht stören**, den Energiesparplan und den OLED-Schutz, bedient den Küchentimer und holt mit dem
+  **PC-Steuerung**), **Nicht stören**, den Energieplan und den OLED-Schutz, bedient den Küchentimer und holt mit dem
   Fensterwechsler Fenster des PCs nach vorne (Fenstertitel nur mit dem Datenbereich **Fenster**). Fenster zwischen
   Monitoren verschieben bleibt am PC. Welchen Monitor der OLED-Schutz abdeckt, seine Notfalltaste und ob der Küchentimer
   **Nicht stören** einschaltet, kommen aus den Einstellungen des Widgets am PC. Der Küchentimer läuft in EmberDeck
@@ -589,20 +614,20 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
   die Namen der Sprachkanäle und Bühnen des Servers, den du öffnest; Textkanäle, ihre Themen und Nachrichten verlassen
   den PC nie. Der Beitritt zu so einem Kanal holt den PC auch aus einem anderen Gespräch. Einen herausgesuchten Kanal
   kannst du als Favorit merken oder wieder entfernen: Es ist dieselbe Liste wie am PC, mit höchstens 12 Kanälen (am PC:
-  im Discord-Widget lange auf einen Sprachkanal drücken). Dem Gespräch, das das Gerät gerade verlassen hat, kann es
+  der Stern neben einem Sprachkanal unter **Alle Server**). Dem Gespräch, das das Gerät gerade verlassen hat, kann es
   außerdem einmal und binnen 60 Sekunden wieder beitreten (**Wieder beitreten**); ist der Kanal weder Favorit noch
   herausgesucht, nicht, wenn der PC inzwischen in einem anderen Gespräch ist (**Der PC ist schon in einem Gespräch.**).
-  Außerdem kann die Karte eine Person im Gespräch des PCs nur für den PC stummschalten: Discords lokale Stummschaltung,
-  die für die anderen nichts ändert. Das kann das Mikrofon des PCs einschalten. Ohne Gespräch zeigt die Karte, wer am PC
-  angemeldet ist, ob Mikrofon und Ton an sind und dass die Teilnehmer erscheinen, sobald du einem Sprachkanal
+  Außerdem kann das Gerät eine Person im Gespräch des PCs nur für den PC stummschalten:
+  Discords lokale Stummschaltung, die für die anderen nichts ändert. Dieses Recht kann das Mikrofon des PCs einschalten. Ohne
+  Gespräch zeigt die Karte, wer am PC angemeldet ist, ob Mikrofon und Ton an sind und dass die Teilnehmer erscheinen, sobald du einem Sprachkanal
   beitrittst. Wie die Karte auf dem Handy bedient wird: [Direkte Bedienung](#direkte-bedienung).
 - **KI-Freigaben** (freiwillige Anbindung von Codex oder Claude Code; braucht **Bedienen** und den Datenbereich
   **KI-Agenten**): Die Agenten-Karte auf dem Gerät zeigt die offenen Anfragen ihres Agenten mit derselben Übersicht wie
-  der PC (was, Befehl, Datei oder Adresse, warum, wo) und bietet **Ablehnen** und **Zulassen**. **Zulassen** geht nur
+  der PC (was, Befehl, Datei oder Adresse, warum, wo) und bietet **Ablehnen** und **Erlauben**. **Erlauben** geht nur
   für Befehle, Webseiten und Suchen, die das Gerät vollständig zeigt: Ein Text, der nicht passt, öffnet sich zuerst in
   einem Blatt (**Ganzen Text zeigen**). Es zählt erst nach einem Moment, fragt bei einer außerhalb von EmberDeck
-  gestarteten Claude-Sitzung ein zweites Mal (**Wirklich zulassen?**) und braucht einen entsperrten PC.
-  Dateiänderungen und andere Werkzeuge werden am PC geprüft und zugelassen (**Prüfen und zulassen am PC.**), ebenso
+  gestarteten Claude-Sitzung ein zweites Mal (**Wirklich erlauben?**) und braucht einen entsperrten PC.
+  Dateiänderungen und andere Werkzeuge werden am PC geprüft und erlaubt (**Prüfen und erlauben am PC.**), ebenso
   Anfragen mit Einstellungen, die das Gerät nicht zeigt; ablehnen kann das Gerät sie. Rückfragen, die Vorschau der
   Änderung und „für diese Sitzung erlauben“ bleiben am PC. Hat der PC zuerst geantwortet, wird die Antwort des Geräts
   abgelehnt (**Diese Anfrage ist nicht mehr offen: Sie wurde schon beantwortet oder ist abgelaufen.**). Es ist so
@@ -611,9 +636,11 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.
   Skripte und Szenen nur mit **Home-Assistant-Skripte und Szenen** für dieses Gerät. Thermostate werden angezeigt, aber
   nicht bedient; keine Schlösser, Alarmanlagen oder Kameras.
-- **Datenbereiche** je Gerät, unter **Das darf es zeigen**: **System**, **Medien**, **Wetter**, **Spiele**, **Smart
-  Home**, **KI-Agenten** (mit den Nutzungslimits von Codex und Claude Code), **Kalender**, **Notizen**,
-  **Fotos**, **Meldungen**, **Discord-Sprachkanal**, **Steam-Freunde** und **Fenster** (Fenstertitel für den
+- **Datenbereiche** je Gerät, unter **Das darf es zeigen**: **System**, **Medien**, **Wetter**, **Spiele** (mit
+  **System** auch die letzte Stunde der Bildrate eines Spiels), **Smart Home**, **KI-Agenten** (mit den Nutzungslimits von
+  Codex und Claude Code und den Zeiten, in denen sie in den letzten zwei Stunden gearbeitet oder gewartet haben, nie welche
+  Aufgabe), **Kalender**, **Notizen**, **Fotos**, **Meldungen**, **Discord-Sprachkanal** (die Personen
+  im Gespräch des PCs, Name und Logo seines Servers und wer in einem anderen Sprachkanal sitzt, den das Gerät bekommen hat), **Steam-Freunde** und **Fenster** (Fenstertitel für den
   Fensterwechsler und, zusammen mit **System**, die Namen der Top-Programme in den Hardware-Details: Programmnamen
   verraten wie Fenstertitel, was jemand am PC tut). Standardmäßig bekommt ein neues Gerät alle (**Alle Datenbereiche**
   in Installer und Kopplungsdialog; in Einrichtung und Einstellungen hat jeder seinen eigenen Schalter); ohne diese Wahl
@@ -643,14 +670,27 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 - **Audio-Insel (nur Tablets):** Läuft am PC Musik, sitzt auf einem Tablet eine kleine schwarze Kapsel in der Mitte
   des Streifens über den Karten; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der Streifen behält
   dort seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie springen (nie
-  in den Ansichten Medien, Standby, Entwicklung und Discord und auf einer Start-Seite mit dem Medien-Widget). Jedes
+  in den Ansichten Medien, Standby, Development und Discord und auf einer Start-Seite mit dem Medien-Widget). Jedes
   Tablet hat seine eigene Wahl am PC (**Handy & Tablet → Gerät → Einstellungen → Aussehen → Mehr anzeigen →
   Audio-Insel**): **Wie am PC** folgt **Einstellungen → Darstellung → Audio-Insel** am PC, **An** und **Aus** gelten nur
   für dieses Gerät. Handys haben keine Audio-Insel, der Platz gehört dort den Karten.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
   öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, sehen, was der PC diesem Gerät erlaubt (Rechte und
-  Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät vergessen**. Die letzte Zeile nennt den
-  Weg zu den Einstellungen einer Karte am PC.
+  Datenbereiche, nur lesend, mit dem Weg zum Ändern), die
+  [**Bestätigung nach dem Tippen**](#bestätigung-nach-dem-tippen) ein- oder ausschalten, Hilfe zum Wachhalten,
+  **Gerät vergessen**. Die letzte Zeile nennt den Weg zu den Einstellungen einer Karte am PC.
+
+### Bestätigung nach dem Tippen
+
+Hat ein Tipp geklappt, sagt das Gerät es kurz: **… wird gestartet**, ein Fenster am PC nach vorne geholt, OLED-Schutz ein
+oder aus, ein Sleep-Timer gestartet, eine PC-Aktion ausgelöst, ein Titel bei Spotify gemerkt oder in der Warteschlange, Clips
+aus, ein Update auf morgen verschoben. Stört dich das, schalte im Menü des Geräts unten links
+**Bestätigung nach dem Tippen** aus; ein Screenreader hört es weiterhin. Den Schalter hat jedes Gerät mit **Bedienen** oder mehr. Er gilt
+nur für dieses Gerät und je einmal für jeden Weg, auf dem es sich verbindet (Kabel, zu Hause, unterwegs).
+
+Was du lesen musst, erscheint immer: Fehler, ein fehlendes Recht und der Weg dorthin, Grenzen, Meldungen mit einem Knopf wie
+**Rückgängig** oder **Wieder beitreten**, ein abgelaufener Timer und Ergebnisse, die sonst nirgends stehen, etwa
+**… am PC gespeichert**, was aus gesendeten Dateien wurde und wie du Clips wieder ausschaltest.
 
 Was gespeichert und gesendet wird, steht in [Datenschutz](PRIVACY.de.md#handy-und-tablet-freiwilliger-lokaler-server).
 Kurz: Die Servereinstellungen in `remote.json`, die Standardrechte in `remote-grants.json` und die Kopplungsdaten in
@@ -672,8 +712,9 @@ entfernen** in den Einstellungen des Geräts); es wird sofort getrennt. Mehr im
 ### Programme vom Handy starten
 
 Mit **Programme und Shortcuts starten** – über WLAN ebenso wie per Kabel – starten die Shortcut-Kacheln, eigene
-Widgets, die Spielebibliothek, eine ruhende Medienkarte (**Weiterhören** und die Musik-Apps des PCs; welche, wählst du in
-den Optionen der Karte unter **Musik-Apps**) und die Karte Steam-Freunde Dinge am PC:
+Widgets, die Spielebibliothek, die Medienkarte (**Weiterhören**, solange nichts läuft, und die Musik-Apps des
+PCs, dann auf der Karte und jederzeit hinter **⋯**; welche, wählst du in den Optionen der Karte unter **Musik-Apps**) und
+die Karte Steam-Freunde Dinge am PC:
 
 - **Jede Art gespeicherter Shortcut-Kachel:** Programme (auch mit Argumenten oder anderem Startordner), Ordner,
   Webseiten, Tastenkürzel, Skripte, mehrere Schritte nacheinander, Windows-Einstellungen und importierte Einträge sowie die Blöcke
@@ -686,9 +727,13 @@ den Optionen der Karte unter **Musik-Apps**) und die Karte Steam-Freunde Dinge a
   Antwort gilt einmal und nur kurz; bei einer Kachel aus einer Datei genügt ein Ja am Gerät für immer. **Jedes Mal fragen**
   schaltest du nur am PC ein und aus.
 - **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit, HDR,
-  OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
+  OLED-Schutz, **Nicht stören**, Energieplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
   Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
   davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
+- **Ein Screenshot oder Clip,** den ein Shortcut oder ein Knopf macht, bleibt am PC, wie bei der Karte **Aufnahme**; kein Bild kommt
+  auf das Gerät. Es sagt Bescheid, sobald die Datei da ist (**… am PC gespeichert**).
+- **Nach einem Tipp, der etwas gestartet hat,** sagt das Gerät es kurz. Stört dich das, schalte die
+  [**Bestätigung nach dem Tippen**](#bestätigung-nach-dem-tippen) aus.
 - **Einen Shortcut anhalten, den ein Gerät gestartet hat:** Schalte am PC den Zugang aus, über den das Gerät kam: Handys und
   Tablets insgesamt, das USB-Kabel oder den VPN-Zugang. Er endet vor seinem nächsten Schritt, in einer Pause innerhalb einer
   Sekunde. Eine nur getrennte Verbindung hält ihn nicht an, weil auch ein Handy sie trennt, das einschläft.
@@ -794,17 +839,32 @@ Wahl.
 
 ## Bildschirm wach halten
 
-Ein Handy, das dunkel wird, ist kein Dashboard. Über WLAN kann eine Webseite den Bildschirm **nicht** wach halten (die
-Wake-Lock-Funktion des Browsers braucht eine sichere Verbindung oder eine Loopback-Adresse wie `127.0.0.1`). EmberDeck
-tut nicht so, als ginge es: Auf iPhone und iPad nutzt du die Einstellungen des Geräts, unter Android erledigt es die
-EmberDeck-App. Der Einrichtungsschritt **Wach halten** und das Geräte-Blatt zeigen die Hinweise für das Gerät.
+Ein Handy, das dunkel wird, ist kein Dashboard, und eines, das nach dem Ausschalten des PCs an bleibt, läuft leer. In der
+EmberDeck-App für Android gilt für beides eine Regel, und einzustellen ist nichts: **Der Bildschirm bleibt an, solange das
+Gerät mit dem PC verbunden ist. Ist der PC etwa drei Minuten weg, darf sich das Gerät wieder selbst sperren**, nach seiner
+eigenen Zeitsperre. Ein Neustart des PCs oder ein kurzer Aussetzer zählt nicht. Ist der PC wieder da und das Gerät noch
+nicht gesperrt, bleibt der Bildschirm wieder an; ein gesperrtes weckst du selbst. Drehen, Bildschirmschoner und **Nacht abdunkeln**
+ändern daran nichts. Ein Browser unter Android hält sich am Kabel an dieselbe Regel.
+
+Über WLAN kann eine Webseite den Bildschirm **nicht** wach halten (die Wake-Lock-Funktion des Browsers braucht eine sichere
+Verbindung oder eine Loopback-Adresse wie `127.0.0.1`). EmberDeck tut nicht so, als ginge es: Auf iPhone und iPad nutzt du
+die Einstellungen des Geräts. Der Einrichtungsschritt **Wach halten** und das Geräte-Blatt zeigen die Hinweise für das Gerät.
 
 | Gerät | Was tun |
 | --- | --- |
 | **iPhone / iPad** | **Einstellungen → Anzeige & Helligkeit → Automatische Sperre → Nie**. **Geführter Zugriff** (**Einstellungen → Bedienungshilfen → Geführter Zugriff**; in EmberDeck dreimal die Seitentaste drücken) hält nur EmberDeck im Vordergrund: Stelle in den Optionen des Geführten Zugriffs die automatische Sperre ebenfalls auf **Nie**, sonst geht der Bildschirm trotzdem aus. |
-| **Android** | Nichts einzustellen: Die [EmberDeck-App](#die-emberdeck-app-android) hält den Bildschirm an, solange sie das Dashboard zeigt, am Kabel und im WLAN. (Ein noch im Browser gekoppeltes Gerät: **Aktiv lassen** (beim Laden) in den Entwickleroptionen einschalten oder den längsten Bildschirm-Timeout wählen.) **App fixieren** (**Einstellungen → Sicherheit → App fixieren**; Namen je Hersteller verschieden) hält nur EmberDeck im Vordergrund, nicht den Bildschirm an. |
+| **Android** | Nichts einzustellen: Die [EmberDeck-App](#die-emberdeck-app-android) hält den Bildschirm an, solange sie mit dem PC verbunden ist, am Kabel und im WLAN. (Ein noch im Browser gekoppeltes Gerät: **Aktiv lassen** (beim Laden) in den Entwickleroptionen einschalten oder den längsten Bildschirm-Timeout wählen.) **App fixieren** (**Einstellungen → Sicherheit → App fixieren**; Namen je Hersteller verschieden) hält nur EmberDeck im Vordergrund, nicht den Bildschirm an. |
 
-Die eigenen Bildschirme der App lassen das Display ausgehen (**PC nicht erreichbar** nach 3 Minuten).
+**Ein iPhone oder iPad, das sich trotzdem sperren soll, wenn der PC aus ist:** Steht die automatische Sperre auf **Nie**,
+bleibt es an, auch wenn ein Ladegerät am PC keinen Strom mehr gibt. Der Stromsparmodus ist stärker als diese Einstellung: In
+ihm sperrt iOS nach etwa 30 Sekunden. Apples App **Kurzbefehle** kann ihn von selbst schalten. Lege zwei persönliche
+Automationen mit dem Auslöser **Ladegerät** an, beide ohne Nachfrage: **Getrennt wird** schaltet den Stromsparmodus ein,
+**Verbunden wird** schaltet ihn wieder aus. Sie gelten für jedes Ladegerät, also auch, wenn du das Handy abziehst und
+mitnimmst. (Dass der Stromsparmodus vor **Nie** geht, ist auf einem virtuellen iPhone mit iOS 27 geprüft; die Automationen
+sind nicht ausprobiert.)
+
+Die eigenen Bildschirme der App halten sich an dieselbe Regel: **PC nicht erreichbar** lässt das Display nach drei Minuten
+ausgehen, der Einrichtungsbildschirm sofort.
 
 ## Kiosk-Betrieb
 
@@ -821,12 +881,34 @@ kommen mit einem Wischen vom Rand zurück.
   Bildschirmschoner, **Wenn es gerade niemand benutzt**); ein Tippen weckt es. Eine langsame Pixelverschiebung bewegt
   das Bild ein wenig. Das erledigt die Seite per CSS auf jedem Gerät; im Browser ändert sie die echte Helligkeit des
   Handys nicht (das bleibt deine Sache). In der EmberDeck-App senkt **Nacht abdunkeln** stattdessen die echte Helligkeit
-  des Handys und gibt sie tagsüber dem System zurück. Der OLED-Schutz und die Monitorhelligkeit (DDC/CI) des PCs wirken
+  des Handys (nie heller, als das Handy eingestellt ist) und gibt sie tagsüber dem System zurück. Bewegst du den
+  Helligkeitsregler des Handys, endet das Abdunkeln sofort. Der OLED-Schutz und die Monitorhelligkeit (DDC/CI) des PCs wirken
   nie auf ein Handy.
 - Ein Handy, das den ganzen Tag an und am Ladegerät ist, altert den Akku. Viele Handys bieten in den Akku-Einstellungen
   eine **Ladegrenze** (zum Beispiel 80 %); nutze sie. Halte das Handy kühl und aus der direkten Sonne.
 - Ein heller Bildschirm kann sich bei einem OLED-Handy einbrennen. Nutze das Abdunkeln, einen schwarzen
   Bildschirmschoner und eine niedrige Helligkeit.
+
+### Die Ansicht Standby
+
+Die Ansicht **Standby** eines Handys oder Tablets ist die Seite **Klassisch** des PCs: auf Schwarz immer eine Sache ganz
+groß, meist die Uhrzeit, sonst der nächste Termin ab 15 Minuten vorher, **Claude wartet** (oder Codex) oder die letzten
+fünf Minuten eines Timers, alles andere klein. Sie zählt nach der Uhr des PCs. Was das Gerät nicht sehen darf, ist
+einfach nicht da:
+
+| Zeile | Braucht |
+| --- | --- |
+| Wetter | **Wetter** |
+| Termine | **Smart Home** und **Kalender** |
+| Ein Agent wartet (nur, dass er wartet, nichts über die Aufgabe) | **KI-Agenten**; der Knopf **Freigabe ansehen** führt zur Karte des Agenten und braucht **KI-Freigaben** |
+| Meldungen (die Überschrift, nie der Text); eine neue ist kurz hervorgehoben, eine wichtige von Home Assistant, bis sie gelesen ist, und keine verdeckt die Uhr | **Meldungen** und den Datenbereich ihrer Quelle |
+| Timer | die der eigenen Seiten des Geräts immer; die anderen, die am PC laufen, mit **Meldungen** und ohne Namen |
+| Musik, Gespräch | **Medien**, **Discord-Sprachkanal** |
+| OLED-Schutz | **PC-Steuerung** und einen zweiten Monitor am PC |
+
+**Claude wartet** bleibt nach der neuesten Anfrage zehn Minuten groß, wie am PC; dann gehört der Platz wieder der Uhr, und
+die Zeile darunter sagt es weiter. Ein Tippen auf eine Zeile führt zu ihrer Sache, ein Tippen daneben zurück zur Ansicht von vorher. Von 22 bis 7 Uhr ist die
+Seite in dunklen, warmen Farben. Der Bildschirmschoner nach einigen Minuten ohne Berührung ist etwas Eigenes:
 
 ### Der Uhr-Bildschirmschoner
 
@@ -835,9 +917,10 @@ dafür:
 
 - **Uhr**: **Nur Uhrzeit** (die schlichte, gedimmte Uhrzeit wie bisher, der Standard) oder eines der Uhrendesigns des
   Uhr-Widgets (Digital, Flip, Wortuhr, Retro-LED und weitere), als dieselben kleinen Vorschauen wie in dessen
-  Einstellungen (jedes Design außer der Weltuhr). Die Uhr bleibt gedimmt auf Schwarz.
+  Einstellungen (jedes Design außer der Weltuhr). Die Uhr bleibt gedimmt auf Schwarz, von
+  22 bis 7 Uhr in den warmen Farben des Standby.
 - **Unter der Uhr** (hinter **Mehr anzeigen**), jeweils standardmäßig aus: **Datum**, **Wetter** (Temperatur und Himmel
-  am Wetterstandort des PCs) und **Nächster Termin** (der nächste Termin aus den Kalendern in [Home
+  am Wetterstandort des PCs und was als Nächstes kommt) und **Nächster Termin** (der nächste Termin aus den Kalendern in [Home
   Assistant](integrations.de.md#home-assistant), optional).
 - Eine Vorschau zeigt den Bildschirmschoner in der Form des Gerätebildschirms, mit den Daten des PCs.
 
@@ -874,9 +957,9 @@ entfernen**, wenn du ihn nicht mehr nutzt.
   ein zweiter Druck binnen 2 Sekunden beendet die App. Eine Seite kann dich nicht in der App festhalten: Nach drei
   Drücken, die nur etwas geschlossen haben, ohne Berührung dazwischen, kommt Zurück direkt zu dieser Frage. Im Browser
   schließt Zurück zuerst ein offenes Blatt, danach gilt das Zurück des Browsers.
-- **Der Bildschirm bleibt an**, per Kabel und über WLAN, solange die App das Dashboard zeigt; die Ausrichtung, die das
-  Layout des Geräts vorgibt, hält die App selbst (kein Hinweis zum Drehen), und **Nacht abdunkeln** senkt die echte
-  Helligkeit. Die eigenen Bildschirme der App geben die Helligkeit an das System zurück und lassen das Display ausgehen:
+- **Der Bildschirm bleibt an**, per Kabel und über WLAN, solange die App mit dem PC verbunden ist ([die
+  Regel](#bildschirm-wach-halten)); die Ausrichtung, die das Layout des Geräts vorgibt, hält die App selbst (kein Hinweis
+  zum Drehen), und **Nacht abdunkeln** senkt die echte Helligkeit. Die eigenen Bildschirme der App geben die Helligkeit an das System zurück und lassen das Display ausgehen:
   **PC nicht erreichbar** hält es 3 Minuten an, danach gilt die normale Bildschirm-Zeitsperre des Handys (Handy antippen
   weckt es, die App verbindet sich neu), und der Einrichtungsbildschirm und **Android System WebView ist zu alt** halten
   es nie an.
@@ -1064,7 +1147,7 @@ oder -Tablet](#mit-android-handy-oder--tablet).
    Samsung, Google Pixel, Xiaomi/Redmi und andere klappen darunter auf) und ein **Datenkabel** anschließen (ein reines
    Ladekabel reicht nicht). Wird nach 20 Sekunden kein Handy erkannt, nennt der Schritt die üblichen Ursachen und
    verlinkt die USB-Treiberseiten der Hersteller (zum Beispiel Samsungs); EmberDeck installiert keinen Treiber.
-3. **Am Handy zulassen**: Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll; tippe auf **Zulassen** (am
+3. **Am Handy erlauben**: Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll; tippe auf **Zulassen** (am
    besten mit **Immer von diesem Computer zulassen**).
 4. **EmberDeck-App**: **App installieren** bringt eine fehlende App aufs Handy, und **Öffnen und koppeln** startet sie
    mit einem Einmal-Code zum Koppeln (2 Minuten gültig, einmal, nur über das Kabel). Die App koppelt sich ohne
@@ -1272,6 +1355,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - **Die EmberDeck-App** wird nur per USB-Kabel installiert und aktualisiert (nie über das WLAN), kennt jeweils einen
   PC, startet nicht von selbst beim Einschalten des Handys und braucht Android 10 und Android System WebView 122. Ihre
   Zurück-Taste ist mit automatischen Tests geprüft, noch nicht im Emulator oder auf einem echten Handy.
+- **Die Ansichten, der Regler für jede Lautstärke und das Drehen eines Geräts,** während etwas offen ist, sind mit automatischen
+  Tests geprüft, auch gegen das echte Programm, und die App vom Home-Bildschirm unter iOS 27 in einem virtuellen iPhone vor den
+  letzten Änderungen der Ansichten. Noch nicht ausprobiert auf einem echten Handy oder Tablet.
 - **Die direkte Bedienung** ist mit automatischen Tests geprüft (ihr gemeinsamer Gesten-Teil auch mit nachgestellter
   Berührung in der Safari-Engine, WebKit, und in Edge am PC), noch nicht mit dem Finger auf einem echten iPhone, iPad
   oder Android-Gerät. Die Kartengrößen, bei denen ein Widget zwischen seinen Knöpfen und der direkten Bedienung
@@ -1295,7 +1381,8 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   Energiesparen, Abmelden, Neustarten oder Herunterfahren, die es vor 0.36 schon gab, fragen weiter, bis du am PC **Nicht mehr
   fragen** wählst.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
-  KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
+  KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Streams von Discord und die Lautstärke von
+  Discord selbst bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter
   Küchentimer entscheidet **Nicht stören** nach dem zuletzt gespeicherten Profil. Ein laufender Küchentimer übersteht
   einen Neustart von EmberDeck erst, wenn die Oberfläche des Panels wieder geladen ist; ein am Handy gestarteter Timer

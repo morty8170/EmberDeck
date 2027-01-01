@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using EmberDeck.Services;
 using Microsoft.Win32.SafeHandles;
 
 namespace EmberDeck.Agents;
@@ -12,27 +14,62 @@ internal static class AgentProcesses
 {
     public sealed record Result(int ExitCode, string Output, string Errors);
 
+    /// <summary>Where a program runs that only answers or signs in: a folder nobody but Windows writes to. It could read settings
+    /// of the folder it runs in, and EmberDeck may have been started in any.</summary>
+    public static string NeutralFolder => Environment.SystemDirectory;
+
+    /// <summary>How long the output of a process that has ended is waited for: its own is there at once, only a child it left
+    /// behind can still hold it open.</summary>
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(3);
+
     /// <summary>Starts the process, reads stdout and stderr, and waits at most <paramref name="timeout"/>. A process that
-    /// takes longer is ended with its child processes, so a hanging CLI never piles up in the background.</summary>
+    /// takes longer is ended with its child processes, so a hanging CLI never piles up in the background; the same goes for
+    /// children that still hold the output of one that has ended, but the answer does not wait for them.</summary>
     public static async Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, string? input = null, CancellationToken cancel = default)
     {
         start.UseShellExecute = false; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
-        if (input != null) start.RedirectStandardInput = true;
+        // All of them write UTF-8 (Codex, Claude Code, winget, Configure-Claude.ps1); without this it is the code page of Windows.
+        start.StandardOutputEncoding ??= Encoding.UTF8; start.StandardErrorEncoding ??= Encoding.UTF8;
+        if (input != null) { start.RedirectStandardInput = true; start.StandardInputEncoding ??= new UTF8Encoding(false); }
+        if (start.WorkingDirectory.Length == 0) start.WorkingDirectory = NeutralFolder;
+        var began = Stopwatch.GetTimestamp();
         using var process = Process.Start(start) ?? throw new IOException("Prozess konnte nicht gestartet werden.");
         ChildProcessJob.Shared.Assign(process);
-        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        // Children cannot be found any more once their parent has ended; this job knows them.
+        var family = new ChildProcessJob(endOnClose: false);
+        family.Assign(process);
+        StringBuilder output = new(), errors = new();
+        var reading = Task.WhenAll(ReadAsync(process.StandardOutput, output), ReadAsync(process.StandardError, errors));
         try
         {
-            if (input != null) { await process.StandardInput.WriteAsync(input); process.StandardInput.Close(); }
-            await process.WaitForExitAsync(cancel).WaitAsync(timeout, cancel);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            limit.CancelAfter(timeout);
+            if (input != null) { await process.StandardInput.WriteAsync(input.AsMemory(), limit.Token); process.StandardInput.Close(); }
+            await process.WaitForExitAsync(limit.Token);
+            await Task.WhenAny(reading, Task.Delay(OutputGrace, limit.Token));
         }
-        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException)
         {
-            Kill(process);
-            throw ex is OperationCanceledException ? ex : new TimeoutException("Der Prozess hat nicht rechtzeitig geantwortet und wurde beendet.", ex);
+            Kill(process); family.End(); family.Dispose();
+            if (cancel.IsCancellationRequested) throw;
+            throw new TimeoutException("Der Prozess hat nicht rechtzeitig geantwortet und wurde beendet.", ex);
         }
-        return new(process.ExitCode, await output, await errors);
+        EndRestAsync(family, reading, timeout - Stopwatch.GetElapsedTime(began)).Forget("agent-run");
+        return new(process.ExitCode, Text(output), Text(errors));
+
+        static string Text(StringBuilder text) { lock (text) return text.ToString(); }
+    }
+    private static async Task ReadAsync(StreamReader reader, StringBuilder text)
+    {
+        var part = new char[4096];
+        try { while (await reader.ReadAsync(part.AsMemory(), CancellationToken.None) is > 0 and var read) lock (text) text.Append(part, 0, read); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { /* the pipe broke with the process: what came until then counts */ }
+    }
+    /// <summary>Children that still hold the output get the rest of the time limit, then they end.</summary>
+    private static async Task EndRestAsync(ChildProcessJob family, Task reading, TimeSpan rest)
+    {
+        using (family)
+            if (await Task.WhenAny(reading, Task.Delay(rest > TimeSpan.Zero ? rest : TimeSpan.Zero)) != reading) family.End();
     }
 
     /// <summary>Ends the process and its children; one that already exited is fine.</summary>
@@ -42,12 +79,12 @@ internal static class AgentProcesses
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { /* already ended or ending: nothing left to stop */ }
     }
 
-    /// <summary>The first existing <paramref name="fileName"/> among the fixed candidates and the PATH entries. Relative
-    /// PATH entries (".", "bin") are skipped: they would resolve against whatever folder EmberDeck runs in.</summary>
-    public static string? Find(IEnumerable<string> candidates, string? path, string fileName) =>
-        candidates.Concat((path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(Path.IsPathFullyQualified).Select(entry => Path.Combine(entry, fileName)))
-            .FirstOrDefault(File.Exists);
+    /// <summary>The folders of a search path, each once. Relative entries (".", "bin") are skipped: they would resolve against
+    /// whatever folder EmberDeck runs in; and those of a network or a device ("\\server", "\\?\", "\\.\"): no installer puts a
+    /// program there, and asking for one would log in to that server.</summary>
+    public static IEnumerable<string> Entries(string? path) =>
+        (path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(entry => Path.IsPathFullyQualified(entry) && entry[0] is not ('\\' or '/')).Distinct(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>When the host checks the agents again on its own (Codex app server, Claude sign-in, Claude limits): every
@@ -119,10 +156,12 @@ internal sealed class ChildProcessJob : IDisposable
     public static ChildProcessJob Shared { get; } = new();
     private readonly SafeFileHandle? _job;
 
-    public ChildProcessJob()
+    /// <param name="endOnClose">False: closing it leaves the processes alone, only <see cref="End"/> ends them.</param>
+    public ChildProcessJob(bool endOnClose = true)
     {
         var handle = CreateJobObject(IntPtr.Zero, null);
         if (handle.IsInvalid) { handle.Dispose(); return; }
+        if (!endOnClose) { _job = handle; return; }
         var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = KillOnJobClose } };
         var size = Marshal.SizeOf<ExtendedLimitInformation>();
         var buffer = Marshal.AllocHGlobal(size);
@@ -142,6 +181,9 @@ internal sealed class ChildProcessJob : IDisposable
         try { return AssignProcessToJobObject(_job, process.Handle); }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return false; }
     }
+
+    /// <summary>Ends every process in it, also those its processes started.</summary>
+    public void End() { if (_job is { IsClosed: false }) TerminateJobObject(_job, 1); }
 
     public void Dispose() => _job?.Dispose();
 
@@ -169,4 +211,5 @@ internal sealed class ChildProcessJob : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateJobObject(IntPtr attributes, string? name);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(SafeFileHandle job, int infoClass, IntPtr info, uint length);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(SafeFileHandle job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 }

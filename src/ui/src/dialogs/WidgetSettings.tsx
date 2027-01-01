@@ -29,6 +29,7 @@ import { SleepFadeSetting } from "../SleepTimer";
 import { ActionPicker } from "../CustomWidget";
 import { editorKind, editWidget } from "../editor/entrances";
 import { labels, msg, t } from "../i18n";
+import "../locales/en-pc-windows";
 import { shownTiles } from "../newer";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
@@ -41,7 +42,8 @@ import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { choiceOf } from "../mixer";
 import { MixerApps } from "../widgets/mixerAppsParts";
-import { visualizerLabels, visualizerStyles } from "../bars";
+import { defaultLook } from "../bars";
+import { LookChoice } from "../media/LookChoice";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 
@@ -49,15 +51,8 @@ const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx
 /** The options of the hardware card and of the home switches, for the same reason in files of their own. */
 const sensorOptions = notOnPhone("dialogs/SensorOptions.tsx", () => import("./SensorOptions"));
 const SensorLook = lazyPart(() => sensorOptions().then((m) => m.SensorLook), late), SensorChoice = lazyPart(() => sensorOptions().then((m) => m.SensorChoice));
-const MusicAppsChoice = lazyPart(notOnPhone("dialogs/MusicAppsChoice.tsx", () => import("./MusicAppsChoice").then((m) => m.MusicAppsChoice)), late);
+const MediaChoices = lazyPart(notOnPhone("dialogs/MusicAppsChoice.tsx", () => import("./MusicAppsChoice").then((m) => m.MediaChoices)), late);
 const HomeEntityPicker = lazyPart(notOnPhone("dialogs/HomeEntities.tsx", () => import("./HomeEntities").then((m) => m.HomeEntityPicker)), late);
-
-/** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
- * each card keeps for itself). Detail: { id, focus }. */
-export const openWidgetSettingsEvent = "emberdeck:open-widget-settings";
-export function openWidgetSettings(id: string, focus: string) {
-  window.dispatchEvent(new CustomEvent<{ id: string; focus: string }>(openWidgetSettingsEvent, { detail: { id, focus } }));
-}
 
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -194,12 +189,10 @@ function WidgetOptions({ widget, draft, setDraft, preview, place, device }: {
     {widget.kind === "media" && <Toggle label={t("Wetter zeigen, solange nichts läuft")} detail={profile.settings.weather.enabled ? t("Pausierte Wiedergabe bleibt zwei Minuten stehen.") : t("Dafür in den Einstellungen unter Wetter einen Standort wählen.")}
       checked={draft.idleWeather ?? false} onChange={(idleWeather) => setDraft({ ...draft, idleWeather: idleWeather || undefined })} />}
     {widget.kind === "media" && <>
-      <ChoiceChips label={t("Visualizer")} value={draft.visualizer ?? "off"} columns={5}
-        options={[["off", t("Aus")], ...visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)] as const}
-        onChange={(visualizer) => setDraft({ ...draft, visualizer: visualizer === "off" ? undefined : visualizer })} />
-      <p className="muted">{t("Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers, auch mit „Bewegung reduzieren“.")}</p>
+      <LookChoice none label={t("Visualizer")} value={draft.visualizerOff ? null : draft.visualizer ?? defaultLook} onChange={(look) => setDraft({ ...draft, visualizer: look ?? draft.visualizer, visualizerOff: look ? undefined : true })} />
+      <p className="muted">{t("Bewegt sich rund um das Cover, solange Musik läuft, in seinen Farben, auch mit „Bewegung reduzieren“. Bei Videos hinter Titel und Tasten.")}</p>
     </>}
-    {widget.kind === "media" && device && <MusicAppsChoice hidden={draft.musicAppsHidden} onChange={(musicAppsHidden) => setDraft({ ...draft, musicAppsHidden })} />}
+    {widget.kind === "media" && <MediaChoices draft={draft} setDraft={setDraft} />}
     {widget.kind === "homecontrols" && <HomeEntityPicker beside={!place} value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
     {widget.kind === "agents" && (
       <>
@@ -266,7 +259,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place, device }: {
               <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
             </div>
           </div>
-          {(!device || device.titled) && <Toggle label={t("Titelzeile ausblenden")} detail={place && t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
+          {(!device || device.titled) && <Toggle label={t("Titelzeile ausblenden")} detail={place && t("Nur der Inhalt ist zu sehen; unter „Layout anpassen“ bleibt die Zeile zum Verschieben.")}
             checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />}
         </details>
         {!device && <Fold icon={<MousePointer2 size={20} />} title={t("Bedienung")}>

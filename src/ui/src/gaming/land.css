@@ -1,0 +1,36 @@
+/* fixed-colors */
+/* What the Gaming page (gaming.css) and the game card (gameCard.css) share: the game's picture under its veil, the large number with its words,
+   and the line that ends the picture. Words on the picture are light on a dark veil in every theme, strong enough over a white picture. */
+:is(.gaming-page, .gm-card, .gm-strip) {
+  --gm-ground: var(--u-base); --gm-tile: var(--u-tile, color-mix(in srgb, var(--u-base), var(--u-ink) 8%)); --gm-on: color-mix(in srgb, var(--gm-ground), var(--accent) 23%);
+  --gm-light: #fff8f1; --gm-soft: #e6e0e8; --gm-night: 18 16 24; --gm-plate: rgb(23 21 27 / .9); --gm-fine: #8bdca9;
+}
+.gm-art, .gm-shade { position: absolute; inset: 0 0 var(--ground); z-index: -2; contain: strict; pointer-events: none; }
+.gm-art { background: radial-gradient(90% 120% at 82% 12%, color-mix(in srgb, var(--accent) 46%, #15131c), #15131c 72%); }
+.gm-picture { width: 100%; height: 100%; background: 72% 24% / cover no-repeat; }
+.gm-art .game-cover { display: block; width: 100%; height: 100%; border-radius: 0; background: none; }
+.gm-art .game-cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
+.gm-art :is(.game-initials, .is-icon) { display: none; }
+.gm-shade { z-index: -1; background: linear-gradient(90deg, rgb(var(--gm-night) / .95) 0%, rgb(var(--gm-night) / .84) calc(var(--dark) * .7), rgb(var(--gm-night) / .7) var(--dark), rgb(var(--gm-night) / .3) calc(var(--dark) + 26%), rgb(var(--gm-night) / .1) 100%); }
+/* The upper edge carries the game's name and small words. */
+.gm-shade::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--head) * 1.5); background: linear-gradient(rgb(var(--gm-night) / .5), transparent); }
+.gm-number { display: flex; align-items: flex-end; gap: clamp(12px, calc(var(--mega) * .095), 30px); padding: 0 0 clamp(12px, calc(var(--mega) * .11), 34px) var(--side); contain: layout style; }
+.gm-mega { flex: none; margin-left: -.03em; font-size: var(--mega); font-weight: 680; line-height: .74; letter-spacing: -.02em; }
+.gm-mega[data-none] { font-weight: 420; color: var(--gm-soft); }
+.gm-beside { display: grid; gap: calc(var(--word) * .34); margin-bottom: -.12em; white-space: nowrap; }
+.gm-unit { font-size: var(--unit); font-weight: 640; letter-spacing: -.02em; line-height: 1; }
+.gm-say { font-size: var(--word); font-weight: 620; line-height: 1.2; & i { font-style: normal; font-weight: 500; color: var(--gm-soft); } }
+.gm-say[data-quiet] { font-weight: 480; color: var(--gm-soft); }
+.gm-land { grid-area: 3 / 1; position: relative; z-index: 2; min-width: 0; min-height: 0; contain: layout style; pointer-events: none; }
+.gm-land > svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.gm-soil { fill: var(--gm-ground); }
+.gm-line, .gm-quiet, .gm-drop { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.gm-land:not([data-measured]) .gm-line { stroke-opacity: .75; }
+.gm-quiet { stroke: var(--u-dim); stroke-opacity: .55; stroke-width: 2; stroke-dasharray: 1 7; }
+.gm-drop { stroke: var(--u-dim); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linecap: butt; }
+.gm-axis { position: absolute; inset: auto 0 clamp(2px, calc(var(--land) * .06), 12px); height: 1.35em; font-size: var(--small); color: var(--u-dim); white-space: nowrap; }
+.gm-axis > * { position: absolute; bottom: 0; }
+.gm-axis > strong { font-weight: 620; color: var(--u-ink); }
+.gm-since { left: var(--side); }
+.gm-now { right: var(--side); }
+.gm-note { left: 50%; translate: -50%; }

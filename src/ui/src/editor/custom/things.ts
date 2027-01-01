@@ -115,7 +115,7 @@ const fixed = (): Thing[] => [
   value("deck:pending", "time", boards.deck, t("Offene Freigaben"), ShieldAlert, "ki anfrage erlauben approvals pending ai request", { kind: "deck", field: "pending" }),
   value("state:dnd", "time", boards.deck, t("Nicht stören"), BellOff, "ruhe stumm an aus do not disturb quiet", { kind: "deck", field: "dnd" }, said),
   value("system:sleepLeft", "time", boards.deck, t("Sleep-Timer"), Timer, "einschlafen minuten rest sleep minutes left", { kind: "system", field: "sleepLeft" }, { unit: "min" }),
-  value("system:powerPlan", "time", boards.deck, t("Energiesparplan"), Zap, "strom leistung power plan energy", { kind: "system", field: "powerPlan" }),
+  value("system:powerPlan", "time", boards.deck, t("Energieplan"), Zap, "strom leistung power plan energy", { kind: "system", field: "powerPlan" }),
 ];
 const talk = (): Thing[] => [
   value("discord:channel", "music", boards.talk, t("Sprachkanal"), MessageCircle, "discord raum gespräch voice channel", { kind: "discord", field: "channel" }),

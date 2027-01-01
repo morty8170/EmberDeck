@@ -14,6 +14,9 @@ public sealed partial class ClaudeAdapter : IDisposable
     private readonly ClaudeTelemetry _telemetry;
     private readonly CancellationTokenSource _stop = new();
     private readonly string _pipe = "EmberDeck.Claude." + Guid.NewGuid().ToString("N");
+    /// <summary>Sessions in a terminal have a channel of their own. So one EmberDeck does not know (after "/clear" Claude gives it a new
+    /// number, or it has left the list) is still one with a dialog of its own, and is never refused in silence.</summary>
+    private readonly string _terminalPipe = "EmberDeck.Claude.Terminal." + Guid.NewGuid().ToString("N");
     private JsonNode? _auth;
     private JsonNode? _account;
     private bool _observationEnabled, _statusLineEnabled;
@@ -21,11 +24,8 @@ public sealed partial class ClaudeAdapter : IDisposable
     internal static string ObservationPipe => "EmberDeck.Claude.Observe." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24]
         + (AppPaths.Isolated ? "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..8] : "");
     public event Action? Changed;
-    public static string? FindExecutable() => AgentProcesses.Find(
-    [
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe")
-    ], Environment.GetEnvironmentVariable("PATH"), "claude.exe");
+    /// <summary>claude.exe, wherever an official way of installing it puts it (AgentSearch).</summary>
+    public static string? FindExecutable() => AgentSearch.Claude(SearchPlaces.Now());
     // The 2-second snapshot asks for the installation; the PATH is searched again at most every 5 minutes, on
     // "Aktualisieren" and when a start finds nothing.
     private readonly ExecutableCache _executable;
@@ -34,34 +34,40 @@ public sealed partial class ClaudeAdapter : IDisposable
     public bool AutoLimits { get; set; }
     /// <summary>"Jede Antwort beobachteter Claude-Sitzungen melden" (default off: only turns of a minute or longer).</summary>
     public bool NotifyEveryTurn { get => _telemetry.NotifyEveryTurn; set => _telemetry.NotifyEveryTurn = value; }
-    /// <summary>Started with --no-agents (AgentStart): no "claude auth status", no task, no limits request and no change
-    /// to Claude's settings; the status says "Nicht verbunden".</summary>
+    /// <summary>Started with --no-agents (AgentStart): no "claude auth status", no sign-in, no installation, no task, no limits
+    /// request and no change to Claude's settings; the status says "Nicht verbunden".</summary>
     private readonly bool _agentsOff;
     public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
     /// <param name="agentsOff">Tests: switched off or not (null: AgentStart.Off).</param>
     /// <param name="findExecutable">Tests: how the CLI is found (null: the real search).</param>
-    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null, bool? agentsOff = null, Func<string?>? findExecutable = null)
+    /// <param name="system">Tests: what stands in for Windows.</param>
+    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null, bool? agentsOff = null, Func<string?>? findExecutable = null, AgentSystem? system = null)
     {
-        _broker = broker; _telemetry = new(notifications, Settle); _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable ?? FindExecutable, TimeSpan.FromMinutes(5));
-        _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
+        _system = system ?? new(); _install = new(_system, Package, "claude");
+        _broker = broker; _telemetry = new(notifications, Settle, () => Time.GetUtcNow()); _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable ?? FindExecutable, TimeSpan.FromMinutes(5));
+        _ = ListenAsync(_pipe, false); _ = ListenAsync(_terminalPipe, false); _ = ListenAsync(observationPipe, true);
         // Tests with their own observation channel get their own approval channel too.
         _ = ListenExternalAsync(approvalBridgePipe ?? (observationPipe == ObservationPipe ? ApprovalBridgePipe : observationPipe + ".Approve"));
     }
     public JsonNode Snapshot()
     {
         var installed = _executable.Get() != null;
-        lock (_gate) return JsonOptions.Node(new
+        lock (_gate)
         {
-            installed, auth = _auth?.DeepClone(), account = _account?.DeepClone(), approvalsEnabled = _approvalsEnabled,
-            status = _agentsOff ? "Nicht verbunden" : _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
-            integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
-            telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
-            limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
-            limitsBlocked = _agentsOff ? "agentsOff" : AgentStart.DrivenCopy ? "testCopy" : null,
-            limitsProbeEmpty = ProbeProblem() == "empty",
-            limitsProbeError = ProbeProblem() is "timeout" or "failed" ? _probeProblem : null,
-            sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(SnapshotSession).ToArray()
-        });
+            var connection = Connection(installed);
+            return JsonOptions.Node(new
+            {
+                installed, connection, efforts = _efforts, auth = _auth?.DeepClone(), account = _account?.DeepClone(), approvalsEnabled = _approvalsEnabled,
+                status = connection.Setup != AgentSetup.Ready ? AgentConnection.Status(connection.Setup) : _observationEnabled ? "Lokale Hooks eingerichtet" : "CLI angemeldet",
+                integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
+                telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
+                limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
+                limitsBlocked = _agentsOff ? "agentsOff" : AgentStart.DrivenCopy ? "testCopy" : null,
+                limitsProbeEmpty = ProbeProblem() == "empty",
+                limitsProbeError = ProbeProblem() is "timeout" or "failed" ? _probeProblem : null,
+                sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(SnapshotSession).ToArray()
+            });
+        }
     }
     /// <summary>Output sent to the interface for observed sessions (their last answer): the end of it, a few KB; the
     /// session keeps up to 16 KB.</summary>
@@ -71,6 +77,8 @@ public sealed partial class ClaudeAdapter : IDisposable
         var copy = session.DeepClone();
         if (copy["owned"]?.GetValue<bool>() != true && copy["output"] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > ObservedOutputLimit)
             copy["output"] = text[^ObservedOutputLimit..];
+        // Kept afterwards for the notices (ClaudeTelemetry.Turn); for the interface it means a turn that runs.
+        if (!ClaudeTelemetry.Active(copy)) copy.AsObject().Remove("turnStartedAt");
         return copy;
     }
     /// <param name="approvals">Also register the approval hook for external sessions; null keeps the current state.
@@ -185,8 +193,11 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// "claude auth login/logout". It is asked again on start, when the KI-Center opens, on "Aktualisieren" and after an
     /// error (<paramref name="force"/> or a failed last check).</summary>
     internal static readonly TimeSpan AuthLifetime = TimeSpan.FromMinutes(20);
-    internal static bool AuthDue(DateTimeOffset now, DateTimeOffset checkedAt, bool lastFailed, bool force) => force || lastFailed || now - checkedAt >= AuthLifetime;
-    public async Task RefreshAsync(bool force = false)
+    /// <summary>Nobody signed in: somebody may do so in a terminal meanwhile.</summary>
+    internal static readonly TimeSpan SignedOutLifetime = TimeSpan.FromMinutes(5);
+    internal static bool AuthDue(DateTimeOffset now, DateTimeOffset checkedAt, bool lastFailed, bool force, bool signedOut = false) =>
+        force || lastFailed || now - checkedAt >= (signedOut ? SignedOutLifetime : AuthLifetime);
+    public async Task RefreshAsync(bool force = false, bool asked = false)
     {
         if (_agentsOff) return;
         if (ReadObservationSettings(force))
@@ -201,27 +212,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             // A hook that runs right now holds its script: the next check writes it.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-bridge", ex); }
         }
-        var executable = _executable.Get(renew: force); if (executable == null) return;
-        if (!AuthDue(DateTimeOffset.UtcNow, _authAt, _authFailed, force)) return;
-        var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
-        start.ArgumentList.Add("auth"); start.ArgumentList.Add("status");
-        _authAt = DateTimeOffset.UtcNow; _authFailed = true;
-        // A CLI that hangs (e.g. on the network) is ended after 15 s instead of piling up a process per check.
-        var run = await AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(15));
-        try
-        {
-            var status = JsonNode.Parse(run.Output);
-            lock (_gate)
-            {
-                _auth = JsonOptions.Node(new { loggedIn = status?["loggedIn"]?.GetValue<bool>() ?? false, authMethod = status?["authMethod"]?.GetValue<string>() ?? "none" });
-                _account = status?["loggedIn"]?.GetValue<bool>() == true ? JsonOptions.Node(new { type = status["authMethod"]?.GetValue<string>(), email = status["email"]?.GetValue<string>(), planType = status["subscriptionType"]?.GetValue<string>() }) : null;
-            }
-            _authFailed = false;
-            var signedIn = status?["loggedIn"]?.GetValue<bool>() == true;
-            if (_signedIn != signedIn) { _signedIn = signedIn; Services.Report.Breadcrumbs.Add("agents", "claude", signedIn ? "signed-in" : "signed-out"); }
-        }
-        catch (JsonException ex) { Log.Error("claude-auth", ex); }
-        Changed?.Invoke();
+        await AskAsync(force, asked);
     }
     // Tools that never change files or run commands. Everything else needs an explicit EmberDeck approval
     // in native sessions, because print mode cannot show Claude's own permission dialog.
@@ -243,6 +234,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     };
     /// <summary>Tests: the private approval pipe and a session as if EmberDeck had started it.</summary>
     internal string ApprovalPipe => _pipe;
+    internal string TerminalPipe => _terminalPipe;
     internal void TrackOwnedSession(string id, string cwd, bool headless)
     {
         lock (_gate) _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = "Test", cwd, status = "running", owned = true, headless, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" });
@@ -253,11 +245,11 @@ public sealed partial class ClaudeAdapter : IDisposable
     internal bool HasActiveWork() { lock (_gate) return _runs.Count > 0; }
 
     /// <summary>Why no task can start here at all, or null.</summary>
-    internal string? StartProblem() => _agentsOff ? AgentStart.Refusal().Message : (_executable.Get() ?? _executable.Get(renew: true)) == null ? "Claude Code ist nicht installiert." : null;
+    internal string? StartProblem() => _agentsOff ? AgentStart.Refusal().Message : (_executable.Get() ?? _executable.Get(renew: true)) == null ? NotInstalled : null;
     public string Launch(JsonNode args)
     {
         if (_agentsOff) throw AgentStart.Refusal();
-        var executable =_executable.Get() ?? _executable.Get(renew: true) ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
+        var executable =_executable.Get() ?? _executable.Get(renew: true) ?? throw new InvalidOperationException(NotInstalled);
         var cwd = args["cwd"]?.GetValue<string>() ?? ""; var prompt = args["prompt"]?.GetValue<string>() ?? "";
         var model = args["model"]?.GetValue<string>() ?? "";
         var terminal = args["terminal"]?.GetValue<bool>() == true;
@@ -266,6 +258,8 @@ public sealed partial class ClaudeAdapter : IDisposable
         // The terminal start passes the task on the command line (Windows allows about 32,000 characters there).
         if (terminal && prompt.Length > TerminalPromptLimit) throw new InvalidDataException("Für den Start im Claude-Terminal ist die Aufgabe zu lang (höchstens 30.000 Zeichen). Ohne Terminal starten oder kürzen.");
         if (model.Length > 64 || model.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '[' or ']'))) throw new InvalidDataException("Ungültiges Modell.");
+        var effort = Arg.OptStr(args, "effort") is { Length: > 0 } wanted ? wanted : null;
+        lock (_gate) if (effort != null && !_efforts.Contains(effort, StringComparer.Ordinal)) throw new InvalidOperationException("Diesen Denkaufwand kennt das installierte Claude Code nicht.");
         string id;
         bool resuming = false;
         lock (_gate)
@@ -285,40 +279,47 @@ public sealed partial class ClaudeAdapter : IDisposable
         var plugin = CreatePlugin(id, !terminal);
         lock (_gate)
         {
+            var now = DateTimeOffset.UtcNow;
             if (resuming)
             {
                 var session = _telemetry.Sessions[id];
                 session["status"] = "starting"; session["error"] = null; session["step"] = null;
+                session["output"] = ""; session["turnStartedAt"] = now; session["updatedAt"] = now;
                 _telemetry.NewRound(id);
-                session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + "\n\n› " + prompt + "\n\n", 16000);
             }
-            else { _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" }); _telemetry.Prune(DateTimeOffset.UtcNow); }
+            else { _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = now, turnStartedAt = now, turnCount = 0, connectionId = id, output = "" }); _telemetry.Prune(now); }
+            // A terminal session tells its tasks itself, also the first one (UserPromptSubmit).
+            if (!terminal) Said(id).You(prompt, now);
         }
         if (terminal)
         {
-            StartTerminal(executable, id, cwd, plugin, prompt);
+            StartTerminal(executable, id, cwd, plugin, prompt, model, effort);
             return id;
         }
-        StartHeadless(executable, id, cwd, plugin, prompt, model, resuming);
+        StartHeadless(executable, id, cwd, plugin, prompt, model, effort, resuming);
         return id;
     }
 
     internal const int TerminalPromptLimit = 30_000;
+    /// <summary>What a session EmberDeck starts in a terminal is called there. Claude tells it back: it is no title.</summary>
+    internal const string TerminalName = "EmberDeck";
     /// <summary>The terminal start: claude.exe itself in a new console window (a console program started by a window
     /// program without one gets its own; Windows Terminal takes it over when it is the default terminal). The arguments
     /// go through ArgumentList, whose quoting matches how claude.exe splits them again, so quotes, backslashes and line
     /// breaks in the task arrive unchanged (Windows PowerShell 5.1 broke a task like 'Fix "foo bar" now' apart).</summary>
-    internal static ProcessStartInfo TerminalStart(string executable, string cwd, string plugin, string id, string prompt)
+    internal static ProcessStartInfo TerminalStart(string executable, string cwd, string plugin, string id, string prompt, string model = "", string? effort = null)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = false, WorkingDirectory = cwd };
-        foreach (var arg in new[] { "--plugin-dir", plugin, "--session-id", id, "--name", "EmberDeck", "--", prompt }) start.ArgumentList.Add(arg);
+        if (model.Length > 0) { start.ArgumentList.Add("--model"); start.ArgumentList.Add(model); }
+        if (effort != null) { start.ArgumentList.Add("--effort"); start.ArgumentList.Add(effort); }
+        foreach (var arg in new[] { "--plugin-dir", plugin, "--session-id", id, "--name", TerminalName, "--", prompt }) start.ArgumentList.Add(arg);
         start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
         return start;
     }
-    private void StartTerminal(string executable, string id, string cwd, string plugin, string prompt)
+    private void StartTerminal(string executable, string id, string cwd, string plugin, string prompt, string model, string? effort)
     {
         // Not part of EmberDeck's job object: the terminal is the person's own session and stays open after EmberDeck.
-        var process = new Process { StartInfo = TerminalStart(executable, cwd, plugin, id, prompt), EnableRaisingEvents = true };
+        var process = new Process { StartInfo = TerminalStart(executable, cwd, plugin, id, prompt, model, effort), EnableRaisingEvents = true };
         process.Exited += (_, _) => TerminalEnded(id, plugin, process);
         try { process.Start(); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -354,13 +355,13 @@ public sealed partial class ClaudeAdapter : IDisposable
     internal static string[] PluginEvents(bool headless) => headless
         ? ["PreToolUse", "Notification"]
         : ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Stop", "StopFailure", "Notification"];
-    private string CreatePlugin(string id, bool headless)
+    internal string CreatePlugin(string id, bool headless)
     {
         var hookScript = Path.Combine(AppContext.BaseDirectory, "scripts", "Claude-Hook.ps1");
         var plugin = Path.Combine(AppPaths.Root, "claude-hooks", id);
         Directory.CreateDirectory(Path.Combine(plugin, ".claude-plugin")); Directory.CreateDirectory(Path.Combine(plugin, "hooks"));
         File.WriteAllText(Path.Combine(plugin, ".claude-plugin", "plugin.json"), JsonSerializer.Serialize(new { name = "emberdeck-local", version = "0.1.0", description = "Local EmberDeck status and permission hooks" }));
-        File.WriteAllText(Path.Combine(plugin, "hooks", "hooks.json"), PluginHooks(HookCommand(hookScript, _pipe, headless), headless).ToJsonString());
+        File.WriteAllText(Path.Combine(plugin, "hooks", "hooks.json"), PluginHooks(HookCommand(hookScript, headless ? _pipe : _terminalPipe, headless), headless).ToJsonString());
         return plugin;
     }
     internal static JsonObject PluginHooks(string command, bool headless)
@@ -371,7 +372,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         return new JsonObject { ["hooks"] = hooks };
     }
 
-    private void StartHeadless(string executable, string id, string cwd, string plugin, string prompt, string model, bool resuming)
+    private void StartHeadless(string executable, string id, string cwd, string plugin, string prompt, string model, string? effort, bool resuming)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -384,10 +385,18 @@ public sealed partial class ClaudeAdapter : IDisposable
         // approval plugin; the terminal start keeps Claude's normal trust dialog and full configuration.
         foreach (var arg in new[] { "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--strict-mcp-config", "--plugin-dir", plugin, resuming ? "--resume" : "--session-id", id }) start.ArgumentList.Add(arg);
         if (model.Length > 0) { start.ArgumentList.Add("--model"); start.ArgumentList.Add(model); }
+        if (effort != null) { start.ArgumentList.Add("--effort"); start.ArgumentList.Add(effort); }
         // A host started from inside another Claude session must not make the child refuse to start.
         start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-        process.Start();
+        try { process.Start(); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Not begun: it must not count as working for good.
+            lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var session)) session["status"] = "error";
+            process.Dispose(); Changed?.Invoke();
+            throw;
+        }
         // Ends with EmberDeck, also after a crash: a task nobody can see or approve any more must not keep running.
         ChildProcessJob.Shared.Assign(process);
         lock (_gate) _runs[id] = process;
@@ -415,18 +424,24 @@ public sealed partial class ClaudeAdapter : IDisposable
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { Log.Error("claude-run", ex); }
             finally
             {
+                // While it still counts as running: a task that goes on in this session writes its hooks to the same place, and
+                // without them nothing would ask for approval.
+                try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
                 lock (_gate)
                 {
                     _runs.Remove(id);
-                    if (_telemetry.Sessions.TryGetValue(id, out var session) && !finished && session["status"]?.GetValue<string>() is not ("interrupted" or "completed"))
+                    if (!finished && _telemetry.Sessions.TryGetValue(id, out var session))
                     {
-                        session["status"] = "error";
-                        session["error"] = Clip(errors.Length > 0 ? errors.ToString().Trim() : "Claude wurde ohne Ergebnis beendet.", 2000);
+                        if (session["status"]?.GetValue<string>() is not ("interrupted" or "completed"))
+                        {
+                            session["status"] = "error";
+                            session["error"] = Clip(errors.Length > 0 ? errors.ToString().Trim() : "Claude wurde ohne Ergebnis beendet.", 2000);
+                        }
+                        TurnOver(id, session);
                     }
                 }
                 Withdraw(id);
                 process.Dispose();
-                try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
                 Changed?.Invoke();
             }
         });
@@ -460,7 +475,12 @@ public sealed partial class ClaudeAdapter : IDisposable
                     {
                         var kind = part?["type"]?.GetValue<string>();
                         if (kind == "text" && part!["text"]?.GetValue<string>() is { Length: > 0 } text)
-                        { session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + text + "\n", 16000); session["step"] = "agentMessage"; }
+                        {
+                            // Several messages of one answer: a paragraph each.
+                            var before = session["output"]?.GetValue<string>() ?? "";
+                            session["output"] = Clip(before.Length > 0 ? before + "\n\n" + text : text, 16000); session["step"] = "agentMessage";
+                            Said(id).Write(text);
+                        }
                         else if (kind == "tool_use") session["step"] = Clip(part!["name"]?.GetValue<string>() ?? "", 200);
                         else if (kind == "thinking") session["step"] = "reasoning";
                     }
@@ -469,6 +489,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                     var failed = item["is_error"]?.GetValue<bool>() == true;
                     session["status"] = session["status"]?.GetValue<string>() == "interrupted" ? "interrupted" : failed ? "error" : "completed";
                     session["step"] = null;
+                    TurnOver(id, session);
                     if (failed) session["error"] = Clip(item["result"]?.ToString() ?? item["subtype"]?.ToString() ?? "Claude-Fehler", 2000);
                     session["updatedAt"] = DateTimeOffset.UtcNow;
                     // Tokens of this turn, for the AI Center next to the model (never costs, never account limits).
@@ -587,6 +608,29 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// <summary>The timers of the decision windows (tests bring their own).</summary>
     internal TimeProvider Time { get; init; } = TimeProvider.System;
     private static string Clip(string text, int length) => text.Length <= length ? text : text[^length..];
+    private bool _lookingAfter;
+    /// <summary>While a session works on the word of its last answer alone, that an agent is busy in the background, somebody looks
+    /// whether it is ever heard of again (<see cref="ClaudeTelemetry.AgentsLimit"/>). With <see cref="_gate"/> held.</summary>
+    private void LookAfterAgents()
+    {
+        if (_lookingAfter || _telemetry.GiveUpAt() == null) return;
+        _lookingAfter = true;
+        LookAsync().Forget("claude-agents");
+        async Task LookAsync()
+        {
+            while (true)
+            {
+                DateTimeOffset? next; bool over;
+                lock (_gate) { over = _telemetry.GiveUp(); next = _telemetry.GiveUpAt(); _lookingAfter = next != null; }
+                if (over) Changed?.Invoke();
+                if (next is not { } at) return;
+                // Never longer than the limit, whatever somebody did to the clock.
+                var wait = at - Time.GetUtcNow();
+                try { await Task.Delay(wait < TimeSpan.Zero ? TimeSpan.Zero : wait < ClaudeTelemetry.AgentsLimit ? wait : ClaudeTelemetry.AgentsLimit, Time, _stop.Token); }
+                catch (OperationCanceledException) { return; }
+            }
+        }
+    }
     private async Task ListenAsync(string name, bool observe)
     {
         // A listening instance created with FirstPipeInstance refuses to join a pipe some other program (e.g. of
@@ -615,13 +659,13 @@ public sealed partial class ClaudeAdapter : IDisposable
             catch (Exception ex) { pipe.Dispose(); Log.Error("claude-pipe", ex); first = true; continue; }
             try { next = CreatePipe(name, observe, false); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("claude-pipe-create", ex); first = true; }
-            _ = HandleAsync(pipe, observe);
+            _ = HandleAsync(pipe, observe, terminal: name == _terminalPipe);
         }
         next?.Dispose();
     }
     private static NamedPipeServerStream CreatePipe(string name, bool observe, bool first) =>
         new(name, observe ? PipeDirection.In : PipeDirection.InOut, 16, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None));
-    private async Task HandleAsync(NamedPipeServerStream pipe, bool observe)
+    private async Task HandleAsync(NamedPipeServerStream pipe, bool observe, bool terminal)
     {
         await using (pipe)
         {
@@ -631,14 +675,15 @@ public sealed partial class ClaudeAdapter : IDisposable
             // fallback answer: "deny" for headless sessions (closing the pipe without an answer would let Claude fall back
             // to its own rules), no decision for terminal sessions (Claude then shows its own permission dialog).
             // "answered" makes sure only one answer reaches the hook: the person's or the fallback.
-            var mustAnswer = ""; var headless = true; var answered = 0; string? key = null; Asked? asked = null;
+            // A session EmberDeck does not know is of the kind its channel is for.
+            var mustAnswer = ""; var headless = !terminal; var answered = 0; string? key = null; Asked? asked = null;
             try
             {
                 var line = await reader.ReadLineAsync(_stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
                 if (line == null) return;
                 if (line.Length > 1_000_000)
                 {
-                    if (writer != null && OversizedApproval(line) is { } oversized) { answered = 1; await writer.WriteLineAsync(FallbackAnswer(oversized.Kind, oversized.Headless)); }
+                    if (writer != null && OversizedApproval(line, terminal) is { } oversized) { answered = 1; await writer.WriteLineAsync(FallbackAnswer(oversized.Kind, oversized.Headless)); }
                     return;
                 }
                 var input = JsonNode.Parse(line)!;
@@ -646,7 +691,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                 {
                     var source = input["kind"]?.GetValue<string>();
                     if (source is not ("Hook" or "StatusLine")) return;
-                    lock (_gate) _telemetry.Apply(input["payload"]!, source == "StatusLine", true);
+                    lock (_gate) { _telemetry.Apply(input["payload"]!, source == "StatusLine", true); LookAfterAgents(); }
                     Changed?.Invoke(); return;
                 }
                 var id = input["session_id"]?.GetValue<string>() ?? ""; var kind = input["hook_event_name"]?.GetValue<string>() ?? "";
@@ -660,6 +705,8 @@ public sealed partial class ClaudeAdapter : IDisposable
                     // Where the command runs, which is not the session's project after a "cd".
                     cwd = ClaudeTelemetry.Folder(input);
                     headless = session["headless"]?.GetValue<bool>() == true;
+                    if (!headless) Heard(id, session, kind, input);
+                    LookAfterAgents();
                     // Only a session in a terminal can go on without this answer (a headless one has no dialog of its own).
                     if (kind == "PermissionRequest" && !headless) _asked.Add(asked = new(id, input));
                 }
@@ -751,16 +798,16 @@ public sealed partial class ClaudeAdapter : IDisposable
         : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = "deny", message = NothingAllowed } } });
     private static string NothingAllowed => Loc.T("EmberDeck konnte diese Anfrage nicht verarbeiten; nichts wurde erlaubt.", "EmberDeck could not handle this request; nothing was allowed.");
     /// <summary>An oversized line that is an approval (PermissionRequest, or PreToolUse of a headless session), found
-    /// cheaply in its text without parsing it, with whether its session is headless (unknown counts as headless, so it
-    /// is denied); null otherwise.</summary>
-    private (string Kind, bool Headless)? OversizedApproval(string line)
+    /// cheaply in its text without parsing it, with whether its session is headless (an unknown one is what its channel is
+    /// for); null otherwise.</summary>
+    private (string Kind, bool Headless)? OversizedApproval(string line, bool terminal)
     {
         var head = line.Length > 4096 ? line[..4096] + line[^4096..] : line;
         var kind = System.Text.RegularExpressions.Regex.Match(head, "\"hook_event_name\"\\s*:\\s*\"(PreToolUse|PermissionRequest)\"").Groups[1].Value;
         if (kind is not ("PermissionRequest" or "PreToolUse")) return null;
         var session = System.Text.RegularExpressions.Regex.Match(head, "\"session_id\"\\s*:\\s*\"([0-9a-fA-F-]{36})\"").Groups[1].Value;
         bool known, headless;
-        lock (_gate) { known = _telemetry.Sessions.TryGetValue(session, out var s) && s["owned"]?.GetValue<bool>() == true; headless = !known || s!["headless"]?.GetValue<bool>() == true; }
+        lock (_gate) { known = _telemetry.Sessions.TryGetValue(session, out var s) && s["owned"]?.GetValue<bool>() == true; headless = known ? s!["headless"]?.GetValue<bool>() == true : !terminal; }
         if (kind == "PreToolUse" && !(known && headless)) return null;
         return (kind, headless);
     }
@@ -769,6 +816,8 @@ public sealed partial class ClaudeAdapter : IDisposable
         _stop.Cancel();
         lock (_gate)
         {
+            // Nobody would hear what comes of it; an installation goes on.
+            _login?.Window.Close();
             foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ }
             // Nobody can say what becomes of the requests that are open now: the next start lists them for a while.
             foreach (var id in _telemetry.Sessions.Keys) { _broker.Invalidate(id, unclear: true); _broker.Invalidate(ExternalConnection(id), unclear: true); }

@@ -55,7 +55,7 @@
 .face-orbit .ac-numeral { font-size: 15px; fill: #bcb3bd; }
 
 /* ---------- analog face "sector": the twelfth of the current hour lights up, the minutes run round the rim ---------- */
-.ac-sector { fill: #ffffff07; stroke: #1d1a1f; stroke-width: 2.2; }
+.ac-sector { fill: #ffffff07; stroke: var(--ed-field); stroke-width: 2.2; }
 .ac-sector.alt { fill: #ffffff0f; }
 .ac-sector.now { fill: color-mix(in oklch, var(--accent) 42%, transparent); }
 .app[data-scheme=light] .ac-sector.now { fill: color-mix(in oklch, var(--accent) 58%, transparent); }
@@ -66,7 +66,7 @@
 
 /* ---------- the clock's settings: design grid with still previews, the live preview, the world clock's places ---------- */
 .clock-design-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
-.clock-design-tile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 44px; padding: 6px 6px 8px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; text-align: center; }
+.clock-design-tile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 44px; padding: 6px 6px 8px; border-radius: 14px; background: var(--well); border: 1px solid var(--u-edge); color: #e9dfe2; text-align: center; }
 .clock-design-tile.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .clock-design-name { font-size: 13px; font-weight: 600; line-height: 1.2; }
 /* The widget library's narrow column: smaller tiles, the same previews. */

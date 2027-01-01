@@ -324,7 +324,7 @@ export function usePowerPlans() {
   return { state, busy, choose };
 }
 export function PlanList({ plans, active, busy, onChoose }: { plans: PowerPlan[]; active: string | null; busy: string; onChoose: (id: string) => void }) {
-  return <div className="plan-list" role="radiogroup" aria-label={t("Energiesparplan")}>
+  return <div className="plan-list" role="radiogroup" aria-label={t("Energieplan")}>
     {plans.map((plan) => {
       const Icon = planIcon(plan);
       const on = plan.id === active;
@@ -353,7 +353,7 @@ export function PowerPlanTile({ solo = false }: { solo?: boolean }) {
   return <>
     <DeckTile icon={Zap} title={t("Energieplan")} state={active?.name ?? (state ? t("Unbekannt") : "…")} solo={solo} disabled={!state?.plans.length}
       label={t("Energieplan: {name}. Wechseln", { name: active?.name ?? t("Unbekannt") })} onClick={() => setSheet(true)} />
-    {sheet && state && <Dialog title={t("Energiesparplan")} icon={<Zap size={22} />} onClose={() => setSheet(false)}>
+    {sheet && state && <Dialog title={t("Energieplan")} icon={<Zap size={22} />} onClose={() => setSheet(false)}>
       <PlanList plans={state.plans} active={state.active} busy={busy} onChoose={(id) => { void choose(id); setSheet(false); }} />
       <p className="muted">{t("Eigene Pläne aus der Windows-Systemsteuerung erscheinen hier automatisch.")}</p>
     </Dialog>}

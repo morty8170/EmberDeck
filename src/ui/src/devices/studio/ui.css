@@ -17,11 +17,12 @@
 .app .studio-segmented > button[role="radio"] { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 12px;
   background: none; color: var(--u-dim); font-size: var(--even-text); font-weight: 600; line-height: 1.2; transition: background-color 140ms ease, color 140ms ease; }
 .app .studio-segmented > button > svg { flex: none; }
-.app .studio-segmented > button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.app .studio-segmented > button[aria-checked="true"] { background: var(--pick); color: var(--u-ink); font-weight: 640; }
 /* All in one row, whatever its width (the element around it is a container): the longest name decides how large they are. */
 .app .studio-segmented[data-row] { grid-template-columns: repeat(var(--even-n), minmax(0, 1fr)); }
 .app .studio-segmented[data-row] > button[role="radio"] { padding-inline: 0; font-size: clamp(12px, calc((100cqi - 6px - var(--even-n) * 7px) / var(--even-n) / var(--even)), var(--even-text)); white-space: nowrap; }
-.app .studio-segmented[data-calm] > button[aria-checked="true"] { background: var(--s-press); color: var(--u-ink); }
+/* A column too narrow for a finger on each of them beside each other: below each other. */
+@container (max-width: 145px) { .app .studio-segmented[data-row] { grid-template-columns: minmax(0, 1fr); } .app .studio-segmented[data-row] > button[role="radio"] { font-size: var(--even-text); } }
 .app .studio-segmented > button[aria-disabled="true"] { opacity: .45; cursor: default; }
 @media (hover: hover) { .app .studio-segmented > button:not([aria-checked="true"], [aria-disabled="true"]):hover { color: var(--u-ink); } }
 
@@ -44,4 +45,4 @@
 }
 @keyframes studio-pop { from { opacity: 0; scale: .97; } }
 
-:is(.studio-segmented > button, .studio-search > input, .studio-search > button):focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 2px; }
+:is(.studio-segmented > button, .studio-search > input, .studio-search > button):focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }

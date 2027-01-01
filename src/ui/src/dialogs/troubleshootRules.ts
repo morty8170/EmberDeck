@@ -186,7 +186,7 @@ const STEPS = {
     msg("Ein Datenkabel benutzen (ein reines Ladekabel reicht nicht), am Handy Entwickleroptionen und „USB-Debugging“ einschalten und einen anderen USB-Anschluss versuchen.")),
   usbDriver: (r: number) => s("usb-driver", r, msg("USB-Treiber prüfen"),
     msg("Manche Hersteller brauchen einen eigenen USB-Treiber, zum Beispiel Samsung. Der USB-Assistent verlinkt die Treiberseiten."), { verify: true }),
-  usbUnauthorized: (r: number) => s("usb-unauthorized", r, msg("Am Handy zulassen"),
+  usbUnauthorized: (r: number) => s("usb-unauthorized", r, msg("Am Handy erlauben"),
     msg("Das Handy fragt, ob es USB-Debugging von diesem PC zulässt. Dort „Zulassen“ tippen (am besten „Immer von diesem Computer zulassen“). Kam keine Frage: das Kabel kurz trennen und wieder einstecken.")),
   usbOffline: (r: number) => s("usb-offline", r, msg("Handy am Kabel antwortet nicht"),
     msg("adb meldet das Handy als offline. Das Kabel trennen und wieder einstecken, sonst „USB-Debugging“ am Handy aus- und wieder einschalten.")),
@@ -231,7 +231,7 @@ const STEPS = {
     msg("Die Verbindung steht, aber der PC hat nicht geantwortet. Am Handy „Neu verbinden“ tippen. Hat der PC gerade erst gestartet, kurz warten. Bleibt es so, EmberDeck am PC neu starten.")),
   notReachedWlan: (r: number) => s("not-reached", r, msg("Vom Handy kommt nichts am PC an"),
     msg("Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.")),
-  networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
+  networkCheck: (r: number) => s("network-check", r, msg("Netzwerk prüfen"),
     msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es unter Handy & Tablet „Auch unterwegs erreichbar“."), { verify: true }),
   switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
     usbOn ? msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.")

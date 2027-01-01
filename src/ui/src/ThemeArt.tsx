@@ -1,6 +1,6 @@
 // Theme decoration: logos, the mascots beside the dock, particles and the touch feedback.
 // Everything here is decoration: aria-hidden, no pointer events, paused while gaming or in standby,
-// off with reduced motion. Colours and motion live in themefx.css.
+// off with reduced motion (the touch feedback stays, without movement, when only Windows asks for it). Colours and motion live in themefx.css.
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { useModule } from "./lazyPart";
 import { xmasArt } from "./Scenes";
@@ -176,6 +176,8 @@ const pressable = "button, [role=button], [role=tab], [role=switch], a[href], su
  * Visible feedback for every tap in the whole program: a ripple in the accent colour and, in theme
  * mode, a small burst of the style's glyph (paws, flakes, petals …). Drawn into one overlay layer, so
  * no control changes its layout. Imperative on purpose: no re-render per tap.
+ * With Windows' animation effects off (prefers-reduced-motion) the same picture lights up for a moment and nothing
+ * moves (`fx-calm`): the person chose the feedback here, and here motion is on (else `mode` is "off", App.tsx).
  */
 export function useTouchFeedback(layer: React.RefObject<HTMLDivElement | null>, mode: "theme" | "ripple" | "off", glyph: Glyph) {
   useEffect(() => {
@@ -183,11 +185,13 @@ export function useTouchFeedback(layer: React.RefObject<HTMLDivElement | null>, 
     if (!root || mode === "off") return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const listener = (event: PointerEvent) => {
-      if (reduced.matches || event.button > 0) return;
+      if (event.button > 0) return;
       const target = event.target instanceof Element ? event.target.closest(pressable) : null;
       if (!target || (target as HTMLButtonElement).disabled || target.closest("[aria-disabled=true]")) return;
       const burst = document.createElement("div");
-      burst.className = `fx-burst ${target.matches("input[type=range]") ? "fx-small" : ""}`;
+      burst.className = `fx-burst ${target.matches("input[type=range]") ? "fx-small" : ""} ${reduced.matches ? "fx-calm" : ""}`;
+      // Begun on the page: it goes when this tap opens a window over it (design/details.css).
+      if (!document.querySelector(".dialog-backdrop")) burst.dataset.page = "";
       burst.style.left = `${event.clientX}px`; burst.style.top = `${event.clientY}px`;
       burst.innerHTML = '<span class="fx-ring"></span>' + (mode === "theme" ? Array.from({ length: 7 }, (_, i) => {
         const angle = (i / 7) * Math.PI * 2 + Math.random() * .6, distance = 48 + Math.random() * 30;

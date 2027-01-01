@@ -9,6 +9,7 @@ import { Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import type { MediaAction, RemoteTierName } from "../commands";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { t } from "../i18n";
+import { useAccentOnBlack } from "../media/coverTones";
 import { appLabel, Bars, Timeline } from "../NowPlaying";
 import { hostRole } from "../transport";
 import type { HostRole } from "../transportTypes";
@@ -34,7 +35,7 @@ export function DeviceIsland() {
   const link = useLinkState();
   const controls = islandControls(hostRole(), link?.tier);
   const { run } = useDeckActions();
-  const control = (action: MediaAction) => void run("media.control", { action });
+  const control = (action: MediaAction) => void run("media.control", { action, source: media?.source });
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
@@ -43,7 +44,7 @@ export function DeviceIsland() {
   const swipe = useRef<number | null>(null);
   // Closed with Escape: the focus goes back to the capsule.
   const refocus = useRef(false);
-  const live = !!media?.playing && !reduced;
+  const live = !!media?.playing && !reduced, tone = useAccentOnBlack(media?.cover);
   const touch = () => { window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setOpen(false), IDLE_MS); };
   useEffect(() => {
     if (!open) {
@@ -75,7 +76,7 @@ export function DeviceIsland() {
     swipe.current = null;
     if (start != null && end != null && start - end >= SWIPE_CLOSE) setOpen(false);
   };
-  return <div ref={root} className={`device-island${open ? " open" : ""}`} data-still={reduced || undefined} onPointerDown={touch}>
+  return <div ref={root} className={`device-island${open ? " open" : ""}`} data-still={reduced || undefined} data-tone={tone ? "" : undefined} style={tone ?? undefined} onPointerDown={touch}>
     {!open
       ? <button ref={pill} className="di-pill" aria-expanded={false} aria-label={t("{title}: Player öffnen", { title: media.title || t("Wiedergabe") })}
         onClick={() => setOpen(true)}>

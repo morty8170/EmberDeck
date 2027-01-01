@@ -7,7 +7,8 @@ import { openGuideEvent } from "../guidePages";
 import { openSettingsEvent } from "../IntegrationGuide";
 import { cleanup, render } from "../test/dom";
 import { particlePreviewEvent } from "../ThemeSettings";
-import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWindowEvent } from "./useWindowEvents";
+import { openAgentCenter, openRequest } from "../agents/open";
+import { useAgentsRequest, useBackgroundPreview, useGuideRequest, useOpenRequest, useParticlePreview, useSettingsRequest, useWindowEvent } from "./useWindowEvents";
 
 const send = (name: string, detail?: unknown) => act(async () => { window.dispatchEvent(new CustomEvent(name, { detail })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -71,6 +72,33 @@ describe("useGuideRequest", () => {
     expect(state![0]).toBe("ha");
     await act(async () => state![1](null));
     expect(state![0]).toBeNull();
+  });
+});
+
+describe("useAgentsRequest", () => {
+  it("opens the KI-Center with the agent asked for, and ignores anything else", async () => {
+    const open = vi.fn();
+    function Probe() { useAgentsRequest(open); return null; }
+    await render(<Probe />);
+    await act(async () => openAgentCenter("claude"));
+    await send("emberdeck:open-agents", "something");
+    await send("emberdeck:open-agents", { session: "a" });
+    expect(open.mock.calls).toEqual([[{ agent: "claude" }]]);
+  });
+  it("opens it at exactly one place: a conversation, a new task, one that begins with a sentence", async () => {
+    const open = vi.fn();
+    function Probe() { useAgentsRequest(open); return null; }
+    await render(<Probe />);
+    await act(async () => { openAgentCenter({ agent: "codex", session: "a" }); openAgentCenter({ agent: "codex", fresh: true }); openAgentCenter({ agent: "claude", text: "Explain this project." }); });
+    expect(open.mock.calls).toEqual([[{ agent: "codex", session: "a" }], [{ agent: "codex", fresh: true }], [{ agent: "claude", text: "Explain this project." }]]);
+  });
+  it("opens the approval dialog of a request by its key", async () => {
+    const open = vi.fn();
+    function Probe() { useOpenRequest(open); return null; }
+    await render(<Probe />);
+    await act(async () => openRequest("r-1"));
+    await send("emberdeck:open-request", 7);
+    expect(open.mock.calls).toEqual([["r-1"]]);
   });
 });
 

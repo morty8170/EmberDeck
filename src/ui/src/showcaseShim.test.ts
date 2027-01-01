@@ -44,6 +44,48 @@ it("has an answer of its own for every capture command, so no picture shows an e
   expect(names.filter((name) => !shim.includes(`case "${name}":`))).toEqual([]);
 });
 
+it("draws the demo hour of the frame rate as the PC tells it: gaps without a game, and a drop only the lowest value shows", async () => {
+  const { times, series } = await demoPc()("hardware.history", { group: "fps" });
+  const average: (number | null)[] = series["fps.avg"].values, low: (number | null)[] = series["fps.low"].values;
+  expect([average.length, low.length]).toEqual([times.length, times.length]);
+  expect(average.filter((v) => v === null).length).toBeGreaterThan(30);
+  expect(average).not.toContain(0);
+  expect(average.map((v) => v === null)).toEqual(low.map((v) => v === null));
+  expect(low.every((v, i) => v === null || v <= average[i]!)).toBe(true);
+  expect(series["fps.low"].min).toBeLessThan(60);
+  expect(series["fps.avg"].min).toBeGreaterThan(120);
+});
+
+it("tells when the demo agents worked, fitting to the tasks of the demo lists", async () => {
+  const ask = demoPc();
+  const { snapshot } = await ask("init"), { since, spans } = await ask("agents.activity");
+  expect(typeof snapshot.agentActivity).toBe("number");
+  expect(Date.now() - Date.parse(since)).toBeLessThan(2 * 3_600_000 + 1000);
+  expect(spans.map((s: { from: string }) => s.from)).toEqual(spans.map((s: { from: string }) => s.from).sort());
+  for (const span of spans) expect(span.to === null || Date.parse(span.to) > Date.parse(span.from)).toBe(true);
+  // What still runs is the running task, and nothing else.
+  expect(spans.filter((s: { to: string | null }) => s.to === null).map((s: { session: string }) => s.session)).toEqual(snapshot.codex.sessions.filter((s: { status: string }) => s.status === "running").map((s: { id: string }) => s.id));
+  expect(new Set(spans.map((s: { end?: string }) => s.end))).toEqual(new Set(["done", "failed", "stopped", undefined]));
+});
+
+it("tells who sits in the demo's voice channels, the call's people as in the state, and nothing about an unknown one", async () => {
+  const ask = demoPc();
+  const { voice } = (await ask("init")).snapshot.discord;
+  const { channels } = await ask("discord.members", { ids: [voice.id, "2002", "2003", "9999"] });
+  expect(channels[voice.id].people.map((p: { name: string }) => p.name)).toEqual(voice.voice_states.map((m: { nick: string }) => m.nick));
+  expect(channels["2002"].count).toBe(channels["2002"].people.length);
+  expect(channels["2003"]).toEqual({ count: 0, people: [] });
+  expect(channels["9999"]).toBeNull();
+});
+
+it("tells what the open demo players play, the shown one first", async () => {
+  const ask = demoPc();
+  const { media } = (await ask("init")).snapshot, { players } = await ask("media.players");
+  expect(players[0]).toMatchObject({ source: media.source, title: media.title, cover: media.cover });
+  expect(players.length).toBeGreaterThan(1);
+  expect(new Set(players.map((p: { source: string }) => p.source)).size).toBe(players.length);
+});
+
 it("saves a clip as the PC does: it is the last capture and in the list, with a clip's length and size; a phone hears the switch", async () => {
   const ask = demoPc();
   expect(await ask("capture.clip", { seconds: 30 }, 600)).toBe(true);

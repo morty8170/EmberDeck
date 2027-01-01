@@ -8,7 +8,7 @@ import { useContext, useRef, type CSSProperties } from "react";
 import { Gamepad2, MessageCircle, TriangleAlert, UserRound, Users } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { locale, t } from "../i18n";
-import { clockTime } from "../InfoWidgets";
+import { timeOfDay } from "../calendarTime";
 import { FriendAvatar, friendsNote, rank, stateLabel, useMayOpenSteam, type Friend, type FriendsResult } from "../SteamFriends";
 import { RefusalTextContext } from "../widgetContext";
 import { useLetters } from "./cardLetters";
@@ -56,7 +56,7 @@ function Game({ name, sign }: { name: string; sign: boolean }) {
 
 /** When someone who is offline was last seen. */
 const seen = (f: Friend) => f.state === "offline" && !f.game && f.lastOnline
-  ? t("Zuletzt online {time}", { time: new Date(f.lastOnline).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) }) : "";
+  ? t("Zuletzt online {time}", { time: `${new Date(f.lastOnline).toLocaleDateString(locale(), { weekday: "short" })}, ${timeOfDay(new Date(f.lastOnline).getTime())}` }) : "";
 
 /** `friends`: the ones the widget shows, favourites first; `data`: Steam's whole answer. */
 export function FriendsDirect({ friends, data, onlyPlaying }: { friends: readonly Friend[]; data: FriendsResult; onlyPlaying: boolean }) {
@@ -104,5 +104,5 @@ export function FriendsDirect({ friends, data, onlyPlaying }: { friends: readonl
     return note ? <DeviceEmpty icon={TriangleAlert} title={note} detail={nobody} /> : <DeviceEmpty icon={onlyPlaying ? Gamepad2 : Users} title={nobody} detail={onlyPlaying && online ? counts : undefined} />;
   }
   return <div ref={root} className="friends-list"><FitList kind="friends" entries={entries} spec={spec} title={t("Steam-Freunde")} icon={<Users size={20} />} detail={detail} count={counts}
-    status={note ? { lines: [note], warn: true, short: [data.stale ? t("Stand {time}", { time: clockTime(data.at ?? 0) }) : t("Nicht alle geladen")] } : undefined} /></div>;
+    status={note ? { lines: [note], warn: true, short: [data.stale ? t("Stand {time}", { time: timeOfDay(data.at ?? 0) }) : t("Nicht alle geladen")] } : undefined} /></div>;
 }

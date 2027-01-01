@@ -11,19 +11,24 @@
   }
   & .media-panel > * {min-width:0}
   & .media-panel .media-art {grid-area:1 / 1 / 7 / 2;width:var(--cover);height:var(--cover);border-radius:clamp(10px,calc(var(--cover) * .075),26px);box-shadow:0 10px 26px rgb(0 0 0 / .2)}
-  & .media-panel .media-art > svg {width:38%;height:38%}
+  /* The round cover with the music around it (media/RoundCover.tsx) in the same place; only a video's picture is square. */
+  & .media-panel > .round-cover {grid-area:1 / 1 / 7 / 2;width:var(--cover)}
   & .media-panel .media-title {grid-area:2 / 2;gap:3px;max-height:none;overflow:visible}
+  /* The cover opens the window; the smallest cards have none and leave it to the title row. */
+  & .media-panel .media-art > .media-open {position:absolute;inset:0;display:grid;place-items:center;width:100%;height:100%;min-height:0;padding:0;border:0;border-radius:inherit;background:none;& > svg {width:38%;height:38%}}
+  & .media-panel .media-art {position:relative}
   & .media-panel .media-title strong {font-size:max(13px,calc(var(--title) * var(--card-text)));line-height:1.16;-webkit-line-clamp:var(--lines);overflow-wrap:break-word;padding-bottom:.08em;margin-bottom:-.08em}
   & .media-panel .media-title span {font-size:max(12px,calc(var(--artist) * var(--card-text)));line-height:1.3}
   & .media-panel .media-title small {font-size:max(12px,calc(var(--album) * var(--card-text)));line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  /* Times and line in one row, as high as a finger: the length's tap area stays inside it. */
+  /* Times and line in one row, as high as a finger; the length is a button of that size, which reaches into the card's edge. */
   & .media-panel .media-timeline {grid-area:3 / 2;display:flex;align-items:center;gap:10px;height:44px;margin-top:calc(var(--row) * .3)}
   & .media-panel .media-timeline > .slider-control {order:1;flex:1 1 0;min-width:0}
   & .media-panel .media-timeline > div:last-child {display:contents;font-size:max(12px,calc(var(--artist) * .74 * var(--card-text)))}
-  & .media-panel .time-toggle {order:2}
-  & .media-panel .time-toggle::before {inset:-14px -4px -14px -10px}
+  & .media-panel .time-toggle {order:2;display:flex;align-items:center;justify-content:flex-end;flex:none;box-sizing:border-box;min-width:48px;height:48px;min-height:0;margin:-2px -12px -2px -10px;padding:0 12px 0 10px}
+  & .media-panel .time-toggle::before {content:none}
   & .media-panel .media-buttons {grid-area:4 / 2;justify-content:flex-start;gap:calc(var(--space) * var(--card-text));margin-top:calc(var(--row) * .6)}
   & .media-panel .media-buttons .icon-button {flex:none;width:max(44px,calc(var(--button) * var(--card-text)));min-width:0;height:max(44px,calc(var(--button) * var(--card-text)));min-height:0}
+  & .media-panel .media-buttons > .media-free {flex:none;width:max(44px,calc(var(--button) * var(--card-text)))}
   & .media-panel .media-buttons .play-button {flex:none;width:max(44px,calc(var(--play) * var(--card-text)));min-width:0;height:max(44px,calc(var(--play) * var(--card-text)))}
   & .media-panel .media-buttons svg {width:46%;height:46%}
   & .media-panel .media-more .icon-button {width:44px;height:44px}
@@ -35,12 +40,12 @@
   & .media-panel[data-look=beside][data-timeline=inline] .media-timeline {grid-area:4 / 3;margin-top:calc(var(--row) * .6)}
   /* Cover and title above, the controls over the whole width. */
   & .media-panel[data-look=stack] {grid-template:auto auto auto auto auto / var(--cover) minmax(0,1fr);align-content:center}
-  & .media-panel[data-look=stack] .media-art {grid-area:1 / 1}
+  & .media-panel[data-look=stack] > :is(.media-art,.round-cover) {grid-area:1 / 1}
   & .media-panel[data-look=stack] .media-title {grid-area:1 / 2}
   & .media-panel[data-look=stack] .media-timeline {grid-area:2 / 1 / 3 / 3}
   & .media-panel[data-look=stack] .media-buttons {grid-area:3 / 1 / 4 / 3}
   & .media-panel[data-look=tall] {grid-template:auto auto auto auto auto auto / minmax(0,1fr);align-content:center;justify-items:center}
-  & .media-panel[data-look=tall] .media-art {grid-area:1 / 1}
+  & .media-panel[data-look=tall] > :is(.media-art,.round-cover) {grid-area:1 / 1}
   & .media-panel[data-look=tall] .media-title {grid-area:2 / 1;align-items:center;width:100%;text-align:center;margin-top:var(--row)}
   & .media-panel[data-look=tall] .media-title :is(strong,span,small) {max-width:100%}
   /* The "…" of a centred title stands beside its line, in this padding. */
@@ -55,11 +60,12 @@
   & .media-panel[data-look=tall] .sp-next {grid-area:6 / 1;justify-self:stretch;text-align:left}
   /* A long flat card in three parts. */
   & .media-panel[data-look=bar] {grid-template:minmax(0,1fr) auto auto minmax(0,1fr) / var(--cover) minmax(0,1fr) min(44%,calc(680px * var(--card-text)))}
-  & .media-panel[data-look=bar] .media-art {grid-area:1 / 1 / 5 / 2}
+  & .media-panel[data-look=bar] > :is(.media-art,.round-cover) {grid-area:1 / 1 / 5 / 2}
   & .media-panel[data-look=bar] .media-title {grid-area:1 / 2 / 5 / 3}
   & .media-panel[data-look=bar] .media-buttons {grid-area:2 / 3;justify-content:center;margin-top:0}
   & .media-panel[data-look=bar] .media-timeline {grid-area:3 / 3;margin-top:0}
-  /* Times stand in front of the visualizer. */
+  /* A video's music stands beside its picture, never behind it; the times stand in front of it. */
+  & .media-panel:is([data-look=beside],[data-look=bar]) > .media-visualizer {left:calc(var(--cover) + 4px)}
   & .media-panel.with-visualizer .media-timeline > div:last-child {color:var(--u-ink)}
 
   /* ---- Notes: NotesWidgets.tsx ----
@@ -226,103 +232,6 @@
     & .photo-frame.show .photo-info > * {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:normal;hyphens:manual}
   }
 
-  /* ---- Discord: widgets/discordDeck.ts, drawn by DiscordPanel.tsx ---- */
-  & .discord-deck {position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--gap) * var(--card-text))}
-  & .discord-deck > * {flex:none;min-width:0}
-  & .discord-deck > .discord-profile {gap:calc(var(--face) * .24 * var(--card-text));min-height:0}
-  & .discord-deck > .discord-profile > div:last-child {flex:1;min-width:0}
-  & .discord-deck .discord-avatar {display:grid;width:calc(var(--face) * var(--card-text));height:calc(var(--face) * var(--card-text))}
-  & .discord-deck .discord-avatar :is(.discord-avatar > svg,.server-initials > svg) {width:56%;height:56%}
-  & .discord-deck > .discord-profile > div:last-child > strong {font-size:max(13px,calc(var(--name) * var(--card-text)));line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  & .discord-deck > .discord-profile > div:last-child > span {display:block;margin-top:2px;font-size:max(12px,calc(var(--note) * var(--card-text)));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  & .discord-deck :is(.discord-profile > div:last-child > *,.deck-channel > small) {padding-bottom:.1em;margin-bottom:-.1em}
-  /* In a call the card opens the Discord window: its button lies on all of it, the switches above it. */
-  & .discord-deck > .info-cover {background:none;box-shadow:none;border-radius:12px;cursor:pointer;&:hover {background:color-mix(in srgb,var(--u-ink) 5%,transparent)} &:active {background:color-mix(in srgb,var(--u-ink) 10%,transparent)}}
-  & .discord-deck.in-call > .deck-keys {z-index:2}
-  & .discord-call-head > div > strong:has(.info-cue) {display:flex;align-items:center;& > bdi {min-width:0;overflow:hidden;text-overflow:ellipsis}}
-  & .discord-deck > .discord-profile[data-inline] > div:last-child {display:flex;align-items:baseline;gap:10px}
-  & .discord-deck > .discord-profile[data-inline] > div:last-child > span {flex:1;min-width:0;margin-top:0}
-  /* The middle: people in a frame, or the channels to join without one – no box in a box. */
-  & .discord-deck > :is(.discord-room,.deck-channels,.deck-message) {box-sizing:border-box;width:calc(var(--wide) * var(--card-text));max-width:100%;height:calc(var(--high) * var(--card-text));margin:0;overflow:hidden}
-  & .discord-deck > .discord-room {padding:calc(var(--box) * var(--card-text) - 1px)}
-  & .discord-deck > .discord-room:not([data-frame]) {padding:0;background:none;border:0}
-  & .discord-deck .voice-more {align-self:center;display:grid;place-items:center;height:var(--avatar);font-size:max(13px,calc(14px * var(--card-text)));font-weight:600;color:var(--u-dim)}
-  /* Small pictures: the sign for a muted microphone beside the letter, not on it. */
-  & .discord-deck .voice-grid.fitted .voice-badge {--out:min(-3px,calc((var(--avatar) - 36px) * .5));right:var(--out);bottom:var(--out);width:clamp(14px,calc(var(--avatar) * .36),24px);height:clamp(14px,calc(var(--avatar) * .36),24px);border-width:1px;& > svg {max-width:80%;max-height:80%}}
-  & .discord-deck > .deck-message {display:grid;align-content:center;overflow:visible;text-align:center;color:var(--u-dim);font-size:max(13px,calc(var(--say) * var(--card-text)));line-height:1.3}
-  /* A centred line has its "…" beside it, half of it outside: room for that half in the box that cuts. */
-  & .discord-deck > .deck-message > span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);overflow:hidden;padding-inline:.45em;margin-inline:-.45em}
-  & .discord-deck > .deck-channels {display:flex;flex-direction:column;justify-content:center}
-  & .deck-silence {flex:none;margin-bottom:calc(10px * var(--card-text))}
-  & .deck-silence > small {display:block;color:var(--u-dim);font-size:max(12px,calc(var(--label) * var(--card-text)));line-height:1.25}
-  & .deck-silence > strong {display:block;margin-top:calc(3px * var(--card-text));font-size:max(13px,calc(var(--line) * var(--card-text)));line-height:1.2}
-  & .discord-deck .discord-quick {flex:none;margin:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:calc(var(--tile) * var(--card-text));gap:calc(6px * var(--card-text))}
-  & .discord-deck .discord-quick > button {min-width:0;height:100%;min-height:0;padding:0 calc(8px * var(--card-text));gap:calc(6px * var(--card-text));font-size:max(13px,calc(var(--font) * var(--card-text)));line-height:1.2;text-align:start}
-  & .discord-deck .discord-quick > .discord-pick {grid-column:span var(--last);justify-content:center}
-  & .discord-deck .discord-quick > button > :is(svg,.server-initials) {flex:none;width:1.3em;height:1.3em;border-radius:28%;font-size:inherit}
-  & .discord-deck .discord-quick .server-initials > svg {width:68%;height:68%}
-  /* Only its lines cut what is too long: this box would cut the foot of their last "g". */
-  & .discord-deck .discord-quick .deck-channel {min-width:0;display:grid;overflow:visible}
-  & .discord-deck .deck-channel > span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);white-space:normal;overflow-wrap:break-word;padding-bottom:.1em;margin-bottom:-.1em}
-  & .deck-channel > small {color:var(--u-dim);font-size:max(12px,calc(var(--font) * .74 * var(--card-text)));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  & .discord-deck > .deck-keys {display:grid;grid-auto-flow:row;grid-template-columns:repeat(var(--keys),minmax(0,1fr));gap:calc(var(--space) * var(--card-text))}
-  & .discord-deck > .deck-setup {grid-template-columns:repeat(var(--keys),minmax(0,calc(440px * var(--card-text))));justify-content:center}
-  & .discord-deck > .deck-keys > button {position:relative;min-width:0;height:calc(var(--key) * var(--card-text));min-height:44px;margin:0;padding:0 6px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;font-size:max(13px,calc(var(--word) * var(--card-text)));line-height:1.2;text-align:center}
-  & .discord-deck > .deck-keys > button > span {min-width:0;font-size:inherit;line-height:inherit}
-  & .discord-deck > .deck-keys > button > svg {flex:none;width:calc(var(--icon) * var(--card-text));height:calc(var(--icon) * var(--card-text))}
-  & .discord-deck[data-words=below] > .deck-keys > button {flex-direction:column;gap:4px}
-  & .discord-deck:not([data-words]) > .deck-keys > button > span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
-  /* A long flat card in three parts, or the channels beside the switches. */
-  & .discord-deck:is([data-look=row],[data-look=line]) {flex-direction:row;align-items:center;justify-content:space-between}
-  & .discord-deck[data-look=line] {gap:calc(8px * var(--card-text))}
-  & .discord-deck[data-look=row] > .discord-profile {width:calc(var(--head) * var(--card-text))}
-  /* There the "›" stands in the space after the head: the name keeps its width. */
-  & .discord-deck[data-look=row] > .discord-call-head > div > strong:has(.info-cue) {overflow:visible;& > .info-cue {margin-inline-end:-14px}}
-  & .discord-deck:is([data-look=row],[data-look=line]) > .deck-keys {grid-template-columns:repeat(var(--keys),calc(var(--key-wide) * var(--card-text)))}
-
-  /* ---- Codex and Claude: widgets/agentPlan.ts, drawn by AgentWidget in Agents.tsx ---- */
-  & .development-card {display:flex;flex-direction:column;justify-content:space-between;gap:calc(var(--gap) * var(--card-text));overflow:hidden}
-  & .development-card > * {min-width:0}
-  & .development-card > .development-status {flex:none;gap:8px;line-height:1.3;& .agent-badge {margin:0;font-size:max(13px,calc(var(--status) * var(--card-text)));white-space:nowrap}}
-  & .development-card > .development-status > span:last-child {min-width:0;font-size:max(12px,calc(var(--status) * .92 * var(--card-text)))}
-  /* The agent's name, where a flat card gives up its title. */
-  & .development-agent {display:none;font-size:max(13px,calc(var(--status) * var(--card-text)));white-space:nowrap}
-  @container deck-widget (height < 121px) {
-    & .development-agent {display:inline;margin-inline-end:auto}
-    [data-widget-kind=agents] > & .widget-body {padding:6px 12px}
-  }
-  /* 4 px more than its lines, for the "g" of the last one. */
-  & .development-card > .development-task {display:flex;flex:none;flex-direction:column;gap:calc(var(--near) * var(--card-text));padding-bottom:4px;margin-bottom:-4px;overflow:hidden}
-  & .development-card > .development-task:has(> .development-output) {flex:1 1 0}
-  & .development-card .development-task > small {font-size:max(12px,calc(var(--small) * var(--card-text)));line-height:1.3}
-  & .development-card .development-task > h3 {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);overflow:hidden;overflow-wrap:break-word;font-size:max(13px,calc(var(--title) * var(--card-text)));line-height:1.2;padding-bottom:.08em;margin-bottom:-.08em}
-  & .development-card .development-step {margin:0;font-size:max(12px,calc(var(--text) * var(--card-text)));line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* The answer takes the rest in whole lines. */
-  & .development-card .development-output {flex:1 1 0;min-height:1lh;container-type:size;overflow:hidden;font-size:max(12px,calc(var(--text) * var(--card-text)));line-height:1.5;& > div {max-height:round(down,100cqh,1lh);overflow:auto};&[data-hint] > div {overflow:hidden;white-space:normal}}
-  & .development-card > .development-limits {display:grid;flex:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 calc(18px * var(--card-text));margin:0;padding-top:calc(var(--gap) * var(--card-text));&:not(:has(> .limit-block ~ .limit-block)) {grid-template-columns:minmax(0,1fr)}}
-  & .development-card .limit-block {gap:calc(var(--near) * var(--card-text))}
-  & .development-card .limit-block > .limit-name {font-size:max(12px,calc(var(--small) * var(--card-text)));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  & .development-card .limit-block > .limit-value {font-size:max(20px,calc(var(--value) * var(--card-text)));line-height:1}
-  & .development-card .limit-block > .meter {flex:none;height:calc(var(--meter) * var(--card-text))}
-  & .development-card .limit-block > small {display:block;margin:0;font-size:max(12px,calc(var(--small) * var(--card-text)));line-height:1.25}
-  & .development-card[data-limits="1"] .limit-block > small, & .development-card[data-limits="2"] .limit-block > .limit-forecast {display:none}
-  /* No room for the time beside the second name: it is the tooltip then. */
-  @container deck-widget (width < 300px) {& .development-card > .development-limits > .limits-age {display:none}}
-  & .development-no-limits {grid-column:1/-1;margin:0;color:var(--u-dim);font-size:max(12px,calc(var(--small) * var(--card-text)));line-height:1.25}
-  & .development-card > button {flex:none;align-items:center;gap:6px;height:calc(var(--button) * var(--card-text));min-height:44px;margin:0;padding:0 14px;font-size:max(13px,calc(var(--status) * 1.06 * var(--card-text)));line-height:1.15;text-align:start;& > svg {flex:none}}
-  /* On a long flat card the limits stand beside the session. */
-  & .development-card[data-look=row] {display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) calc(var(--side) * var(--card-text));gap:calc(var(--gap) * var(--card-text)) calc(32px * var(--card-text))}
-  & .development-card[data-look=row] > .development-status {grid-area:1 / 1}
-  & .development-card[data-look=row] > .development-task {grid-area:2 / 1}
-  & .development-card[data-look=row] > button {grid-area:3 / 1;width:100%;max-width:calc(420px * var(--card-text))}
-  & .development-card[data-look=row] > .development-limits {grid-area:1 / 2 / 4 / 3;align-self:center;padding:0;border:0}
-  /* No room for a title: the button beside the status, on a wide card the title between them. */
-  & .development-card[data-look=flat] {flex-direction:row;align-items:center}
-  & .development-card[data-look=flat] > .development-status {flex:1 1 0;flex-direction:column;align-items:flex-start;gap:1px;& > span:last-child {max-width:100%};& .agent-badge {white-space:normal}}
-  & .development-card[data-look=flat]:has(> .development-task) > .development-status {flex:0 1 auto;max-width:34%}
-  & .development-card[data-look=flat] > .development-task {flex:1 1 0;padding-inline:16px}
-  /* The state beside it keeps the width of its longest word. */
-  & .development-card[data-look=flat] > button {max-width:min(60%,calc(100% - 110px * var(--card-text)));padding-inline:8px}
 }
 /* All names of a row of tabs in their dialog (widgets/PanelTabs.tsx). */
-:root[data-ultra] .notes-tabs.tabs-all {flex-wrap:wrap;gap:8px;overflow:visible;& > button {max-width:100%}}
+:root[data-ultra] .notes-tabs.tabs-all {flex-wrap:wrap;gap:8px;overflow:visible;& > button {max-width:100%} & + button {margin-top:16px}}

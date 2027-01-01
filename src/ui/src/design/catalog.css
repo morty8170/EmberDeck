@@ -28,7 +28,8 @@
   .library-option:focus-visible {outline:2px solid var(--p-ink);outline-offset:2px}
   .library-option:hover:not(.selected) {border-color:color-mix(in srgb,var(--p-ink) 38%,transparent)}
   .library-option-text {display:block;min-width:0;padding:0 6px}
-  .library-option-text strong {display:block;white-space:normal;font-size:max(14px,calc(15px * var(--font-scale)));font-weight:600;line-height:1.26;overflow-wrap:anywhere}
+  /* (No larger than the longest name fits its tile whole: "Nutzungslimits" is 7.7 em.) */
+  .library-option-text strong {display:block;white-space:normal;font-size:max(13px,min(max(14px,calc(15px * var(--font-scale))),calc((100cqi - 14px) / 7.9)));font-weight:600;line-height:1.26;overflow-wrap:anywhere;hyphens:auto}
   .library-option.selected .library-option-text strong {color:var(--accent)}
   .library-option:has(.library-fit) .library-option-text {padding-right:22px}
   .library-fit {position:absolute;right:11px;bottom:12px;color:var(--p-dim)}
@@ -90,10 +91,7 @@
   }
 }
 
-/* Use the widget's real height. The standalone mixer dialog otherwise forces its 54vh channels onto half-sized cards. */
 :root[data-ultra] .app .dialog .library-stage {
-  .mix-strips {flex:1 1 auto;height:auto;min-height:0}
-  .mix-strip .mix-mute {min-height:0}
   .oled-content .oled-hint {white-space:normal;overflow-wrap:anywhere;line-height:1.28}
 }
 

@@ -125,7 +125,7 @@ describe("the window switcher with the direct controls on a phone", () => {
     expect(entries()).toEqual(["Fenster 1 nach vorne holen. Editor", "Fenster 2 nach vorne holen. Editor", "Fenster 3 nach vorne holen. Editor"]);
     await click(getByRole("button", "Fenster 2 nach vorne holen. Editor"));
     expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW2" }]);
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Fenster 2“ am PC nach vorne geholt.");
+    expect(fakeDeck.actions.worked).toHaveBeenCalledWith("„Fenster 2“ am PC nach vorne geholt.");
   });
 
   it("shows every window in the \"+N\" sheet, where a tap brings it forward and closes the sheet", async () => {
@@ -152,7 +152,7 @@ describe("the window switcher with the direct controls on a phone", () => {
     expect(document.querySelector(".fit-cell strong")?.textContent).toBe("Rezepte für die Woche");
     expect([...document.querySelectorAll(".fit-meta > span")].map((part) => part.textContent)).toEqual(["Browser", "minimiert"]);
     await click(getByRole("button", /^Rezepte/));
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Rezepte für die Woche – Browser“ am PC nach vorne geholt.");
+    expect(fakeDeck.actions.worked).toHaveBeenCalledWith("„Rezepte für die Woche – Browser“ am PC nach vorne geholt.");
   });
 
   it("keeps entries in a narrow half-width phone card (one column), never only \"+N\"", async () => {
@@ -190,7 +190,7 @@ describe("the window switcher with the direct controls on a phone", () => {
     await card("windows", { role: "preview" });
     await click(getByRole("button", "Fenster 1 nach vorne holen. Editor"));
     expect(sent("windows.focus")).toEqual([]);
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
   });
 });
 

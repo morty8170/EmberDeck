@@ -1,0 +1,30 @@
+/* Settings → "KI-Agenten" (AgentSettings.tsx) with the switches for Claude Code (ClaudeOptions.tsx). Loads with the settings
+   window; every rule is bound to .agent-preferences (twice, so the window's general rows do not win a tie). The window's own
+   look for switch rows and headings (design/settings.css) stays, only the arrangement is here. */
+:root[data-ultra] .app .agent-preferences.agent-preferences {
+  container:agent-prefs / inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-content:start;min-width:0;
+  & .agent-pair {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+  & .agent-block {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;& > :is(h3,p) {margin:0};& > p {margin-top:2px}}
+  & .agent-rows {margin-top:9px;padding-inline:18px;border-radius:18px;background:color-mix(in srgb,var(--u-ink) 6%,var(--u-base))}
+  & .agent-rows > .toggle-row:last-child, & .external-approvals-setting > .toggle-row {border-bottom:0}
+  & .agent-rows > .toggle-row:not(:last-child) {border-bottom:0}
+  /* What needs "Gespräche hier zeigen" hangs below it. */
+  & .agent-rows-below {margin:0 0 6px 4px;padding-inline-start:18px;border-inline-start:2px solid var(--u-edge)}
+  /* Not possible yet: the name steps back, the sentence that says why stays readable. */
+  & .toggle-row:has(input:disabled) strong {color:var(--u-dim)}
+  & .external-approvals-setting {display:grid;gap:0;
+    & > .info-box {display:grid;gap:8px;margin:0 0 14px;line-height:1.5;& > p {margin:0}}
+    & .dialog-actions {justify-content:end;margin-top:6px;& > button {min-height:48px}}
+  }
+  & .claude-limits-line {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;min-height:48px;
+    & > p {flex:0 1 auto;margin:0}
+    & > .text-button {display:inline-flex;align-items:center;gap:9px;min-height:48px;padding-inline:0;font-size:clamp(14px,calc(14px * var(--font-scale)),22px)}
+  }
+  & .claude-limits-line + .agent-rows {margin-top:2px}
+}
+@container agent-prefs (width < 640px) {
+  :root[data-ultra] .app .agent-preferences.agent-preferences .agent-pair {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-height:560px) {
+  :root[data-ultra] .app .agent-preferences.agent-preferences {gap:14px}
+}

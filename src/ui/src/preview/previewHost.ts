@@ -16,7 +16,7 @@ import type { Command, InitResult, RemoteTierName } from "../commands";
 import { msg } from "../i18n";
 import type { Insets } from "../shell/useSwipes";
 import type { SnapshotStore } from "../snapshotStore";
-import type { Profile, Snapshot } from "../types";
+import type { AgentActivity, Profile, Snapshot } from "../types";
 
 /** The dashboard's origin: the preview page is one of its pages (UiSecurity.PreviewPage in the host). */
 export const PREVIEW_ORIGIN = "https://emberdeck.local";
@@ -39,7 +39,7 @@ export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Sna
   media: ["media", "mediaError", "mediaLast", "audio", "audioError", "sleepTimer"],
   games: ["game", "fps"],
   homeAssistant: ["haStatus", "haControls"],
-  agents: ["codex", "claude"],
+  agents: ["codex", "claude", "agentActivity"],
   discordVoice: ["discord", "discordSpeaking"],
   // The hardware detail views' top programs: with "system" as well (previewSnapshot, RemoteProjection.Processes).
   windows: ["processes"],
@@ -61,6 +61,8 @@ export const previewReads: ReadonlySet<string> = new Set<Command>([
   "notifications.list", "steam.friends",
   // The hardware detail views (widgets/hardware/): the hour of history and the speed test's results.
   "hardware.history", "speedtest.history",
+  // When the agents worked and waited (reduced below); who sits in the voice channels.
+  "agents.activity", "discord.members",
 ]);
 /** Read commands that need data areas of the device, all of them, as on the device itself (the calendars come from Home
  * Assistant: both areas). */
@@ -72,6 +74,12 @@ export const readScopes: Readonly<Partial<Record<string, readonly PreviewScope[]
   "windows.list": ["windows"],
   "notifications.list": ["notifications"],
   "steam.friends": ["friends"],
+  "agents.activity": ["agents"],
+  "discord.members": ["discordVoice"],
+};
+/** What the device gets less of an answer than the panel: which task a stretch belongs to stays on the PC (RemoteProjection.AgentActivity). */
+const deviceAnswer: Readonly<Partial<Record<string, (result: any) => unknown>>> = {
+  "agents.activity": (result: AgentActivity) => ({ ...result, spans: result.spans.map(({ session: _, ...span }) => span) }),
 };
 /** Leases: forwarded with the preview's own holder, so they never replace the panel's. */
 const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);
@@ -79,7 +87,8 @@ const HOLDER = "preview";
 
 /** Values the host's projection changes within the keys in a way a card shows (ruling R46): the device gets no drive
  * label (it shows the model or kind), no connection name and no battery device names (it shows the kind); of the mixer's
- * programs it never learns which one uses the microphone, and which one is the game only with that data area. The same
+ * programs it never learns which one uses the microphone, and which one is the game only with that data area; of an agent
+ * never how it is set up. The same
  * input gives the same object (kept apart with and without the games), so the preview still sends only what changed. */
 const reduced = { games: new WeakMap<object, unknown>(), others: new WeakMap<object, unknown>() };
 const unnamed = (list: unknown) => Array.isArray(list) ? list.map((item) => ({ ...(item as object), name: "" })) : list;
@@ -87,6 +96,9 @@ const without = (value: object, ...keys: string[]) => Object.fromEntries(Object.
 const deviceValue: Partial<Record<keyof Snapshot, (value: Record<string, unknown>, games: boolean) => unknown>> = {
   storage: (storage) => Array.isArray(storage.drives) ? { ...storage, drives: storage.drives.map((drive) => ({ ...(drive as object), label: "" })) } : storage,
   network: (network) => without(network, "name"),
+  // Setting an agent up (a sign-in's one-time code) is for the panel alone.
+  codex: (agent) => without(agent, "connection"),
+  claude: (agent) => without(agent, "connection"),
   audio: (audio, games) => Array.isArray(audio.sessions) ? { ...audio, sessions: audio.sessions.map((session) => without(session as object, "mic", ...(games ? [] : ["game"]))) } : audio,
   batteries: (batteries) => ({ ...batteries, devices: unnamed(batteries.devices), unsupported: unnamed(batteries.unsupported) }),
 };
@@ -229,14 +241,16 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       return;
     }
     if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }
-    const needed = readScopes[method];
-    if (needed && !needed.every((scope) => config.scopes.includes(scope))) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
     const given = event.data.args && typeof event.data.args === "object" && !Array.isArray(event.data.args) ? event.data.args as Record<string, unknown> : {};
+    const needed = readScopes[method];
+    // The frame rate's hour needs the area of the frame rate too (RemoteCommands.cs, HistoryArgs).
+    const alsoGames = method === "hardware.history" && given.group === "fps" && !config.scopes.includes("games");
+    if (alsoGames || (needed && !needed.every((scope) => config.scopes.includes(scope)))) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
     // Whether the PC waits for a game: only with that data area, as on the device.
     const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : method === "capture.read" ? { ...given, games: config.scopes.includes("games") } : given;
     if (leaseCommands.has(method)) remember(method, given);
     deps.call(method as Command, args).then(
-      (result) => reply(id, result),
+      (result) => reply(id, deviceAnswer[method] ? deviceAnswer[method](result) : result),
       (error: unknown) => reply(id, undefined, error instanceof Error ? error.message : String(error)),
     );
   };

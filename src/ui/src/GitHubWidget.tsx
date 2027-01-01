@@ -11,11 +11,11 @@ import { ConfirmActions, Dialog } from "./dialogs";
 import { Nothing } from "./widgets/Nothing";
 import type { Widget } from "./types";
 import type { CommandArgs, GitHubDetailPart, ResultOf } from "./commands";
-import { defaultGithubParts } from "./FeatureSettings";
+import { defaultGithubParts } from "./featureConfig";
 import { sparkline, type GithubPart } from "./featureConfig";
 import { useElementSize, useMinuteTick } from "./featureHooks";
 import { ago, useOpenLink } from "./InfoWidgets";
-import { ReposSetup } from "./WidgetSetup";
+import { ReposSetup } from "./lateSetup";
 import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
@@ -25,6 +25,7 @@ import { useWidgetArgs } from "./widgetContext";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 import { useFitEntries, usePanelFit } from "./widgets/panelRoom";
 import { inCard, lazyPart } from "./lazyPart";
+import { timeOfDay } from "./calendarTime";
 
 // On a phone or tablet: as many whole repositories as fit, "+N" for the rest; a tap opens the detail view.
 const GitHubDirect = lazyPart(() => import("./widgets/GitHubDirect").then((m) => m.GitHubDirect), inCard);
@@ -85,17 +86,17 @@ function useRepos(widget: Widget) {
   useMinuteTick();
   const repos = widget.config.githubRepos ?? [];
   const refresh = widget.config.githubRefresh ?? 15;
-  const [data, setData] = useState<ReposResult | null>(null);
+  const [data, setData] = useState<ReposResult | null>(null), [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const load = async (force = false) => {
     if (!repos.length) return;
     setLoading(true);
-    try { const r = await run("github.repos", deviceArgs({ repos, refresh, force })); if (r) setData(r); }
+    try { const r = await run("github.repos", deviceArgs({ repos, refresh, force })); if (r) setData(r); setFailed(!r); }
     finally { setLoading(false); }
   };
   const key = repos.join(",");
   useEffect(() => startPolling(() => void load(), Math.max(5, refresh) * 60_000), [key, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { repos, data, loading, load };
+  return { repos, data, failed, loading, load };
 }
 
 export function HistoryLine({ points, field }: { points: { date: string; stars?: number; downloads?: number }[]; field: "stars" | "downloads" }) {
@@ -105,7 +106,7 @@ export function HistoryLine({ points, field }: { points: { date: string; stars?:
 }
 
 export function GitHubWidget({ widget }: { widget: Widget }) {
-  const { repos, data, loading, load } = useRepos(widget);
+  const { repos, data, failed, loading, load } = useRepos(widget);
   const [open, setOpen] = useState<string | null>(null);
   const [setup, setSetup] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -115,19 +116,20 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const rows = useFitEntries();
   const parts = widget.config.githubShow ?? defaultGithubParts;
   const has = (p: GithubPart) => parts.includes(p);
-  const setupDialog = setup && <ReposSetup widget={widget} onClose={() => setSetup(false)} />;
+  const setupDialog = setup && <ReposSetup key="setup" widget={widget} onClose={() => setSetup(false)} />;
   const own = appRepository();
   if (!repos.length) return <div ref={root} className="github-widget"><Nothing icon={GitBranch} title={t("Noch kein Repository")} detail={hostRole() !== "panel" ? t("Am PC einrichten.") : own ? t("Zum Beispiel {repo} oder ein eigenes Repository.", { repo: size.width > 0 && size.width < 135 ? own.replace("/", "/\u200b") : own }) : undefined}
     action={() => setSetup(true)} actionLabel={t("Repository hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
-  if (!data) return <div ref={root} className="github-widget"><Nothing icon={LoaderCircle} title={t("GitHub wird gelesen …")} /></div>;
+  if (!data) return <div ref={root} className="github-widget">{failed ? <Nothing icon={TriangleAlert} title={t("GitHub nicht erreichbar")} detail={t("EmberDeck versucht es von selbst wieder.")} />
+    : <Nothing icon={LoaderCircle} title={t("GitHub wird geladen …")} />}</div>;
   const list = data.repos;
   // A low card with a lot of width has room for the whole line of a repository, without the row of buttons below.
   const flat = size.width >= 700 && size.height >= 104 && size.height < 140;
   const tiny = list.length > 0 && size.width > 0 && !flat && ((size.width < 250 && (list.length === 1 || size.height < 200)) || size.height < 140);
   const detail = open && list.find((r) => r.repo === open);
   const limited = data.rate.remaining != null && data.rate.remaining <= 2;
-  const rateNotice = limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: new Date((data.rate.reset ?? 0) * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : null;
-  const footer = rateNotice ?? t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
+  const rateNotice = limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: timeOfDay((data.rate.reset ?? 0) * 1000) }) : null;
+  const footer = rateNotice ?? t("Stand {time}", { time: timeOfDay(data.at) });
   if (direct && list.length) return <div ref={root} className="github-direct"><GitHubDirect list={list} parts={parts} result={data} onOpen={setOpen} />
     {detail && <RepoDetail summary={detail} authenticated={data.rate.authenticated} onClose={() => setOpen(null)} />}</div>;
   return <div ref={root} className={`github-widget ${tiny ? "tiny" : ""}`}>

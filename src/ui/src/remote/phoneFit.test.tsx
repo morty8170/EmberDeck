@@ -97,6 +97,17 @@ describe("text that a line clamp ends", () => {
     expect(controlCut(root)).toBe(false);
   });
 
+  it("theNumberAboveTheFingerIsNeverCutText", () => {
+    // It lies over all cards (popover), outside the box of the one it belongs to.
+    const root = document.createElement("div");
+    root.innerHTML = '<div popover="manual"><b class="clamped" style="display:block;overflow:hidden">64 %</b></div>';
+    document.body.append(root);
+    boxHeight = 10;
+    expect(textCut(root)).toBe(false);
+    hideCutEntries(root);
+    expect(root.querySelector("[data-device-cut]")).toBeNull();
+  });
+
   it("cutTextIsHiddenForTheEyeOnlyAndKeepsItsTooltip", () => {
     // Still cut at the smallest level: hidden for the eye (screen readers keep it), its part gets the whole text as
     // tooltip; a part whose name already says it gets none. The next fitting starts clean.
@@ -284,13 +295,14 @@ describe("a card whose parts keep changing", () => {
       <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
     const body = document.querySelector<HTMLElement>(".remote-more-anchor")!.parentElement!;
     expect(body.classList.contains("widget-body")).toBe(true);
-    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span"), value = document.createElement("span");
+    const line = document.createElement("input"), bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span"), value = document.createElement("span");
     bars.setAttribute("aria-hidden", "true");
     bars.append(bar);
+    line.type = "range";
     // A value the eye sees in a part hidden from screen readers (the fader's percent, Audio.tsx; the volume, Basics.tsx).
     value.setAttribute("aria-hidden", "true");
     value.textContent = "40 %";
-    body.firstElementChild!.append(bars, part, value);
+    body.firstElementChild!.append(line, bars, part, value);
     await sleep(400);
     // Every fitting looks at all parts of the body twice (its lists, then shortened texts: fitLevel.ts fitLists and
     // titleClamped); the quick look does not.
@@ -315,6 +327,10 @@ describe("a card whose parts keep changing", () => {
     // The visualizer: twenty frames a second for a second – nothing.
     await act(() => every(50, 20, (i) => { bar.style.height = `${i % 7}px`; }));
     await sleep(400);
+    expect(runs()).toBe(0);
+    // A title's time line, which runs in small steps – not even a quick look (body.scrollHeight and its like).
+    await act(() => every(50, 20, (i) => { line.style.setProperty("--slider-fill", `${i}%`); }));
+    expect(body.hasAttribute("data-fit-pending")).toBe(false);
     expect(runs()).toBe(0);
     // The widget's own styles change, nothing runs out – nothing either.
     await act(() => every(50, 20, (i) => { part.style.opacity = String(i % 2); }));

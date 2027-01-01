@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Bell, Bot, ChartCandlestick, Cpu, House, ShieldAlert, Smartphone, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
 import type { Notification } from "./types";
+import { hostNow } from "./hostClock";
 import { locale, t } from "./i18n";
 import { toastDuration, type ToastAction } from "./toastQueue";
 
@@ -22,7 +23,7 @@ export function SourceIcon({ source }: { source: string }) {
   return <span className="banner-icon" data-source={source}><Icon size={20} strokeWidth={2} aria-hidden="true" /></span>;
 }
 
-export function relativeTime(time: string, now = Date.now()) {
+export function relativeTime(time: string, now = hostNow()) {
   const seconds = Math.max(0, Math.round((now - Date.parse(time)) / 1000));
   if (!Number.isFinite(seconds) || seconds < 60) return t("jetzt");
   if (seconds < 3600) return t("vor {n} Min.", { n: Math.floor(seconds / 60) });

@@ -14,6 +14,7 @@ quoted in the [German README](../README.de.md).
 - [Automatic views](#automatic-views)
 - [Shortcuts, PC actions and hotkeys](#shortcuts-pc-actions-and-hotkeys)
 - [Audio, media and notifications](#audio-media-and-notifications)
+- [AI Center](#ai-center)
 - [Screens, touch and OLED protection](#screens-touch-and-oled-protection)
 - [Profiles, backups and resetting](#profiles-backups-and-resetting)
 - [Updates](#updates)
@@ -33,14 +34,103 @@ things yourself (pages, shortcuts, widgets) stay as you wrote them.
 | View | What it shows |
 | --- | --- |
 | **Home** | Your own pages with widgets. Up to 12 pages; swipe left or right to change, or tap a dot above the menu bar. |
-| **Gaming** | The running (or last played) game with its artwork, FPS with 1 % and 0.1 % lows, frame time, CPU, GPU and RAM, quick toggles and your library to start another game. |
-| **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. The spectrum's style is set under **Settings → Fixed pages → Visualizer on the media page** (**Visualizer auf der Medien-Seite**): **Bars** (**Säulen**, the default), **Line** (**Linie**), **Blocks** (**Blöcke**) or **Wave** (**Welle**). |
-| **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
-| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons, the audio mixer, **Servers & channels** (**Server & Kanäle**, with your [text channels](integrations.md#text-channels) if you switched them on) and **Stream to the panel** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)). Needs the [Discord integration](integrations.md#discord). |
-| **Standby** | What the panel shows while you are away: by default a large clock with weather, appointments, a short status and OLED protection; or one of the [Standby templates](#standby), customised with any widget. Shown after a while without activity. |
+| **Gaming** | The frame rate large on the running game's picture, its last ten minutes, graphics card, processor and RAM, and the people of your Discord call; without a game, your last one and your library ([details](#the-gaming-view)). |
+| **Media** | The cover of whatever plays in Windows as a record you tap and pull; beside it the open players, the buttons, your other music apps, the volume and the output device ([details](#the-media-view)). |
+| **Development** | What your AI agents do right now, large, and the last hour below it ([Development view](#development-view)). Also useful without an agent: a focus timer, the builds of your GitHub project and the load of the PC. |
+| **Discord** | Arranged like Discord itself: the channels with the people in them and **All servers** (**Alle Server**), the call with large round faces (a tap mutes somebody for you) and its time, a large microphone key that says whether the others hear you, **Stream** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)), and the **Chat** with your [text channels](integrations.md#text-channels), if you switched it on. Without the chat, the audio mixer, your music and two quick keys stand there. Needs the [Discord integration](integrations.md#discord). |
+| **Standby** | What the panel shows while you are away: by default [one thing, very large, on black](#one-thing-at-a-time), mostly the clock; or one of the other [Standby templates](#standby), customised with any widget. Shown after a while without activity. |
 
 The fixed views can be tuned in **Settings → Fixed pages**, for example which values the Gaming view shows (up to six; a
 number shows the order) or how Standby looks.
+
+### The Gaming view
+
+**While a game runs** its frame rate stands large on the game's picture. The picture ends at a line: the frame rate of the
+last ten minutes. A drop is a valley in it, and the lowest point is marked with its time and value. EmberDeck reads the frame
+rate about every two seconds, so a very short drop can be missing there.
+
+Beside the number stands the measured **1% low** (**1 % Low**). Below the line are the **graphics card** (**Grafikkarte**), the **processor**
+(**Prozessor**) and the **RAM**, each with its load large. Small below it stand the temperature and the memory in use (graphics card), the
+temperature and the clock (processor), and how much is in use (RAM). What your PC does not measure is left out. A temperature turns red
+and gets a warning sign from 88 °C on for the processor and from 90 °C on for the graphics card. These marks are the same for every model; they say nothing
+about what yours is built for. A tap on a part opens the hardware details.
+
+Which values you see is set under **Settings → Fixed pages → Gaming**. The frame rate, graphics card, processor and RAM have their large
+places; the others (frame time, ping, and the 0.1 % low) stand small below the game's name. A part you took off there stays away.
+
+The keys fill the room beside the values and follow what is going on. They stand in one row, or in two where that makes them larger.
+Each is a symbol, and the line below them says in words what matters most right now, for example **Mic muted** (**Mikro stumm**)
+and where:
+
+- **The microphone** mutes your Windows microphone for all programs. If something else keeps you silent, for example
+  Discord alone, the line says so, and a tap undoes it.
+- **The last 30 seconds** (**Last 30 s**, **Letzte 30 s**) saves [a clip](#the-last-seconds-as-a-clip). Nothing is kept before you
+  have used it or a **Capture** card.
+- In a Discord call: **Deafen** (**Ton aus**) and, as the last one, **Leave** (**Verlassen**). Without one: **Screenshot** and your first
+  favourite voice channel, which keeps its name.
+
+The people of a Discord call stand on the line, whoever speaks with a green ring and their name (on an upright screen the ring
+alone while a game runs). A tap on them opens the Discord window. The call's name and time stand at the top with the server's logo,
+where there is room. If you never set up the [Discord integration](integrations.md#discord), nothing about it shows.
+
+**Without a game** the last one you played is there with **Keep playing** (**Weiterspielen**), next to it the covers of more games
+to start right away, and **All games** (**Alle Spiele**) where you can read every name. If a [Steam friend](integrations.md#steam-friends) is playing one of them, their picture stands on it.
+
+If Windows does not let EmberDeck measure the frame rate yet, the view shows the graphics card's load instead, and the button
+**Enable FPS** (**FPS freischalten**) ([how it works](integrations.md#games-and-fps)).
+
+On a portrait screen the same parts stand below each other. A very high, narrow one gives graphics card, processor and RAM a
+row each and shows more covers.
+
+### The Media view
+
+Whatever plays in Windows, from a music app to a video in the browser, stands here with its cover:
+
+- **The cover is a record.** Tap it to play or pause. Pull the ring around it to another place in the track. Between the two the
+  music moves. A video in the browser shows as a wide picture with a plain timeline.
+- **In its corners** stand the [sleep timer](#music-sleep-timer), the heart (with [Spotify](integrations.md#spotify), optional),
+  shuffle and repeat, as far as the player offers them.
+- **Beside it** are the open players, one button each, then title and artist, the buttons, and right below them the
+  [volume](#setting-a-volume) with the output device in the same row. The fader is that of the program that plays, the same as its column
+  in the mixer (in a browser the whole browser): pull sideways to set it, tap it to mute. Tap the device to set the volume of the output
+  itself or to choose another device. If Windows does not say clearly which program plays, the fader is the output's and says **Output**
+  (**Ausgabe**). Then come **Up next** (**Als Nächstes**) and your other apps, if there are any besides the ones that play.
+  The pencil beside the apps (**Choose music apps**, **Musik-Apps auswählen**) picks which of them stand there; **+N** opens
+  those without a place.
+- **When nothing plays,** it offers to go on with the last track.
+
+The cover also lies large and soft behind the whole view and gives it its colour. **Settings → Backgrounds → Album cover as
+background** (**Albumcover als Hintergrund**, on by default) switches that off; then the colour of your theme stays. How the
+music around the record looks is set under **Settings → Fixed pages → Visualizer on the media page** (**Visualizer auf der
+Medien-Seite**): **Bars** (**Säulen**), **Line** (**Linie**), **Blocks** (**Blöcke**) or **Wave** (**Welle**, the default).
+
+### Development view
+
+The upper half is the present. Each agent you use ([Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code),
+both optional) has a large card: its task, since when it works, what it does right now, its last sentence, the plan (Codex)
+and the usage limits with the time they start anew. A tap on the task opens the [AI Center](#ai-center) at exactly that
+task. When an agent waits for your permission, its card turns warm and says what it asks for; **View and decide**
+(**Ansehen und entscheiden**) opens the approval window. While an agent rests, the card says what ended last and offers
+sentences to start with, **New task** (**Neue Aufgabe**) and **25 min focus** (**25 Min. Fokus**), a timer that keeps
+EmberDeck's notifications silent until it ends.
+
+**No task in EmberDeck** (**In EmberDeck läuft nichts**) means exactly that: EmberDeck cannot see whether Codex works in its own app or in
+a terminal, and of Claude it only sees that while **Show conversations here** (**Gespräche hier zeigen**) is on. Claude's card then has a
+button that leads to this switch.
+
+The lower half is the last hour: when each agent worked and waited, the builds of the project in your GitHub card (without
+such a card there is no row for it) and the load of the processor. EmberDeck keeps these times in memory only; right after
+the start the hour is still empty and says so.
+
+An agent you have not set up takes no room. A small hint at the top right leads to its setup, and **Do not show again**
+(**Nicht mehr zeigen**) takes it away for good; **Settings → Fixed pages → Development** brings it back. As soon as an
+agent is set up, it has its card.
+
+On a tall screen (a panel standing upright, a tablet) the focus timer has a card of its own below a single agent.
+
+For a Claude session in your own terminal EmberDeck knows less: it then says **Probably waiting for you** (**Wartet wohl
+auf dich**), and a session that reports nothing for a long time fades. A Claude session counts as finished only once its agents in
+the background are done, too. If their last word gets lost, it counts as working for up to two hours.
 
 ### Standby
 
@@ -49,7 +139,7 @@ number shows the order) or how Standby looks.
 
 | Template | What it shows |
 | --- | --- |
-| **Classic** (**Klassisch**) | The view of before, and the default: a large clock with weather, appointments, status and OLED protection. Its four switches (seconds, weather, appointments, status) stay below the templates |
+| **Classic** (**Klassisch**) | The default: on black always [one thing, very large](#one-thing-at-a-time), mostly the clock. Its four switches (seconds, weather, appointments, status) are below the templates |
 | **Bedside** (**Nachttisch**) | A large, thin clock with the date on black, with the weather and the next appointment below |
 | **Clock + weather** (**Uhr + Wetter**) | A large flip clock and the weather on a gradient from your accent colour |
 | **Info wall** (**Info-Wand**) | Clock, weather and appointments, the music playing and the hardware at a glance |
@@ -63,20 +153,55 @@ its weather card, which then says how to choose a location. **Easy on OLED** (**
 that keep an OLED screen mostly dark. The clock of each template is a normal **Clock & date** widget in a fitting
 [design](#clock-designs).
 
+#### One thing at a time
+
+**Classic** is made to be read from across the room. Exactly one thing is huge:
+
+| What | When |
+| --- | --- |
+| A kitchen timer | in its last five minutes, counting down |
+| An appointment | from 15 minutes before until it begins ("12 min") |
+| **Claude is waiting** (**Claude wartet**), or Codex | for ten minutes after its newest request; **See the request** (**Freigabe ansehen**) opens the approval |
+| The time | whenever none of these is the case |
+
+If a timer and an appointment are due, the one that comes first is shown. A thing stays for at least ten seconds, nothing
+changes while your finger is on the screen, and nothing blinks. An appointment that lasts all day never counts down. An agent
+that waits for longer than ten minutes gives the place back to the clock and stays as a warm line below: **Claude has been
+waiting since 14:31** (**Claude wartet seit 14:31**). A new request makes it huge again.
+
+Small around it: the date and the weather with what comes next ("Rain from 6 PM"), the next appointment, what else waits
+(**2 more**, **2 weitere**, opens the list), the way back to the view you came from, and OLED protection. A tap on a line
+leads to its thing, a tap beside everything back. Without a weather
+location there is no weather, and without a calendar the page never claims that the day is free.
+
+**A new message** never covers the clock. It stands first in the line at the bottom, highlighted and with its text, for as long as a
+pop-up stands elsewhere; then the line is calm again. An urgent Home Assistant alert stays highlighted until you have read it or it is
+over, and a timer that has run out stands there with **End alarm** (**Alarm beenden**). Of a message on your phone and of Discord
+only who wrote or the headline is shown, never the words.
+
+- **Seconds**, **Weather**, **Appointments** and **Status** switch these parts. **Status** means waiting agents,
+  notifications, music and the call (with the server's logo); a running timer always shows, and so does a message while it is new.
+- While Standby is shown, a new approval does not open its dialog over it: Standby names who waits, and the dialog opens at
+  a tap, or by itself once Standby ends. This is so with every template.
+- From 10 pm to 7 am all of Standby, whatever the template, is in dark, warm colours.
+
+The other templates show the same line for a new message, a timer that has run out and an agent that waits, in a place where it lies on no
+clock, and after a touch the same way back.
+
 <p align="center"><img src="media/standby-templates.webp" width="80%" alt="Settings, Fixed pages, Standby: the six templates Classic, Bedside, Clock plus weather, Info wall, Minimal OLED and Photo frame as live previews"></p>
 
 **Customise** (**Anpassen**) opens the layout editor on the Standby page, in the extra fine grid (24 × 12, portrait
 12 × 24) whatever grid your Home pages use: add any widget from the [library](#the-widget-library), move and resize
 widgets and change their settings as on Home. The Standby is one page, so the editor offers no **Page** button there.
-From **Classic** the page starts as the same view made of widgets; leaving the editor without a change (or after
-**Discard**) brings the fixed view back. Once changed, the picker shows **Customised** (**Eigene Anpassung**); choosing a
+From **Classic** the page starts with a clock, weather, calendar, notifications and OLED protection as widgets on black;
+leaving the editor without a change (or after **Discard**) brings the fixed page back. Once changed, the picker shows **Customised** (**Eigene Anpassung**); choosing a
 template again replaces your page, and the message offers **Undo** (**Rückgängig**). In normal use nothing on the
 Standby page can be moved; editing starts only from the settings.
 
-<p align="center"><img src="media/standby-editor.webp" width="70%" alt="The layout editor on the Standby page: a large outline clock, the weather and the calendar, with the edit bar below"></p>
+<p align="center"><img src="media/standby-editor.webp" width="70%" alt="The layout editor on the Standby page: a large thin clock with the date, the weather and the calendar, with the edit bar below"></p>
 
-- **Standby background** (**Hintergrund im Standby**): **Like theme** (**Wie Theme**, the default), **Black**
-  (**Schwarz**, pure black also in light themes), **Gradient** (**Farbverlauf**, from the accent colour) or **Photos**
+- **Standby background** (**Hintergrund im Standby**): **Like theme** (**Wie Theme**, the default of the templates made of
+  widgets), **Black** (**Schwarz**, pure black also in light themes, the default of **Classic**), **Gradient** (**Farbverlauf**, from the accent colour) or **Photos**
   (**Fotos**): a folder or single pictures as a slideshow (**Change every** 30 seconds to 15 minutes). The pictures stay
   where they are, as in the picture frame widget; a Standby with photos but no pictures chosen says so and offers
   **Choose folder** (**Ordner wählen**) and **Choose pictures** (**Bilder wählen**) right there. On black the menu bar
@@ -84,20 +209,21 @@ Standby page can be moved; editing starts only from the settings.
 - **Album cover with music** (**Albumcover bei Musik**, off by default): while music plays, its cover lies blurred
   behind everything; with **Reduce transparency** only its colour.
 - **Drift slowly** (**Langsam wandern**, on with **Minimal OLED**): the whole content wanders a little over the minutes,
-  on top of the pixel shift. The pixel shift (a few pixels every minute) and the night dimming from 10 pm to 7 am always
+  on top of the pixel shift. The pixel shift (a few pixels every minute) and the dark, warm colours from 10 pm to 7 am always
   run in Standby; with **Reduce motion** the drift jumps once a minute instead of gliding, like the pixel shift.
 - **When Standby starts** (**Wann Standby kommt**): **After inactivity** (**Nach Inaktivität**) and **Also turn on OLED
   protection**, the same switches as under [Automatic views](#automatic-views); without **Switch views automatically**
   the section says so and opens **Automatic modes**. The panel's brightness in Standby is set under **Panel brightness
   per view** just below.
-- **Phones and tablets have a standby of their own**, set with the device ([the clock
+- **Phones and tablets** show the same page as their [Standby view](phone-and-tablet.md#the-standby-view), and have a
+  screensaver of their own, set with the device ([the clock
   screensaver](phone-and-tablet.md#the-clock-screensaver)). If you use EmberDeck on them, **Open a device's standby**
   (**Standby eines Geräts öffnen**) leads there.
 
 Standby reads only what its widgets need, and only while it is shown: the photos when it appears and every ten
 minutes, one picture per interval.
 
-<p align="center"><img src="media/view-discord.webp" width="70%" alt="Discord Stream view with four people in a voice channel, the person speaking highlighted, call time and mute controls"></p>
+<p align="center"><img src="media/view-discord.webp" width="70%" alt="Discord view during a call: on the left the channels with the people in them, in the middle the call with round faces, the person speaking with a green ring, and the large microphone key, on the right the chat"></p>
 
 ## Pages and widgets
 
@@ -125,7 +251,7 @@ On a screen that is taller than wide, the Home pages use their own grid of 12 ×
 grid). EmberDeck arranges it from the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
 resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. A dense page
 with many small tiles is arranged at their smallest widths so that every widget that fits is shown. If a widget still
-does not fit, edit mode lists it with **Settings** (**Einstellen**), so it can be removed or moved to another page.
+does not fit, edit mode lists it with **Configure** (**Einstellen**), so it can be removed or moved to another page.
 
 **Orientation** (**Ausrichtung**) is **Automatic** by default (by the window shape). **Landscape** or **Portrait** fix
 it, for example for a panel that is rotated later. You find it in the first-run setup (screen step) and under
@@ -140,10 +266,10 @@ portrait changes and arranges the pages automatically again.
 | **Weather** | The weather now and as many of the coming hours and days as fit whole; a large card adds a line for the hours and a bar for each day, from its lowest to its highest temperature. What a small card leaves out is in its tooltip. Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). The GPU part also says how full the graphics card's memory is, as "VRAM 5.0 / 12 GB" or, with less room, as "VRAM 42%"; a chip without memory of its own and a card too narrow for it show nothing extra. It never warns there. On a card whose sensors you chose yourself, pick **VRAM used** (**VRAM belegt**), which then warns like the others. **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
-| **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume. Muting the microphone also mutes the one Windows uses for calls; its fader moves the default one |
+| **Media** | Any Windows media session. The card takes the colour of the cover, which is round with the music moving around it, in its colours. A tap on the cover, or on **⋯** where the card has room for it, opens the [media controls](#audio-media-and-notifications) with every open player and your other music apps. While nothing plays, the card goes on with the last track (**Keep listening**, **Weiterhören**) and opens your installed music apps; which ones, you choose in the card's settings under **Music apps** (**Musik-Apps**). **Buttons for 5 seconds back and forward** (**Tasten für 5 Sekunden zurück und vor**, off by default) stand beside play when the player allows skipping and the card has room. Optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on larger idle cards). **Visualizer** in the card's settings is the look of the music: **Bars** (**Säulen**), **Line** (**Linie**), **Blocks** (**Blöcke**), **Wave** (**Welle**, the default) or **Off** (**Aus**). A video keeps its square picture, with the music behind the title and buttons. Like on the Media view and in the audio island, it also moves with **Reduce motion** |
+| **Audio mixer** | Output, your game, what you hear and, always at the far right, the microphone. Every column is the [fader](#setting-a-volume): drag anywhere on it for the volume, tap it to mute. The button at the top right pins or hides apps, the title opens the full mixer. Muting the microphone also mutes the one Windows uses for calls; its fader moves the default one |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
-| **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
+| **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** is one large [fader](#setting-a-volume): drag anywhere on the card, tap it to mute; a change unmutes a muted output. The button with the three sliders opens the mixer, and so does holding the card. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
@@ -167,7 +293,7 @@ portrait changes and arranges the pages automatically again.
 | **From your phone** (**Vom Handy**) | What your phone sends: its notifications (EmberDeck app for Android) and photos and files. A tap on a notification shows its whole text, a tap on the photos opens their folder; nothing in it is ever opened for you. In its settings you choose which of the two it shows and the folder. Needs a [paired phone](phone-and-tablet.md) with the matching [right](phone-and-tablet.md#rights-and-privacy). It stays on the PC: no phone or tablet shows it, and while Windows is locked it shows only app names and numbers |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
-| **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
+| **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#connecting-codex-or-claude-code) (optional); while one is not ready, the card says why and **Set up** leads to the next step. The **AI Center** card shows its agent like the [Development view](#development-view): the task, what it does right now, its last sentence and the limits, as much as fits. **Usage limits** shows a bar for every period with the time it starts anew, one row per agent. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
 | **Custom widget** | See [your own widgets](#your-own-widgets) |
 
 <p align="center">
@@ -182,9 +308,9 @@ its [guide page](integrations.md).
 The **Audio mixer** widget shows only what counts right now: the output, your running game, every app you hear or have
 heard in the last five minutes (an app in a call counts, too, while nobody speaks) and the microphone. An app that is
 merely open stays out, and so do background programs such as RGB or wallpaper tools. Every app is there once, with its own
-name and icon, however many outputs it plays on; its fader moves all of them together. An app keeps its place until it
-leaves, and while you touch the mixer nothing on it changes places. An app you muted here stays until you unmute it or
-close it, so you find it again.
+name and icon, however many outputs it plays on; its fader moves all of them together. The apps stand side by side after the
+output, without gaps: a new one comes after the last one, and when one leaves, the row closes. While you touch the mixer
+nothing on it changes places. An app you muted here stays until you unmute it or close it, so you find it again.
 
 The button at the top right of the widget (**Choose apps in the mixer**, **Apps im Mixer wählen**) opens the list of
 apps beside the card. Tap an app to keep it there all the time (**Pinned**, **Angeheftet**) or, if it is on the card, to
@@ -192,15 +318,28 @@ keep it away (**Stays hidden**, **Bleibt weg**); the next tap goes back to autom
 (**Nur Wichtiges**) is the choice described above, **All apps** (**Alle Apps**) shows every app that can make sound. The
 same list is in the widget's settings, also for the mixer of a phone or tablet.
 
-The output is always first, the microphone last once there is room for four strips. How many apps have no room says **+N**
+The output is always first, the microphone always at the far right once there is room for three columns. How many apps have no room says **+N**
 in the title, which opens the full mixer; there **Show all apps** (**Alle Apps zeigen**) shows the hidden ones as well,
 and a second line names the outputs an app plays on if that is not only the usual one. Opened from the menu bar, it uses
 the choice of the mixer widget on the current page. If Windows sends calls to another output, as headset software often
-sets it up, the first fader says which one it moves, for example "Gaming only". On low cards the level moves with your
-finger instead of jumping to it, so a tap by accident changes nothing. Changes made outside EmberDeck (volume keys,
+sets it up, the first fader says which one it moves, for example "Gaming only". Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
 
-<p align="center"><img src="media/widget-mixer.webp" width="60%" alt="The Audio mixer widget during a game: the output Speakers, the game Skyline Drift, Chat, Music and the microphone, each with a fader and a mute button (demo values)"></p>
+<p align="center"><img src="media/widget-mixer.webp" width="60%" alt="The Audio mixer widget during a game: the output Speakers, the game Skyline Drift, Chat, Music and the microphone, each column one fader (demo values)"></p>
+
+### Setting a volume
+
+Every volume in EmberDeck works the same way: in the mixer, on the **Volume** card, for a Home Assistant player and on a phone
+or tablet. The whole surface is the fader. The coloured part shows how loud it is, the line at its top is the level.
+
+- **Drag** anywhere on it, up and down, or sideways where it lies on its side. The level goes with your finger from where it
+  is and never jumps to it.
+- The number shows **only while you set it**, in a bubble above your finger.
+- **Tap** to mute, tap again to hear it. Muted means a crossed symbol and stripes, and where there is room the word **Muted** (**Stumm**).
+- With a **mouse**, the wheel changes the volume by 2 % per notch. With a **keyboard**, the arrow keys change it by 1 %, Page Up
+  and Page Down by 10 %, Home and End go to 0 and 100 %. Screen readers read the name and the percentage.
+- With more apps than fit, the full mixer scrolls sideways, and the microphone stays in sight at the right.
+- **Turning** the device or the panel while you drag lets go of the fader: the last value stays.
 
 ### Clock designs
 
@@ -267,7 +406,7 @@ and last). On a phone they stay in one row that you swipe sideways. On the PC th
 
 <p align="center"><img src="media/hardware-details.webp" width="80%" alt="Detail view Processor: load, average clock and fastest core, temperature, power draw, cores and threads, and the history of the last hour"></p>
 <p align="center">
-  <img src="media/hardware-details-gpu.webp" width="49%" alt="Detail view Graphics card with video memory, temperatures, clocks, power draw and fan, and the last hour as charts">
+  <img src="media/hardware-details-gpu.webp" width="49%" alt="Detail view Graphics card with video memory, temperatures, clocks, power draw and fan, and the last hour as charts, the frame rate too">
   <img src="media/hardware-details-ram.webp" width="49%" alt="Detail view Memory with the last hour and the five programs with the most memory, by name only">
 </p>
 <p align="center">
@@ -322,7 +461,7 @@ few seconds on very fast lines (around 1 Gbit/s and more), they can still be mea
 
 <p align="center">
   <img src="media/speedtest.webp" width="49%" alt="The network view with a finished speed test: download, upload, ping, jitter and ping under load, and the recent measurements with two small charts">
-  <img src="media/speedtest-running.webp" width="49%" alt="A speed test in progress: the phase Measuring download with the current speed, a progress bar and Cancel">
+  <img src="media/speedtest-running.webp" width="49%" alt="A speed test in progress: the phase Measuring download with the current speed, a progress bar and Cancel, above it the charts of the last hour">
 </p>
 <p align="center"><img src="media/phone-hardware-sheet.webp" width="30%" alt="The same processor details in a phone's sheet, in a generic phone frame, with the tabs in one row that swipes sideways"></p>
 
@@ -414,7 +553,7 @@ drag onto the device, see [cards and pages](phone-and-tablet.md#cards-and-pages)
 <p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library: search, categories and list on the left, the chosen widget live with its sizes and quick option on the right"></p>
 <p align="center">
   <img src="media/widget-library-setup.webp" width="49%" alt="The library with Home switches chosen while Home Assistant is not connected: the preview shows the real not-connected state and a Set up button">
-  <img src="media/widget-library-small.webp" width="40%" alt="The library on a small 800 by 480 panel: the preview of the Timer as a page of its own with sizes, the page map and the kind of timer">
+  <img src="media/widget-library-small.webp" width="40%" alt="The library on a small 800 by 480 panel: the preview of the Timer as a page of its own with sizes, the page map and a size of your own">
 </p>
 
 ## Your own widgets
@@ -521,13 +660,15 @@ you have chosen, and a short message says so. Your own themes made from it are o
 <p align="center">
   <img src="media/theme-winter.webp" width="32%" alt="Overview in the Winter magic theme with a snowy forest">
   <img src="media/theme-bear-light.webp" width="32%" alt="Overview in the light Honey bear theme">
-  <img src="media/settings-themes.webp" width="32%" alt="Theme settings with a card for every theme and buttons for light and dark">
+  <img src="media/settings-themes.webp" width="32%" alt="Theme settings with the choice between Classic and Glass and a card for every theme">
 </p>
 
 Each theme can be adjusted: accent colour (**Keep this colour** adds a colour from the colour wheel to the dots),
 background picture, kind and amount of particles, animation strength, touch feedback, mascot and card decoration.
 Particles, animations and touch feedback only show with **Reduce motion** switched off (see below); while it is on,
-the theme settings say so and **Turn motion on** (**Bewegung einschalten**) switches it off.
+the theme settings say so and **Turn motion on** (**Bewegung einschalten**) switches it off. The **Tap feedback**
+(**Tipp-Feedback**) answers every tap on a button, on the dashboard as in the settings: **With theme symbols** (**Mit
+Theme-Symbolen**), **Wave only** (**Nur Welle**) or **Off** (**Aus**); right below it you can try it out.
 
 **Own theme** (**Eigenes Theme**) adds your own colours on top of any theme: the card colour, windows and menu bar, the
 particle colour and the tint and colour strength of the whole interface. Switch **Use own colours** off to return to
@@ -555,6 +696,12 @@ under **Settings → Themes**, or choose **Calm**, **Gentle** or **Lively** unde
 switched off, it stays off; the theme's motion still pauses by itself while a game runs, in Standby, on battery and
 after a few minutes without input at the PC.
 
+Windows has a switch of its own, **Settings → Accessibility → Visual effects → Animation effects** (**Einstellungen →
+Barrierefreiheit → Visuelle Effekte → Animationseffekte**), and EmberDeck follows it: while it is off, particles and
+animations stay off here too, and the tap feedback only lights up briefly, without movement. The theme settings and
+**Appearance** then say so, and **Open the Windows setting** (**Windows-Einstellung öffnen**) leads there. A phone or
+tablet follows its own switch for less motion in the same way.
+
 ## Automatic views
 
 EmberDeck can switch views by itself (**Settings → Automatic modes** → **Switch views automatically**). This is **off**
@@ -564,7 +711,7 @@ by default; the first-run setup explains it in the last step and lets you switch
 | --- | --- |
 | Gaming | A game runs (Steam, Epic Games, Ubisoft Connect, games from the Windows games list, typical game folders, unknown full-screen games) or a program you added |
 | Development | A Codex or Claude Code task is active, or a code editor is in the foreground |
-| Discord Stream | You join a voice channel or Discord is in the foreground |
+| Discord | You join a voice channel or Discord is in the foreground |
 | Media | Music or video plays |
 | Standby | Nothing happens for a while (10 minutes by default) |
 
@@ -794,26 +941,35 @@ Windows games list and games you added yourself.
 ## Audio, media and notifications
 
 - **Mixer** in the menu bar: a fader for the output, each app and the microphone, below them the output devices,
-  microphones, [audio profiles](#audio-profiles) and a link to the Windows volume mixer. With a mouse, the wheel over a
-  fader changes the volume.
+  microphones, [audio profiles](#audio-profiles) and a link to the Windows volume mixer. Every volume is set
+  [the same way](#setting-a-volume).
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
-  video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
-  one Windows picked (**Automatic** goes back). The choice lasts while that player is open. While music plays, a
+  video in the browser), the Media view and the window **Media controls** (**Mediensteuerung**) show one button per
+  player. Music comes first by itself: while a music app plays, a stream or a video in the browser does not take its place;
+  pause the music and a few seconds later the video shows. Tap a player to show and control that one instead
+  (**Automatic**, **Automatisch**, goes back). Your choice lasts until that player closes, or stops while another one plays.
+  Music in a browser tab counts as a video, because Windows only names the browser. The window opens from the cover or the **⋯** of a media widget. It also skips 5 seconds
+  back and forward (several quick taps add up) and opens another music app, less those you took off that widget. The
+  Media view has its own choice of apps (the pencil beside them), which also counts for the window when no widget
+  opened it. The window is the Media view's player in a window, with the volume of the program that plays and the output device. On the PC the
+  button of another player says in its tooltip what it plays, and a dot marks one that is playing right now. A music app
+  that starts has no player in Windows until something was played in it. While music plays, a
   small *audio island* at the top of the Home and Gaming views gives quick access to the player. On Start pages without
   a media widget it has a row of its own above the cards, also while nothing plays, so nothing moves when music starts;
   on a page with a media widget it does not appear. If you already use your own dynamic island, switch it
   off under **Settings → Appearance → Audio island** (**Audio-Insel**); then it takes no room.
 - **Track time:** every player shows the position and the length of the track. Tap the length to see the time left
   instead (**Show time left**, **Restzeit anzeigen**); the choice applies to every player and is kept on this PC. The
-  timeline of the Media view and the audio island also works with the keyboard: arrow keys jump 5 seconds, Page Up and
+  timeline (the ring of the Media view, too) also works with the keyboard: arrow keys jump 5 seconds, Page Up and
   Page Down 30 seconds, Home and End to the start and the end.
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Those from AI
   tasks leave the list by themselves once they are over. Delete the others one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
   **Settings → Notifications**. A pop-up stays while the mouse is over it; its **X** (or a swipe up) hides it and keeps
-  it in the list, a swipe to the right deletes it, and **Undo** in the message at the bottom brings it back.
-- **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
-  symbol in the Media view (**Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
+  it in the list, a swipe to the right deletes it, and **Undo** in the message at the bottom brings it back. In Standby there are no
+  pop-ups: a new message stands in [the line at the bottom](#one-thing-at-a-time) instead.
+- **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), **Up next** in the Media view
+  (while another player is shown the button with the list symbol, **Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
   the playback devices. A song tapped in **Liked songs** plays on with the songs after it, as in the Spotify app.
   Tapping a playlist opens its songs: **Play all**, or tap a song to play the playlist from there (Spotify shows own
   apps the songs only of playlists you own or collaborate on). Without Spotify, the Media view works as before with
@@ -865,6 +1021,51 @@ picker or in the widget's settings; 1 minute by default) lowers the volume of th
 the end, never longer than the timer runs, and restores it afterwards. The timer works with every player that Windows'
 media controls reach. On small cards, one tap starts 30 minutes and **+** (or a tap on the running timer) opens all
 choices; on the narrowest cards the single button opens them.
+
+## AI Center
+
+**AI Center** (**KI-Center**) in the menu bar is the window for tasks you give to Codex or Claude Code. Both are
+optional and need their own programs and accounts ([connecting them](integrations.md#connecting-codex-or-claude-code));
+an agent that is not ready shows its next step here instead of a field. While a request of an agent waits that nothing
+else on the screen shows, the entry in the menu bar reads **Approval waiting** (**Freigabe wartet**) and opens it. In a
+menu bar without **AI Center**, **Notifications** (**Meldungen**) stands for the request until it is answered.
+
+**The list** on the left holds all tasks: what waits for you and what is running first, then by day. The search looks at
+titles and folder names. On a small window the list is a page of its own (**All tasks**, **Alle Aufgaben**, the button at
+the top left). Below the list both agents show their state; a tap opens the agent's page with account, limits and the way
+to its settings.
+
+**A new task:** choose the agent, describe what to do and choose the project folder. EmberDeck offers the folders of your
+latest tasks; **Other folder** (**Anderer Ordner**) opens Windows' own dialog or takes a path. **Explain project**
+(**Projekt erklären**), **Find bugs** (**Fehler suchen**) and **Fix tests** (**Tests reparieren**) put a complete sentence
+into the field, so you can start without a keyboard; the keyboard button opens the one of Windows. **Model** and
+**Thoroughness** (**Gründlichkeit**) stay as you chose them last time. Claude Code can also start in a window of its own
+(**In the terminal**, **Im Terminal**). `Ctrl+Enter` starts the task. A text you have not sent yet is still there after you
+closed the window or looked at another task, until EmberDeck ends.
+
+**While it runs** you read the answer as it is written. The view follows the end only while you are there; when you
+scroll up it stays where you are, and **To the end** (**Zum Ende**) brings you back. Below stands what the agent does right
+now, its plan if it has one, and **Cancel task**. When it needs you, the request stands there and **View and decide**
+(**Ansehen und entscheiden**) opens the approval window; nothing is approved from the list itself.
+
+**Afterwards** you go on writing in the same conversation. Three kinds behave differently, and each one says so:
+
+- **Saved Codex conversations** from other programs go on in a copy of their own; the old one stays as it is.
+- **Claude sessions from a terminal or an editor** are only shown. You answer where you started them.
+- **Tasks in the terminal** go on in their own window. You can remove them once that window is closed.
+
+**Remove** (**Entfernen**) takes a finished task you started here off the list; **Undo** brings it back for a few seconds.
+When a conversation leaves the list because of another program, a text you had begun there moves to **New task**.
+The **i** button shows folder, model, times and how full the context is.
+
+**Links and code:** answers are shown as text. EmberDeck loads no pictures from them and never runs anything in them. A
+link shows its real address and opens in your browser when you tap it; if the address is too long to be shown completely,
+EmberDeck first shows it as a whole and asks. Code has a **Copy** button (**Kopieren**), and
+characters in it that you normally cannot see are written out as ⟦U+…⟧.
+
+**The limits** of your plan stand at the bottom, with the time they start anew. A tap opens them with **Refresh** for
+Codex and, for Claude, **Refresh now** and the switch for the automatic refresh, because each reading uses a little of
+your Claude plan.
 
 ## Screens, touch and OLED protection
 
@@ -935,13 +1136,15 @@ screen** or **Both**.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
+  favourites, what you have seen or allowed (setup, tours, hints you put away, Discord text channels, refreshing the Claude limits
+  by itself, how updates are installed), an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
   off, the export is a complete backup for yourself. A button EmberDeck named after a folder, a file, a script or a device gets a general name in
   the shared file; names you typed stay. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.
   An import keeps
-  this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
+  this PC's panel monitor, full screen, hotkeys, game processes and weather location, and your own choices for Discord text channels,
+  for refreshing the Claude limits by itself and for updates, and says so. The setup, tours and hints also stay as they are here.
 - EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Each one is the state at
   the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
   saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
@@ -1012,16 +1215,16 @@ screen** or **Both**.
   it only until the next start.
 - Test copies with their own data folder (`--data-dir`) do not update themselves and download nothing; they show the
   notice and the link.
-- **Usage numbers** (**Help & info**): the switch **Send anonymous usage numbers** is your consent. On, EmberDeck sends
-  a random installation ID and the EmberDeck version every 30 minutes, nothing else, so the project can count active
-  installations; off (or never switched on), nothing is sent. Below it: where things stand, the community numbers
-  (active installations in the last 30 days and how many are online right now; only installations that send usage
-  numbers are counted) and **More about privacy**. EmberDeck asks once, on the installer's last page or, without an
-  answer there, as a question in the app (**Support EmberDeck**); never during the first-run setup or on phones and
-  tablets. 0.33.1 asks once more whoever chose **No, thanks** in 0.33.0 (in the question or on the installer's page),
-  right after the update and without a **New in EmberDeck** card; after that it does not ask again. Switching off
-  deletes the ID on this PC and asks the counting service to delete the entry; switching on again makes a new ID. Copies
-  with their own data folder never send. Details: [Privacy](PRIVACY.md#anonymous-usage-numbers).
+- **Usage numbers** (**Help & info**): while the switch **Send anonymous usage numbers** is on, EmberDeck sends a random
+  installation ID and the EmberDeck version every 30 minutes, nothing else, so the project can count active installations;
+  off, nothing is sent. After a new installation it is on unless you took the tick out on the installer's last page, where
+  the box is ticked in advance. Below the switch: where things stand, the community numbers (active installations in the
+  last 30 days and how many are online right now; only installations that send usage numbers are counted) and **More about
+  privacy**. Without a decision EmberDeck asks once in the app (**Support EmberDeck**), with nothing preselected; never
+  during the first-run setup or on phones and tablets. 0.33.1 asked once more whoever had chosen **No, thanks** in 0.33.0
+  (in the question or on the installer's page). Switching off deletes the ID on this PC and asks the counting service to
+  delete the entry; switching on again makes a new ID. Copies with their own data folder never send. Details:
+  [Privacy](PRIVACY.md#anonymous-usage-numbers).
 - After an update a large **New in EmberDeck** (**Neu in EmberDeck**) card in the middle of the deck sums up the
   version once, with the deck dimmed behind it; a tap beside the card closes it like **Close**. If EmberDeck still has
   to ask about the usage numbers, that question comes first. When the version adds something or moves a
@@ -1070,9 +1273,9 @@ The groups and their sections:
 | --- | --- | --- |
 | Look | Themes | Interface design (Classic or Glass), glass strength, theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
 | Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
-| Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
+| Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine; the album cover behind the Media view |
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
-| Dashboard | Fixed pages | What the Gaming, Media and Discord views show, the panel's brightness per view; the Standby's template, **Customise**, background and drift |
+| Dashboard | Fixed pages | What the Gaming, Media, Discord and Development views show, the panel's brightness per view; the Standby's template, **Customise**, background and drift |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down; sorted by dragging, with the arrow keys or by position |
 | Dashboard | Shortcuts | The way to the shortcuts of your cards, and those that stand on no card; files on the PC always stay |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
@@ -1081,7 +1284,7 @@ The groups and their sections:
 | System | Capture | [Screenshots](#screenshots) and [clips](#the-last-seconds-as-a-clip): copy right away, keep the last seconds ready, screen, quality and sound of clips, folders, keyboard shortcuts, recent captures |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
-| Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |
+| Connections | AI agents | Codex and Claude Code (both optional): their state and the one next step to [connect them](integrations.md#connecting-codex-or-claude-code) (install, sign in, try again), **Open AI Center**. For Claude also: **Show conversations here** (from the terminal and editor), **Notify me about every answer**, **Answer approvals here**, when the limits were read, **Refresh now** and **Refresh the limits automatically** (these two are also in the [AI Center](#ai-center), behind the limits) |
 | Connections | Home Assistant | Address, token, entities, test |
 | Connections | Weather | **Show weather** first, then location, unit and coordinates |
 | Connections | Notifications | Sources, pop-ups, sound, do not disturb |

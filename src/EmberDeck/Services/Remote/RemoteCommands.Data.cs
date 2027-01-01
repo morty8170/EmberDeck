@@ -42,6 +42,9 @@ public sealed partial class RemoteCommandTable
             t.WidgetOf(c, "friends");
             return RemoteProjection.Friends(await t.Host("steam.friends", []));
         });
+        // When the agents worked, waited and how it ended (AgentActivity): states and times like the status and the counts of
+        // the state, with the same data area alone; never which task it was.
+        entries["agents.activity"] = View(RemoteScopes.Agents, async (t, _) => RemoteProjection.AgentActivity(await t.Host("agents.activity", [])));
         // "KI-Freigaben": the open requests of the card's agent with the summary the PC shows (RemoteApprovals), keys as
         // handles. Reading them needs the right as well: without it no command, path or project leaves the PC.
         entries["agents.requests"] = Control(RemoteScopes.Agents, Grant.AgentApprovals, async (t, c) =>

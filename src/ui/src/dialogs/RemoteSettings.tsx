@@ -224,7 +224,7 @@ function DefaultsGroup({ paired }: { paired: boolean }) {
   };
   return <Group icon={ShieldCheck} title={t("Standardrechte für neue Geräte")} className="remote-defaults" about={t("Damit startet jedes Gerät, das du koppelst.")} state={rightsSummary(defaults)}>
     <RightsChoice rights={defaults} label={t("Was darf ein neues Gerät?")} onChange={(change) => void save(change)} />
-    <p className="muted">{t("Das Kopplungsfenster am PC schlägt diese Rechte vor; vor dem Zulassen kannst du sie dort noch ändern. Gekoppelte Geräte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.")}</p>
+    <p className="muted">{t("Das Kopplungsfenster am PC schlägt diese Rechte vor; vor dem Erlauben kannst du sie dort noch ändern. Gekoppelte Geräte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.")}</p>
     {paired && <OpenRights />}
   </Group>;
 }

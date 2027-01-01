@@ -71,7 +71,7 @@
   cable), installs the app with remote.app.install (the APK beside HostExe in android\EmberDeck.apk, with the SHA-256
   the build embedded: dotnet build -p:AndroidApkSha256=… -p:AndroidAppVersionCode=… -p:AndroidAppVersionName=…) and
   opens it with remote.app.open; the host's pairing window ("Gerät koppeln?") is confirmed through UI Automation
-  ("Zulassen"). Cable out/back is the USB mode off/on (remote.usb). Steps 8-10 need the bench's own adb reverse rule
+  ("Erlauben"). Cable out/back is the USB mode off/on (remote.usb). Steps 8-10 need the bench's own adb reverse rule
   and run only without -UseHostCommands. Its LAN listener needs a firewall rule for the Debug program, which the bench
   never adds, so -UseHostCommands -Wifi is not possible here (exit 2); the Wi-Fi way runs with -Wifi alone. Because the
   host's USB mode acts on every phone adb lists, -UseHostCommands refuses to run (exit 2) while a device other than an
@@ -320,7 +320,7 @@ function Wait-UsbDevice([scriptblock]$condition, [int]$seconds) {
 }
 
 # -UseHostCommands: confirms the host's own pairing window ("Gerät koppeln?" / "Pair this device?", RemotePairPrompt) with
-# "Zulassen" / "Allow" through UI Automation, in a process of its own (the window may be up while remote.app.open is still
+# "Erlauben" / "Allow" through UI Automation, in a process of its own (the window may be up while remote.app.open is still
 # waiting). Only windows of this script's Debug host; writes "clicked" or "timeout" into the result file.
 $clickerScript = @'
 param([int]$HostPid, [int]$Seconds, [string]$Result)
@@ -338,7 +338,7 @@ while ((Get-Date) -lt $until) {
     foreach ($window in $windows) {
         if ($window.Current.Name -notmatch 'koppeln\?$|^Pair this device\?$') { continue }
         foreach ($b in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $button)) {
-            if ($b.Current.Name -in 'Zulassen', 'Allow') {
+            if ($b.Current.Name -in 'Erlauben', 'Allow') {
                 $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
                 [IO.File]::WriteAllText($Result, 'clicked')
                 exit 0
@@ -1093,7 +1093,7 @@ try {
         Check 'remote.app.open' ([bool]$open.ok) "$($open.code)"
         if (-not $confirm.process.WaitForExit(95000)) { Stop-Process -Id $confirm.process.Id -Force }
         $clicked = if (Test-Path -LiteralPath $confirm.result) { [IO.File]::ReadAllText($confirm.result) } else { 'kein Ergebnis' }
-        Check 'Kopplungsfenster des Hosts („Gerät koppeln?“) erschien und wurde mit „Zulassen“ bestätigt' ($clicked -eq 'clicked') $clicked
+        Check 'Kopplungsfenster des Hosts („Gerät koppeln?“) erschien und wurde mit „Erlauben“ bestätigt' ($clicked -eq 'clicked') $clicked
     } else {
         $pairing = Host-Call 'remote.pair.start'
         $pairUrl = [string]$pairing.pairing.url
@@ -1146,6 +1146,16 @@ try {
     }
     Shot 'dashboard'
     Check 'KEEP_SCREEN_ON gesetzt' (Keep-ScreenOn)
+    # The page decides while it is shown (KeepAwakeHelp.tsx: three minutes after the PC is gone it lets the display go).
+    try {
+        Page 'window.EmberDeckApp.setKeepAwake(false); true' '127.0.0.1' | Out-Null
+        Start-Sleep -Seconds 1
+        $free = -not (Keep-ScreenOn)
+        Page 'window.EmberDeckApp.setKeepAwake(true); true' '127.0.0.1' | Out-Null
+        Start-Sleep -Seconds 1
+        $back = Keep-ScreenOn
+        Check 'Die Seite gibt das Display frei und nimmt es wieder (setKeepAwake)' ($free -and $back) "frei $free, wieder an $back"
+    } catch { Check 'Die Seite gibt das Display frei und nimmt es wieder (setKeepAwake)' $false $_.Exception.Message }
     # H-I1 (ruling R44): the cable's listener on the phone is its own 127.0.0.1 only - never every address ([::], *,
     # 0.0.0.0), where devices in the phone's Wi-Fi would reach it - and the app loads the cable as the address 127.0.0.1,
     # never by the name localhost (the WebView would resolve that itself, ::1 first, which the rule leaves free).
@@ -1156,11 +1166,13 @@ try {
         Start-Sleep -Seconds 3
         $rotation = [regex]::Match((Adb @('shell', 'dumpsys', 'window', 'displays') -Quiet), 'mCurrentRotation=(ROTATION_\d+)').Groups[1].Value
         Check 'Querformat über setOrientation' ($rotation -in 'ROTATION_90', 'ROTATION_270') $rotation
+        Check 'Querformat: das Display bleibt an' (Keep-ScreenOn)
         # The page lays itself out for the new size before the picture.
         Start-Sleep -Seconds 2
         Shot 'dashboard-landscape'
         Page 'window.EmberDeckApp.setOrientation("auto"); true' '127.0.0.1' | Out-Null
         Start-Sleep -Seconds 3
+        Check 'Nach dem Zurückdrehen: das Display bleibt an' (Keep-ScreenOn)
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
     # 0.31.1 (H1): the page's night dimming is a ceiling; the phone's own brightness slider ends it at once.
     $systemBrightness = (Adb @('shell', 'settings', 'get', 'system', 'screen_brightness') -Quiet).Trim()

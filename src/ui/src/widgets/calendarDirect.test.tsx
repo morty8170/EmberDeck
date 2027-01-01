@@ -4,6 +4,7 @@
 // things are said agendaWords.test.ts. Invented data; the clock stands at Wednesday, 16 December 2026, 10:00.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../extraWidgets";
+import { setHour12 } from "../calendarTime";
 import { setLanguage } from "../i18n";
 import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
 import { CalendarDirect } from "./CalendarDirect";
@@ -38,12 +39,12 @@ const rows = () => [...box().querySelectorAll<HTMLElement>(".agenda-rest .fit-ce
 const others = () => Number(/(\d+) (?:weitere anzeigen|more)/i.exec(allByRole("button", box()).map(nameOf).join(" | "))?.[1] ?? /\+(\d+)/.exec(box().textContent ?? "")?.[1] ?? 0);
 const sheets = () => [...document.querySelectorAll<HTMLElement>(".widget-sheet")];
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-/** The language, and how the device writes its times: "en-US" with AM and PM, "en-GB" with 24 hours. */
-const speak = (tag: "de-DE" | "en-US" | "en-GB") => { setLanguage(tag === "de-DE" ? "de" : "en"); vi.spyOn(navigator, "language", "get").mockReturnValue(tag); };
+/** The language, and how times are written: "en-US" with AM and PM ("Uhrzeit" in the settings), "en-GB" with 24 hours. */
+const speak = (tag: "de-DE" | "en-US" | "en-GB") => { setLanguage(tag === "de-DE" ? "de" : "en"); setHour12(tag === "en-US"); vi.spyOn(navigator, "language", "get").mockReturnValue(tag); };
 const close = async () => { await click(getByRole("button", /^(Schließen|Close)$/, sheets().at(-1)!)); await settle(); };
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setLanguage("de"); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setLanguage("de"); setHour12(false); });
 
 describe("the calendar's card on a phone or tablet", () => {
   it.each([["de-DE", "Zahnarzt, Heute, 11:00 – 12:00 · in 1 Std.: Details. Praxis am Markt"], ["en-US", "Zahnarzt, Today, 11:00 AM – 12:00 PM · in 1 h: details. Praxis am Markt"],

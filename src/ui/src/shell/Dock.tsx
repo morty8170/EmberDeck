@@ -1,17 +1,17 @@
 // The menu bar at the bottom: the chosen entries (dialogs and PC actions), or the layout editor's tools while editing.
 // It reads the save state and the undo history itself, so App does not render for every save.
 import { useRef, useState } from "react";
-import { Activity, Bell, Bot, Check, Gamepad2, Grid2x2Plus, LayoutDashboard, Music2, Pencil, Plus, QrCode, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
+import { Activity, Bell, Bot, Check, Gamepad2, Grid2x2Plus, LayoutDashboard, Music2, Pencil, Plus, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
 import { ClipSign, useClips } from "../capture/clips";
 import { useDeckActions, useHistory, useInbox, useSaving } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
-import { openPairing } from "../devices/openDeviceCenter";
 import { useDockNames } from "../dockFit";
 import { GlassSurface } from "../GlassSurface";
-import { t } from "../i18n";
+import { t, tIn } from "../i18n";
 import { powerActions } from "../PowerWidget";
 import { dockLabels, dockPowerItems } from "../types";
 import type { Panel } from "./panels";
+import type { DockAsks } from "./RequestNotice";
 
 export const dockIcons = {
   views: LayoutDashboard, audio: Volume2, agents: Bot, notifications: Bell, settings: Settings2,
@@ -19,14 +19,12 @@ export const dockIcons = {
   lock: powerActions.lock.icon, sleep: powerActions.sleep.icon, restart: powerActions.restart.icon, shutdown: powerActions.shutdown.icon,
 };
 
-export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, center = false, singlePage = false }: {
+export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, asks, singlePage = false }: {
   editing: boolean;
   /** What is edited, the layout editor's title at the left of its bar. */
   editTitle?: string;
   /** The layout edited has exactly one page (the Standby page, standby/standbyTarget.ts): no page buttons. */
   singlePage?: boolean;
-  /** The window is "Handy & Tablet" (usage "devices"): "Gerät koppeln" and "Einstellungen" instead of the entries. */
-  center?: boolean;
   /** The dialog open now (its entry is marked as expanded). */
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -43,6 +41,8 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
   onPower: (action: typeof dockPowerItems[number]) => void;
   /** Approvals waiting (badge on the KI-Center). */
   pending: number;
+  /** One of the entries is a request that waits, until it is answered (RequestNotice.tsx). */
+  asks?: DockAsks | null;
 }) {
   const { undo, redo } = useDeckActions();
   const history = useHistory();
@@ -53,7 +53,7 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
-  const names = useDockNames(dockRef, `${editTitle}|${center}|${pageCount}|${singlePage}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`, editing);
+  const names = useDockNames(dockRef, `${editTitle}|${pageCount}|${singlePage}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`, editing);
   return <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container ${editing ? "edit-bar" : ""} ${names}${clips && " clips-on"}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
     {editing ? <>
       {/* What this is, and that nothing has to be saved. */}
@@ -65,25 +65,19 @@ export function Dock({ editing, editTitle, panel, onPanel, onDone, pageCount, on
         disabled={!session.changed} onClick={()=>{ if (!confirmDiscard) { setConfirmDiscard(true); window.setTimeout(()=>setConfirmDiscard(false),3500); return; } setConfirmDiscard(false); session.discard(); }}>
         <RotateCcw size={22}/><span>{confirmDiscard?t("Wirklich?"):t("Verwerfen")}</span></button>
       <button className="touch-action" data-tour="add-widget" aria-label={t("Widget hinzufügen")} onClick={()=>onPanel("library")}><Plus size={23}/><span>Widget</span></button>
-      {!singlePage&&<button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pageCount>=12} onClick={onAddPage}><Grid2x2Plus size={22}/><span>{t("Seite")}</span></button>}
+      {!singlePage&&<button className="touch-action" aria-label={tIn("studio", "Neue Seite")} disabled={pageCount>=12} onClick={onAddPage}><Grid2x2Plus size={22}/><span>{t("Seite")}</span></button>}
       {!singlePage&&pageCount>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
         onClick={onRemovePage}>
         <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Seite löschen")}</span></button>}
       <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={onDone}><Check size={23}/><span>{t("Fertig")}</span></button>
-    </> : center ? <>
-      <button className="touch-action" aria-label={t("Gerät koppeln")} onClick={openPairing}><QrCode size={23}/><span>{t("Gerät koppeln")}</span></button>
-      <button className="touch-action" aria-label={dockLabels.settings} aria-expanded={panel === "settings"} onClick={() => onPanel("settings")}>
-        <Settings2 size={23}/><span>{dockLabels.settings}</span>
-        {saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
-      </button>
     </> : profile.settings.dockItems.map(item => {
       const Icon = dockIcons[item];
-      const power = (dockPowerItems as readonly string[]).includes(item);
-      return <button key={item} className={`touch-action${power ? ` dock-power power-${item}` : ""}`} aria-label={dockLabels[item]}
-        aria-expanded={power ? undefined : panel === item} onClick={() => power ? onPower(item as typeof dockPowerItems[number]) : onPanel(item as Panel)}>
-        <Icon size={23}/><span>{dockLabels[item]}</span>
-        {item === "agents" && pending > 0 && <span className="badge">{pending}</span>}
-        {item === "notifications" && notifications.some(n => !n.read) && <span className="unread-dot"/>}
+      const power = (dockPowerItems as readonly string[]).includes(item), ask = asks?.item === item && asks;
+      return <button key={item} data-dock={item} className={`touch-action${power ? ` dock-power power-${item}` : ask ? " dock-asks" : ""}`} aria-label={ask ? ask.spoken : dockLabels[item]}
+        aria-expanded={power ? undefined : panel === item} onClick={() => ask ? ask.open() : power ? onPower(item as typeof dockPowerItems[number]) : onPanel(item as Panel)}>
+        {ask ? ask.face : <><Icon size={23}/><span>{dockLabels[item]}</span></>}
+        {item === "agents" && !ask && pending > 0 && <span className="badge">{pending}</span>}
+        {item === "notifications" && !ask && notifications.some(n => !n.read) && <span className="unread-dot"/>}
         {/* Saving fails (full disk, rights): stays visible until a save works again, not only while editing. */}
         {item === "settings" && saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
       </button>;

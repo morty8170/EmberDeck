@@ -1,6 +1,6 @@
 // When the one-time question about the anonymous usage numbers shows (usage/ConsentDialog.tsx). The host decides
-// whether it is due ("usage.consent": not decided, in a copy that can send): existing installations after the update
-// that made it opt-in, and installations whose setup page was closed without an answer. App shows it at a calm moment –
+// whether it is due ("usage.consent": not decided, in a copy that can send): installations from before 0.33.0, silent ones,
+// and those whose setup was closed on its last page without "Fertig". App shows it at a calm moment –
 // not over the first-run setup, its tour offer or the tour, the layout editor or another dialog – before "Neu in
 // EmberDeck" and the other cards, which wait for it (`pending`). Never on a phone or tablet.
 // After "Ja, gerne unterstützen" the same dialog thanks and invites to the community server on Discord (`thanks`),

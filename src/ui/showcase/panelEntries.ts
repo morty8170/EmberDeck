@@ -186,7 +186,8 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...clockDesigns.filter(({ id }) => id !== "digital").map(({ id }): Entry => ({ label: `clock:${id}`, kind: "clock",
       config: withDesign(id === "world" ? { clockZones: [{ zone: "Asia/Tokyo" }, { zone: "America/New_York" }] } : {}, id) })),
     ...clockDials.map((dial): Entry => ({ label: `clock:${dial}`, kind: "clock", config: withFace(withDesign({}, "analog"), dial) })),
-    { label: "media:visualizer", kind: "media", config: { visualizer: "bars" } },
+    { label: "media:visualizer", kind: "media", config: { visualizer: "bars" } }, { label: "media:line", kind: "media", config: { visualizer: "line" } }, { label: "media:blocks", kind: "media", config: { visualizer: "blocks" } },
+    { label: "media:no-visualizer", kind: "media", config: { visualizerOff: true } },
     { label: "controls:all", kind: "controls", config: { controlTiles: [...controlTiles] } },
     { label: "power:lock", kind: "power", config: { powerAction: "lock" } },
     { label: "news:cards", kind: "news", config: { ...news, newsLayout: "cards" } }, { label: "news:ticker", kind: "news", config: { ...news, newsLayout: "ticker" } },
@@ -252,10 +253,21 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
   const longApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Musik"] : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing", "Music"];
   const longGame = "The Long Road Beyond the Northern Mountains";
+  const musicApps = ["Demo Music", "Sample Radio", "Podcast Box", "Harbour Player", "Long Name Audio Library", "Tape", "Vinyl", "Night Radio", "Studio"].map((name, i) => ({ id: `demo-app-${i}`, name, icon: i % 3 === 2 ? null : Object.values(appIcons)[i % Object.values(appIcons).length], running: i === 0 }));
+  const resting = (apps: number, more: Record<string, unknown> = {}) => () => ({ patch: { media: { available: false }, mediaLast: { title: snapshot.media!.title, artist: snapshot.media!.artist, cover: snapshot.media!.cover, app: "demo-app-0", appName: "Demo Music" }, ...more }, answers: { "media.apps": musicApps.slice(0, apps) } });
   const extras: Omit<Entry, "extra">[] = [
     ...clockDesigns.map(({ id }) => ({ label: `clock:${id}-whole`, kind: "clock" as const,
       config: withDesign({ ...whole, ...(id === "world" ? { clockZones: [{ zone: "Europe/London" }, { zone: "America/New_York" }, { zone: "Australia/Sydney" }] } : {}) }, id) })),
     { label: "media:idle", kind: "media", config: {}, state: () => ({ demo: { SetMedia: false } }) },
+    // Nothing plays: a last title and three music apps, apps alone, more than a card has places for, a player's error, and nothing at all.
+    { label: "media:apps", kind: "media", config: {}, state: resting(3) }, { label: "media:apps-first", kind: "media", config: {}, state: resting(2, { mediaLast: null }) }, { label: "media:apps-many", kind: "media", config: {}, state: resting(9) },
+    { label: "media:apps-error", kind: "media", config: {}, state: resting(3, { mediaError: "Die Windows-Mediensteuerung antwortet gerade nicht." }) }, { label: "media:nothing", kind: "media", config: {}, state: resting(0, { mediaLast: null }) },
+    // The buttons for 5 seconds, alone and beside Spotify's.
+    { label: "media:skip", kind: "media", config: { mediaSkip: true } },
+    { label: "media:skip-spotify", kind: "media", config: { mediaSkip: true }, state: () => ({ patch: { media: { ...snapshot.media, source: "Spotify", appName: "Spotify" } }, answers: { "integrations.status": { spotify: { connected: true, premium: true } },
+      "spotify.read": { connected: true, active: true, playing: true, liked: true, premium: true, track: { ...spotify.current, name: snapshot.media!.title }, items: spotify.next } } }) },
+    // A video: its wide picture stays square, the music stands beside it.
+    { label: "media:film", kind: "media", config: {}, state: patch({ media: { ...snapshot.media, title: "Harbour at dusk", artist: "Demo Channel", album: "", cover: Object.values(bundle.heroes)[0], controls: { ...snapshot.media!.controls!, shuffle: false, repeat: false } } }) },
     { label: "media:long", kind: "media", config: {}, state: patch({ media: { ...snapshot.media, title: "The Long Way Home Through the Harbour Lights (Extended Night Version)", artist: "Demo Ensemble feat. The Sample Keys & North Harbor", playing: false } }) },
     // With a connected account: the heart, the library and, where there is room, the next titles.
     { label: "media:spotify", kind: "media", config: {}, state: () => ({ patch: { media: { ...snapshot.media, source: "Spotify", appName: "Spotify" } }, answers: { "integrations.status": { spotify: { connected: true, premium: true } },
@@ -317,6 +329,8 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
+    // What Claude does elsewhere is not shown: the card says so and leads to the switch.
+    { label: "agents:elsewhere", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], observationEnabled: false, status: "CLI angemeldet" } }) },
     { label: "agents:long", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [{ ...snapshot.codex.sessions[0], step: "commandExecution", output: `${snapshot.codex.sessions[0].output}\n\n${story}\n\n${story}`,
       title: de ? "Einstellungen der neuen Version in Gruppen ordnen und alle Verweise der Anleitung prüfen" : "Sort the settings of the new version into groups and check every link of the documentation" }] } }) },
     { label: "agents:none", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], limits: null, status: "Nicht verbunden", installed: false } }) },
@@ -338,4 +352,29 @@ export function demoShortcuts(count: number, lang: "de" | "en"): Shortcut[] {
   const names = ["Browser", de ? "Projekte" : "Projects", de ? "Musik" : "Music", de ? "Spiele" : "Games", "Notepad", de ? "Rechner" : "Calculator", de ? "Bildbearbeitung" : "Photo editor", "Terminal",
     de ? "Einkaufsliste öffnen" : "Open shopping list", "Mail", de ? "Kalender" : "Calendar", "Downloads", de ? "Videoschnitt" : "Video editing", "Chat", de ? "Wetterkarte" : "Weather map", de ? "Aufnahme starten" : "Start recording"];
   return names.slice(0, count).map((label, i) => ({ id: `shortcut-${i}`, label, type: i % 3 === 0 ? "url" : i % 3 === 1 ? "folder" : "app", target: i % 3 === 0 ? "https://example.com" : i % 3 === 1 ? "C:\\Demo" : "C:\\Demo\\app.exe" }));
+}
+
+/** Runs in the page after the shim: its own saves go nowhere (the test's profile stays), and the state of the entry
+ * (session storage, so it is there from the first answer on) replaces parts of the demo data. */
+export function installState() {
+  const w = window as any, web = w.chrome?.webview;
+  if (!w.__showcase || !web || w.__panelState) return;
+  const state = w.__panelState = JSON.parse(sessionStorage.getItem("panelfit-state") ?? "{}") as State;
+  const { addEventListener: listen, removeEventListener: forget, postMessage: post } = web;
+  type Listener = (event: { data: any }) => void;
+  const own = new Map<Listener, Listener>();
+  const told = (data: any) => {
+    const messages = state.notifications;
+    if (data?.event === "snapshot" && state.patch) return { ...data, data: { ...data.data, ...state.patch } };
+    if (data?.event === "notifications" && messages) return { ...data, data: messages };
+    if (data?.result?.snapshot) return { ...data, result: { ...data.result, snapshot: { ...data.result.snapshot, ...state.patch }, ...(messages ? { notifications: messages } : {}), ...(state.requests ? { requests: state.requests } : {}) } };
+    return data;
+  };
+  web.addEventListener = (type: string, fn: Listener) => { const mine: Listener = (e) => fn({ data: told(e.data) }); own.set(fn, mine); listen(type, mine); };
+  web.removeEventListener = (type: string, fn: Listener) => { forget(type, own.get(fn) ?? fn); own.delete(fn); };
+  web.postMessage = ({ bench, ...request }: any) => {
+    const known = request.method === "profile.save" && !bench ? true : state.answers?.[request.method], fails = state.fails?.includes(request.method);
+    if (known === undefined && !fails) return post(request);
+    setTimeout(() => { for (const listener of [...own.values()]) listener({ data: { id: request.id, ...(fails ? { error: "No connection" } : { result: structuredClone(known) }) } }); }, 15);
+  };
 }

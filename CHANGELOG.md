@@ -6,39 +6,200 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+## [0.37.0] - 2027-01-01
+
+The views **Gaming**, **Media**, **Development**, **Discord** and **Standby** are new, on the PC, phones and tablets. Every
+volume is one large fader. Codex and Claude Code (both optional) connect with a button, and the **AI Center** shows whole
+conversations. An earlier test version was used on a real touch panel: the Gaming and Media views, a Discord call, Standby with Home
+Assistant and the audio mixer. What was rebuilt after that was tried with demo data and automatic tests only, and no real phone or
+tablet has shown this version yet ([known limits](BUGS.md)).
+
 ### Added
 
-- **How strong the glass is:** with the **Glass** design, **Settings → Themes** has the new choice **Glass strength**
-  (**Glasstärke**) with **Clear** (**Klar**), **Normal**, **Frosted** (**Milchig**) and **Dense** (**Dicht**). It sets how much of
-  the background shows through the cards and the menu bar and how blurred it is, on the PC and on every phone or tablet with that
-  design. Texts stay readable at every step.
-- **Choose the music apps on the media card of a phone or tablet:** the card's options have **Music apps** (**Musik-Apps**). Tap one
-  you do not use, and the card no longer offers it while nothing plays.
-  [Starting programs from the phone](docs/phone-and-tablet.md#starting-programs-from-the-phone).
+- **AI agents** (optional: Codex, Claude Code)
+  - **Connect them with a button:** **Settings → AI agents** (**KI-Agenten**) says for each one what is missing and does the next step:
+    install, sign in or try again. No terminal needed.
+    [Connecting Codex or Claude Code](docs/integrations.md#connecting-codex-or-claude-code).
+  - You sign in at OpenAI or Anthropic; EmberDeck never sees your password. Codex works with every ChatGPT plan, also the free one;
+    Claude Code needs a paid Claude plan or a Console account.
+  - **Read whole conversations** in the **AI Center** (**KI-Center**), with formatted answers and code to copy, and go on writing there.
+    Answers stay text: no pictures, no HTML, and a link shows its real address.
+  - **Start a task without typing:** your latest project folders, three ready-made sentences and the Windows touch keyboard.
+  - **Thoroughness** (**Gründlichkeit**) sets how much an agent thinks, in the steps it offers.
+  - **Take finished tasks off the list,** with **Undo** (**Rückgängig**).
+  - **25 min focus** (**25 Min. Fokus**) on the Development view: a timer that keeps EmberDeck's notifications silent until it ends.
+- **Media**
+  - **Switch players from your phone or tablet:** **⋯** on the media card shows every player that is open on the PC, for example
+    a video in the browser and Spotify, with volume, output device and sleep timer.
+  - **Music apps on the PC's media card:** while nothing plays, it goes on with the last track and opens your music apps. During
+    music, **⋯** opens the other ones, on phones and tablets too.
+  - **Choose which music apps you see:** in the options of every media card under **Music apps** (**Musik-Apps**), on the Media view
+    with the pencil beside them.
+  - **5 seconds back and forward:** always behind **⋯** when the player allows skipping. **Buttons for 5 seconds back and forward**
+    (**Tasten für 5 Sekunden zurück und vor**, off by default) puts them on the card. Quick taps add up.
+  - **A sharper cover** on the Media view while Spotify is connected (optional).
+- **Covers of your games:** Epic games get their official cover from Epic's picture servers, GOG games the one GOG Galaxy keeps on this
+  PC. SteamGridDB (optional) also finds games that stand there without their subtitle. [Privacy](docs/PRIVACY.md).
+- **Discord** (optional)
+  - **Who is in the other voice channels** stands below each channel, with their pictures, as far as Discord says so.
+- **Gaming**
+  - **The frame rate of the last hour** in the hardware details of the graphics card.
+  - **Last 30 s** (**Letzte 30 s**) and **Screenshot** stand on the Gaming view of a phone or tablet with the right **PC controls**
+    (**PC-Steuerung**), without a **Capture** card. The file stays on the PC.
+- **Glass strength** (**Glasstärke**) under **Settings → Themes**, with the **Glass** design: **Clear** (**Klar**), **Normal**, **Frosted**
+  (**Milchig**) or **Dense** (**Dicht**). It sets how much of the background shows through, on the PC, phones and tablets.
 
 ### Changed
 
-- **Calmer and with more room for the cards on phones and tablets:** **Unencrypted (home network)** (**Unverschlüsselt
-  (Heimnetz)**) no longer stands above the cards all the time. How the device is connected now says its menu at the bottom left,
-  under **Connection** (**Verbindung**): in the home network, over the VPN or over the USB cable. The small dot that shows
-  whether the PC is connected stays.
-- **On an iPhone** (Home Screen app, held upright) the row with the menu sits lower, and the dot stands at the menu button: iOS
-  blurs the place it had above the cards.
-- **First to the Home Screen** (**Erst zum Home-Bildschirm**) names the button **View More** (**Mehr anzeigen**), behind which
-  iOS 27 keeps **Add to Home Screen**.
+- **The views**, each with an arrangement of its own for portrait and landscape
+  - **Gaming:** the frame rate large on the game's picture with its 1 % low, the last ten minutes as a line with the lowest point
+    marked. Below it graphics card, processor and RAM, large, and beside them large keys: microphone, last 30 seconds, sound, leave. The
+    people of your Discord call stand on the line (optional). [Details](docs/user-guide.md#the-gaming-view).
+  - **Media:** the cover is a record with the music around it. Tap it to play or pause, pull the ring to another place in the track. The
+    fader below the buttons sets the volume of the program that plays, like its column in the mixer; the output's own volume is behind
+    the output device beside it. The cover also lies large and soft behind the view (**Settings → Backgrounds → Album cover as
+    background**, **Albumcover als Hintergrund**). [Details](docs/user-guide.md#the-media-view).
+  - **Music keeps its place:** while a music app plays (Spotify, Apple Music, iTunes, Amazon Music, TIDAL, Deezer and others), a stream
+    or a video in the browser no longer takes over the media card. Pause the music and the video shows; play it again and the music is
+    back. You can still pick any open player yourself.
+  - **Development:** what your agents do right now, large, and below it the last hour: when each one worked or waited, your GitHub
+    builds and the load of the PC. An agent you do not use is only a small hint you can hide for good.
+    [Details](docs/user-guide.md#development-view).
+  - **Discord** (optional) is arranged like Discord itself: the channels with the people in them, the call with large round faces, and
+    on the PC the chat. Tap a face to mute that person for you, tap again to hear them. Without the chat, the mixer, your music and two
+    quick keys stand there. [Details](docs/integrations.md#discord).
+  - **Standby:** one thing at a time, very large on black: mostly the clock, else a timer about to end, an appointment from
+    15 minutes before, or that Claude or Codex waits for you. [Details](docs/user-guide.md#one-thing-at-a-time).
+  - **High temperatures** turn red, from 88 °C for the processor and from 90 °C for the graphics card, on the Gaming view and in the
+    hardware details.
+  - **Games to start** show only their covers, whole and larger, on the Gaming view and on every **Games** (**Spiele**) card. The last
+    tile opens all games with their names.
+  - **Phones and tablets** show the same five views as the PC. On their Gaming view the cards for the network and the microphone are
+    gone; the ping can be one of the small values.
+- **Media cards,** on the PC, phones and tablets: the cover is round, and the music moves around it as bars, a line, blocks or a wave.
+  - You choose the look under **Visualizer** in the card's settings. It is on now, as a wave, also on cards that had none; **Off**
+    (**Aus**) takes it away. On the Media view, too, the wave is there until you choose another look.
+  - The timeline runs smoothly instead of jumping every second, here and on the Media view.
+- **One look everywhere:** windows, sheets, settings and messages have the same form on the PC, phones and tablets, in portrait and
+  landscape.
+  - With large text, names and headings stay whole.
+  - The 12-hour or 24-hour choice applies to the times throughout the interface.
+  - There is one slim scroll bar everywhere instead of the grey one of Windows.
+  - A card a device may not use always shows a lock.
+  - One word for one thing. New names: the view **Discord** was **Discord Stream**, **Home** (**Start**) was called **Übersicht** in some
+    places in German, and the German button for a request is **Erlauben** everywhere.
+- **One fader for every volume,** on the PC, phones and tablets. [Setting a volume](docs/user-guide.md#setting-a-volume)
+  - The whole column or card is the fader: drag anywhere on it, tap it to mute.
+  - The number shows only while you set it, in a bubble above your finger.
+  - **Audio mixer:** the apps stand side by side without gaps, a new one comes after the last, the microphone is always at the far right.
+    Long names stand on two lines instead of ending in the middle.
+  - **Volume tile:** a tap mutes. Its button, or holding it, opens the mixer. − and + are gone; on a phone or tablet they come back with
+    **Buttons** (**Knöpfe**) under **Controls** (**Bedienung**).
+- **AI agents** (optional)
+  - The **AI Center** is one window for both agents: all tasks in a list with a search, the conversation beside it.
+  - Cards, usage limits, approvals and questions have one look everywhere, and limits are always bars.
+  - Plainer names for the Claude options: **Show conversations here** (**Gespräche hier zeigen**), **Notify me about every answer**
+    (**Bei jeder Antwort melden**), **Answer approvals here** (**Freigaben hier beantworten**), **Refresh the limits automatically**
+    (**Limits von selbst aktualisieren**). The search still finds the old ones.
+  - **The card of an agent at rest** says what EmberDeck does not see: Codex in its own app or in a terminal, and Claude there while
+    **Show conversations here** is off. Claude's card leads to that switch.
+  - A task you continue keeps its title.
+  - When an approval waits, **AI Center** in the menu bar turns into **Approval waiting** (**Freigabe wartet**), and a tap opens it. In a
+    menu bar without it, **Notifications** (**Meldungen**) does the same.
+    Nothing moves and no card is covered. **View in the AI Center** (**Im KI-Center ansehen**) leads from the approval to its
+    conversation; the approval goes on waiting.
+- **Standby**
+  - A tap leads back to the view you came from, with every template.
+  - From 10 pm to 7 am everything is in dark, warm colours.
+  - An approval no longer opens over it. Standby says who waits and opens the request at a tap.
+  - Messages no longer cover the clock, with every template, on the PC, phones and tablets. A new one stands highlighted in the line at
+    the bottom, an urgent Home Assistant alert until you have read it. A timer's alarm is ended in the same line.
+- **Discord** (optional)
+  - The large microphone key says whether the others really hear you, also when Windows or the server mutes you, and one tap undoes
+    what can be undone.
+  - During a call you see the server's name and logo everywhere. The faces are sharper, and a new picture shows during the call, too.
+  - The star adds and removes favourites; a long press is no longer needed.
+- **Phones and tablets**
+  - **Confirmation after a tap** (**Bestätigung nach dem Tippen**) replaces the switch for "Starting …". It covers every message that only
+    says a tap worked; errors and missing rights always show. Your choice is kept.
+    [Confirmation after a tap](docs/phone-and-tablet.md#confirmation-after-a-tap).
+  - **Unencrypted (home network)** (**Unverschlüsselt (Heimnetz)**) moved from above the cards into the menu at the bottom left, under
+    **Connection** (**Verbindung**). The small dot stays.
+  - **EmberDeck app for Android:** the screen stays on while the PC is connected and may turn off about three minutes after the PC is
+    gone, also on the pairing page. Nothing to set. An Android browser on the USB cable follows the same rule.
+  - **iPhone and iPad:** the help explains how the device can still lock once the PC is off, although Auto-Lock is set to Never.
+  - **On an iPhone** (Home Screen app, held upright) the row with the menu sits lower, and the dot stands at the menu button.
+  - **First to the Home Screen** (**Erst zum Home-Bildschirm**) names the button **View More** (**Mehr anzeigen**) of iOS 27.
+- **Installer**
+  - It ends with one page and three boxes: **Start and set up now** (**Jetzt starten und einrichten**), **Start with Windows** (**Mit
+    Windows starten**) and **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**). All three are ticked in advance; take out
+    what you do not want. Nothing happens before **Done** (**Fertig**). [Installation](docs/getting-started.md#2-install).
+  - This is about new installations: an update changes neither the start with Windows nor the usage numbers. The numbers are a random ID
+    and the version; the switch is under **Settings → Help & info**. [Privacy](docs/PRIVACY.md#anonymous-usage-numbers).
+- **Importing a profile** no longer changes what you allowed or dismissed on this PC: Discord text channels, refreshing the Claude limits,
+  how updates are installed, tours and hints.
+
+### Removed
+
+- **Discord** (optional): the volume of single people in the Discord window. You mute somebody for yourself or you do not. What you set
+  in Discord stays there.
 
 ### Fixed
 
-- **The microphone in the audio mixer** now mutes the microphone Windows uses for calls as well, like the **Mute mic** tile.
-  Until now the mixer said **Muted** (**Stumm**) while the people in a call could still hear you, if Windows uses another
-  microphone for calls than for everything else. It says **Muted** only when both are.
-- **Apps from the Microsoft Store** are shown with their name and their picture. WhatsApp, for example, was called "WhatsApp.Root"
-  in the audio mixer and the window list and had only a letter, and so had the Windows media player on the media card.
-- **EmberDeck on an iPhone, opened from the Home Screen:** the cards slid under the clock and left a wide gap at the bottom,
-  until the keyboard had been open once. iOS 26 and 27 give the app too little height at the start, and EmberDeck evened it
-  out in the wrong direction. The cards now keep their place from the start.
-- **The headings of the pairing page and of sheets on an iPhone** no longer reach into the strip that iOS blurs below its
-  status bar.
+- **Sound**
+  - The microphone in the audio mixer now mutes the one Windows uses for calls as well. It could say **Muted** (**Stumm**) while a call
+    still heard you.
+  - Apps from the Microsoft Store have their name and picture in the mixer and the window list, and the Windows media player its picture
+    on the media card. WhatsApp was called "WhatsApp.Root".
+  - The place in a track could be wrong after switching to another player.
+  - With a player turned down low, the visualizer was almost flat.
+- **Less movement**
+  - With **Reduce motion** on, the visualizer kept its costly animation beside a game, and the HDR switch and the progress of a file from
+    your phone still glided.
+  - While a game runs, small parts of the cards no longer move.
+- **Tap feedback**
+  - It shows in the settings, in other windows and while you customise the layout again. Since 0.35.0 it was there on the dashboard only.
+  - With animation effects off in Windows it lights up briefly without movement, and the settings say why. It used to stay away without
+    a word.
+- **AI agents** (optional)
+  - EmberDeck says why an agent is not connected: not installed, not signed in or not started.
+  - Codex installed with a current npm version was not found, nor was a program installed while EmberDeck runs.
+  - Umlauts and other special letters in Codex's titles and answers were garbled ("Ã¼" instead of "ü").
+  - A very long Codex conversation could end the connection to Codex.
+  - The model you chose was ignored when a task started in the Claude terminal.
+  - A watched Claude session that summed up its conversation in the middle of a task was shown as idle.
+  - A Claude session counted as finished while its agents still worked in the background, and the report of such an agent could become
+    its title.
+  - EmberDeck could end Codex's background program while an agent of a task still worked.
+  - On small screens an approval opened scrolled past what it asks for.
+- **Discord** (optional)
+  - "Discord reports no servers" also came when Discord had not answered. EmberDeck now says so and offers **Try again** (**Erneut
+    versuchen**).
+  - A 13th favourite was reported as saved but not kept.
+  - After a reconnect Discord could count as not reachable for half a minute although it had just answered.
+- **Games**
+  - A game without a cover showed a tiny, blurred icon.
+  - A game that two libraries know could stand in the list twice, and an installed Unreal Engine was listed as a game.
+- **Home switches** (optional: Home Assistant): the list of all switches cut the names, so lamps with similar names looked the same.
+- **Timer:** paused in its first second it looked as if it had never started, and **Do not disturb** could stay off when you started it
+  again right away.
+- **Phones and tablets**
+  - Turning the device, or a panel, closed an open sheet, lost text you were typing and let a pulled slider jump back.
+  - A device whose clock differs from the PC's showed wrong times: the place in a track, sleep timer, appointments, news, notifications,
+    usage limits and weather.
+  - **EmberDeck on an iPhone, opened from the Home Screen:** the cards slid under the clock and left a gap at the bottom until the
+    keyboard had been open once. Checked on iOS 27 in a virtual iPhone.
+  - Headings on an iPhone reached into the strip that iOS blurs below its status bar.
+  - Sending a file: the progress bar jumped instead of moving smoothly.
+
+### Security
+
+- **Approvals:** when a phone, tablet or panel is turned while a request is open, **Allow** (**Erlauben**)
+  waits a moment again. The first tap after turning could allow a request that had just moved under your finger.
+- **Approvals:** hidden characters in a command are recognised completely. Some rare ones were not marked before.
+- **Claude Code:** a follow-up sent in the very moment a task ended could run without EmberDeck's approval question; Claude then went by
+  the rules in your own Claude settings.
+- **Discord** (optional): EmberDeck's requests to Discord (sign-in and pictures) no longer follow a redirect to another address.
 
 ## [0.36.1] - 2026-12-30
 
@@ -2082,7 +2243,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.36.1...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.37.0
 [0.36.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.36.1
 [0.36.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.36.0
 [0.35.3]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.3

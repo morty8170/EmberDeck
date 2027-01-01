@@ -27,7 +27,7 @@ namespace EmberDeck.Services;
 /// everything) – and chooses the layout (a new one like the PC, or an existing one). Ticking a right of its own ticks
 /// "Bedienen" with it; unticking "Bedienen" unticks them. "Abbrechen" (Cancel) is the default button and has the focus;
 /// Enter on a box ticks it instead of answering. In the look of the theme on screen (<see cref="NativeDialog"/>): the
-/// comparison code large on a calm card, the rights as boxes, layouts as choice cards, "Zulassen" (Allow) on the accent;
+/// comparison code large on a calm card, the rights as boxes, layouts as choice cards, "Erlauben" (Allow) on the accent;
 /// a Windows contrast theme keeps its own colours. It never takes more room than the screen it opens on: beside each other
 /// on a wide one, so everything is in sight at once on a low panel too, below each other on a narrow one, and what still
 /// does not fit scrolls above the buttons.
@@ -62,7 +62,7 @@ public static class RemotePairPrompt
         new("pcActions", Loc.T("PC-Aktionen", "PC actions"),
             Loc.T("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck")),
         new("pcControl", Loc.T("PC-Steuerung", "PC controls"),
-            Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
+            Loc.T("Helligkeit, „Nicht stören“, Energieplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
                 "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture")),
         new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave")),
         new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
@@ -156,7 +156,7 @@ public static class RemotePairPrompt
         return next;
     }
 
-    /// <summary>The answer: null unless "Zulassen" (Allow) was chosen; the rights of the ticked boxes (none ticked: "Nur
+    /// <summary>The answer: null unless "Erlauben" (Allow) was chosen; the rights of the ticked boxes (none ticked: "Nur
     /// ansehen"), with every data area for "Alle Datenbereiche" and otherwise the areas of <paramref name="defaults"/>
     /// (the usual ones when those were all of them), normalized; a box that is no right is ignored; a layout id only from
     /// the offered choices (anything else = a new layout, the first choice).</summary>
@@ -214,7 +214,7 @@ public static class RemotePairPrompt
         /// <summary>The chosen layout card (-1: none).</summary>
         public int LayoutIndex => Layouts.ToList().FindIndex(card => card.IsChecked == true);
 
-        /// <summary>What the question answers now with <paramref name="allowed"/> (true: "Zulassen").</summary>
+        /// <summary>What the question answers now with <paramref name="allowed"/> (true: "Erlauben").</summary>
         public (RemoteDefaults Grants, string? LayoutChoice)? Answer(bool? allowed) => Result(allowed, TickedNow, Defaults, LayoutIndex, Choices);
     }
 
@@ -224,7 +224,7 @@ public static class RemotePairPrompt
 
     /// <summary>Builds the question without showing it: a short headline, the comparison code and the device's facts on
     /// one card, "Was darf dieses Gerät?" as boxes in three or two columns (preselected from <paramref name="defaults"/>) with the
-    /// note about Wi-Fi, the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button, focused
+    /// note about Wi-Fi, the layouts as choice cards, then "Erlauben" and "Abbrechen" (default and cancel button, focused
     /// when the window opens). <paramref name="colors"/>: the theme's, or Windows' while a contrast theme is on.
     /// <paramref name="room"/>: the work area of the screen it opens on (<see cref="NativeDialog.Room"/>).</summary>
     internal static Dialog Build(string name, string compare, string via, string form, RemoteDefaults defaults, IReadOnlyList<LayoutOption>? layouts, Window? owner,
@@ -328,7 +328,7 @@ public static class RemotePairPrompt
             content = who;
         }
 
-        var confirm = NativeDialog.ActionButton(Loc.T("Zulassen", "Allow"), primary: true, colors);
+        var confirm = NativeDialog.ActionButton(Loc.T("Erlauben", "Allow"), primary: true, colors);
         var cancel = NativeDialog.ActionButton(Loc.T("Abbrechen", "Cancel"), primary: false, colors);
         cancel.IsDefault = true;
         cancel.IsCancel = true;

@@ -15,13 +15,13 @@ import { t } from "../i18n";
 import { hostRole } from "../transport";
 import { RefusalTextContext, refusalOf, WidgetIdContext } from "../widgetContext";
 import { DeviceAskDialog } from "./deviceParts";
-import { isQuestion, workedText } from "./deviceStart";
+import { isQuestion, sayWorked } from "./deviceStart";
 
 type Asking = { ask: DeviceAsk["ask"]; block: string; long: boolean; label: string; start: boolean };
 
 export function useDeviceBlocks(): { execute: (action: Action | undefined, block: Block, long: boolean) => void; dialog: ReactNode } {
   const widget = useContext(WidgetIdContext);
-  const { toast } = useDeckActions();
+  const { toast, worked } = useDeckActions();
   const refusalText = useContext(RefusalTextContext);
   const [asking, setAsking] = useState<Asking | null>(null);
   /** Blocks (and hold actions) whose action is on its way. */
@@ -34,8 +34,7 @@ export function useDeviceBlocks(): { execute: (action: Action | undefined, block
     try {
       const result = await call("custom.run", { widget, block, ...(long ? { long: true } : {}), ...(token ? { confirmed: true, token } : {}) });
       if (isQuestion(result)) { if (!token) setAsking({ ask: result.ask, block, long, label, start }); return; }
-      const worked = workedText(result, label, start);
-      if (worked) toast(worked);
+      sayWorked({ toast, worked }, result, label, start);
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       const refusal = refusalOf(text);
@@ -45,7 +44,7 @@ export function useDeviceBlocks(): { execute: (action: Action | undefined, block
     } finally {
       running.current.delete(key);
     }
-  }, [widget, toast, refusalText]);
+  }, [widget, toast, worked, refusalText]);
   const execute = useCallback((action: Action | undefined, block: Block, long: boolean) => {
     if (!action) return;
     void send(block.id, long, block.label || t("Knopf"), action.kind === "shortcut" || action.kind === "url", null);

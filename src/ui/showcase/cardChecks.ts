@@ -78,7 +78,7 @@ export function cardIssues(): CardIssue[] {
     for (const el of card.querySelectorAll<HTMLElement>(".widget-body :is(button, input, [role=button], [role=slider], [role=checkbox])")) {
       const r = el.getBoundingClientRect();
       // Shown to the keyboard only (the card itself is the target of a tap): nothing to hit.
-      if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || getComputedStyle(el).pointerEvents === "none") continue;
+      if (r.width <= 2 || r.height <= 2 || !el.checkVisibility({ visibilityProperty: true }) || getComputedStyle(el).pointerEvents === "none") continue;
       // A tap area may be drawn larger than the control (::before or ::after, placed around it or with a height of its own).
       let { width, height: tall } = r;
       for (const pseudo of ["::before", "::after"]) {

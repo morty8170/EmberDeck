@@ -1,0 +1,6 @@
+/* A program's icon, its first letter or the bell of the system sounds (ProgramSign.tsx); --app: its size. */
+.mix-app { display: grid; place-items: center; flex: none; width: var(--app, 1em); height: var(--app, 1em); }
+.mix-app > * { box-sizing: border-box; width: 100%; height: 100%; }
+.mix-app > img { display: block; object-fit: contain; }
+.mix-app > b { display: grid; place-items: center; border-radius: 28%; background: color-mix(in srgb, var(--u-ink) 15%, transparent); color: var(--u-ink); font-size: max(12px, calc(var(--app, 1em) * .6)); font-weight: 700; line-height: 1; }
+.mix-app > svg { color: var(--accent); padding: 8%; }

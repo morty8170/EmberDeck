@@ -31,9 +31,9 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
 {
     private const double Touch = 44;
     /// <summary>The only pages that may scroll in the normal window: long texts, and every possible note at once.</summary>
-    private static readonly string[] LongPages = { "guide", "consent-details", "consent-notes", "welcome-notes" };
+    private static readonly string[] LongPages = { "guide", "finish-details", "finish-notes", "welcome-notes" };
     /// <summary>The pages that stay in sight as a whole even on an 800 × 480 panel with a taskbar.</summary>
-    private static readonly string[] LowPages = { "welcome", "options", "usage", "notice", "confirm", "progress-update", "done", "error" };
+    private static readonly string[] LowPages = { "welcome", "options", "usage", "notice", "confirm", "progress-update", "done", "error", "finish-panel", "finish-devices", "finish-both", "finish-kept", "finish-account" };
     private const string LongPath = @"C:\Program Files\A rather long company folder name\Another long folder for tools and dashboards\Yet another folder below it\EmberDeck";
 
     /// <summary>The normal window at 100, 125 and 150 %, and what is left of it on low, strongly scaled or narrow screens:
@@ -47,8 +47,7 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
     {
         new[] { "LangDe", "LangEn" }, new[] { "AllUsers", "CurrentUser" }, new[] { "UsagePanel", "UsageDevices", "UsageBoth" }, new[] { "RightsAll", "RightsView", "RightsOwn" },
         new[] { "UsagePanelArt", "UsageDevicesArt", "UsageBothArt" },
-        new[] { "ConfirmCancelButton", "ConfirmInstallButton" }, new[] { "ConsentDenyButton", "ConsentGrantButton" },
-        new[] { "ThanksDiscordButton", "ThanksDoneButton" }, new[] { "UserInstallButton", "RetryButton" },
+        new[] { "ConfirmCancelButton", "ConfirmInstallButton" }, new[] { "UserInstallButton", "RetryButton" },
     };
 
     [Fact]
@@ -124,6 +123,189 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             w.RightsAll.IsChecked = true;
             Shows(switches: false);
             Assert.False(w.RightsOwn.IsChecked);
+        });
+    }
+
+    // ---- the last page of a new installation: what its boxes do ----
+
+    /// <summary>What "Fertig" did, in its order. Nothing of it reaches this PC's registry or starts a program: both ways out
+    /// of the window are replaced, the decision goes into a folder of its own.</summary>
+    private sealed class Outcome : IDisposable
+    {
+        public Outcome(FinishPlan plan)
+        {
+            Window = new MainWindow();
+            Set(Window, "_reducedMotion", true);
+            Set(Window, "_setAutostart", new Action<string, bool>((directory, on) => Steps.Add($"autostart {(on ? "on" : "off")} in {directory}, decision {Choice}")));
+            Set(Window, "_startApp", new Action(() => Steps.Add("start, decision " + Choice)));
+            Set(Window, "_installedDirectory", @"C:\Program Files\EmberDeck");
+            Window.Closed += (_, _) => Closed = true;
+            Finish(Window, plan, dataDirectory: Data);
+        }
+        public string Data { get; } = Path.Combine(Path.GetTempPath(), "EmberDeckFinishTest-" + Guid.NewGuid().ToString("N"));
+        public MainWindow Window { get; }
+        public List<string> Steps { get; } = new();
+        public bool Closed { get; private set; }
+        public UsageConsentRecord? Decision => UsageConsentFile.TryRead(ConsentStep.DecisionPath(Data), out var record) == UsageConsentFile.ReadResult.Ok ? record : null;
+        private string Choice => Decision?.Choice ?? "none";
+        /// <summary>The first moment, in which a press does not count, is over.</summary>
+        public Outcome Ready() { Set(Window, "_finishFrom", DateTime.MinValue); return this; }
+        public void Press() => Window.FinishButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        public void Dispose() { if (!Closed) Window.Close(); if (Directory.Exists(Data)) Directory.Delete(Data, recursive: true); }
+    }
+
+    [Fact]
+    public void Fertig_does_exactly_what_the_boxes_show()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            foreach (var start in new[] { true, false })
+                foreach (var autostart in new[] { true, false })
+                    foreach (var usage in new[] { true, false })
+                    {
+                        using var page = new Outcome(NewPlan);
+                        // All three are ticked in advance.
+                        Assert.Equal((true, true, true), (page.Window.StartNow.IsChecked, page.Window.AutostartNow.IsChecked, page.Window.UsageNow.IsChecked));
+                        (page.Window.StartNow.IsChecked, page.Window.AutostartNow.IsChecked, page.Window.UsageNow.IsChecked) = (start, autostart, usage);
+                        // Nothing happens while the page is open.
+                        Assert.Empty(page.Steps);
+                        Assert.False(Directory.Exists(page.Data));
+                        page.Ready().Press();
+                        var choice = usage ? "granted" : "denied";
+                        Assert.Equal(choice, page.Decision!.Choice);
+                        Assert.Equal(usage ? "setup-preselected" : "setup", page.Decision.Source);
+                        // The decision and the autostart stand before EmberDeck starts, which reads both.
+                        Assert.Equal(new[] { $"autostart {(autostart ? "on" : "off")} in C:\\Program Files\\EmberDeck, decision {choice}" }.Concat(start ? new[] { "start, decision " + choice } : Array.Empty<string>()), page.Steps);
+                        Assert.True(page.Closed);
+                    }
+        });
+    }
+
+    [Fact]
+    public void Closing_the_last_page_decides_nothing()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            using var page = new Outcome(NewPlan);
+            page.Ready().Window.Close();
+            Assert.True(page.Closed);
+            Assert.Empty(page.Steps);
+            Assert.False(Directory.Exists(page.Data));
+            // A press that arrives after it changes nothing either.
+            page.Press();
+            Assert.Empty(page.Steps);
+            Assert.False(Directory.Exists(page.Data));
+        });
+    }
+
+    [Fact]
+    public void A_press_in_the_first_moment_confirms_nothing_unseen_and_a_second_one_nothing_twice()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            using var page = new Outcome(NewPlan);
+            page.Press();
+            Assert.Empty(page.Steps);
+            Assert.False(page.Closed);
+            page.Ready().Press();
+            page.Press();
+            Assert.Equal(2, page.Steps.Count);
+        });
+    }
+
+    [Fact]
+    public void A_box_out_of_sight_is_shown_before_it_is_confirmed()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            using var page = new Outcome(NewPlan);
+            var w = page.Ready().Window;
+            // Two notes in a low window: the box about the usage numbers is below the edge.
+            w.FinishNote.Text = Notes; w.FinishNote.Visibility = Visibility.Visible;
+            var root = (FrameworkElement)w.Content;
+            Layout(root, new Size(640, 352));
+            Assert.True(Seen(w.UsageNow, root) is var before && (before.IsEmpty || before.Height < w.UsageNow.ActualHeight - 1));
+            page.Press();
+            Assert.Empty(page.Steps);
+            Assert.False(page.Closed);
+            root.UpdateLayout();
+            Assert.True(Seen(w.UsageNow, root).Height >= w.UsageNow.ActualHeight - 1);
+            page.Press();
+            Assert.True(page.Closed);
+            Assert.Equal("granted", page.Decision!.Choice);
+        });
+    }
+
+    [Fact]
+    public void Over_kept_data_the_last_page_changes_no_decision_and_switches_no_autostart_on()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            foreach (var kept in new[] { "granted", "denied", "damaged" })
+            {
+                using var page = new Outcome(FinishPlan.For(keptData: true, ownAccount: true, autostartNow: false));
+                Directory.CreateDirectory(page.Data);
+                var path = ConsentStep.DecisionPath(page.Data);
+                if (kept == "damaged") File.WriteAllText(path, "choice=maybe"); else UsageConsentFile.Write(path, UsageConsentFile.Decision(kept == "granted", "settings", DateTime.UtcNow, "0.36.1"));
+                var before = File.ReadAllText(path);
+                Assert.Equal(Visibility.Collapsed, page.Window.UsageRow.Visibility);
+                Assert.False(page.Window.AutostartNow.IsChecked);
+                page.Ready().Press();
+                Assert.Equal(before, File.ReadAllText(path));
+                Assert.StartsWith("autostart off", page.Steps[0], StringComparison.Ordinal);
+            }
+        });
+    }
+
+    [Fact]
+    public void Under_another_account_the_last_page_only_starts()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            using var page = new Outcome(FinishPlan.For(keptData: false, ownAccount: false, autostartNow: false));
+            Assert.Equal((Visibility.Collapsed, Visibility.Collapsed), (page.Window.AutostartNow.Visibility, page.Window.UsageRow.Visibility));
+            page.Ready().Press();
+            Assert.Equal(new[] { "start, decision none" }, page.Steps);
+        });
+    }
+
+    [Fact]
+    public void The_last_page_is_in_order_for_the_keyboard_and_a_screen_reader()
+    {
+        wpf.Run(app =>
+        {
+            app.Resources = SetupResources(windows10: false);
+            var w = new MainWindow();
+            Set(w, "_reducedMotion", true);
+            Finish(w, NewPlan);
+            Layout((FrameworkElement)w.Content, new Size(780, 540));
+            // In reading order, each one reached with Tab; Enter is "Fertig".
+            var controls = Visible(w.FinishPage).OfType<ButtonBase>().ToList();
+            Assert.Equal(new[] { "StartNow", "AutostartNow", "UsageNow", "DetailsButton", "FinishButton" }, controls.Select(c => c.Name));
+            Assert.All(controls, c => Assert.True(c.Focusable && c.IsTabStop && c.TabIndex == int.MaxValue, c.Name));
+            Assert.True(w.FinishButton.IsDefault);
+            foreach (var box in new[] { w.StartNow, w.AutostartNow, w.UsageNow })
+            {
+                var toggle = (System.Windows.Automation.Provider.IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(box).GetPattern(PatternInterface.Toggle);
+                Assert.Equal(System.Windows.Automation.ToggleState.On, toggle.ToggleState);
+                toggle.Toggle();
+                Assert.False(box.IsChecked);
+            }
+            // While the details are open, Enter must not confirm the page behind them.
+            Call(w, "ShowPrivacy");
+            Assert.False(w.FinishButton.IsDefault);
+            Assert.Equal((false, true), (w.CloseButton.IsCancel, w.PrivacyBackButton.IsCancel));
+            Call(w, "HidePrivacy");
+            Assert.True(w.FinishButton.IsDefault);
+            Assert.Equal((true, false), (w.CloseButton.IsCancel, w.PrivacyBackButton.IsCancel));
+            // "Details" alone would not say what about.
+            Assert.Equal(L.T("Details zu den Nutzungszahlen", "Details about the usage numbers"), UIElementAutomationPeer.CreatePeerForElement(w.DetailsButton).GetName());
         });
     }
 
@@ -257,9 +439,7 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
         yield return ("progress-last", w => Progress(w, update: false, ("copying", 100), ("driver", -1), ("service", -1), ("finishing", -1)));
         yield return ("progress-update", w => Progress(w, update: true, ("closing", -1)));
 
-        foreach (var usage in new[] { "panel", "devices", "both" })
-            foreach (var startsNow in new[] { true, false })
-                yield return ($"done-{usage}{(startsNow ? "" : "-later")}", w => { w.DoneText.Text = (string)Call(w, "NextSteps", usage, startsNow)!; Page(w, w.DonePage); });
+        yield return ("done", w => { Existing(w, "0.0.0-alpha", @"C:\Program Files\EmberDeck"); Page(w, w.DonePage); });
         yield return ("done-notes", w => { w.DoneText.Text += " " + Notes; Page(w, w.DonePage); });
         yield return ("error-declined", w =>
         {
@@ -272,26 +452,25 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
         foreach (var update in new[] { false, true })
             yield return (update ? "cancelled-update" : "cancelled", w => { if (update) Existing(w, "0.0.0-alpha", @"C:\Program Files\EmberDeck"); Call(w, "ShowCancelled", Engine.CancelledText(update)); });
 
-        foreach (var numbers in new[] { "loading", "offline", "zero", "numbers" })
-            yield return ("consent-" + numbers, w => Consent(w, numbers));
-        yield return ("consent-notes", w => { w.ConsentNote.Text = Notes; w.ConsentNote.Visibility = Visibility.Visible; Consent(w, "numbers"); });
-        yield return ("consent-details", w => { Consent(w, "numbers"); w.PrivacyPolicy.Visibility = w.PrivacyOverlay.Visibility = Visibility.Visible; });
-        yield return ("consent-thanks", w =>
-        {
-            Consent(w, "numbers");
-            w.ThanksDoneButton.Content = ConsentStep.ThanksButton(true, L.English);
-            w.ConsentQuestion.Visibility = Visibility.Collapsed; w.ConsentThanks.Visibility = Visibility.Visible;
-        });
+        // The last page of a new installation: for each use, with every box empty, over kept data, under another account,
+        // with every note, with the details open.
+        foreach (var usage in new[] { "panel", "devices", "both" })
+            yield return ("finish-" + usage, w => Finish(w, NewPlan, usage));
+        yield return ("finish-empty", w => { Finish(w, NewPlan); w.StartNow.IsChecked = w.AutostartNow.IsChecked = w.UsageNow.IsChecked = false; });
+        yield return ("finish-kept", w => Finish(w, FinishPlan.For(keptData: true, ownAccount: true, autostartNow: false)));
+        yield return ("finish-account", w => Finish(w, FinishPlan.For(keptData: false, ownAccount: false, autostartNow: false)));
+        yield return ("finish-notes", w => { w.FinishNote.Text = Notes; w.FinishNote.Visibility = Visibility.Visible; Finish(w, NewPlan); });
+        yield return ("finish-details", w => { Finish(w, NewPlan); w.PrivacyPolicy.Visibility = w.PrivacyOverlay.Visibility = Visibility.Visible; });
     }
 
     private static string Notes => L.T("Hinweis: Der EmberDeck-Dienst konnte nicht gestartet werden (Fehler 1053). CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert. Hinweis: Die Firewall-Regel für Handy und Tablet konnte nicht angelegt werden.",
         "Note: The EmberDeck service could not be started (error 1053). CPU temperature and FPS through the service are missing; everything else works. Note: The firewall rule for phones and tablets could not be added.");
 
-    private static void Consent(MainWindow w, string numbers)
+    private static FinishPlan NewPlan => FinishPlan.For(keptData: false, ownAccount: true, autostartNow: false);
+    private static void Finish(MainWindow w, FinishPlan plan, string usage = "devices", string dataDirectory = "")
     {
-        Page(w, w.ConsentPage);
-        if (numbers == "loading") { Call(w, "ShowCommunitySkeleton"); return; }
-        Call(w, "ShowCommunity", CommunityStats.Decide(numbers == "offline" ? null : numbers == "zero" ? new CommunitySnapshot(DateTime.UtcNow, 0, 0, 0, 0) : new CommunitySnapshot(DateTime.UtcNow, 678, 2345, 12345, 20000), L.English));
+        (usage == "panel" ? w.UsagePanel : usage == "devices" ? w.UsageDevices : w.UsageBoth).IsChecked = true;
+        Call(w, "ShowFinish", plan, dataDirectory);
     }
 
     /// <summary>The progress page after these reports of the engine (−1: a step without a number).</summary>
@@ -425,6 +604,29 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             if (all.FirstOrDefault(e => e.Name == "RightsWifi") is not { } wifi || Ancestor<ScrollViewer>(wifi) != null) yield return "The Wi-Fi note can go out of sight";
             if (size.Width >= 780 && size.Height >= 540)
                 foreach (var row in all.OfType<CheckBox>().Where(r => Seen(r, root).Height < r.ActualHeight - 1)) yield return $"{Describe(row)} is not in sight";
+        }
+        if (page.StartsWith("finish", StringComparison.Ordinal) && overlay == null)
+        {
+            // The boxes stand below each other, each one a whole row that says whether it is ticked.
+            var boxes = all.OfType<CheckBox>().ToList();
+            if (boxes.Count == 0) yield return "no box on the last page";
+            foreach (var box in boxes)
+            {
+                if (box.ActualWidth < 250) yield return $"{Describe(box)} is only {box.ActualWidth:0.#} wide";
+                if (UIElementAutomationPeer.CreatePeerForElement(box).GetPattern(PatternInterface.Toggle) is not System.Windows.Automation.Provider.IToggleProvider) yield return $"{Describe(box)} does not say whether it is ticked";
+            }
+            if (boxes.Select(b => Math.Round(Bounds(b, root).X)).Distinct().Count() > 1) yield return "The boxes do not stand below each other";
+            // What is ticked in advance is in sight beside "Fertig", on every screen. With notes above it the list may
+            // scroll in a low window; "Fertig" then shows it first (A_box_out_of_sight_is_shown_before_it_is_confirmed).
+            if (!page.StartsWith("finish-notes", StringComparison.Ordinal))
+                foreach (var box in boxes.Where(b => Seen(b, root).Height < b.ActualHeight - 1)) yield return $"{Describe(box)} is not in sight";
+            // Two lines below a title keep their distance from the line between the rows.
+            foreach (var sentence in all.OfType<TextBlock>().Where(s => s.Name is "StartNowText" or "AutostartNowText" or "UsageNowText"))
+            {
+                var row = Ancestor<CheckBox>(sentence)!;
+                var free = Bounds(row, root).Bottom - Bounds(sentence, root).Bottom;
+                if (free < (size.Height >= 500 ? 9 : 3)) yield return $"{Describe(sentence)} has only {free:0.#} px to the edge of its row";
+            }
         }
         if (page.StartsWith("progress", StringComparison.Ordinal))
         {

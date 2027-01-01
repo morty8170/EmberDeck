@@ -41,9 +41,6 @@
 .notification-requests > div {
   padding-bottom: 8px;
 }
-.discord-windows {
-  margin: 16px 0;
-}
 .pending-float {
   position: fixed;
   bottom: 53px;
@@ -63,8 +60,7 @@
   bottom: 46px;
   transform: translateX(-50%);
   padding: 14px 21px;
-  border-radius: 14px;
-  color: #f0ece4;
+  border-radius: 16px;
   font-size: max(12px, calc(13px * var(--font-scale)));
   max-width: min(650px, 85vw);
   text-align: center;

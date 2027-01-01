@@ -19,14 +19,12 @@
   }
 
   /* Levels and progress: an edge around the track, the fill in the highlight colour. */
-  :is(.meter,.check-progress,.drive-bar,.battery-bar,.gh-bar,.np-track,.fader-track,.volume-slider-track,.deck-tile-level) {
+  :is(.meter,.check-progress,.drive-bar,.battery-bar,.gh-bar,.np-track,.bar-slider-track,.deck-tile-level) {
     forced-color-adjust:none;background:Canvas;border:1px solid CanvasText;
   }
-  :is(.meter>span,.check-progress i,.drive-bar i,.battery-bar i,.gh-bar i,.np-track i,.eq-bars i,.mi-bars i,.fader-fill,.volume-slider-fill,.deck-tile-level>span) {
+  :is(.meter>span,.check-progress i,.drive-bar i,.battery-bar i,.gh-bar i,.np-track i,.eq-bars i,.mi-bars i,.bar-slider-fill,.deck-tile-level>span) {
     forced-color-adjust:none;background:Highlight!important;
   }
-  .mix-strip.muted .fader-fill,.volume-slider.muted .volume-slider-fill {background:GrayText!important}
-  .fader-knob {forced-color-adjust:none;background:HighlightText}
   .touch-slider {forced-color-adjust:none;background:Canvas}
   .touch-slider::-webkit-slider-runnable-track {
     border:1px solid CanvasText;
@@ -40,8 +38,7 @@
   :is(.default-sensors.graphs,.sensor-parts) .sensor-row :is(strong,span,small,svg) {color:CanvasText!important}
   .ac-track {stroke:CanvasText}
   .ac-progress {stroke:Highlight}
-  .app .limit-ring .track {stroke:GrayText}
-  .app .limit-gauge .limit-ring .value {stroke:Highlight}
+  
 
   /* Switches: on = highlight colour and the knob on the other side. */
   :is(.toggle-row,.mode-switch) input,.dialog input[role=switch] {forced-color-adjust:none;background:ButtonFace!important;border:1px solid ButtonText!important}
@@ -62,7 +59,7 @@
     & :is(.dialog,.setup,.widget-sheet,.remote-sheet,.mode-page) :is(button,select,textarea,input:not([type=range],[type=checkbox],[type=radio],[type=color],.input-action input)) {
       border:1px solid ButtonText!important;
     }
-    & :is(.dialog,.setup) :is(.shortcut-preview-tile,.agent-connection,.pref-service,.mode-rule,.library-preview-box,.u-primary:not(:empty),.widget-section) {border:1px solid CanvasText!important}
+    & :is(.dialog,.setup) :is(.shortcut-preview-tile,.agent-connect,.pref-service,.mode-rule,.library-preview-box,.u-primary:not(:empty),.widget-section) {border:1px solid CanvasText!important}
     & :is(.dialog,.setup,.widget-sheet,.remote-sheet) button:disabled {border-color:GrayText!important}
     /* The selected one: a double edge in the highlight colour, in dialogs also underlined. */
     & :is(button,[role=button],[role=option],[role=tab],[role=radio]):not(.page-dots button):is(.active,.selected,.on,[aria-pressed=true],[aria-checked=true],[aria-selected=true],[aria-current]:not([aria-current=false])) {

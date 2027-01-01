@@ -16,6 +16,7 @@ vi.mock("./DeckContext", () => {
     useInbox: () => ({ requests: [], notifications: [] }),
     useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(value().snapshot),
     useSnapshotOf: () => value().snapshot,
+    useSnapshotStore: () => ({ get: () => value().snapshot, subscribe: () => () => undefined, set: () => undefined }),
   };
 });
 vi.mock("./featureHooks", async (original) => ({

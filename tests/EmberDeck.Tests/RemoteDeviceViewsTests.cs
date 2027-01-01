@@ -1,5 +1,7 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
+using EmberDeck.Services.Capture;
 using EmberDeck.Services.Remote;
 using Xunit;
 
@@ -38,8 +40,8 @@ public sealed class RemoteDeviceViewsTests
 
     /// <summary>Every card of the fixed pages, each once (its id, kind and settings: deviceViewsOnPc.test.tsx compares them
     /// with the interface).</summary>
-    private static readonly string[] Cards = ["view-audio", "view-calendar", "view-claude", "view-clock", "view-codex", "view-discord", "view-game", "view-media",
-        "view-mic", "view-mixer", "view-network", "view-oled", "view-sensors", "view-weather"];
+    private static readonly string[] Cards = ["view-calendar", "view-capture", "view-claude", "view-clock", "view-codex", "view-discord", "view-dnd", "view-focus", "view-friends",
+        "view-game", "view-media", "view-mixer", "view-notifications", "view-oled", "view-sensors", "view-weather"];
 
     /// <summary>The device can open the fixed pages: no layout, one that is gone, and automatic views on (the default).</summary>
     public static TheoryData<string?> WithViews => new() { null, "gone", "auto", "auto-on", "custom" };
@@ -65,6 +67,8 @@ public sealed class RemoteDeviceViewsTests
     private sealed class Host
     {
         public readonly List<(string Name, JsonObject Args)> Calls = [];
+        /// <summary>The PC's kitchen timers, when a test has some.</summary>
+        public Func<JsonNode>? Timers;
         public readonly JsonObject State = JsonNode.Parse("""
             {"oledActive":false,"dashboardDeviceName":"\\\\.\\DISPLAY1",
              "monitors":[{"id":"MON-A","deviceName":"\\\\.\\DISPLAY1","primary":true},{"id":"MON-B","deviceName":"\\\\.\\DISPLAY2","primary":false}]}
@@ -82,7 +86,7 @@ public sealed class RemoteDeviceViewsTests
                 table.Add(name, args =>
                 {
                     Calls.Add((name, (JsonObject)args.DeepClone()));
-                    return name == "agents.requests" ? Requests() : true;
+                    return name == "agents.requests" ? Requests() : name == "timer.read" && Timers is { } timers ? timers() : true;
                 });
             return RemoteCommandTable.Build(table, () => JsonNode.Parse(ProfileJson), new RemoteHostHooks
             {
@@ -95,6 +99,8 @@ public sealed class RemoteDeviceViewsTests
                 SessionLocked = () => false,
                 Session = () => SessionPresence.Unlocked,
                 LaunchGame = _ => Task.CompletedTask,
+                Captures = () => JsonSerializer.SerializeToNode(new CaptureState(CaptureAbility.Ok, CaptureAbility.Ok, [new(@"\\?\DISPLAY#AAA1111#1", CapturePlace.Only, 1, null, true, Primary: true)], [],
+                    new CaptureReplay(CaptureMode.Off, false, ReplayState.Off, null, null, null, 0, null, null, 0), Game: false, null, null, null, null, 0, 0), JsonOptions.Default)!.AsObject(),
             });
         }
 
@@ -113,7 +119,9 @@ public sealed class RemoteDeviceViewsTests
         ("agents.requests", """{"widget":"view-codex"}"""), ("agents.requests", """{"widget":"view-claude"}"""),
         ("agents.decide", """{"widget":"view-claude","request":"h0000000000000000","choice":"decline"}"""),
         ("ha.events", """{"widget":"view-calendar"}"""),
-        ("display.list", """{"widget":"view-oled"}"""), ("oled.toggle", """{"widget":"view-oled"}"""),
+        ("notifications.list", """{"widget":"view-notifications"}"""), ("timer.read", """{"widget":"view-notifications","running":true}"""),
+        ("display.list", """{"widget":"view-oled"}"""), ("oled.toggle", """{"widget":"view-oled"}"""), ("dnd.set", """{"widget":"view-dnd","on":true}"""),
+        ("steam.friends", """{"widget":"view-friends"}"""), ("capture.read", """{"widget":"view-capture"}"""),
     ];
 
     [Theory, MemberData(nameof(WithViews))]
@@ -178,17 +186,20 @@ public sealed class RemoteDeviceViewsTests
             ("view-game", "games.library", "{}"), ("view-game", "games.cover", """{"id":"steam:730"}"""), ("view-game", "games.launch", """{"id":"steam:730"}"""),
             ("view-sensors", "demand.set", """{"topic":"processes","enabled":true}"""), ("view-sensors", "hardware.history", """{"group":"cpu"}"""),
             ("view-sensors", "speedtest.history", "{}"), ("view-sensors", "speedtest.start", "{}"), ("view-sensors", "speedtest.cancel", "{}"),
-            ("view-network", "network.ping", """{"enabled":true}"""), ("view-mic", "audio.set", $$"""{"deviceId":"{{speaker}}","mute":true}"""),
+            ("view-sensors", "network.ping", """{"enabled":true}"""), ("view-capture", "capture.read", """{"widget":"view-capture"}"""),
+            ("view-friends", "steam.friends", """{"widget":"view-friends"}"""), ("view-dnd", "dnd.set", """{"widget":"view-dnd","on":true}"""),
             ("view-oled", "display.list", """{"widget":"view-oled"}"""), ("view-oled", "oled.toggle", """{"widget":"view-oled"}"""),
             ("view-media", "media.control", """{"action":"toggle"}"""), ("view-media", "media.apps", "{}"), ("view-media", "audio.spectrum", """{"enabled":true}"""),
             ("view-media", "spotify.read", """{"part":"search","query":"song"}"""), ("view-media", "spotify.act", """{"action":"play","uri":"spotify:playlist:abc"}"""),
+            ("view-media", "spotify.read", """{"part":"art"}"""), ("view-media", "audio.set", $$"""{"deviceId":"{{speaker}}","volume":0.5}"""), ("view-media", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""),
             ("view-media", "media.launch", """{"id":"spotify"}"""), ("view-media", "media.resume", "{}"),
             ("view-mixer", "audio.set", $$"""{"deviceId":"{{speaker}}","volume":0.5}"""), ("view-mixer", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""),
-            ("view-audio", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""),
             ("view-codex", "demand.set", """{"topic":"agents","enabled":true}"""), ("view-codex", "agents.requests", """{"widget":"view-codex"}"""),
-            ("view-claude", "agents.requests", """{"widget":"view-claude"}"""),
+            ("view-claude", "agents.requests", """{"widget":"view-claude"}"""), ("view-claude", "agents.activity", "{}"),
+            ("view-focus", "timer.set", """{"widget":"view-focus","minutes":50}"""), ("view-focus", "timer.start", """{"widget":"view-focus"}"""), ("view-focus", "timer.reset", """{"widget":"view-focus"}"""),
             ("view-discord", "demand.set", """{"topic":"discord","enabled":true}"""), ("view-discord", "discord.action", """{"action":"favorites"}"""),
-            ("view-clock", "weather.read", "{}"), ("view-weather", "weather.read", "{}"), ("view-calendar", "ha.events", """{"widget":"view-calendar"}"""),
+            ("view-clock", "weather.read", "{}"), ("view-notifications", "notifications.list", """{"widget":"view-notifications"}"""),
+            ("view-notifications", "timer.read", """{"widget":"view-notifications","running":true}"""), ("view-weather", "weather.read", "{}"), ("view-calendar", "ha.events", """{"widget":"view-calendar"}"""),
         ];
         Assert.Equal(Cards, sent.Select(s => s.Card).Distinct().Order(StringComparer.Ordinal));
         var refused = new List<string>();
@@ -224,12 +235,51 @@ public sealed class RemoteDeviceViewsTests
             (new(layoutId, scopes: RemoteScopes.All & ~RemoteScopes.Agents), ["agents.requests", "agents.decide"]),
             (new(layoutId, scopes: RemoteScopes.All & ~RemoteScopes.Calendar), ["ha.events"]),
             (new(layoutId, scopes: RemoteScopes.All & ~RemoteScopes.HomeAssistant), ["ha.events"]),
-            (new(layoutId, pcControl: false), ["display.list", "oled.toggle"]),
-            (new(layoutId, RemoteTier.View), ["agents.requests", "agents.decide", "display.list", "oled.toggle"]),
+            (new(layoutId, scopes: RemoteScopes.All & ~RemoteScopes.Notifications), ["notifications.list", "timer.read"]),
+            (new(layoutId, scopes: RemoteScopes.All & ~RemoteScopes.Friends), ["steam.friends"]),
+            (new(layoutId, pcControl: false), ["display.list", "oled.toggle", "dnd.set", "capture.read"]),
+            (new(layoutId, RemoteTier.View), ["agents.requests", "agents.decide", "display.list", "oled.toggle", "dnd.set", "capture.read"]),
         })
             foreach (var (method, args) in Asks.Where(ask => methods.Contains(ask.Method)))
                 Assert.Equal((method, NotGranted), (method, await Refused(table, caller, method, args)));
         Assert.Empty(host.Calls);
+    }
+
+    /// <summary>When the person at the PC works and for how long is personal, and nearly every device can open the Development page:
+    /// its focus timer goes only to a device that holds "PC-Steuerung", and that is the one whose page has it (remoteSupport.ts).</summary>
+    [Theory, MemberData(nameof(WithViews))]
+    public async Task The_focus_timer_goes_only_to_a_device_whose_page_has_it(string? layoutId)
+    {
+        var clock = DateTimeOffset.UnixEpoch.AddDays(20000);
+        using var kitchen = new TimerService(() => clock, schedule: false);
+        kitchen.Set(TimerService.FocusId, 25);
+        kitchen.Start(TimerService.FocusId, wantsDnd: true, dndOn: false);
+        var table = new Host { Timers = () => kitchen.Read() }.Table();
+        async Task<JsonObject> Read(IRemoteCaller caller) => (await table.RunAsync(caller, "timer.read", A("{}")))!["timers"]!.AsObject();
+        foreach (var caller in new Caller[]
+        {
+            // Nothing but looking, without any data area; the same with every area; a right saved under "Nur ansehen" counts for nothing.
+            new(layoutId, RemoteTier.View, RemoteScopes.None, pcControl: false, agentApprovals: false),
+            new(layoutId, RemoteTier.View, pcControl: false), new(layoutId, RemoteTier.View),
+            // Every other right.
+            new(layoutId, pcControl: false),
+        })
+            Assert.Empty(await Read(caller));
+        // The ones that show it: with the right, also when they may start no programs.
+        foreach (var caller in new Caller[] { new(layoutId), new(layoutId, RemoteTier.Control, RemoteScopes.Agents, agentApprovals: false) })
+        {
+            var (id, timer) = Assert.Single(await Read(caller));
+            Assert.Equal((TimerService.FocusId, clock.AddMinutes(25).ToUnixTimeMilliseconds()), (id, timer!["end"]!.GetValue<long>()));
+        }
+    }
+
+    [Theory, MemberData(nameof(WithoutViews))]
+    public async Task Without_automatic_views_nobody_reads_the_focus_timer(string? layoutId)
+    {
+        using var kitchen = new TimerService(() => DateTimeOffset.UnixEpoch.AddDays(20000), schedule: false);
+        kitchen.Start(TimerService.FocusId, false, false);
+        var table = new Host { Timers = () => kitchen.Read() }.Table();
+        Assert.Empty((await table.RunAsync(new Caller(layoutId), "timer.read", A("{}")))!["timers"]!.AsObject());
     }
 
     [Theory, MemberData(nameof(WithViews))]
@@ -247,10 +297,11 @@ public sealed class RemoteDeviceViewsTests
         foreach (var (method, args) in new[]
         {
             ("agents.requests", """{"widget":"view-oled","agent":"claude"}"""), ("ha.events", """{"widget":"view-claude"}"""), ("ha.events", """{"widget":"view-clock"}"""),
-            ("oled.toggle", """{"widget":"view-mic"}"""), ("display.brightness", """{"widget":"view-oled","id":"MON-B","value":10}"""), ("dnd.set", """{"widget":"view-oled","on":true}"""),
+            ("oled.toggle", """{"widget":"view-dnd"}"""), ("display.brightness", """{"widget":"view-oled","id":"MON-B","value":10}"""), ("dnd.set", """{"widget":"view-oled","on":true}"""),
             ("timer.start", """{"widget":"view-clock"}"""), ("power.setPlan", """{"widget":"view-sensors","id":"x"}"""), ("windows.focus", """{"widget":"view-game","id":"x"}"""),
-            ("notifications.list", """{"widget":"view-discord"}"""), ("steam.friends", """{"widget":"view-game"}"""), ("feeds.read", """{"widget":"view-weather"}"""),
-            ("markets.quotes", """{"widget":"view-network"}"""), ("github.repos", """{"widget":"view-codex"}"""),
+            ("notifications.list", """{"widget":"view-discord"}"""), ("timer.read", """{"widget":"view-clock","running":true}"""),
+            ("timer.start", """{"widget":"view-notifications"}"""), ("timer.dismiss", """{"widget":"view-notifications"}"""), ("steam.friends", """{"widget":"view-game"}"""), ("feeds.read", """{"widget":"view-weather"}"""),
+            ("markets.quotes", """{"widget":"view-sensors"}"""), ("capture.read", """{"widget":"view-game"}"""), ("github.repos", """{"widget":"view-codex"}"""),
         })
             Assert.Equal((method, args, NotGranted), (method, args, await Refused(table, phone, method, args)));
         // What no fixed page shows stays closed: windows, shortcuts, pictures, other kinds' timers.

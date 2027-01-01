@@ -23,7 +23,9 @@ export function standbyTarget(profile: Profile, update: ProfileUpdate, portrait:
       // The view always keeps its page (the profile needs one); a change that would remove it is not written.
       if (!next.length) return;
       p.layouts.standby = next;
-      if (JSON.stringify(next) !== before && standbyOf(p.settings).template !== "custom") p.settings.standby = { ...p.settings.standby, template: "custom" };
+      // It keeps the ground it was arranged on: "Klassisch" is black without saying so.
+      const { template, background } = standbyOf(p.settings);
+      if (JSON.stringify(next) !== before && template !== "custom") p.settings.standby = { ...p.settings.standby, ...(background !== "theme" ? { background } : {}), template: "custom" };
     }),
     raster: { portrait, columns: 24 },
     gap,

@@ -5,8 +5,9 @@ using System.Windows.Media.Imaging;
 
 namespace EmberDeck.Services;
 
-// Installed-game library for the Gaming widget: list, square cover art and launching.
-// Cover order: Steam's local cache -> official Steam cover -> SteamGridDB grid (own key) -> the game's own EXE icon.
+// Installed-game library for the Gaming widget: list, cover art and launching.
+// Cover order: Steam's local cache -> official Steam cover; for Epic games the cover their launcher names, for GOG games the one
+// GOG Galaxy keeps on this PC -> SteamGridDB grid (own key) -> the launcher's wide picture -> the program's own symbol.
 // SteamGridDB is asked for Steam games only when Steam has no picture, and for games of other launchers.
 public sealed partial class GameService
 {
@@ -19,7 +20,7 @@ public sealed partial class GameService
     internal static readonly TimeSpan LibraryLifetime = TimeSpan.FromMinutes(20);
     internal static bool LibraryDue(DateTimeOffset refreshed, DateTimeOffset now) => refreshed == default || now < refreshed || now - refreshed > LibraryLifetime;
 
-    private GameEntry[] Installed()
+    internal GameEntry[] Installed()
     {
         if (LibraryDue(_refreshed, DateTimeOffset.UtcNow))
         {
@@ -28,7 +29,7 @@ public sealed partial class GameService
             if (DateTimeOffset.UtcNow - _pruned > TimeSpan.FromDays(1))
             {
                 _pruned = DateTimeOffset.UtcNow;
-                var keep = _games.SelectMany(g => new[] { g.Id, "cover:" + g.Id, "icon:" + g.Id, "hero:" + g.Id }).Select(id => Path.GetFileName(CacheBase(id))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var keep = _games.SelectMany(g => new[] { g.Id, "cover:" + g.Id, "symbol:" + g.Id, "hero:" + g.Id }).Select(id => Path.GetFileName(CacheBase(id))).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _ = Task.Run(() => PruneArtwork(_cache, keep, DateTime.UtcNow));
             }
         }
@@ -37,7 +38,7 @@ public sealed partial class GameService
     private DateTimeOffset _pruned;
 
     /// <summary>Deletes cached artwork of games that are no longer in the library and was not written for 30 days (files
-    /// are named after a hash of the game id).</summary>
+    /// are named after a hash of the game id), and the "no artwork" markers of versions before 0.37 at once.</summary>
     internal static int PruneArtwork(string folder, IReadOnlySet<string> keep, DateTime now)
     {
         var removed = 0;
@@ -45,7 +46,7 @@ public sealed partial class GameService
         {
             foreach (var file in Directory.EnumerateFiles(folder))
             {
-                if (keep.Contains(Path.GetFileNameWithoutExtension(file)) || now - File.GetLastWriteTimeUtc(file) <= TimeSpan.FromDays(30)) continue;
+                if (!file.EndsWith(".none", StringComparison.OrdinalIgnoreCase) && (keep.Contains(Path.GetFileNameWithoutExtension(file)) || now - File.GetLastWriteTimeUtc(file) <= TimeSpan.FromDays(30))) continue;
                 try { File.Delete(file); removed++; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: the next clean-up tries again */ }
             }
         }
@@ -118,21 +119,24 @@ public sealed partial class GameService
     /// is remembered; a network error is not, so a short outage never hides covers.</summary>
     internal static readonly TimeSpan ArtworkMissingFor = TimeSpan.FromHours(24);
     internal static bool StillMissing(DateTime markedUtc, DateTime nowUtc) => nowUtc >= markedUtc && nowUtc - markedUtc < ArtworkMissingFor;
+    /// <summary>Until 0.36 the markers ended in ".none" and the symbols (16 px by mistake) had names of their own: since then more sources
+    /// are asked and the symbols are sharp, so both have new names and every game without a cover is looked up once more.</summary>
+    private const string MissingMark = ".missing";
     private static string ArtworkFolder => Path.Combine(AppPaths.Root, "artwork");
     private bool RecentlyMissing(string key)
     {
-        var marker = CacheBase(key) + ".none";
+        var marker = CacheBase(key) + MissingMark;
         return File.Exists(marker) && StillMissing(File.GetLastWriteTimeUtc(marker), DateTime.UtcNow);
     }
     private void MarkMissing(string key)
     {
-        try { Directory.CreateDirectory(_cache); File.WriteAllText(CacheBase(key) + ".none", ""); }
+        try { Directory.CreateDirectory(_cache); File.WriteAllText(CacheBase(key) + MissingMark, ""); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
     }
     /// <summary>Forgets every "no artwork" marker ("Neu einlesen", a new SteamGridDB key).</summary>
     internal static void ForgetMissingArtwork()
     {
-        try { if (Directory.Exists(ArtworkFolder)) foreach (var marker in Directory.EnumerateFiles(ArtworkFolder, "*.none")) File.Delete(marker); }
+        try { if (Directory.Exists(ArtworkFolder)) foreach (var marker in Directory.EnumerateFiles(ArtworkFolder, "*" + MissingMark).Concat(Directory.EnumerateFiles(ArtworkFolder, "*.none"))) File.Delete(marker); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
     }
 
@@ -144,13 +148,17 @@ public sealed partial class GameService
         .ToArray();
 
     /// <summary>The same title from two different sources (a launcher and Windows' list of installed programs) is one game;
-    /// the first entry stays. Two games of the same source always stay two entries, even with the same title.</summary>
+    /// the first entry stays. Two games of the same source stay two entries, even with the same title, unless they lie in the same
+    /// folder: an extra library names a launcher's game once more under the same source.</summary>
     internal static IEnumerable<GameEntry> MergeTwins(IEnumerable<GameEntry> games)
     {
         var sourcesByTitle = new Dictionary<string, List<HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
+        var places = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var game in games)
         {
             var title = game.Title.Trim();
+            var folder = game.InstallPath.TrimEnd('\\', '/');
+            if (folder.Length > 0 && !places.Add(title + "|" + folder)) continue;
             if (!sourcesByTitle.TryGetValue(title, out var kept)) sourcesByTitle[title] = kept = [];
             if (kept.FirstOrDefault(sources => !sources.Contains(game.Source)) is { } twin) { twin.Add(game.Source); continue; }
             kept.Add(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { game.Source });
@@ -218,18 +226,28 @@ public sealed partial class GameService
         return game == null ? null : await CoverForAsync(game);
     }
 
+    /// <summary>The address of a program's symbol that stands in for a cover, with the colour of a quiet ground for it ("c", six hex digits).</summary>
+    private async Task<string> SymbolArt(string file, byte[]? png = null)
+    {
+        if (ArtAddress == null) return await Art(file, "image/png");
+        var written = File.GetLastWriteTimeUtc(file);
+        if (!_grounds.TryGetValue(file, out var known) || known.At != written) _grounds[file] = known = (written, Ground(png ?? await File.ReadAllBytesAsync(file)));
+        return ArtAddress(file) + (known.Colour is { } colour ? "&c=" + colour : "");
+    }
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, string? Colour)> _grounds = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The cover flow of <see cref="CoverAsync"/> for one game. A definite miss (every source answered without a
-    /// picture) is remembered before the game's own icon stands in; while that marker lasts the stored icon is shown, with or
+    /// picture) is remembered before the program's own symbol stands in; while that marker lasts the stored symbol is shown, with or
     /// without a SteamGridDB key, and nothing is asked online again ("Neu einlesen" or a new key ask again earlier).</summary>
     internal async Task<string?> CoverForAsync(GameEntry game)
     {
         var id = game.Id;
         var file = CacheBase("cover:" + id) + ".jpg";
         if (File.Exists(file)) return await Art(file, "image/jpeg");
-        var icon = CacheBase("icon:" + id) + ".png";
+        var icon = CacheBase("symbol:" + id) + ".png";
         var missing = RecentlyMissing("cover:" + id);
         if (File.Exists(icon) && (missing || (DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)))
-            return await Art(icon, "image/png");
+            return await SymbolArt(icon);
         if (missing) return null;
         await _coverGate.WaitAsync();
         try
@@ -241,11 +259,11 @@ public sealed partial class GameService
                 return ArtAddress?.Invoke(file) ?? "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
             }
             MarkMissing("cover:" + id);
-            if (MainExecutable(game) is { } exe && ExeIcon(exe) is { } png)
+            if (MainExecutable(game) is { } exe && Symbol(exe) is { } png)
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(icon, png);
-                return ArtAddress?.Invoke(icon) ?? "data:image/png;base64," + Convert.ToBase64String(png);
+                return await SymbolArt(icon, png);
             }
             return null;
         }
@@ -255,11 +273,12 @@ public sealed partial class GameService
     }
 
     /// <summary>Wide artwork for the Gaming page (cached on disk, 720 px high), or null.
-    /// Order: Steam's local cache -> Steam library hero -> Steam header -> SteamGridDB hero (own key).</summary>
-    public async Task<string?> HeroAsync(string id)
+    /// Order: Steam's local cache -> Steam library hero -> Steam header; for Epic and GOG games their launcher's own wide
+    /// picture -> SteamGridDB hero (own key).</summary>
+    public async Task<string?> HeroAsync(string id) => Installed().FirstOrDefault(g => g.Id == id) is { } game ? await HeroForAsync(game) : null;
+    internal async Task<string?> HeroForAsync(GameEntry game)
     {
-        var game = Installed().FirstOrDefault(g => g.Id == id);
-        if (game == null) return null;
+        var id = game.Id;
         var file = CacheBase("hero:" + id) + ".jpg";
         if (File.Exists(file)) return "data:image/jpeg;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
         if (RecentlyMissing("hero:" + id)) return null;
@@ -278,11 +297,17 @@ public sealed partial class GameService
                     $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg",
                     $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg"]) is { } steam)
                 return steam;
+            if (await OwnPictureAsync(game, wide: true, 720) is { } own)
+            {
+                Directory.CreateDirectory(_cache);
+                await File.WriteAllBytesAsync(file, own);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(own);
+            }
             var urls = new List<string>();
             if (GridKey() is { } key)
             {
                 var path = steamId != null ? $"heroes/steam/{steamId}" : null;
-                if (path == null && MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title) is { } gridId)
+                if (path == null && await GridIdAsync(key, game.Title) is { } gridId)
                     path = "heroes/game/" + gridId;
                 if (path != null)
                     foreach (var image in (await GridAsync(key, path))?["data"]?.AsArray().Take(2) ?? [])
@@ -316,27 +341,31 @@ public sealed partial class GameService
         finally { _coverGate.Release(); }
     }
 
-    internal async Task<byte[]?> DownloadCoverAsync(GameEntry game)
+    /// <param name="from">Hears where the picture came from (the hand check GameCoverCheck).</param>
+    internal async Task<byte[]?> DownloadCoverAsync(GameEntry game, Action<string>? from = null)
     {
+        byte[] Found(byte[] picture, string source) { from?.Invoke(source); return picture; }
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
         if (steamId != null && SteamRoot() is { } steamRoot && await LocalSteamPictureAsync(steamRoot, steamId, 360,
             "library_600x900_2x", "library_capsule_2x", "library_600x900", "library_capsule") is { } local)
-            return local;
+            return Found(local, "Steam on this PC");
         // Steam games: Steam's own public pictures next. SteamGridDB only when Steam has none, and for other games, so
         // it does not learn the whole Steam library.
         if (steamId != null && await FirstAsync([
                 $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900_2x.jpg",
                 $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900.jpg",
                 $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg"]) is { } steam)
-            return steam;
+            return Found(steam, "Steam's picture server");
+        // The cover the game's own launcher names or keeps. When its server cannot be reached the others may still have one, but
+        // without any the game does not count as one without a cover.
+        Exception? unreachable = null;
+        try { if (await OwnPictureAsync(game, wide: false, 360) is { } own) return Found(own, "its own launcher"); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { unreachable = ex; }
         var urls = new List<string>();
         if (GridKey() is { } key)
         {
             var path = steamId != null ? $"grids/steam/{steamId}" : null;
-            if (path == null)
-            {
-                if (MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title) is { } gridId) path = "grids/game/" + gridId;
-            }
+            if (path == null && await GridIdAsync(key, game.Title) is { } gridId) path = "grids/game/" + gridId;
             if (path != null)
                 foreach (var dimensions in new[] { "600x900,342x482,660x930", "512x512,1024x1024" })
                 {
@@ -346,7 +375,10 @@ public sealed partial class GameService
                     if (urls.Count > 0) break;
                 }
         }
-        return await FirstAsync(urls);
+        if (await FirstAsync(urls) is { } grid) return Found(grid, "SteamGridDB");
+        if (unreachable != null) throw new HttpRequestException("Official cover not reachable", unreachable);
+        // No upright picture anywhere: the launcher's wide one still says more than a symbol.
+        return await OwnPictureAsync(game, wide: true, 360) is { } wide ? Found(wide, "its own launcher, wide") : null;
 
         async Task<byte[]?> FirstAsync(List<string> candidates)
         {
@@ -363,6 +395,51 @@ public sealed partial class GameService
             }
             return null;
         }
+    }
+
+    /* ---------------- pictures of the game's own launcher ---------------- */
+
+    /// <summary>The picture the game's own launcher has for it, newly encoded, or null: GOG Galaxy's on this PC, Epic's from the addresses in
+    /// its files (<see cref="OfficialArt"/>, with the limits for size, pixels and time of every cover). Throws only when a server could not be
+    /// reached and no other address had a picture.</summary>
+    private async Task<byte[]?> OwnPictureAsync(GameEntry game, bool wide, int size)
+    {
+        if (game.Id.StartsWith("gog:", StringComparison.Ordinal))
+            return await GogPictureAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GOG.com", "Galaxy", "webcache"), game.Id, wide, size);
+        if (game.Official is not { } official) return null;
+        Exception? unreachable = null; var silent = new HashSet<string>();
+        foreach (var uri in OfficialArt.Candidates(wide ? official.Wide : official.Covers, wide ? 1280 : 720))
+        {
+            if (silent.Contains(uri.Host)) continue;
+            try
+            {
+                using var limit = new CancellationTokenSource(SafeHttp.Deadline(_official));
+                using var response = await _official.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
+                if (Thumbnail(await SafeHttp.ReadLimitedAsync(response.Content, 8_000_000, limit.Token), size) is { } jpeg) return jpeg;
+            }
+            catch (InvalidDataException) { /* larger than a picture may be: the next one */ }
+            // (A server that says nothing, behind a firewall for example, is not waited for again.)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException) { unreachable = ex; if (ex is OperationCanceledException) silent.Add(uri.Host); }
+        }
+        return unreachable == null ? null : throw new HttpRequestException("Official picture not reachable", unreachable);
+    }
+
+    /// <summary>What GOG Galaxy itself keeps of a game: webcache\&lt;user&gt;\gog\&lt;product&gt;\&lt;hash&gt;_glx_vertical_cover.webp, and the
+    /// wide ground behind it. Nothing is loaded for it.</summary>
+    internal static async Task<byte[]?> GogPictureAsync(string cache, string id, bool wide, int size)
+    {
+        if (!id.StartsWith("gog:", StringComparison.Ordinal) || id.Length is < 5 or > 24 || !id[4..].All(char.IsAsciiDigit)) return null;
+        try
+        {
+            if (!Directory.Exists(cache)) return null;
+            var files = Directory.EnumerateDirectories(cache).Select(user => Path.Combine(user, "gog", id[4..])).Where(Directory.Exists)
+                .SelectMany(folder => Directory.EnumerateFiles(folder, wide ? "*_glx_bg_top_padding_*" : "*_glx_vertical_cover.*")).OrderByDescending(File.GetLastWriteTimeUtc);
+            foreach (var file in files.Take(4))
+                if (new FileInfo(file).Length <= 8_000_000 && Thumbnail(await File.ReadAllBytesAsync(file), size) is { } jpeg) return jpeg;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("gog-cover", ex); }
+        return null;
     }
 
     /// <summary>Largest picture (in pixels) that is decoded for a thumbnail. A small, highly compressed file (a news
@@ -441,12 +518,34 @@ public sealed partial class GameService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The icon of an executable as PNG, really in this size: for what is only shown (IconStore).</summary>
+    /// <summary>The icon of an executable as PNG in this size. (Windows takes the wanted size in the low half of the number; it pulls a
+    /// smaller icon larger: <see cref="Symbol"/>.)</summary>
     internal static byte[]? SizedIcon(string path, int size) => Icon(path, (16u << 16) | (uint)size);
-    /// <summary>The icon of an executable as PNG. Known fault: Windows takes the wanted size in the low half of the number,
-    /// so this always returns 16 px. Not simply turned round, because shortcuts save the picture in the profile, and in
-    /// 256 px many of them would not fit there.</summary>
-    internal static byte[]? ExeIcon(string path, int size = 256) => Icon(path, ((uint)size << 16) | 16);
+
+    /// <summary>A program's own symbol as large as the program really has it, at most 256 px, or null: it has none.</summary>
+    internal static byte[]? Symbol(string path) => ExeIconSize.Edge(path) is > 0 and var edge ? SizedIcon(path, Math.Clamp(edge, 16, 256)) : null;
+
+    /// <summary>The colour of a quiet ground behind a symbol: the mean of what is painted in it, colourful parts count more than white, grey or
+    /// black ones. Six hex digits, or null.</summary>
+    internal static string? Ground(byte[] png)
+    {
+        try
+        {
+            using var input = new MemoryStream(png);
+            using var bitmap = new System.Drawing.Bitmap(input);
+            double red = 0, green = 0, blue = 0, all = 0;
+            int stepX = Math.Max(1, bitmap.Width / 48), stepY = Math.Max(1, bitmap.Height / 48);
+            for (var y = stepY / 2; y < bitmap.Height; y += stepY)
+                for (var x = stepX / 2; x < bitmap.Width; x += stepX)
+                {
+                    var pixel = bitmap.GetPixel(x, y);
+                    var weight = pixel.A / 255.0 * (.04 + (Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B))) / 255.0);
+                    red += pixel.R * weight; green += pixel.G * weight; blue += pixel.B * weight; all += weight;
+                }
+            return all < .5 ? null : $"{(int)(red / all):x2}{(int)(green / all):x2}{(int)(blue / all):x2}";
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.ExternalException) { return null; }
+    }
     private static byte[]? Icon(string path, uint sizes)
     {
         if (SHDefExtractIcon(path, 0, 0, out var large, out var small, sizes) != 0 || large == IntPtr.Zero) return null;

@@ -6,10 +6,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Check, ExternalLink, Gamepad2, House } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
-import { Dialog, DiscordApplicationFields } from "./dialogs";
+import { Dialog } from "./dialogs";
+import { DiscordApplicationFields } from "./dialogs/ConnectionSettings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDemand } from "./featureHooks";
 import { language, msg, t } from "./i18n";
+import "./locales/en-pc-windows";
 import type { CommandArgs, SettingsRead } from "./commands";
 import type { GuidePageTopic } from "./guidePages";
 
@@ -23,7 +25,7 @@ const titles: Record<GuidePageTopic, string> = {
 const intros: Record<GuidePageTopic, string> = {
   discord: msg("Optional. Für Sprachkanal, Mitglieder, Stummschaltung und Kanalwechsel braucht EmberDeck eine eigene, kostenlose Discord-Anwendung. Das dauert etwa drei Minuten; ohne sie öffnet EmberDeck Discord nur."),
   ha: msg("Optional. Für Lichter, Schalter, Szenen und Termine braucht EmberDeck die Adresse deines Home Assistant und einen Zugangstoken. Das dauert etwa zwei Minuten."),
-  steamgriddb: msg("Optional. Cover für Spiele, für die Steam kein Bild hat (etwa aus anderen Launchern), lädt EmberDeck von SteamGridDB. Dafür brauchst du einen kostenlosen API-Schlüssel; das dauert etwa eine Minute."),
+  steamgriddb: msg("Optional. Cover für Spiele, für die ihr Launcher kein Bild hat (etwa aus der EA app), lädt EmberDeck von SteamGridDB. Dafür brauchst du einen kostenlosen API-Schlüssel; das dauert etwa eine Minute."),
 };
 const notes: Record<GuidePageTopic, string> = {
   discord: msg("Client-ID und Secret liegen nur in der Windows-Anmeldeinformationsverwaltung; dein persönlicher Discord-Zugang wird nie verwendet. Hinweis: Discord gibt seine lokale Schnittstelle offiziell nur für freigeschaltete Anwendungen frei. Die eigene Anwendung für das eigene Konto ist ein üblicher Weg, eine Sperre der Anwendung durch Discord lässt sich aber nicht ausschließen; im Developer Portal steht dann der Grund."),
@@ -106,7 +108,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
             <button className="primary-button" disabled={busy || !url.trim() || !token.trim()} onClick={() => void saveHa()}>{busy ? t("Verbinde …") : t("Verbinden")}</button>
           </Step>
           <Step index={3} title={t("Schalter und Termine wählen")}>
-            <p>{t("Danach ein Widget „Home-Schalter“ hinzufügen und im Bearbeiten-Modus über „Konfigurieren“ Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“.")}</p>
+            <p>{t("Danach ein Widget „Home-Schalter“ hinzufügen und unter „Layout anpassen“ mit „Einstellen“ Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“.")}</p>
           </Step>
         </>}
         {topic === "steamgriddb" && <>

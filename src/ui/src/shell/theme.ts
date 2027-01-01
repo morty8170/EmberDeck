@@ -53,8 +53,9 @@ export function paneNeeds(wall: ThemeValues, opacity: number, scheme: Scheme, pi
 }
 
 /** Pictures that lie over the wallpaper, as the brightest grey their styles let them have: a Standby's photos
- * (standby/standbyBackdrop.css), the album cover on a Standby and on the media page (styles/themes.css). */
-export const overWallpaper = { photos: 224, cover: 153, mediaCover: 191 };
+ * (standby/standbyBackdrop.css) and the album cover there. (The media page has a ground of its own, media/MediaRoom.tsx: no part
+ * of the wallpaper is seen, and it is never brighter than a calm motif.) */
+export const overWallpaper = { photos: 224, cover: 153 };
 
 const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
 

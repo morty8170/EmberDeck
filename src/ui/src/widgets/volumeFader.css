@@ -1,0 +1,20 @@
+/* The volume card (VolumeFader.tsx): it has no title and no margin, the fader reaches to its edges; fader/volumeForm.ts chose the sizes. */
+.app .widget .widget-body:has(> .volume-card), .app .mode-card .mode-card-body:has(> .volume-card),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .volume-card) { padding: 0; }
+.volume-card { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.app .volume-level { --round: calc(var(--card-radius, 22px) - 1px); background: none; }
+.app .volume-level::after { border-color: transparent; }
+.app .volume-card.tiled .volume-level { --round: calc(var(--card-radius, 22px) * .72); background: var(--u-tile, var(--u-well)); }
+.app .volume-card.tiled .volume-level::after { border-color: color-mix(in srgb, var(--u-ink) 9%, transparent); }
+.app .volume-level[data-dragging]::after { border-color: var(--tint); }
+.volume-level.bare .fader-text { display: none; }
+
+.volume-buttons { position: absolute; inset: auto 0 var(--pad); display: flex; justify-content: center; gap: 8px; }
+.volume-level[data-axis="x"] > .volume-buttons { inset: 0 var(--pad) 0 auto; align-items: center; }
+.app .volume-mixer[data-place="corner"] { position: absolute; inset: 0 0 auto auto; width: 48px; height: 48px; border: 0; background: none; }
+.level-lock { position: absolute; top: 9px; right: 9px; width: 14px; height: 14px; color: var(--u-dim); }
+.app .volume-mixer[data-place="corner"] ~ .level-lock { top: 40px; right: 17px; }
+.volume-hint { position: absolute; inset: 0 8px auto; display: flex; justify-content: center; }
+/* (Below the mixer's button, never under it.) */
+.volume-level[data-axis="y"] > .volume-hint:has(~ .volume-mixer[data-place="corner"]) { top: 44px; }
+.volume-level[data-axis="x"] > .volume-hint { inset: 0 var(--pad) 0 auto; align-items: center; & ~ .volume-buttons { display: none; } }

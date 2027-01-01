@@ -40,7 +40,7 @@
 :is(.st-pages[data-held], .st-pages ol[data-sorting]) .st-page-more { opacity: 0; }
 /* The ring for the keys stands around the picture; around the whole place it would be cut off. */
 .app .phone-studio .st-pages li > button.st-page[type="button"]:focus-visible { --focus-ring: transparent; }
-.st-page:focus-visible .st-page-view { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 4px; }
+.st-page:focus-visible .st-page-view { outline: 2px solid var(--control-focus); outline-offset: 4px; }
 
 /* ---------- its name as a field, in the room of the name: 28 px and a ring to see, 44 px to touch ---------- */
 .st-pages li[data-naming] .st-page-name { visibility: hidden; }

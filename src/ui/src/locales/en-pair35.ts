@@ -36,12 +36,12 @@ export const enPair35: Record<string, string> = {
   // ---- The number on both screens (the window: the host's own dialog) ----
   "Zahlen vergleichen": "Compare the numbers",
   "Steht im Fenster am PC dieselbe Zahl wie auf deinem {device}?": "Does the window on your PC show the same number as your {device}?",
-  "Dann wähle dort „Zulassen“. Ist die Zahl anders, brich ab.": "Then choose “Allow” there. If the number is different, cancel.",
+  "Dann wähle dort „Erlauben“. Ist die Zahl anders, brich ab.": "Then choose “Allow” there. If the number is different, cancel.",
   "Warte auf deine Antwort …": "Waiting for your answer …",
   "Kein Fenster zu sehen?": "No window there?",
   "App noch einmal öffnen": "Open the app again",
   "Nicht gekoppelt": "Not paired",
-  "Dein {device} wurde am PC nicht zugelassen.": "Your {device} was not allowed on the PC.",
+  "Dein {device} wurde am PC nicht erlaubt.": "Your {device} was not allowed on the PC.",
   "Das Koppeln wurde unterbrochen.": "The pairing was interrupted.",
   "Es wurde nichts gespeichert. Du kannst es gleich noch einmal versuchen.": "Nothing was saved. You can try again right away.",
   // ---- The PC cannot be reached yet ----

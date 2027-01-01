@@ -26,7 +26,7 @@ public partial class MainWindow
     private void KitchenTimerFinished(TimerService.Finish done)
     {
         if (_closed) return;
-        if (!TimerService.KitchenIds(_profile).Contains(done.Id)) { _kitchen.Forget(done.Id); return; }
+        if (!TimerService.IsKept(_profile, done.Id)) { _kitchen.Forget(done.Id); return; }
         var notice = TimerService.Notice(done, DateTimeOffset.UtcNow, Loc.English);
         _notifications.Add(notice.Id, notice.Source, notice.Title, notice.Message, "normal");
         // "Alarm wiederholen, bis ich ihn beende": the sound goes on here and on the devices that show the timer, until

@@ -1,6 +1,7 @@
-// The one-time question about the anonymous usage numbers ("Unterstütze EmberDeck"), in the same design as the setup's
-// last page: what it is for, the community statistic, what is (not) sent, the privacy details one tap away, and two
-// equal answers side by side. Opt-in: nothing is preselected, neither answer has the focus or answers Enter, and the
+// The one-time question about the anonymous usage numbers ("Unterstütze EmberDeck") for an installation without a
+// decision (the setup's last page was closed, a silent installation, an update from 0.32.0): what it is for, the community
+// statistic, what is (not) sent, the privacy details one tap away, and two equal answers side by side. Unlike the setup's
+// box, which is ticked in advance, nothing is preselected here, neither answer has the focus or answers Enter, and the
 // question only ends with an answer (no X, no Escape, no tap beside it) – closing EmberDeck leaves it open for the next
 // start. "Nein, danke" is a real button of the same size, font and weight as "Ja, gerne unterstützen" with a visible
 // border (equivalent choice, DSK guidance on digital services; only the accept button carries the accent colour).
@@ -26,7 +27,7 @@ function useArmed(ms: number, key: unknown): boolean {
   return armed;
 }
 
-/** The five points of the question (and of the setup's page). */
+/** The five points of the question. */
 export const consentPoints = () => [
   t("Kein Name, keine E-Mail, kein Konto"),
   t("EmberDeck speichert keine IP-Adressen"),

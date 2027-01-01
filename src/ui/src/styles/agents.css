@@ -1,285 +1,94 @@
-/* AI Center (accounts, sessions, output, limits, plan) and the approval dialog with its questions. */
-.agent-center {
-  display: grid;
-  grid-template-columns: 255px minmax(0, 1fr);
-  gap: 25px;
-  min-height: 380px;
-}
-.agent-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-.agent-account {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: max(12px, calc(10px * var(--font-scale)));
-  color: #afbdd1;
-}
-.agent-account .icon-button {
-  margin-left: auto;
-}
-.new-session {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 11px;
-  border: 1px dashed #526078;
-  border-radius: 10px;
-  font-size: max(12px, calc(12px * var(--font-scale)));
-}
-.new-session.active {
-  color: var(--accent);
-  border-color: #b0815050;
-  background: #d19a5710;
-}
-.session-list {
-  max-height: 420px;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.session-list > button {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 13px 11px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  min-width: 0;
-  flex-shrink: 0;
-}
-.session-list > button:hover {
-  background: #282f3a;
-}
-.session-list > button.active {
-  background: #2b3038;
-  border-color: #5a5a58;
-}
-.session-list strong {
-  font-size: max(13px, calc(12px * var(--font-scale)));
-  font-weight: 500;
-  max-width: 100%;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.session-list > button > span:not(.agent-badge) {
-  font-size: max(12px, calc(9px * var(--font-scale)));
-  color: #98abc5;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.session-list .agent-badge {
-  margin-left: 0;
-}
-.agent-main {
-  min-width: 0;
-}
-.agent-session-header {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 15px;
-}
-.agent-session-header h3 {
-  font-size: calc(19px * var(--font-scale));
-  line-height: 1.4;
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
-}
-.agent-session-header > div {
-  min-width: 0;
-}
-.agent-session-header .muted {
-  font-size: max(12px, calc(10px * var(--font-scale)));
-  overflow-wrap: anywhere;
-}
-.agent-output,
-.request-payload {
-  background: #13171d;
-  border: 1px solid #374356;
-  border-radius: 12px;
-  padding: 15px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: max(12px, calc(11px * var(--font-scale)));
-  line-height: 1.7;
-  max-height: 260px;
-  overflow: auto;
-  color: #c3d0e3;
-  user-select: text;
-}
-.account-limits {
-  margin: 20px 0;
-  border: 1px solid #394457;
-  border-radius: 13px;
-  padding: 15px;
-}
-.account-limits .limit-block {
-  margin-bottom: 13px;
-}
-.account-limits > small {
-  font-size: max(12px, calc(10px * var(--font-scale)));
-  color: #9cacbf;
-}
-.account-limits h4 .muted {
-  font-size: max(12px, calc(10px * var(--font-scale)));
-}
-.task-compose {
-  border-top: 1px solid #3c4657;
-  margin-top: 22px;
-  padding-top: 20px;
-}
-.task-plan {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 15px 0;
-  font-size: max(12px, calc(12px * var(--font-scale)));
-  line-height: 1.5;
-}
-.task-plan > div {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #bdcbe0;
-}
-/* The approval dialog's own backdrop (Dialog backdropClassName): above every other dialog. */
+/* The approval dialog of the AI agents with its questions, in the look of their cards (development/agentCard.css): the agent's sign in
+   a tile, what it asks for large, the command on a darker ground, one filled button. How it is answered: approvalGuard.ts and
+   styles/additions.css (arming). The KI-Center has its own sheet (agents/center.css). */
 .dialog-backdrop.approval-backdrop {
   z-index: var(--z-approval);
 }
-.approval-heading {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  color: var(--accent);
-  margin-bottom: 20px;
-}
-.approval-heading > div {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.approval-heading strong {
-  font-weight: 600;
-  font-size: max(13px, calc(16px * var(--font-scale)));
-}
-.approval-heading span {
-  font-size: max(12px, calc(10px * var(--font-scale)));
+.request-payload {
+  padding: 15px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 14px;
+  font-size: max(12px, calc(12px * var(--font-scale)));
   line-height: 1.6;
-  color: #a9bad0;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  user-select: text;
 }
-.question-options {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 5px 0;
+:root[data-ultra] .app .dialog.approval-dialog {
+  --ask-well: color-mix(in srgb, var(--u-ink) 8%, var(--u-base)); --ask-ground: color-mix(in srgb, var(--u-base) 52%, #000 /* keep-color */);
+  width: min(760px, 100%); border-color: transparent; box-shadow: 0 0 0 1.5px var(--accent), 0 24px 100px #000a;
+  & .approval-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  & .approval-sign { flex: none; display: grid; place-items: center; width: calc(46px * var(--font-scale)); height: calc(46px * var(--font-scale)); border-radius: 15px; background: color-mix(in srgb, var(--accent) 24%, var(--u-base)); color: var(--accent); }
+  & .approval-heading > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; line-height: 1.36; }
+  & .approval-heading strong { flex: 1 0 100%; font-size: max(14px, calc(20px * var(--font-scale))); font-weight: 680; letter-spacing: -.02em; color: var(--u-ink); }
+  & .approval-heading div > span { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--u-dim); overflow-wrap: anywhere; }
+  /* The way to the conversation (agents/SeeInCenter.tsx): beside the agent's name, in room that is free anyway. */
+  & .approval-heading > div { --line: calc(max(14px, 20px * var(--font-scale)) * 1.36); position: relative; }
+  & .approval-heading .approval-see { position: absolute; right: 0; top: calc(var(--line) / 2 - 22px); height: 44px; min-height: 44px; margin: 0; padding: 0 2px; font-size: max(13px, calc(15px * var(--font-scale))); font-weight: 600; white-space: nowrap; &:not([data-fits]) { visibility: hidden; } }
+  & .approval-external { display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; & .mono { word-break: break-all; } }
+
+  & .approval-summary { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; padding: 18px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 15%, var(--u-base)); }
+  & .approval-action { display: flex; align-items: center; gap: .45em; font-size: max(16px, calc(24px * var(--font-scale))); font-weight: 680; line-height: 1.16; letter-spacing: -.025em; color: var(--u-ink); & > svg { flex: none; width: 1em; height: 1em; color: var(--accent); } }
+  & :is(.approval-summary code, .approval-diff pre) { display: block; margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--ask-ground); color: var(--u-ink); white-space: pre-wrap; word-break: break-word; overflow: auto; }
+  & .approval-summary code { max-height: 30vh; font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.45; }
+  & .approval-summary p { margin: 0; font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.4; color: var(--u-ink); }
+  & .approval-summary small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--u-dim); word-break: break-all; }
+
+  /* What a file loses and gains: scrollable and limited in height; files beyond the listed ones are counted, never silently left out. */
+  & .approval-diff { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px; }
+  & .approval-diff-file { display: flex; flex-direction: column; gap: 6px; & > strong { font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; color: var(--u-dim); word-break: break-all; } }
+  & .approval-diff pre { max-height: 240px; padding-inline: 0; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.5; & > span { display: block; padding-inline: 16px; } }
+  & .diff-add { color: color-mix(in srgb, var(--state-ok) 62%, var(--u-ink)); background: color-mix(in srgb, var(--state-ok) 15%, transparent); }
+  & .diff-del { color: color-mix(in srgb, var(--danger) 62%, var(--u-ink)); background: color-mix(in srgb, var(--danger) 15%, transparent); }
+  & :is(.diff-hunk, .diff-same) { color: var(--u-dim); }
+  & .approval-diff-more { margin: 0; font-size: max(12px, calc(14px * var(--font-scale))); font-weight: 600; color: color-mix(in srgb, var(--accent) 74%, var(--u-ink)); }
+
+  /* One filled button, declining calm; both as high as a finger needs. Where not everything has room they stay at the lower edge: the
+     dialog begins with what is asked, not with its end (the button that has the focus is in sight there). */
+  & .approval-answers { display: contents; }
+  & .dialog-actions { position: sticky; bottom: -14px; z-index: 1; margin-inline: calc(-1 * var(--p-gap)); padding: 8px var(--p-gap) 14px; background: var(--p-panel); box-shadow: 0 -10px 12px -6px var(--p-panel), 0 8px 0 var(--p-panel); --even-gap: 10px; --even-text: max(13px, calc(17px * var(--font-scale))); --even-pad: 62px; margin-top: 8px;
+    & > button { justify-content: center; min-height: 56px; border-radius: 16px; font-size: max(13px, calc(17px * var(--font-scale))); } }
+  & .text-button { min-height: 48px; margin-top: 6px; }
+
+  /* Questions with choices: every one a well of its own, wrapping long words instead of cutting them; what is chosen has the accent's edge. */
+  & .claude-questions { display: flex; flex-direction: column; gap: 18px; margin: 0 0 12px; }
+  & .claude-question { display: flex; flex-direction: column; gap: 8px; }
+  & .claude-question-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); }
+  & .claude-question-header { padding: 3px 10px; border-radius: 99px; background: var(--ask-well); color: var(--u-ink); font-weight: 600; overflow-wrap: anywhere; }
+  & .claude-question-text { font-size: max(14px, calc(20px * var(--font-scale))); font-weight: 680; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  & .question-options { display: flex; flex-direction: column; gap: 8px; margin: 4px 0; }
+  & .question-options > button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 56px; padding: 12px 16px; border: 1.5px solid transparent; border-radius: 16px; background: var(--ask-well); color: var(--u-ink); text-align: start; font-size: max(13px, calc(16px * var(--font-scale)));
+    & strong { font-weight: 600; }
+    & span { font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.4; color: var(--u-dim); }
+    &.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--u-base)); }
+    &:disabled { opacity: .6; } }
+  & .question-options > .claude-option { flex-direction: row; align-items: center; gap: 14px; }
+  & .claude-option-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid color-mix(in srgb, var(--u-ink) 45%, var(--u-base)); border-radius: 50%; }
+  & [role=checkbox] > .claude-option-mark { border-radius: 7px; }
+  & .active > .claude-option-mark { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
+  & [role=checkbox].active > .claude-option-mark { background: var(--accent); color: var(--accent-ink); }
+  & .claude-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; & > strong { font-size: max(13px, calc(16px * var(--font-scale))); color: var(--u-ink); } }
 }
-.question-options button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  gap: 5px;
-  padding: 14px;
-  border: 1px solid #42536b;
-  border-radius: 11px;
-  min-height: 50px;
-  color: #c5d3e6;
+:root[data-ultra] .app[data-scheme=light] .dialog.approval-dialog { --ask-ground: color-mix(in srgb, var(--u-base) 88%, var(--u-ink)); }
+/* Low and wide: what is asked on the left, the answers beside it, both in sight from the start. */
+@media (max-height: 560px) and (min-width: 700px) {
+  :root[data-ultra] .app .dialog.approval-dialog {
+    width: min(1180px, 100%);
+    & > .dialog-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 34%); align-items: start; gap: 0 clamp(16px, 2.4vw, 36px); }
+    & .approval-answers { display: block; position: sticky; top: 0; min-width: 0; }
+    & .approval-heading .approval-see { left: var(--after, auto); right: auto; }
+    & .dialog-actions { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }
+  }
 }
-.question-options button.active {
-  border-color: var(--accent);
-  background: #d5935010;
-}
-.question-options button strong {
-  font-weight: 500;
-}
-.question-options button span {
-  font-size: max(12px, calc(11px * var(--font-scale)));
-  line-height: 1.5;
-  color: #a1b5d2;
-}
-/* Claude's multiple-choice questions (ClaudeQuestionForm): header chip, one/several hint, options with a radio or
-   checkbox mark; every option at least 52 px high and wrapping long labels and descriptions instead of cutting them. */
-.claude-questions {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 4px 0 12px;
-}
-.claude-question {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.claude-question-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: #a9bad0;
-  font-size: max(12px, calc(11px * var(--font-scale)));
-}
-.claude-question-header {
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid #42536b;
-  color: #c5d3e6;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.claude-question-text {
-  font-weight: 600;
-  font-size: max(12px, calc(15px * var(--font-scale)));
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.question-options .claude-option {
-  flex-direction: row;
-  gap: 12px;
-  min-height: 52px;
-  width: 100%;
-}
-.question-options .claude-option:disabled {
-  opacity: .6;
-}
-.question-options .claude-option .claude-option-mark {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  margin-top: 1px;
-  border-radius: 50%;
-  border: 2px solid #7d6f78;
-}
-.question-options .claude-option[role=checkbox] .claude-option-mark {
-  border-radius: 6px;
-}
-.question-options .claude-option.active .claude-option-mark {
-  border-color: var(--accent);
-  background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
-}
-.question-options .claude-option[role=checkbox].active .claude-option-mark {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.question-options .claude-option .claude-option-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  font-size: max(12px, calc(14px * var(--font-scale)));
-  color: inherit;
-  overflow-wrap: anywhere;
+/* A low screen: the same on less height, so the answers are in sight. */
+@media (max-height: 560px) {
+  :root[data-ultra] .app .dialog.approval-dialog {
+    & .approval-sign { width: 36px; height: 36px; border-radius: 12px; & > svg { width: 20px; } }
+    & .approval-heading { gap: 10px; margin-bottom: 10px; & strong { flex: none; font-size: max(14px, calc(17px * var(--font-scale))); } & > div { --line: calc(max(14px, 17px * var(--font-scale)) * 1.36); align-items: baseline; } }
+    & .approval-summary { gap: 6px; margin-bottom: 6px; padding: 12px 14px; }
+    & .approval-action { font-size: max(16px, calc(20px * var(--font-scale))); }
+    & :is(.approval-summary code, .approval-diff pre) { padding-block: 8px; }
+    & .dialog-actions { margin-top: 0; }
+  }
 }

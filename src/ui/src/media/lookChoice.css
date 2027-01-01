@@ -1,0 +1,7 @@
+/* The looks of the music to choose from (LookChoice.tsx): pictures beside each other, in two rows where they would get too small. */
+.look-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.app :is(.look-choice, .dialog .look-choice) > button, .dialog .look-choice > button { display: grid; justify-items: center; gap: 7px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 116px; margin: 0; padding: 11px 6px 9px; border: 1px solid var(--u-edge, #ffffff1a); border-radius: 16px; background: color-mix(in srgb, var(--u-ink, #fff) 5%, transparent); color: var(--u-ink, inherit); font-size: max(12px, calc(14px * var(--font-scale, 1))); font-weight: 560; line-height: 1.2; text-align: center; cursor: pointer;
+  &[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+  & > .round-cover { width: 76px; }
+  & > .round-cover > span { background: color-mix(in srgb, var(--u-ink, #fff) 14%, transparent); }
+  & > span { max-width: 100%; overflow-wrap: anywhere; } }

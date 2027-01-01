@@ -1,6 +1,6 @@
 // System and hardware: the sensor card (numbers, bars or graphs from Windows and LibreHardwareMonitor).
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Activity } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Activity, Info } from "lucide-react";
 import { useProfile, useSnapshot } from "../DeckContext";
 import { shownLayoutForm } from "../deviceLayouts";
 import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
@@ -20,18 +20,18 @@ import { detailOf, deviceOf, openHardwareDetail, type DetailTarget } from "./har
 import { HardwareDetailDialog, HardwareDetailSheet } from "./hardware/hardwareDetailParts";
 import { SensorsDirect } from "./readOnlyDirectParts";
 import { useRecentReadings } from "./recentReadings";
+import { timeWithSeconds } from "../calendarTime";
+import { Nothing } from "./Nothing";
 
 /** `span`: the least part of 0-100 % the height stands for, the values in its middle – so a steady load stays a calm line
  * on a card where the graph is large, instead of its last percent filling the whole height. `least`: from zero up to the
  * highest value, but at least to this one (rates and pings, NetworkCells.tsx). An empty `label` leaves it to the eye. */
 export function Sparkline({ values, span, least, label = t("Sensorverlauf") }: { values: number[]; span?: number; least?: number; label?: string }) {
-  const shade = useId();
   if (values.length < 2) return <div className="sparkline-placeholder" />;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = least ? Math.max(least, max) : Math.max(span ?? 1, max - min);
   const from = least ? 0 : span ? Math.max(0, Math.min(100 - range, (min + max - range) / 2)) : min;
-  const soft = !!(span || least);
   const points = values
     .map(
       (value, i) =>
@@ -46,13 +46,13 @@ export function Sparkline({ values, span, least, label = t("Sensorverlauf") }: {
       aria-label={label || undefined}
       aria-hidden={!label || undefined}
     >
-      {soft && <linearGradient id={shade} x1="0" y1="0" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".34" /><stop offset="1" stopColor="currentColor" stopOpacity=".05" /></linearGradient>}
-      <polygon points={`0,30 ${points} 100,30`} fill={soft ? `url(#${shade})` : "currentColor"} opacity={soft ? undefined : .16} />
+      <polygon points={`0,30 ${points} 100,30`} fill="currentColor" opacity=".14" />
       <polyline
         points={points}
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.7"
+        strokeWidth="2"
+        strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
     </svg>
@@ -193,13 +193,16 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   const widest = (texts: (string | undefined)[]) => Math.max(1, ...texts.map((text) => nameWidth(text ?? "", 1)));
   const failure = sensorError && `${t(sensorError)} · ${t("Details")}`;
   const source = staleSince === null ? t("Live · Windows / LibreHardwareMonitor")
-    : staleSince ? t("Veraltet · Stand {time}", { time: new Date(staleSince).toLocaleTimeString(locale()) }) : t("Veraltet");
+    : staleSince ? t("Veraltet · Stand {time}", { time: timeWithSeconds(staleSince) }) : t("Veraltet");
   const details = device && sheet && <HardwareDetailSheet target={sheet} returnFocus={opener} onClose={() => setSheet(null)} />;
   if (device && chosen) return <>
     <SensorsDirect sensors={sensors} snapshot={snapshot} config={widget.config} display={display} history={samples.current} onOpen={open} stale={staleSince !== null} failed={!!failure}
       note={failure ? [failure, t(sensorError!), t("Sensorfehler"), ""] : staleSince !== null ? [source, t("Veraltet"), ""] : null} />
     {details}
   </>;
+  // Not one value: what is wrong instead of rows that all say the same.
+  const more = () => onOpen({ currentTarget: document.activeElement as HTMLButtonElement });
+  if (failure && sensors.every((sensor) => sensor.value === null)) return <Nothing icon={Activity} title={t("Sensoren nicht lesbar")} detail={t(sensorError!)} action={more} actionLabel={t("Details")} actionIcon={Info} help={device ? t("Details") : undefined} onHelp={device ? more : undefined} />;
   const wide = (text: string) => em(zeros(text)), ownPlace = vram?.texts[apart], inLine = ownPlace ? "" : vram?.texts[beside], told = gpu ? besideOf(gpu)[0] : "";
   // A temperature keeps its room while it is missing, so the wording stays then as well.
   const memoryRoom = vram && { "--told": wide(columns ? told || "00 °C" : namesOf(gpu!)[0]), "--ranged": wide(`${told}\u2003${rangeSigns(temperatureOf(gpu!))[0]}`), "--vram": wide(ownPlace ?? SEP + inLine) };

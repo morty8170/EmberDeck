@@ -95,7 +95,7 @@
     &[data-type=toggle][data-look=line] {flex-direction:row-reverse;justify-content:space-between}
     &[data-away] {& > .cwd-switch {opacity:.45}&:not(:has(> .cwd-switch,.cwd-state)) .cwd-name {color:var(--u-dim)}}
     &:active {background:color-mix(in srgb,var(--tone,var(--accent)) 24%,var(--u-tile,var(--u-well)))}
-    &:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+    &:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px}
   }
   /* Beside switches a button stands like them: its name at the left, its symbol at the right. */
   & .cw-device:has([data-type=toggle].cwd-tile) .cwd-tile[data-type=button][data-look=line] {flex-direction:row-reverse;justify-content:space-between;& > .cwd-names {flex:0 1 auto}}
@@ -143,7 +143,7 @@
     position:absolute;inset:0;border:0;border-radius:var(--card-radius);background:none;color:var(--accent);
     & > span {position:absolute;right:calc(var(--cwd-pad) + 2px);bottom:calc(var(--cwd-pad)*.7);font-size:max(12px,calc(12px*var(--card-text)));line-height:1.2;font-weight:650}
     &:active {background:color-mix(in srgb,var(--accent) 12%,transparent)}
-    &:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+    &:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px}
   }
   & [data-aside] > .cwd-open > span {top:50%;bottom:auto;translate:0 -50%}
   /* The sheet: every block whole, one below the other. */

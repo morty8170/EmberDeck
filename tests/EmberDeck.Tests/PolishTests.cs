@@ -110,6 +110,27 @@ public sealed class PolishTests : IDisposable
     }
 
     [Fact]
+    public void AnotherPlayersOwnTimeCountsOnlyItsPlayAndPauseLimitIt()
+    {
+        var now = DateTimeOffset.UtcNow;
+        // It plays since long and reported 0:30 a minute ago: at 1:30 now, not at 0:30, the moment it is changed over to.
+        var other = MediaService.Look.At(null, shown: false, "Film", playing: true, now);
+        Assert.Equal(now.AddMinutes(-1).ToUnixTimeMilliseconds(), MediaService.PositionAt(now.AddMinutes(-1), other.Since, now));
+        // While it is shown a play, a pause or another title counts from the moment it is seen (some keep the time before the pause).
+        var (paused, resumed) = (now.AddSeconds(10), now.AddSeconds(40));
+        var look = MediaService.Look.At(MediaService.Look.At(other, shown: true, "Film", playing: false, paused), shown: true, "Film", playing: true, resumed);
+        Assert.Equal(resumed.ToUnixTimeMilliseconds(), MediaService.PositionAt(paused, look.Since, resumed));
+        Assert.Equal(resumed, MediaService.Look.At(other, shown: true, "Next film", playing: true, resumed).Since);
+        // Seen again after another player, just as before: the limit it had stays.
+        var back = resumed.AddSeconds(30);
+        Assert.Equal(resumed, MediaService.Look.At(look, shown: false, "Film", playing: true, back).Since);
+        // It changed while another one was shown: at the earliest after it was seen last, so its report since then counts.
+        var changed = MediaService.Look.At(look, shown: false, "Film", playing: false, back);
+        Assert.Equal(resumed.AddSeconds(20).ToUnixTimeMilliseconds(), MediaService.PositionAt(resumed.AddSeconds(20), changed.Since, back));
+        Assert.Equal(resumed.ToUnixTimeMilliseconds(), MediaService.PositionAt(paused, changed.Since, back));
+    }
+
+    [Fact]
     public void HardwareAndNetworkEdgeCases()
     {
         Assert.True(HardwareService.CountsForThroughput(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection", gateway: true));

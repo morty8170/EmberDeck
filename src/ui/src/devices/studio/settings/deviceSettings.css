@@ -18,7 +18,7 @@
   /* All of it scrolls: in a low window the name makes room for what is set. The scrollbar's room stays free, so nothing
      moves sideways when a group opens. */
   container:device-settings / inline-size;min-width:0;min-height:0;height:100%;overflow:hidden auto;overscroll-behavior:contain;
-  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--control-line) transparent;scroll-padding-block:10px;
+  scrollbar-gutter:stable;scroll-padding-block:10px;
   background:var(--u-base);color:var(--u-ink);border-radius:clamp(14px,var(--card-radius),24px);
 
   /* The column's share of the size (a quotient of two lengths): the longest word, 8.2 em, still fits beside its switch. */
@@ -60,7 +60,7 @@
      narrower than a finger, also a number of one digit. */
   .choice-chips {--even-text:var(--chip-text);--even-gap:var(--chip-gap);--even-item:max(44px,calc(var(--row-answer,var(--even)) * var(--even-text) + 2 * var(--chip-side) + 1px));padding:var(--chip-gap);background:var(--p-well);border-radius:18px}
   .choice-chips > button {min-width:0;min-height:46px;padding:7px var(--chip-side);border-color:transparent;border-radius:14px;background:transparent;color:var(--u-ink);font-size:var(--even-text);font-weight:560;overflow-wrap:anywhere;text-wrap:balance}
-  .choice-chips > button.active {color:var(--accent-ink);background:var(--p-accent);box-shadow:none}
+  .choice-chips > button.active {background:var(--pick);color:var(--u-ink);font-weight:640;box-shadow:none}
   .stepper {display:grid;grid-template-columns:48px minmax(64px,1fr) 48px;align-items:center;gap:var(--chip-gap);width:100%;max-width:none;padding:var(--chip-gap);border:0;border-radius:18px;background:var(--p-well);box-shadow:none}
   .stepper button {display:grid;place-items:center;width:100%;min-width:44px;height:auto;min-height:46px;border:0;border-radius:14px;background:color-mix(in srgb,var(--u-ink) 9%,var(--p-well));color:var(--u-ink);box-shadow:none}
   .stepper output {min-width:0;color:var(--u-ink);font-size:var(--chip-text);font-weight:620;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center;white-space:normal}
@@ -80,12 +80,12 @@
   input[role=switch]:checked::after {background:var(--accent-ink)}
   .field input[type=text] {width:100%;min-height:46px;padding:0 14px;border:1px solid var(--field-edge);border-radius:14px;background:var(--field-fill);color:var(--u-ink);font-size:max(15px,calc(16px * var(--font-scale)));font-weight:450}
   :is(.secondary-button,.danger-button) {display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:8px 16px;border:1px solid var(--control-line);border-radius:14px;background:var(--p-well);color:var(--u-ink);font-size:var(--set-text);font-weight:600;line-height:1.25;box-shadow:none}
-  .danger-button {color:var(--danger);background:color-mix(in srgb,var(--danger) 11%,var(--set-open));border-color:color-mix(in srgb,var(--danger) 62%,var(--set-open))}
+  .danger-button {color:var(--stop-ink);background:var(--stop);border-color:var(--stop-line)}
   :is(.secondary-button,.danger-button):disabled {opacity:.5}
   :is(.secondary-button,.danger-button) svg {flex:none}
   /* Two lines of words stay beside their symbol. */
   :is(.secondary-button,.danger-button):has(svg) {text-align:start}
-  .info-box {margin:0;padding:12px 14px;border:0;border-inline-start:3px solid var(--accent);border-radius:14px;background:var(--p-well);color:var(--u-ink);font-size:var(--set-small);line-height:1.45}
+  .info-box {margin:0;padding:12px 14px;border:0;border-radius:14px;background:var(--p-well);color:var(--u-ink);font-size:var(--set-small);line-height:1.45}
   .info-box :is(p,strong,small,span) {font-size:inherit}
   .info-box p {margin:0}
   .info-box .help-actions {margin:4px 0 0}

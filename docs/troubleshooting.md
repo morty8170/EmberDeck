@@ -14,6 +14,7 @@ direct way to the fix for several of them.
 - [CPU temperature or FPS are missing](#cpu-temperature-or-fps-are-missing)
 - [Home Assistant is not reachable](#home-assistant-is-not-reachable)
 - [A token, key or secret is rejected](#a-token-key-or-secret-is-rejected)
+- [Codex or Claude Code is not ready](#codex-or-claude-code-is-not-ready)
 - [The screen stays black (OLED protection)](#the-screen-stays-black-oled-protection)
 - [The taskbar disappeared from the panel](#the-taskbar-disappeared-from-the-panel)
 - [EmberDeck is not in the taskbar](#emberdeck-is-not-in-the-taskbar)
@@ -213,10 +214,27 @@ The status under **Settings → Home Assistant** names the cause:
 - **SteamGridDB:** the key is checked when you save it; a key SteamGridDB refuses later shows a warning under
   **Settings → Integrations**, and EmberDeck stops asking SteamGridDB. Create a new key on the SteamGridDB website and
   save it there.
-- **Codex / Claude Code:** EmberDeck uses the sign-in of the official CLI tools. Sign in again there
-  (`claude auth login`, or the Codex sign-in).
+- **Codex / Claude Code:** the sign-in belongs to these programs. Sign in again under **Settings → AI agents**
+  ([Codex or Claude Code is not ready](#codex-or-claude-code-is-not-ready)).
 
 Never post a token or key in an issue. Masked values like `abcd…` are enough.
+
+## Codex or Claude Code is not ready
+
+**Settings → AI agents** (**Einstellungen → KI-Agenten**) shows the state of each agent with the next step as a button
+([how connecting works](integrations.md#connecting-codex-or-claude-code)). Both are optional.
+
+| State | What helps |
+| --- | --- |
+| **Not installed**, although the program is there | **Already there? Look again**. EmberDeck looks where the makers' installers, npm and Windows' package manager put the programs |
+| **Not installed**, and the card asks for "App Installer" | This Windows has no package manager. Install "App Installer" from the Microsoft Store and choose **Look again**, or install the program the way its maker describes it |
+| **Being installed** does not end | The window of the package manager waits for a key at its end, or for an answer. It may lie on your other screen |
+| **Signing in**, but there is no page or window | The browser or Claude Code's window may lie on your other screen. **Open the page again** (Codex), or **Cancel** and start again. A sign-in ends by itself after 10 minutes |
+| Codex gets no code, or the sign-in with a code is not completed | Allow signing in with a device code in ChatGPT's security settings, or use **Sign in with ChatGPT** |
+| **Not signed in to ChatGPT** | Codex is signed in with an API key or another provider. EmberDeck starts no tasks with that, because each one could cost money. **Sign in with ChatGPT** changes the sign-in of Codex on this PC, also in your terminal |
+| **Does not start** | The card names the reason. **Try again** first; **Get the latest version** opens the package manager, which installs a newer version if there is one |
+| *EmberDeck runs with administrator rights* | Installing and signing in are refused then. Close EmberDeck and start it normally |
+| **Switched off** | EmberDeck was started with `--no-agents`. Start it without that option |
 
 ## The screen stays black (OLED protection)
 
@@ -288,6 +306,8 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
   approved applications, and may suspend an own application. The portal shows the reason and how to appeal. You can
   create a new application and enter its ID and secret. EmberDeck only asks Discord for one access token for your own
   application and then talks to the Discord app on your PC; it sends no messages.
+- **The large microphone key says Muted although Discord shows your microphone on:** Windows or the server mutes you. The line
+  below the word says which; one tap undoes it, except a mute by the server.
 - **Text channels say Discord does not allow them:** reading messages (`messages.read`) only works for applications
   whose developer or tester you are. Use the application you created yourself, signed in with the same account, or
   switch **Show text channels in EmberDeck** off again.

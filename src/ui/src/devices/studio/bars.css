@@ -11,11 +11,11 @@
 /* ---------- one of a few: a mark that glides to the chosen one ---------- */
 .st-glide { --gap: 4px; --in: 0px; --round: 13px; flex: none; position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); padding: var(--in); }
 .st-glide::before { content: ""; position: absolute; z-index: -1; inset: var(--in) auto var(--in) var(--in); width: calc((100% - 2 * var(--in) - (var(--n) - 1) * var(--gap)) / var(--n));
-  border-radius: var(--round); background: var(--accent); translate: calc(var(--at) * (100% + var(--gap))) 0; }
+  border-radius: var(--round); background: var(--pick); translate: calc(var(--at) * (100% + var(--gap))) 0; }
 .st-glide[data-none]::before { opacity: 0; }
 .phone-studio .st-glide > .st-field { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; min-height: 44px; border-radius: var(--round); color: var(--st-dim); font-weight: 620; line-height: 1.2; letter-spacing: normal; white-space: nowrap;
   transition: color 160ms ease, background-color 160ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
-.phone-studio .st-glide > .st-field[aria-checked="true"] { color: var(--accent-ink); }
+.phone-studio .st-glide > .st-field[aria-checked="true"] { color: var(--st-ink); }
 @media (hover: hover) { .phone-studio .st-glide > .st-field:not([aria-checked="true"], [aria-disabled="true"]):hover { background: var(--st-well); color: var(--st-ink); } }
 @media (prefers-reduced-motion: no-preference) { .app:not(.reduce-motion) .st-glide::before { transition: translate 240ms var(--st-ease); } }
 
@@ -118,9 +118,9 @@
   transition: background-color 140ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
 .st-card-button svg { flex: none; }
 .phone-studio .st-card-button[aria-pressed="true"] { background: var(--st-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.phone-studio .st-card-button.st-danger { background: color-mix(in srgb, var(--danger) 11%, transparent); color: var(--danger); }
+.phone-studio .st-card-button.st-danger { background: var(--stop); color: var(--stop-ink); }
 .phone-studio .st-card-more { flex: none; margin-left: -2px; padding: 0; }
-@media (hover: hover) { .phone-studio .st-card-button:hover { background: var(--st-press); } .phone-studio .st-card-button.st-danger:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); } }
+@media (hover: hover) { .phone-studio .st-card-button:hover { background: var(--st-press); } .phone-studio .st-card-button.st-danger:hover { background: color-mix(in srgb, var(--stop-ink) 14%, var(--stop)); } }
 
 /* ---------- below, with less room ---------- */
 /* The card's buttons are their symbols (tooltips and screen readers name them). */
@@ -164,6 +164,11 @@
   .st-chip:not(.st-device-list) { padding-right: 12px; } .st-chip-words strong { max-width: calc(140px * var(--font-scale)); }
 }
 @container studio (max-width: 900px) { .st-top { gap: 8px; } .st-devices, .st-devices-row { gap: 3px; } .st-chip { gap: 7px; padding: 4px 9px 4px 8px; } .st-top-end { gap: 0; } .st-saved { margin-right: 4px; } .phone-studio .st-halves > .st-field { padding: 0 9px; } }
+/* (places.ts: NARROW) */
+@container studio (max-width: 619px) {
+  .st-top { grid-template: "devices end" minmax(0, 1fr) "halves halves" 44px / minmax(0, 1fr) auto; padding-block: 0 6px; } .st-devices { grid-area: devices; } .st-top-end { grid-area: end; } .st-halves { grid-area: halves; }
+  .phone-studio-dialog .st-halves { margin-right: -54px; } .st-tip { display: none; }
+}
 @container studio (max-height: 760px) { .st-foot-row { --high: 58px; } .st-chip { min-height: 48px; } }
 @container studio (max-height: 560px) {
   .st-foot { padding-bottom: 6px; } .st-foot-row { --high: 52px; --air: 17px; } .st-sides { padding: 3px; } .st-chip { min-height: 44px; }

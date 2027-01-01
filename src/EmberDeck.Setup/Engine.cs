@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
@@ -56,7 +57,9 @@ public sealed class ExistingInstall
 
 public sealed class InstallOptions
 {
-    public bool AllUsers = true, DesktopIcon = true, Autostart, StartAfter = true, Update, PawnIo;
+    public bool AllUsers = true, DesktopIcon = true, Update, PawnIo;
+    /// <summary>An update starts EmberDeck again by itself. A new installation asks on its last page (FinishPlan).</summary>
+    public bool StartAfter = true;
     public string Directory = "";
     /// <summary>How EmberDeck will be used: "panel" (second screen), "devices" (phone or tablet) or "both".</summary>
     public string Usage = "panel";
@@ -466,7 +469,7 @@ public static class Engine
             // Messages from the engine and the uninstaller follow the language chosen in this window.
             "/LANG=" + L.InnoName };
         // An update keeps the earlier choices (Inno remembers them); a new installation passes the options.
-        // Autostart is not an engine task here: Setup writes it for the signed-in user afterwards.
+        // Autostart is not an engine task here: "Fertig" on Setup's last page writes it for the signed-in user.
         if (!options.Update) args.Add($"/TASKS=\"{(options.DesktopIcon ? "desktopicon" : "")}\"");
         if (!payload.TestBuild) args.Add(options.AllUsers ? "/ALLUSERS" : "/CURRENTUSER");
         if (pawnIo != null) args.Add($"/PAWNIO=\"{pawnIo}\"");
@@ -544,12 +547,66 @@ public static class Engine
         ? L.T("Das Update wurde abgebrochen, bevor Dateien ersetzt wurden. Die installierte Version bleibt unverändert.", "The update was cancelled before any file was replaced. The installed version stays as it was.")
         : L.T("Es wurde nichts installiert; bereits kopierte Dateien wurden wieder entfernt. Du kannst die Installation jederzeit erneut starten.", "Nothing was installed; files that were already copied have been removed. You can start the installation again at any time.");
 
-    /// <summary>Same entry EmberDeck writes itself: starts with Windows, only when the panel is connected.</summary>
-    public static void SetAutostart(string directory)
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    /// <summary>EmberDeck's entry in the Windows autostart of the account Setup runs as, written or removed: the same entry
+    /// EmberDeck writes itself (with a second screen it only starts when that screen is connected). Never by the elevated
+    /// engine, which may run under an administrator's account.</summary>
+    public static void SetAutostart(string directory, bool on) => SetAutostart(directory, on, Registry.CurrentUser, RunKey);
+
+    internal static void SetAutostart(string directory, bool on, RegistryKey root, string keyPath)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        key?.SetValue("EmberDeck", "\"" + Path.Combine(directory, "EmberDeck.exe") + "\" --autostart");
+        try
+        {
+            if (on)
+            {
+                using var key = root.CreateSubKey(keyPath);
+                key?.SetValue("EmberDeck", "\"" + Path.Combine(directory, "EmberDeck.exe") + "\" --autostart");
+            }
+            else
+            {
+                using var key = root.OpenSubKey(keyPath, writable: true);
+                key?.DeleteValue("EmberDeck", throwOnMissingValue: false);
+            }
+        }
+        // Not written (a policy): EmberDeck's own setup and its settings show the switch as it really is.
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("autostart", ex); }
     }
+
+    /// <summary>The account Setup runs as has the entry already.</summary>
+    public static bool AutostartOn() => AutostartOn(Registry.CurrentUser, RunKey);
+
+    internal static bool AutostartOn(RegistryKey root, string keyPath)
+    {
+        try { using var key = root.OpenSubKey(keyPath); return key?.GetValue("EmberDeck") is string; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("autostart-read", ex); return false; }
+    }
+
+    /// <summary>Setup runs as the person who is signed in to this Windows session. Not so when a standard user started it
+    /// "as administrator" with somebody else's account: HKCU and the data folder are that account's then.</summary>
+    public static bool OwnAccount()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return SameAccount(identity.Name, SessionText(7), SessionText(5)); // WTSDomainName, WTSUserName
+        }
+        catch (System.Security.SecurityException ex) { SetupLog.Failed("account", ex); return true; }
+    }
+
+    /// <summary>"DOMAIN\name" of the process against the session's domain and user; without an answer from Windows the
+    /// process's own account counts, as it always did.</summary>
+    internal static bool SameAccount(string account, string domain, string user) =>
+        user.Length == 0 || string.Equals(account, domain + "\\" + user, StringComparison.OrdinalIgnoreCase);
+
+    private static string SessionText(int what)
+    {
+        if (!WTSQuerySessionInformation(IntPtr.Zero, -1 /* this session */, what, out var buffer, out _)) return "";
+        try { return Marshal.PtrToStringUni(buffer) ?? ""; }
+        finally { WTSFreeMemory(buffer); }
+    }
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "WTSQuerySessionInformationW")] private static extern bool WTSQuerySessionInformation(IntPtr server, int session, int what, out IntPtr buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] private static extern void WTSFreeMemory(IntPtr memory);
 
     /// <summary>Update mode of a new installation for EmberDeck's first start (read and removed there, AppInfo.TakeInstallerUpdateMode).</summary>
     public static void SetUpdateMode(bool automatic)
@@ -574,21 +631,6 @@ public static class Engine
         }
         // Not written: EmberDeck then asks in its own setup as before.
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("usage", ex); }
-    }
-
-    /// <summary>The thank-you state of the setup opened the Discord invitation: EmberDeck then never invites to the community
-    /// again (AppInfo.TakeInstallerCommunity reads the value once and removes it). Written like the usage choice; a value
-    /// that cannot be written is only logged (the app then invites once more, nothing worse).</summary>
-    public static void SetCommunityJoined() => SetCommunityJoined(Registry.CurrentUser, @"Software\EmberDeck");
-
-    internal static void SetCommunityJoined(RegistryKey root, string keyPath)
-    {
-        try
-        {
-            using var key = root.CreateSubKey(keyPath);
-            key?.SetValue("Community", "joined");
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("community", ex); }
     }
 
     /// <summary>What phones and tablets may do (token list of DeviceRightsChoice, e.g. "control,launch,data" or "view"), for the

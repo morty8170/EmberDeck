@@ -44,7 +44,7 @@ public partial class MainWindow : Window
     private readonly IconStore _icons = new();
     private readonly WindowService _windows;
     private readonly UpdateService _updates = new();
-    // Anonymous usage numbers, opt-in (UsageStats): the decision is read (and migrated from 0.32.0) before the interface loads.
+    // Anonymous usage numbers (UsageStats): the decision is read (and migrated from 0.32.0) before the interface loads.
     private readonly UsageStats _usageStats;
     private readonly SecurityCheck _security = new();
     private readonly PhotoService _photos = new();
@@ -66,6 +66,8 @@ public partial class MainWindow : Window
     private readonly CodexAdapter _codex;
     private readonly ClaudeAdapter _claude;
     private readonly AgentNotices _agentNotices;
+    // When Codex and Claude worked, waited and how it ended: the last two hours, in memory only ("agents.activity").
+    private readonly AgentActivity _agentActivity = new();
     private readonly DispatcherTimer _timer = new() { Interval = HostSchedule.Visible };
     // Panel placement and the taskbar keep a 2-second check of their own, also while the update runs slower (hidden deck).
     private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -132,7 +134,9 @@ public partial class MainWindow : Window
         ApplyBatterySettings();
         // Agent status and answers reach the dashboard right away (at most about three updates per second) instead of
         // with the next 2-second poll.
-        var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
+        var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["agentActivity"] = _agentActivity.Version }); }));
+        // When they worked, noted at the moment of the change and before anybody hears of it.
+        _codex.Changed += () => _codex.Note(_agentActivity); _claude.Changed += () => _claude.Note(_agentActivity);
         _codex.Changed += agentPatch.Signal; _claude.Changed += agentPatch.Signal;
         // Each change counts a version, so the regular update rebuilds these parts only after a change (PollCarry).
         _codex.Changed += () => Interlocked.Increment(ref _agentVersion); _claude.Changed += () => Interlocked.Increment(ref _agentVersion);
@@ -182,6 +186,7 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
+            _agentActivity.End();
             EndCapture(); // before the lock events go with the devices
             EndRemote(); // every session gets bye "stopped" and is removed with its leases before the services below go
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;

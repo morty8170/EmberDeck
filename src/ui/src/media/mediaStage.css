@@ -1,0 +1,152 @@
+/* The player "Mitten im Cover" (Stage.tsx). Sizes come from stagePlan.ts, px at the normal text size times --card-text (--t). Colours:
+   the theme's ink on a ground whose lightness is ours, and --accent from the cover (coverTones.ts); the shares of --well and
+   --picked are checked for every theme and cover (coverTones.test.ts). The record itself: disc.css. */
+.mp, .mp-layer { --well: color-mix(in srgb, var(--u-ink) 10%, transparent); --picked: color-mix(in srgb, var(--u-ink) 14%, transparent); --t: calc(var(--card-text, 1) * var(--grow, 1)); }
+.mp { position: relative; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: calc(var(--pad) * var(--t)); overflow: hidden auto; scrollbar-width: none; color: var(--u-ink); font-variant-numeric: tabular-nums;
+  display: grid; column-gap: calc(var(--gap) * 2 * var(--t)); grid-template: "plate head" minmax(min-content, 1fr) "plate words" auto "plate keys" auto "plate loud" auto "plate low" minmax(min-content, 1fr) / calc(var(--plate) * var(--t)) minmax(0, 1fr);
+  & > .mp-plate { grid-area: plate; } & > .mp-head { grid-area: head; } & > .mp-words { grid-area: words; } & > :is(.mp-keys, .mp-again) { grid-area: keys; } & > .mp-low { grid-area: low; } & > .mp-loud { grid-area: loud; }
+  & svg { flex: none; } }
+/* (Title, buttons and volume stand beside the middle of the record: what is above and below them has the same height.) */
+.mp[data-look="bar"] { grid-template: "plate head low" minmax(min-content, 1fr) "plate words low" auto "plate keys low" auto "plate loud low" auto "plate . low" minmax(0, 1fr) / calc(var(--plate) * var(--t)) minmax(0, 1fr) calc(var(--column) * var(--t));
+  &[data-beside] { grid-template: "plate head head low" minmax(min-content, 1fr) "plate words words low" auto "plate keys loud low" auto "plate . . low" minmax(0, 1fr) / calc(var(--plate) * var(--t)) auto minmax(0, 1fr) calc(var(--column) * var(--t)); }
+  & > .mp-low { align-self: center; margin: 0; } &[data-beside] > .mp-loud { align-self: center; margin: 0; } }
+/* (Record, title, buttons and volume stay together; what is left of the height lies above and below them.) */
+.mp[data-look="tall"] { grid-template: "head" auto "." minmax(0, 1fr) "plate" minmax(0, calc(var(--high) * var(--t))) "words" auto "keys" auto "loud" auto ".." minmax(0, 1fr) "low" auto / minmax(0, 1fr); row-gap: 0;
+  & > :is(.mp-plate, .mp-low) { margin-top: calc(var(--gap) * var(--t)); } & > :is(.mp-words, .mp-keys, .mp-again, .mp-loud) { margin-top: calc((var(--gap) + var(--air)) * var(--t)); } }
+/* Its buttons are drawn here, not by the rules for buttons in cards and dialogs. */
+.app :is(.mp, .mp-layer) :is(.mp-round, .mp-key, .mp-play, .mp-again, .mp-row, .mp-app, .mp-edit, .mp-appkey, .mp-out, .mp-player, .media-skip) { margin: 0; padding: 0; border: 0; background: var(--well); color: inherit; font-family: inherit; box-shadow: none; touch-action: manipulation; user-select: none; }
+
+/* ---- The record and the four corners of its square: no room is lost, and the circle stays free ---- */
+.mp-plate { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.mp-record { --side: min(var(--plate) * var(--t), 100cqw, 100cqh); position: relative; display: grid; place-items: center; width: 100cqw; height: var(--side); }
+.mp-record > .disc { width: var(--side); }
+.mp :is(.mp-tl, .mp-tr, .mp-bl, .mp-br) { position: absolute; }
+.mp-tl { left: 0; top: 0; } .mp-tr { right: 0; top: 0; } .mp-bl { left: 0; bottom: 0; } .mp-br { right: 0; bottom: 0; }
+.app .mp .mp-round { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: auto; min-width: max(44px, calc(var(--corner) * var(--t))); height: max(44px, calc(var(--corner) * var(--t))); min-height: 0; border-radius: 99px; color: var(--u-ink); font-size: calc(15px * var(--t)); font-weight: 600;
+  & > svg { width: calc(23px * var(--t)); height: calc(23px * var(--t)); }
+  &:is([aria-pressed="true"], [data-on]) { color: var(--accent); }
+  &:has(> span) { padding-inline: calc(14px * var(--t)); } }
+
+/* ---- A video: its wide picture, its timeline below ---- */
+.mp-screen { display: grid; gap: calc(var(--gap) * var(--t)); width: min(100cqw, var(--plate) * var(--t)); }
+.app .mp-picture { position: relative; display: block; width: 100%; min-height: 0; padding: 0; aspect-ratio: 16 / 9; overflow: hidden; border: 0; border-radius: clamp(14px, 3cqw, 24px); background: var(--well); cursor: pointer; box-shadow: 0 14px 38px -12px #0009;
+  & > img { width: 100%; height: 100%; object-fit: cover; }
+  &:disabled { opacity: 1; cursor: default; } }
+.mp-bars { position: absolute; inset: auto 3% 0; height: 24%; color: color-mix(in srgb, var(--accent) 45%, #fff /* keep-color */); opacity: .82; pointer-events: none; gap: .9%; mask-image: linear-gradient(90deg, #0000, #000 7% 93%, #0000);
+  &.eq-bars { display: flex; } &.eq-bars > i { flex: 1; width: auto; border-radius: 4px 4px 0 0; } }
+.mp-under, .mp-extras { display: flex; align-items: center; gap: calc(12px * var(--t)); min-width: 0; }
+.mp-under { min-height: 44px; }
+.mp .media-timeline { display: flex; flex: 1; align-items: center; gap: calc(12px * var(--t)); min-width: 0; font-size: calc(15px * var(--t));
+  & > .slider-control { order: 1; flex: 1 1 0; min-width: 0; }
+  & > div:last-child { display: contents; color: inherit; font-size: inherit; }
+  & .time-toggle { order: 2; } }
+
+/* ---- Who plays ---- */
+.mp-head { align-self: start; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: calc(52px * var(--t)); }
+.mp-players { display: flex; min-width: 0; max-width: 100%; margin: 0; padding: 4px; gap: 2px; overflow: hidden; border-radius: calc(18px * var(--t)); background: var(--well); }
+.app .mp .mp-player { flex: none; display: flex; align-items: center; gap: calc(9px * var(--t)); min-width: 48px; min-height: 48px; padding: 0 calc(14px * var(--t)) 0 calc(10px * var(--t)); border-radius: calc(15px * var(--t)); background: none; color: var(--u-dim); font-size: calc(15px * var(--t)); font-weight: 600; white-space: nowrap;
+  &[aria-pressed="true"] { background: var(--picked); color: var(--u-ink); }
+  &.mp-auto > svg { width: calc(20px * var(--t)); height: calc(20px * var(--t)); } }
+.app .mp .mp-players[data-short] > .mp-player:not([aria-pressed="true"]), .app .mp .mp-players[data-bare] > .mp-player:not(.mp-rest) { justify-content: center; padding-inline: 10px; & > span:not(.mp-sign) { display: none; } }
+.app .mp .mp-player.mp-rest { justify-content: center; padding-inline: 8px; }
+.mp-players.mp-one { align-items: center; gap: calc(9px * var(--t)); padding: 0; background: none; color: var(--u-dim); font-size: calc(15px * var(--t)); font-weight: 600; }
+.mp-sign { position: relative; flex: none; display: grid; place-items: center; width: calc(26px * var(--t)); height: calc(26px * var(--t)); border-radius: 7px; background: var(--well); color: var(--u-ink);
+  & > img { width: 100%; height: 100%; border-radius: inherit; object-fit: contain; }
+  & > svg { width: 66%; height: 66%; }
+  &:has(> img) { background: none; } }
+/* Another player that plays right now (the PC asks for it: useOpenPlayers.ts). */
+.mp-player[data-plays] > .mp-sign::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ground, var(--u-base)); }
+.mp-said { margin: 0; color: var(--u-dim); font-size: calc(16px * var(--t)); }
+.app .mp .mp-appkey { flex: none; display: flex; align-items: center; justify-content: center; gap: calc(9px * var(--t)); min-width: 52px; min-height: 52px; margin-left: auto; padding: 0 calc(15px * var(--t)); border-radius: calc(18px * var(--t)); font-size: calc(15px * var(--t)); font-weight: 600; & > svg { width: 22px; height: 22px; } }
+
+/* ---- Title, artist, time ---- */
+.mp-words { min-width: 0; padding-block: calc(4px * var(--t));
+  & > h2 { margin: 0 0 -.1em; padding-bottom: .1em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); font-size: calc(var(--title) * var(--t)); font-weight: 690; line-height: 1.14; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: balance; }
+  & > p { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--u-ink); font-size: calc(var(--artist) * var(--t)); line-height: 1.35; }
+  & > .mp-album { color: var(--u-dim); font-size: calc(16px * var(--t)); }
+  & > .mp-error { white-space: normal; color: var(--u-dim); }
+  & > .mp-clock { margin-top: calc(10px * var(--t)); overflow: visible; color: var(--u-dim); font-size: calc(17px * var(--t)); & > b { color: var(--u-ink); font-size: calc(24px * var(--t)); font-weight: 680; } & > .time-toggle { background: none; } } }
+.mp[data-look="tall"] .mp-words > .mp-clock { margin-top: 2px; font-size: calc(15px * var(--t)); & > b { font-size: calc(18px * var(--t)); } }
+
+/* ---- Buttons ---- */
+.mp-keys { display: flex; align-items: center; gap: calc(var(--gap) * .5 * var(--t)); min-width: 0; margin-block: calc(var(--gap) * .6 * var(--t)); margin-left: calc((var(--key) - 28px) / -2 * var(--t)); }
+.app .mp .mp-keys > button { flex: none; display: grid; place-items: center; box-sizing: border-box; width: calc(var(--key) * var(--t)); min-width: 0; height: calc(var(--key) * var(--t)); min-height: 0; border-radius: 50%; background: none;
+  & > svg { width: 52%; height: 52%; }
+  &:disabled { opacity: .38; }
+  &.mp-play { width: calc(var(--play) * var(--t)); height: calc(var(--play) * var(--t)); margin-inline: calc(var(--gap) * .4 * var(--t)); background: var(--accent); color: var(--accent-ink); transition: background-color .5s ease-out; & > svg { width: 44%; height: 44%; } } }
+.mp[data-look="tall"] .mp-keys { justify-content: space-between; gap: 0; margin-inline: 0; margin-bottom: 0; }
+.app .mp .mp-again { justify-self: start; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: calc(56px * var(--t)); margin-block: calc(var(--gap) * .8 * var(--t)); padding: 0 calc(26px * var(--t)) 0 calc(20px * var(--t)); border-radius: calc(20px * var(--t)); background: var(--accent); color: var(--accent-ink); font-size: calc(19px * var(--t)); font-weight: 650; & > svg { width: 1.3em; height: 1.3em; } }
+.app .mp[data-look="tall"] .mp-again { justify-self: stretch; margin: calc((var(--gap) + var(--air)) * var(--t)) 0 0; }
+/* Without the right to it: calm, and a tap names the way. */
+.mp :is(.mp-round, .mp-heart, .mp-again, .mp-row, .mp-edit)[data-calm], .mp-layer .mp-shelf-row[data-calm], :is(.mp, .mp-layer) :is(.mp-players, .mp-keys, .mp-line, [role="radiogroup"])[data-calm] > * { opacity: .6; filter: saturate(.55); }
+
+/* ---- What comes next, and the other apps ---- */
+.mp-low { display: grid; align-content: end; gap: calc(var(--gap) * .9 * var(--t)); min-width: 0; margin-top: calc(var(--gap) * var(--t)); }
+.app :is(.mp, .mp-layer) .mp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: calc(14px * var(--t)); box-sizing: border-box; width: 100%; min-height: calc(60px * var(--t)); padding: calc(7px * var(--t)) calc(16px * var(--t)) calc(7px * var(--t)) calc(8px * var(--t)); border-radius: calc(18px * var(--t)); text-align: start;
+  & > svg { width: 22px; height: 22px; color: var(--u-dim); } }
+.mp-row-sign { display: grid; place-items: center; width: calc(48px * var(--t)); height: calc(48px * var(--t)); overflow: hidden; border-radius: calc(12px * var(--t)); background: var(--well); & > img { width: 100%; height: 100%; object-fit: cover; } & > svg { width: 48%; height: 48%; } }
+.mp:is([data-look="wide"], [data-look="bar"]) .mp-row-sign { width: calc(60px * var(--t)); height: calc(60px * var(--t)); }
+.mp-row-text { display: grid; min-width: 0; line-height: 1.28; & > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } & > strong { font-size: calc(16px * var(--t)); font-weight: 620; } & > small { color: var(--u-dim); font-size: calc(14px * var(--t)); } }
+/* Several of the next titles, on a very high page: the first leads to the library, the others only say what follows. */
+.mp-queue { overflow: hidden; border-radius: calc(18px * var(--t)); background: var(--well); & > .mp-row { background: none; } & > ul { display: grid; margin: 0; padding: 0 0 calc(4px * var(--t)); list-style: none; } }
+.app .mp .mp-queue li.mp-row { grid-template-columns: auto minmax(0, 1fr); min-height: calc(60px * var(--t)); padding-block: 0; background: none; & > .mp-row-sign { width: calc(44px * var(--t)); height: calc(44px * var(--t)); margin-inline: calc(2px * var(--t)); } }
+.mp-apps { min-width: 0; & > h3 { margin: 0 0 calc(8px * var(--t)) 2px; color: var(--u-dim); font-size: calc(15px * var(--t)); font-weight: 580; line-height: 1.2; } }
+.mp-shelf { display: flex; align-items: center; gap: 8px; min-width: 0; & > .mp-line { flex: 1; display: flex; gap: 8px; min-width: 0; overflow: hidden; border-radius: calc(16px * var(--t)); } }
+.app .mp-shelf > .mp-choose { min-height: calc(48px * var(--t)); border-radius: calc(16px * var(--t)); font-size: calc(15px * var(--t)); }
+/* In a layer of their own: as many rows as they need. */
+.mp-apps[data-all] > .mp-shelf > .mp-line { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--tile) * var(--t)), 1fr)); }
+.app :is(.mp, .mp-layer) .mp-app { flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 5px; box-sizing: border-box; width: auto; min-width: calc(var(--tile) * var(--t)); max-width: calc(200px * var(--t)); min-height: calc(74px * var(--t)); padding: 4px 9px; border-radius: calc(16px * var(--t)); font-size: calc(14px * var(--t)); font-weight: 580; line-height: 1.2;
+  & > :is(img, b) { width: calc(32px * var(--t)); height: calc(32px * var(--t)); border-radius: 8px; object-fit: contain; } & > b { display: grid; place-items: center; background: var(--well); font-size: 1.1em; }
+  & > span { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: center; overflow-wrap: anywhere; } }
+.app .mp-layer .mp-apps[data-all] .mp-app { min-width: 0; max-width: none; }
+.app .mp-layer .mp-shelf-row { margin-top: 8px; }
+.app .mp .mp-app.mp-rest > b { width: auto; height: auto; background: none; font-size: calc(17px * var(--t)); font-weight: 650; }
+.app .mp .mp-apps:not([data-named]) .mp-app { min-height: max(48px, calc(50px * var(--t))); }
+.app :is(.mp, .mp-layer) .mp-edit { flex: none; display: grid; place-items: center; width: 48px; min-width: 0; height: 48px; min-height: 0; border-radius: 50%; background: none; color: var(--u-dim); & > svg { width: 20px; height: 20px; } }
+.mp-note { margin: 12px 0 0; color: var(--u-dim); font-size: calc(14px * var(--t)); }
+
+/* ---- Volume and output ---- */
+.mp-loud { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--out) * var(--t)); gap: calc(12px * var(--t)); width: min(100%, var(--loud) * var(--t)); min-width: 0; height: max(48px, calc(54px * var(--t))); margin-top: calc(var(--gap) * .5 * var(--t)); }
+.mp-loud:not(:has(> .mp-out)) { grid-template-columns: minmax(0, 1fr); }
+/* (As wide as with the device beside it.) */
+.mp:not([data-look="tall"]) > .mp-loud:not(:has(> .mp-out)) { width: min(100%, (var(--loud) - var(--out) - 12px) * var(--t)); }
+.mp-fader { min-width: 0; min-height: 0; --round: calc(17px * var(--t)); }
+.mp-layer .mp-output { height: max(52px, calc(56px * var(--t))); }
+/* The level grows towards its end: at 100 %, too, that is a level with a line at its end and no filled button. */
+.app .mp-fader > .fader { --letters: calc(15px * var(--t)); --fill: linear-gradient(90deg, color-mix(in srgb, var(--tint) 3%, transparent), color-mix(in srgb, var(--tint) 34%, transparent)); }
+.app .mp .mp-out { display: flex; align-items: center; gap: calc(8px * var(--t)); box-sizing: border-box; width: 100%; min-width: 0; height: 100%; min-height: 0; padding: 0 calc(11px * var(--t)); border-radius: calc(17px * var(--t)); font-size: clamp(12px, (var(--out) - 52px) * var(--t) / var(--word), 13.5px * var(--t)); font-weight: 600; line-height: 1.2; text-align: start;
+  &:not(:has(> span)) { justify-content: center; padding: 0; }
+  & > svg { width: calc(22px * var(--t)); height: calc(22px * var(--t)); } & > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; } }
+
+/* ---- Very low (a phone held across): rows as high as a finger, before anything is left out ---- */
+.app .mp[data-tight] { & .mp-head { min-height: 48px; } & .mp-players:not(.mp-one) { padding-block: 0; } & .mp-appkey { min-height: 48px; } & .mp-words { padding-block: 0 calc(2px * var(--t)); } & .mp-loud { height: max(48px, calc(46px * var(--t))); } & .mp-again { min-height: max(48px, calc(46px * var(--t))); margin-block: calc(4px * var(--t)); }
+  & .mp-row { min-height: max(48px, calc(50px * var(--t))); padding-block: calc(4px * var(--t)); } & .mp-row-sign { width: calc(40px * var(--t)); height: calc(40px * var(--t)); } }
+
+/* ---- What the buttons open ---- */
+.mp-layer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+.mp-layer-sign { display: contents; color: var(--accent); }
+/* (The window's head says it already.) */
+.mp-layer .sleep-intro { display: none; }
+.mp-layer .mp-pick { display: grid; gap: 9px; & > h3 { margin: 0 2px; color: var(--u-dim); font-size: calc(15px * var(--t)); font-weight: 580; } & > div { display: grid; gap: 8px; } }
+.app .mp-layer .mp-row { padding-left: 16px; &[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px var(--accent); & > svg { color: var(--accent); } } }
+.mp-layer .mp-sign { width: 32px; height: 32px; }
+.app .mp-layer .mp-mixer { justify-self: start; display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---- In a window of the PC and in the sheet of a device's card: the same player, its room behind the whole layer ---- */
+.app .dialog:has(> .dialog-content :is(.mp-window, [data-room])), .app .widget-sheet:has(.mp-sheet, [data-room]) { position: relative; isolation: isolate; overflow: hidden; }
+.app .dialog:has(> .dialog-content .mp-window) { width: min(980px, calc(100vw - 24px)); max-width: none; & > .dialog-content { padding: 0; overflow: hidden; } }
+.mp-window { height: min(560px, calc(100dvh - 130px)); }
+@media (orientation: portrait) { .mp-window { height: min(900px, calc(100dvh - 130px)); } }
+@media (max-height: 520px) { .mp-window { height: calc(100dvh - 92px); } }
+/* (As high as a sheet may be: the player takes what there is and never scrolls.) */
+.app .widget-sheet[data-placement="bottom"]:has(.mp-sheet) { height: min(940px, 100dvh); }
+.app .widget-sheet:has(.mp-sheet) > .widget-sheet-body { overflow: hidden; }
+.mp-sheet { height: 100%; }
+.app .widget-sheet:has(.mp-sheet) { padding-inline: calc(var(--safe-left, 0px) + 8px) calc(var(--safe-right, 0px) + 8px); & > .widget-sheet-head { padding-inline: 8px; } }
+.app .widget-sheet[data-placement="side"]:has(.mp-sheet) { padding-left: 8px; }
+/* A phone held across: the player and the library have the whole screen, with a low head; players and apps stand side by side. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .app .widget-sheet[data-placement="bottom"]:has(.mp-sheet, .sp-library) { width: 100%; height: 100%; max-height: none; padding-top: var(--safe-top, 0px); border-radius: 0; & > .widget-sheet-head { gap: 8px; padding-block: 2px; } & .widget-sheet-subtitle { display: none; } & .widget-sheet-heading { display: flex; align-items: baseline; } }
+  .app .widget-sheet[data-placement="bottom"]:has(.mp-both) { width: min(100%, 860px); max-height: calc(100dvh - 12px); }
+  .app .mp-both:has(> .mp-pick) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px 20px; & .mp-row { min-height: 52px; padding-block: 4px; } }
+}

@@ -3,6 +3,7 @@
 // not from how many are in the call or whether there is one: no button moves away from under a finger. Every card has a head
 // line: it is the way into the Discord menu, in a call too.
 
+import { GAP, namedHeight, ROW } from "../discord/facesPlan";
 import { halved } from "../widgets/direct/soloFace";
 
 export interface Box { width: number; height: number }
@@ -46,8 +47,8 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
   const plan = { pad, side, gap, space, lap: 0 }, button = (width: number, height: number) => buttons ? { width, height } : null;
   // The buttons are high enough for their words wherever these fit and no row of people goes for it (`left`: the people's
   // height), so the words do not come and go with the card's size.
-  const worded = (width: number, high: number, left: (high: number) => number) =>
-    high < WORDED && sayable(width, word) && left(WORDED) >= 0 && peopleRows(left(WORDED)) === peopleRows(left(high)) ? WORDED : high;
+  const rows = (height: number) => peopleRows(height, scale, w < 200 ? 3 : 2), worded = (width: number, high: number, left: (high: number) => number) =>
+    high < WORDED && sayable(width, word) && left(WORDED) >= 0 && rows(left(WORDED)) === rows(left(high)) ? WORDED : high;
 
   if (buttons && !wide && h < 88) {
     // Three buttons as low as a finger allows, and above them all the rest is the head line's: a name in one line, where the
@@ -63,7 +64,7 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
     // The people stand between the name and the buttons where at least three of them (or two and "+N") do. A long name gets
     // what whole places for people leave of theirs.
     const high = between(FINGER, H * .88, 60), slim = between(FINGER, W * .1, high), name = between(92, W * .24, 180);
-    const rest = W - three(slim) - name - space, spare = title * NAME_LEAST > name - cue ? (rest + RING + APART) % (FINGER + APART) : 0;
+    const rest = W - three(slim) - name - space, spare = title * NAME_LEAST > name - cue ? (rest + GAP) % (FINGER + GAP) : 0;
     const main = rest >= 3 * FINGER ? { width: rest - spare, height: H } : null, each = main ? slim : between(FINGER, W * .15, high * 1.25);
     return { ...plan, form: "bar", button: button(each, high), head: { width: main ? name + spare : W - three(each), height: H, lines: 2, font }, main };
   }
@@ -97,75 +98,20 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
   return { ...stack, button: button(Math.min(share, tall * 1.9), tall), head: { width: words, height: name, lines, font }, main: null };
 }
 
-/** How the people stand in their room: everybody, or as many as fit and "+N" in the last place. `cols`: how many beside each
- * other, `cell`: one person with the name below, `row`: the space between two rows (px). `names`: what each one's name says
- * (null: no names shown). */
-export interface PeoplePlan { avatar: number; cols: number; cell: Box; row: number; font: number; shown: number; more: number; names: string[] | null }
-
-/** The space between two people and for the green ring around one who speaks; the largest avatar; the smallest one with its
- * name below; a cell wide enough to read a name that ends in "…". */
-export const APART = 2, RING = 6;
-const LARGEST = 132, NAMED = 28, READABLE = 48;
-/** The size of one of `n` places in a line, and how many of one size there are; a third of a px less than wanted is still enough. */
-const place = (size: number, n: number) => (size - (n - 1) * APART) / n;
-const places = (size: number, each: number) => Math.max(0, Math.floor((size + APART) / (each + APART)));
-const SLACK = .3;
-/** How many rows of people a height holds, without and with their names below them (to compare two heights; below a finger's
- * size there is no room for people at all). */
-const peopleRows = (height: number) => height < FINGER ? "none" : `${places(height, FINGER - SLACK)} ${places(height, RING + NAMED + 12 * LINE + 3)}`;
-
-/** A name for `room` px: whole, else without its last words (never ending in "of" or "von"); null when even its first word
- * is wider. */
-function shorter(name: string, room: number, px: (text: string) => number): string | null {
-  const words = name.trim().split(/\s+/);
-  for (let n = words.length; n; n--) {
-    if (n > 1 && n < words.length && !/^[\p{Lu}\p{N}]/u.test(words[n - 1])) continue;
-    const text = words.slice(0, n).join(" ");
-    if (px(text) <= room) return text;
-  }
-  return null;
-}
-
-/** Everybody where they fit, otherwise as many people as fit in places of a finger's size and "+N"; their names below them
- * where that takes none away (or only one of four: three with names say more than four without); then the largest avatars.
- * So a larger room never shows less. (The avatars stand at the room's edges, the space for their rings outside.) `least`:
- * the smallest place for a person (px), `em`: how wide a name is. */
-export function peoplePlan({ width: room, height }: Box, scale: number, people: readonly string[], least: number, em: (text: string) => number): PeoplePlan {
-  const count = people.length, width = room + RING;
-  let best: PeoplePlan = { avatar: 0, cols: 1, cell: { width, height }, row: APART, font: 12, shown: 0, more: 0, names: null }, says = 0, looks = 0;
-  const consider = (cols: number, rows: number, shown: number, floor: number) => {
-    const w = place(width, cols), h = place(height, rows);
-    if (shown < 1 || Math.min(w, h) < floor - SLACK) return;
-    const bare = Math.min(w, h, LARGEST + RING) - RING, below = (size: number) => size * LINE + 3, above = (label: number) => Math.min(w, h - label, LARGEST + RING) - RING;
-    // The letters go with the avatar above them, and step back where a first name then stays whole or the avatar large enough.
-    const letters = (avatar: number) => between(12, (8 + avatar * .1) * scale, 20), whole = people.slice(0, shown).map((name) => (w - 2) / em(name.trim().split(/\s+/)[0]));
-    const font = Math.min(letters(above(below(letters(bare)))), Math.max(12, (h - RING - NAMED - 3) / LINE), ...whole.filter((size) => size >= 12)), label = below(font), named = above(label);
-    const names = people.slice(0, shown).map((name) => shorter(name, w - 2, (text) => em(text) * font - .01));
-    const show = named >= NAMED && (w >= READABLE || names.every((name) => name !== null)), avatar = Math.floor(show ? named : bare);
-    // Rows that are nearly full look calmer than one lonely avatar below eleven.
-    const say = shown * (show ? 1.35 : 1), look = avatar * (1 - .12 * Math.max(0, cols * rows - count) / cols);
-    if (say < says || say === says && look <= looks) return;
-    const high = Math.min(h, Math.max(floor, avatar + RING + (show ? label : 0))), widest = show ? Math.max(...names.map((name, i) => em(name ?? people[i]) * font)) + 4 : 0;
-    says = say; looks = look;
-    // Few people stand together in the middle instead of far apart.
-    best = { avatar, cols, cell: { width: Math.min(w, Math.max(floor, avatar * 1.3 + RING, widest)), height: high }, row: between(APART, (height - rows * high) / (rows + 1), 20),
-      font, shown, more: count - shown, names: show ? names.map((name, i) => name ?? people[i]) : null };
-  };
-  for (let cols = 1; cols <= count; cols++) consider(cols, Math.ceil(count / cols), count, least);
-  if (!best.shown) {
-    // "+N" opens the list of all: its place is a finger's.
-    const most = (size: number) => places(size, FINGER - SLACK);
-    for (let rows = most(height); rows > 0; rows--) for (let cols = most(width); cols > 0; cols--) consider(cols, rows, Math.min(count, cols * rows) - 1, FINGER);
-  }
-  return best;
-}
+/** How many rows of people a height holds, and up to `most` with their names below them (to compare two heights: one more only shows
+ * where very many are in a call; below a finger's size there is no room for people at all). */
+const peopleRows = (height: number, scale: number, most: number) => height < FINGER ? "none" : [FINGER - .5, namedHeight(scale)].map((each, i) => Math.min(i ? most : 99, Math.floor((height + ROW) / (each + ROW)))).join(" ");
 
 /** The largest letters with which a word of `widest` em stays inside a button (px), and whether they can be read. */
 const wordFont = (width: number, widest: number) => (width - 8) / widest;
 const sayable = (width: number, widest: number) => widest > 0 && wordFont(width, widest) >= 12;
-/** The word below each button's symbol, one size for all three (px); null where one of them does not fit. `widest`: em. */
-export function keyWord({ width, height }: Box, scale: number, widest: number): number | null {
-  return height >= WORDED && sayable(width, widest) ? Math.min(Math.max(12, Math.min(12.5 * scale, height * .25, 16)), wordFont(width, widest)) : null;
+/** From this width on a key has its word below the symbol (discord/discord.css, the container "dckey"). */
+const WORD_FROM = 80;
+/** The keys beside each other in `all` px: the microphone the widest, the other two as wide as their words need (`word`: the
+ * longest, em) where the card has that. */
+export function keyWidths(all: number, gap: number, word: number): { mic: number; other: number } {
+  const room = all - 2 * gap, equal = room / 3, other = Math.max(FINGER, Math.min(equal, Math.max(.235 * room, sayable(equal, word) ? Math.max(WORD_FROM, word * 13 + 14) : 0)));
+  return { mic: Math.max(FINGER, room - 2 * other), other };
 }
 
 /** A name for two lines of `room` em, ended with "…". */
@@ -186,9 +132,10 @@ export interface HeadText { name: string; font: number; rows: 1 | 2; note: strin
 
 /** `names`: wordings of the name, the longest first; the last one may end in "…". `count`: the width of the symbol and the
  * number (em), 0: none. `alone`: no people are shown, so the count never gives way to a long name. `cue`: what stands behind
- * the name (px, the „›“); the line below has the whole width. */
-export function headText({ width, height, lines, font }: DiscordPlan["head"], { names, notes, count, alone, cue = 0 }:
-  { names: readonly string[]; notes: readonly string[]; count: number; alone: boolean; cue?: number }, em: (text: string, light?: boolean) => number): HeadText {
+ * the name (px, the „›“); the line below has the whole width. `dress`: the picture is a server's logo and says more than the last
+ * words: it stands there wherever the name stays whole beside it. */
+export function headText({ width, height, lines, font }: DiscordPlan["head"], { names, notes, count, alone, cue = 0, dress }:
+  { names: readonly string[]; notes: readonly string[]; count: number; alone: boolean; cue?: number; dress?: boolean }, em: (text: string, light?: boolean) => number): HeadText {
   const says = (room: number, logo: number): HeadText & { whole: boolean } => {
     const least = Math.max(NAME_LEAST, font * .8), end = (size: number) => (count + .7) * Math.max(12, size * .8);
     const text = (name: string, size: number, rows: 1 | 2, whole: boolean) => {
@@ -212,5 +159,6 @@ export function headText({ width, height, lines, font }: DiscordPlan["head"], { 
   const plain = says(width, 0), logo = lines > 1 ? Math.min(height, font * 2.1, 44) : font * 1.2;
   // The picture is there where it takes nothing from the words.
   const dressed = says(width - logo * 1.3, logo);
+  if (dress && dressed.whole && dressed.rows === plain.rows && dressed.font >= .84 * plain.font && (!plain.note || dressed.note) && (!plain.count || dressed.count || dressed.note)) return dressed;
   return width >= 190 && dressed.whole && dressed.font >= plain.font && dressed.rows === plain.rows && dressed.note === plain.note ? dressed : plain;
 }

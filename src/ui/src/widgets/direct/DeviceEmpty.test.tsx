@@ -14,7 +14,7 @@ async function said(high: number, needs: Record<string, number>) {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(high);
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return needs[this.dataset.say ?? ""] ?? 0; });
   vi.spyOn(window, "getComputedStyle").mockReturnValue({ lineHeight: "13.8px" } as CSSStyleDeclaration);
-  await render(<DeviceEmpty icon={Newspaper} title="Feeds gerade nicht erreichbar." detail="Demo-Funk: antwortet nicht" />);
+  await render(<DeviceEmpty icon={Newspaper} title="Feeds nicht erreichbar" detail="Demo-Funk: antwortet nicht" />);
   return [box().dataset.say, box().style.getPropertyValue("--empty-lines")];
 }
 

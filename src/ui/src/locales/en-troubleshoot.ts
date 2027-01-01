@@ -164,7 +164,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Vom Handy kommt nichts am PC an": "Nothing from the phone reaches the PC",
   "Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.":
     "The phone's request does not reach the PC. Usually it is the network: a guest Wi-Fi, isolation in the router or another network.",
-  "Netz prüfen": "Check the network",
   // Its text (with the way to "Fernzugriff", 0.34) is in en-vpn34.ts.
   "Auf das USB-Kabel wechseln": "Switch to the USB cable",
   "Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.": "An Android phone also connects over a USB cable, without any Wi-Fi.",

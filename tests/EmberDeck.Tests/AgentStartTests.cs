@@ -96,9 +96,10 @@ public sealed class AgentStartTests : IDisposable
     public void Adapters_without_the_switch_keep_working_as_before()
     {
         using var claude = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), "EmberDeck.Tests.Observe." + Guid.NewGuid().ToString("N"), agentsOff: false, findExecutable: CountingSearch);
-        Assert.Equal("CLI nicht angemeldet", claude.Snapshot()["status"]!.GetValue<string>());
+        // Not asked yet: nothing is claimed.
+        Assert.Equal("checking", claude.Snapshot()["connection"]!["setup"]!.GetValue<string>());
         // Not switched off, the task is checked as usual: without a CLI it is "not installed", not the refusal.
-        Assert.IsType<FileNotFoundException>(Record.Exception(() => claude.Launch(JsonOptions.Node(new { cwd = _directory, prompt = "x" }))));
+        Assert.Equal("Claude Code ist nicht installiert.", Assert.Throws<InvalidOperationException>(() => claude.Launch(JsonOptions.Node(new { cwd = _directory, prompt = "x" }))).Message);
     }
 
     [Fact]

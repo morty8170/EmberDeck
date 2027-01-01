@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { subscribe } from "./bridge";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
-import { knownTimers, recentOf, takeTimers, type KitchenTimers } from "./kitchenTimer";
+import { focusTimer, knownTimers, recentOf, takeTimers, type KitchenTimers } from "./kitchenTimer";
 import { localWritesAllowed } from "./localWrites";
 import { hostRole } from "./transport";
 import type { Profile } from "./types";
@@ -46,7 +46,7 @@ export const timerIds = (profile: Profile): string[] =>
 export function useTimerAlarms() {
   const profile = useProfile();
   const { update, run } = useDeckActions();
-  const ids = timerIds(profile).join("\n");
+  const ids = [...timerIds(profile), focusTimer].join("\n");
   useEffect(() => {
     if (hostRole() !== "panel") return;
     return subscribe("dnd", (asked) => {

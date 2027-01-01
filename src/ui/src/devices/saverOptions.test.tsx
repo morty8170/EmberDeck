@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import type { RemoteScopeName } from "../commands";
-import { allByRole, cleanup, click, getByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, render, settle } from "../test/dom";
 import { defaultStandby } from "../remote/Standby";
-import type { DeviceLayout } from "../types";
+import { emptySnapshot } from "../snapshotStore";
+import type { DeviceLayout, Snapshot } from "../types";
 import { SaverClockPicker, SaverLines, SaverPreview } from "./SaverOptions";
 
 type Saver = NonNullable<DeviceLayout["standby"]>;
@@ -50,8 +51,10 @@ describe("the screen saver's choices in a device's settings", () => {
   });
 
   it("preview the saver with the PC's data cut to the device's data areas, inert and silent", async () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, haStatus: "Verbunden", haControls: [{ id: "calendar.demo", domain: "calendar", state: "off", name: "Familie" }] } as unknown as Snapshot });
     fakeDeck.actions.run.mockImplementation(async (method: string) => method === "ha.events"
-      ? { failed: [], events: [{ calendar: "Familie", title: "Zahnarzt", start: "2099-01-02T09:30:00", end: "2099-01-02T10:30:00", allDay: false }] } : undefined);
+      ? { failed: [], events: [{ calendar: "Familie", title: "Zahnarzt", start: inHours(2), end: inHours(3), allDay: false }] } : undefined);
     await render(<Harness scopes={["system", "homeAssistant", "calendar"]} />);
     const preview = document.querySelector(".saver-preview")!;
     expect(preview.getAttribute("aria-hidden")).toBe("true");
@@ -62,8 +65,9 @@ describe("the screen saver's choices in a device's settings", () => {
     expect(preview.querySelector(".remote-saver-face .cf")).not.toBeNull();
     await click(getByRole("switch", "Wetter"));
     await click(getByRole("switch", "Nächster Termin"));
+    await settle();
     // The device may not see the weather: no line, and the PC is not even asked; the appointment shows.
     expect(fakeDeck.actions.run.mock.calls.some(([m]) => m === "weather.read")).toBe(false);
-    expect([...preview.querySelectorAll(".remote-saver-info li")].map((li) => li.textContent)).toEqual([expect.stringMatching(/Zahnarzt$/)]);
+    expect([...preview.querySelectorAll(".remote-saver-info > *")].map((line) => line.textContent)).toEqual([expect.stringContaining("Zahnarzt")]);
   });
 });

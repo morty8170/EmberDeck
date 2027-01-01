@@ -1,28 +1,11 @@
-// How the volume card, the mixer and the audio devices use a card's size on a phone or tablet (VolumeDirect.tsx,
-// MixerDirect.tsx and AudioDevicesDirect.tsx draw it).
+// How the mixer and the audio devices use a card's size on a phone or tablet (MixerDirect.tsx and AudioDevicesDirect.tsx draw it).
 // Pure: `em` says how wide a text is. The cards measure it in the device's own font (direct/cardRoom.ts textEm); without
-// it the letters' mean widths do (evenRow.ts), so tests can ask for every size.
+// it the letters' mean widths do (evenRow.ts), so tests can ask for every size. The volume card: fader/volumeForm.ts.
 import { nameWidth } from "../evenRow";
-
-/** Which way a level runs: up and down, or sideways. */
-export type LevelAxis = "x" | "y";
-/** Along the card's longer side, once it is clearly longer and long enough for a finger. */
-export const levelAxis = (width: number, height: number): LevelAxis => width >= 130 && width >= 1.5 * height ? "x" : "y";
+import { COLUMN_LEAST, columnMost } from "../mixer";
+import type { LevelAxis } from "./fader/useLevel";
 
 const between = (low: number, value: number, high: number) => Math.max(low, Math.min(value, high));
-
-/** The volume card. `row`: symbol and number beside each other (a flat card). `under`: the room (px, 0: none) for the text
- * under the number, on the flattest card after it (the output's name; muted: the level), and its `lines`; `more`: the
- * mixer's own button, `words`: with its name. `hint`: room for the one-time hint. */
-export function volumeForm(width: number, height: number, buttons: boolean) {
-  const axis = levelAxis(width, height), flat = height < 84, row = !buttons && (flat || (axis === "x" && height < 130));
-  const more = buttons ? width >= 220 : axis === "x" ? width >= 260 : height >= 240;
-  // In a row the symbol (and on the flattest card the number) stands beside the text, as large as audioLevel.css draws it.
-  const beside = row ? (flat ? 3.4 : .8) * Math.min(height * (flat ? .52 : .46), width / 3.3 - 4, 72) + (more ? 52 : 0) : 0;
-  const side = between(6, Math.min(width, height) * .05, 20);
-  return { axis, row, more, under: height >= (buttons ? 150 : row ? 0 : 96) ? Math.max(0, width - 2 * side - beside) : 0, lines: row || height < 130 ? 1 : 2,
-    words: more && !buttons && width >= 180 && height >= 300, hint: !buttons && (row ? width >= 300 : width >= 140 && height >= 140) };
-}
 
 /** The width of a text in em, in the tiles' letters. */
 export type Measure = (text: string) => number;
@@ -33,18 +16,22 @@ export interface MixRoom extends TileRoom { buttons: boolean | "asked" }
 /** Sizes in px, the same for every tile of a card: the name's letters and its lines, the symbol (0: no room for one), left
  * and right of the content and between its parts. `cut`: names that do not fit whole even so. */
 interface Face { name: number; lines: number; cut: number; symbol: number; side: number; space: number }
-/** `value`: the letters of the number; `icon`: a program's icon beside the mute button, where that costs nothing else. */
-export interface MixFace extends Face { value: number; icon?: number }
-/** "row": symbol, name and value beside each other; "stack": one below the other. `gap`: between the channels and around
- * them. `more`: where "+N" stands – in the title line, beside the channels, in the last place, or with one channel only on
- * its surface, "under" the rest or "after" it. */
-export interface MixShape extends MixFace {
-  look: "row" | "stack"; axis: LevelAxis; buttons: boolean; gap: number; cols: number; rows: number; shown: number; hidden: number; more?: "title" | "beside" | "cell" | "under" | "after";
+/** Every channel is a fader (fader/Fader.tsx): upright (`axis` "y") with symbol and name at its foot, or lying ("x") with both at
+ * its beginning. `gap`: between the channels and around them; `capped`: they are not
+ * wider than on the PC (mixer.ts columnMost), what is left stays free before the microphone. `more`: where "+N" stands – in the title
+ * line, beside the channels, in a place of its own, or with one channel only on its surface, in the "corner" or "after" the rest. */
+export interface MixShape {
+  axis: LevelAxis; buttons: boolean; gap: number; cols: number; rows: number; capped: boolean; shown: number; hidden: number; more?: "title" | "beside" | "cell" | "corner" | "after";
+  /** The letters of the names (0: no room for them), how many lines they may have, how many do not fit whole, and the symbol. */
+  name: number; lines: number; cut: number; symbol: number;
 }
 
-/** A finger, the smallest letters, the smallest symbol (an app's letter in it has 12 px), the narrowest row with a symbol
- * beside name and number, the proportions from which a channel is a row, and the width of "100 %" in its own letters. */
-const FINGER = 44, LETTERS = 12, SIGN = 18, SIGNED = 170, WIDE = 1.7, VALUE = 2.5;
+/** A finger, the smallest letters and the smallest symbol (an app's letter in it has 12 px). */
+const FINGER = 44, LETTERS = 12, SIGN = 18;
+/** Lower than that an upright channel has symbol and name beside each other (fader.css). */
+const FLAT = 58;
+/** One of several lies as soon as it is longer than high (rows below each other), one beside others only where it is clearly longer. */
+const axisOf = (w: number, h: number, cols: number): LevelAxis => (w >= 130 && w >= (cols > 1 ? 1.5 : 1.1) * h ? "x" : "y");
 /** How far a tile's proportions (width : height) are from the ones that suit it. */
 const off = (low: number, shape: number, high: number) => Math.abs(Math.log(shape / between(low, shape, high)));
 /** Between a card's tiles and around them (px): what suits its size, or as little as on the smallest card – so a larger one
@@ -55,10 +42,7 @@ const NARROW = 3;
 const larger = (scale: number) => (scale > 1.2 ? 1.1 : 1);
 /** (evenRow.ts leaves room for any font; these names are drawn a little closer.) */
 const mean: Measure = (text) => nameWidth(text, 1) * .955;
-/** A program's name of one word, as Windows has it ("RocketLeague", "ts3client_win64"), with places to break: before a
- * capital or a number inside it and after "_". */
-export const loose = (name: string) => (/\s/.test(name) ? name : name.replace(/\p{Ll}(?=[\p{Lu}\d])|_(?=.)/gu, "$&\u200b"));
-/** What never breaks: a word, also up to its hyphen or such a place. */
+/** What never breaks: a word, also up to its hyphen or a place of mixer.ts loose. */
 export const parts = (name: string): string[] => name.match(/[^\s\u200b-]*-+|[^\s\u200b-]+/g) ?? [name];
 /** A name as its parts: each one's width and the space after it (em). */
 type Name = readonly (readonly [wide: number, space: number])[];
@@ -81,96 +65,70 @@ function fitNames(names: readonly Name[], wide: number, want: number, lines: num
   return { name, lines: Math.min(lines, most()), cut: names.filter((n) => linesOf(n, wide / name) > lines || n.some(([part]) => part * name > wide + .5)).length };
 }
 
-/** The largest number that stands topmost in `room` px (its letters are higher than its line, and nothing is cut off). */
-const topmost = (room: number) => (room - 2) / 1.4;
-
-/** Symbol, value and name one below the other (and the mute button) in `w` × `h` px. */
-function stackFace(w: number, h: number, names: readonly Name[], scale: number, buttons: boolean): MixFace {
-  const side = between(5, w * .05, 15), whole = h - (buttons ? FINGER + 6 : 0), high = whole - 2 * between(4, h * .05, 15), tall = whole > 1.6 * w ? 3 : 2;
-  // (A long fader has room for larger letters in more lines.)
-  const want = between(LETTERS, 9 + .05 * Math.min(w, h) + .012 * Math.max(0, h - 1.5 * w), 22) * scale;
-  let best: MixFace | null = null, least = Infinity;
-  // Two lines where there is room, then one; smaller letters come before a name nearly as large as the value, the smallest
-  // letters and margins before a name cut off.
-  for (const [order, [lines, letters, edge]] of ([[tall, want, side], [1, want, side], [tall, want * .8, side], [1, want * .8, side], [tall, LETTERS, 3], [1, LETTERS, 3]] as const).entries()) {
-    const wide = w - 2 * edge, text = fitNames(names, wide, letters, lines), room = high - text.lines * text.name * 1.2;
-    // The value is the largest thing: the symbol only where it hardly gets smaller for it.
-    const bare = Math.min(wide / VALUE, high * .36, topmost(whole - text.lines * text.name * 1.2), 110), signed = Math.min(bare, room / 1.76, (room - SIGN) / 1.14);
-    const symbol = !buttons && signed >= Math.max(17, bare * .9), value = symbol ? signed : bare, cost = 100 * text.cut + (value < 15 ? 50 : 0) + 6 * Math.max(0, 1.3 * text.name - value) + 8 * Math.max(0, Math.log(want / text.name) - .2) + order;
-    if (cost < least) { least = cost; best = { ...text, value: Math.max(value, 13), symbol: symbol ? Math.max(SIGN, value * .62) : 0, side: edge, space: 0, ...(buttons && signed >= bare && { icon: Math.max(SIGN, value * .62) }) }; }
-    if (cost === order) break;
+/** What an upright channel of `w` × `h` px says; its parts have the sizes fader.css gives them. `share`: its part of the card, which the
+ * letters suit also where the channel does not take all of it. */
+function uprightFace(w: number, h: number, names: readonly Name[], scale: number, buttons: boolean, share = w): Pick<MixShape, "name" | "lines" | "cut" | "symbol"> {
+  const high = h - (buttons ? FINGER + 6 : 0), symbol = between(SIGN, Math.min(8 + .13 * high, .42 * w), 40), want = between(13, 10.5 + .025 * Math.min(share, h), 20) * scale;
+  // Lower than a finger is wide: beside each other, on a narrow one the symbol alone.
+  if (high < FLAT && w >= 96) return { ...fitNames(names, w - symbol - 18, want, 1), symbol };
+  if (high < 46) return { name: 0, lines: 1, cut: 0, symbol };
+  const left = high - between(4, .065 * high, 12) - between(1, .035 * high, 9) - symbol - 2;
+  // Two or three lines come before small letters, and those before a name that is cut.
+  let best: Pick<Face, "name" | "lines" | "cut"> | null = null, least = Infinity;
+  for (const [lines, letters] of [[1, want], [2, want], [3, want], [1, LETTERS], [2, LETTERS], [3, LETTERS]]) {
+    if (lines * 1.2 * letters > left && lines > 1) continue;
+    const text = fitNames(names, w - 8, Math.min(letters, left / 1.2 / lines), lines), cost = 100 * text.cut + 8 * Math.max(0, Math.log(want / text.name) - .12) + (lines - 1);
+    if (cost < least) { least = cost; best = text; }
+  }
+  return { ...best!, symbol };
+}
+/** And a lying one. */
+function lyingFace(w: number, h: number, names: readonly Name[], scale: number, buttons: boolean): Pick<MixShape, "name" | "lines" | "cut" | "symbol"> {
+  const want = Math.min(between(13, 9.5 + .085 * h, 24) * scale, (h - 4) / 1.2), rows = h - 6 >= 2 * LETTERS * 1.2 ? 2 : 1;
+  let best: Pick<MixShape, "name" | "lines" | "cut" | "symbol"> | null = null, least = Infinity;
+  for (const [i, symbol] of [between(SIGN, 8 + .26 * h, 40), SIGN].entries()) {
+    const wide = w - 2 * between(8, .04 * w, 18) - symbol - between(6, .03 * w, 14) - (buttons ? FINGER + 6 : 0), one = fitNames(names, wide, want, 1);
+    const text = one.cut || one.name < 13 * Math.min(scale, 1.2) ? fitNames(names, wide, Math.min(want, (h - 6) / 2.4), rows) : one, cost = 100 * text.cut + 4 * Math.max(0, Math.log(want / text.name) - .1) + .5 * i;
+    if (cost < least) { least = cost; best = { ...text, symbol }; }
   }
   return best!;
 }
 
-/** Symbol (or mute button), name and value beside each other. */
-function rowFace(w: number, h: number, names: readonly Name[], scale: number, buttons: boolean): MixFace {
-  const want = Math.min(between(13, 10 + .075 * h, 26) * scale, (h - 4) / 1.2), lines = h - 4 >= 2 * LETTERS * 1.2 ? 2 : 1;
-  const full = { value: between(15, Math.min(h * .36 * Math.min(scale, 1.3), w * .15), 64), sign: between(SIGN, h * .4, 48), side: between(6, Math.min(h * .17, w * .07), 26), space: between(6, Math.min(h * .12, w * .05), 16) };
-  let best: MixFace | null = null, least = Infinity;
-  // Before a name is cut off or gets small letters the symbol and the margins shrink, then the number with them, then the
-  // symbol goes (a narrow row has none at all), then the number shrinks alone. All as small as it may be is only for a name that would be cut off otherwise: a
-  // high row wants large names, which must never cost it its number.
-  for (const [value, sign, room, price] of [[1, 1, 1, 0], [.9, .75, .8, .5], [.7, .6, .5, 3], [1, 0, 1, 8], [.85, 0, .8, 8.5], [.7, 0, .5, 10], [.55, 0, .3, 12], [0, 0, 0, 40]]) {
-    if (sign && !buttons && w < SIGNED * larger(scale)) continue;
-    const face = { value: Math.max(15, full.value * value), symbol: buttons ? FINGER : sign && Math.max(SIGN, full.sign * sign), side: Math.max(5, full.side * room), space: Math.max(5, full.space * room) };
-    const wide = w - 2 - 2 * face.side - face.space - face.value * VALUE - (face.symbol && face.symbol + face.space), letters = Math.min(want, face.value * .9), good = Math.min(letters, Math.max(14, face.value * .5)), one = fitNames(names, wide, letters, 1);
-    // One line in good letters, else two lines that fit the height; never as large as the value.
-    const text = one.cut || one.name < good ? fitNames(names, wide, Math.min(letters, (h - 4) / 2.4), lines) : one, cost = 100 * text.cut + Math.max(0, good - text.name) + price;
-    const icon = between(SIGN, h * .34, 34), beside = buttons && fitNames(names, wide - icon - face.space, text.name, text.lines);
-    if (cost < least) { least = cost; best = { ...text, ...face, ...(beside && !beside.cut && beside.name >= text.name && { icon }) }; }
-  }
-  return best!;
-}
-
-/** The one channel of a small card: the whole card (`w` × `h` px) is its surface, as on the volume card, and "+N" a round
- * button on it. The name goes (0) before it is cut off. */
-function soloFace(w: number, h: number, name: Name, scale: number): MixFace & Pick<MixShape, "more"> {
-  const face = (more: "under" | "after", side: number, wide: number, high: number, most: number) => {
-    const text = fitNames([name], wide, between(LETTERS, 9 + .05 * Math.min(w, h), 22) * scale, 1), line = text.cut ? 0 : text.name;
-    const value = Math.min(wide / VALUE, topmost(high + 4 - line * 1.2), most, 110), left = high - line * 1.2 - value * 1.1;
-    return { name: line, lines: 1, cut: 0, value, symbol: left >= SIGN + 2 ? Math.min(Math.max(SIGN, value * .62), left - 2) : 0, side, space: 0, more };
-  };
-  const side = between(4, w * .05, 15), under = face("under", side, w - 2 * side, h - FINGER - 10, h * .34), after = face("after", 1, w - FINGER - 3, h - 8, h * .5);
-  return under.value >= after.value ? under : after;
-}
-
-/** Columns, rows and the look for the channels `names` (the first ones stay longest): as many whole ones as the card holds,
- * side by side on a wide card, one below the other on a high one, and "+N" for the rest. High and square tiles are stacks,
- * wide ones rows: so each look has its way for the finger, only stacks on a flat card run sideways as well. */
+/** Columns and rows for the channels `names` (the first ones stay longest): as many whole ones as the card holds, upright beside
+ * each other wherever they fit, lying one below the other on a high card, and "+N" for the rest. */
 export function mixerShape(names: readonly string[], room: MixRoom): MixShape {
   const plain = room.buttons !== "asked" && shapeOf(names, room, false), full = !!room.buttons && shapeOf(names, room, true);
-  return !plain || (full && full.look === plain.look && full.hidden <= plain.hidden && full.cut <= plain.cut) ? full as MixShape : plain;
+  return !plain || (full && full.axis === plain.axis && full.hidden <= plain.hidden && full.cut <= plain.cut) ? full as MixShape : plain;
 }
 function shapeOf(names: readonly string[], room: MixRoom, buttons: boolean): MixShape {
-  const { scale, titled } = room, count = names.length, text = larger(scale), all = names.map((name) => nameOf(name, room.em));
-  // A wide card likes its channels side by side, a high one below each other.
-  const wide = room.width >= 1.4 * room.height, tall = room.height > room.width, letters = between(13, 10 + .03 * Math.min(room.width, room.height), 22);
+  const { scale, titled } = room, count = names.length, text = larger(scale), broadest = columnMost(scale), all = names.map((name) => nameOf(name, room.em));
+  const wide = room.width >= 1.4 * room.height, tall = room.height > 1.1 * room.width, letters = between(13, 10 + .02 * Math.min(room.width, room.height), 18);
   let best: MixShape | null = null, least = Infinity;
   if (count > 1 && !titled && !buttons && room.width > 0 && room.height > 0) {
-    // One channel alone, where two or more have no room for their names.
+    // One channel alone, the whole card its surface, where two or more have no room for their names; "+N" is a round button on it.
+    const axis = axisOf(room.width, room.height, 2), corner = axis === "y" && room.height >= FINGER + 44, w = room.width - (corner ? 0 : FINGER), face = (axis === "y" ? uprightFace : lyingFace)(w, room.height, [all[0]], scale, false);
     least = 10 * (count - 1) + 70;
-    best = { look: "stack", axis: levelAxis(room.width, room.height), buttons, gap: 0, cols: 1, rows: 1, shown: 1, hidden: count - 1, ...soloFace(room.width, room.height, all[0], scale) };
+    best = { axis, buttons, gap: 0, cols: 1, rows: 1, capped: false, shown: 1, hidden: count - 1, more: corner ? "corner" : "after", ...face, ...(face.cut && { name: 0, cut: 0 }) };
   }
-  for (const [tighter, gap] of gapsOf(room).entries()) for (const look of ["stack", "row"] as const) for (let cols = 1; cols <= count; cols++) {
-    const stack = look === "stack", low = stack ? (buttons ? 112 : 64) : buttons ? 50 : FINGER, width = room.width - 2 * gap, height = room.height - 2 * gap;
+  for (const [tighter, gap] of gapsOf(room).entries()) for (let cols = 1; cols <= count; cols++) {
+    const width = room.width - 2 * gap, height = room.height - 2 * gap, whole = (width + gap) / cols - gap, low = buttons ? (whole >= 168 ? 50 : 112) : whole >= 130 ? FINGER : 62;
     // One row alone may be lower: then it is as high as the card.
     const most = Math.max(1, Math.floor((height + gap) / (low + gap) + .01)), places = cols * most, over = count > places;
     const more = !over ? undefined : titled ? "title" : most === 1 ? "beside" : "cell";
     const shown = over ? (more === "cell" ? places - 1 : places) : count, rows = over ? most : Math.ceil(count / cols);
-    const w = (width - (more === "beside" ? FINGER + gap : 0) + gap) / cols - gap, h = (height + gap) / rows - gap;
-    if (cols > 1 && w < (stack ? 62 * text : buttons ? 168 : 130)) break;
-    // (A mute button does not fit under the number of a flat card.)
-    if (shown < (best && more ? 2 : 1) || w <= 0 || h <= 0 || (buttons && stack && h < 100)) continue;
-    const face = (stack ? stackFace : rowFace)(w, h, all.slice(0, shown), scale, buttons);
-    // Rather a few more channels behind "+N" than a name cut off (in a row there is least of it left); then empty places and
-    // shapes that suit a level less.
-    const cost = 10 * (count - shown) + (stack ? 60 : 70) * face.cut + Math.max(0, Math.log(letters / face.name)) + .5 * tighter + (over ? 0 : 2 * (cols * rows - count) / cols) + (stack ? off(.35, w / h, w / h) + 4 * off(0, w / h, WIDE) + (w > WIDE * h ? .5 : 0) : off(2.4, w / h, 8))
-      + (cols > 1 && rows > 1 ? .7 : 0) + (wide && rows > 1 ? .6 : tall && cols > 1 ? .4 : 0) + (stack ? 0 : (cols > 1 ? .3 : 0) + (w < 130 ? 3 : 0));
-    if (cost < least) { least = cost; best = { look, axis: w > (stack ? WIDE : 1.5) * h ? "x" : "y", buttons, gap, cols, rows, shown, hidden: count - shown, more, ...face }; }
+    const w = (width - (more === "beside" ? FINGER + gap : 0) + gap) / cols - gap, h = (height + gap) / rows - gap, axis = rows > 1 || cols > 1 ? axisOf(w, h, cols) : axisOf(w, h, 2), x = axis === "x";
+    if (cols > 1 && w < COLUMN_LEAST * text) break;
+    if (shown < (best && more ? 2 : 1) || w <= 0 || h <= 0 || (buttons && (x ? w < 168 : h < 100))) continue;
+    // (A flat one has its name beside the symbol and needs the width.)
+    const capped = !x && rows === 1 && w > broadest && h >= FLAT, face = x ? lyingFace(w, h, all.slice(0, shown), scale, buttons) : uprightFace(capped ? broadest : w, h, all.slice(0, shown), scale, buttons, w);
+    // Rather a few more channels behind "+N" than a name cut off, and rather an empty place before the microphone than a channel
+    // less; then one row or one column before several, and shapes that suit a level less. Lying ones are for high cards.
+    const cost = 10 * (count - shown) + 65 * face.cut + (face.name ? Math.max(0, Math.log(letters * scale / face.name)) : 8) + .5 * tighter + (over ? 0 : 9 * (cols * rows - count) / cols) + (x ? off(2.2, w / h, 8) : 2 * off(.2, w / h, 1.3))
+      + (cols > 1 && rows > 1 ? 1.6 : 0) + (wide && rows > 1 ? .6 : tall && cols > 1 ? .4 : 0) + (x && !tall ? .9 : 0);
+    if (cost < least) { least = cost; best = { axis, buttons, gap, cols, rows, capped, shown, hidden: count - shown, more, ...face }; }
   }
   // Not laid out yet: every channel below the other, so the first frame is never empty.
-  return best ?? { look: "row", axis: "x", buttons, gap: NARROW, cols: 1, rows: count, shown: count, hidden: 0, name: 14, lines: 1, value: 16, symbol: 20, side: 8, space: 6, cut: 0 };
+  return best ?? { axis: "x", buttons, gap: NARROW, cols: 1, rows: count, capped: false, shown: count, hidden: 0, name: 14, lines: 1, symbol: 20, cut: 0 };
 }
 
 /** What a device's tile says: its name and, where all of them fit whole, the hardware it belongs to. */
@@ -189,6 +147,8 @@ export interface DeviceShape extends DeviceFace {
 }
 /** A group's heading with the gap under it (px at text size 1), up to this text size. */
 export const HEADING = 26, HEADING_TEXT = 1.3;
+/** The longest heading ("Microphone") in the smallest letters: no group beside the other one is narrower. */
+const HEADED = 68;
 /** The smallest check mark, and the space from the tile's edge to it and on to the symbol. */
 const MARK = 14, APART = 7;
 
@@ -264,7 +224,7 @@ export function deviceShape(outputs: readonly DeviceText[], inputs: readonly Dev
       if (!both) continue;
       const inRows = Math.ceil(inputs.length / cols), beside = Math.ceil(inputs.length / need), w2 = (width + gap) / (cols + beside) - gap;
       offer(cols, w, (height - 2 * heading + gap) / (need + inRows) - gap, count, need - count / cols, { inputs: "below", inCols: Math.ceil(inputs.length / inRows) });
-      if (w2 >= narrow) offer(cols, w2, (height - heading + gap) / need - gap, count, need - count / cols + 1 - inputs.length / (beside * need), { inputs: "beside", inCols: beside });
+      if (w2 >= Math.max(narrow, HEADED)) offer(cols, w2, (height - heading + gap) / need - gap, count, need - count / cols + 1 - inputs.length / (beside * need), { inputs: "beside", inCols: beside });
     }
   }
   // Not laid out yet: every output below the other, so the first frame is never empty.

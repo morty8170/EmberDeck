@@ -1,14 +1,14 @@
 // Component tests (happy-dom, no host) for the menu bar: its entries with badges, PC actions that ask first, and the
 // layout editor's tools (undo, discard with a second tap, pages, done). DeckContext is a fake. Entries are invented.
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import type { CaptureState } from "../capture/captureTypes";
 import { openSettingsEvent } from "../IntegrationGuide";
 import { defaultProfile } from "../profile";
-import { fakeDeck } from "../test/fakeDeck";
+import { fakeDeck, fakeDeckHooks } from "../test/fakeDeck";
 import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import type { Panel } from "./panels";
 import { Dock } from "./Dock";
@@ -47,6 +47,39 @@ describe("Dock: menu bar", () => {
     await click(lock);
     expect(p.onPower).toHaveBeenCalledWith("lock");
     expect(p.onPanel).not.toHaveBeenCalled();
+  });
+
+  it("is the request where one waits: the same button with other words, which opens it", async () => {
+    const p = props({ pending: 2 }), open = vi.fn();
+    await render(<Dock {...p} />);
+    const entry = getByRole("button", "KI-Center");
+    await render(<Dock {...p} asks={{ item: "agents", spoken: "Freigabe wartet: Codex", face: <span>Freigabe wartet</span>, open }} />);
+    expect(getByRole("button", "Freigabe wartet: Codex")).toBe(entry);
+    expect([entry.textContent, entry.classList.contains("dock-asks")]).toEqual(["Freigabe wartet", true]);
+    await click(entry);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(p.onPanel).not.toHaveBeenCalled();
+    await render(<Dock {...p} asks={null} />);
+    await click(getByRole("button", "KI-Center"));
+    expect(p.onPanel).toHaveBeenCalledWith("agents");
+  });
+
+  it("is it at „Meldungen“ in a bar without „KI-Center“, whose mark for other messages comes back afterwards", async () => {
+    const profile = defaultProfile(), onPanel = vi.fn<(panel: Panel) => void>(), p = props({ pending: 1, onPanel }), open = vi.fn(), messages = fakeDeckHooks.useInbox().notifications as unknown[];
+    profile.settings.dockItems = ["views", "audio", "discord", "notifications", "settings"];
+    fakeDeck.reset({ profile });
+    messages.push({ id: "n", source: "Demo", title: "Titel", message: "", priority: "normal", time: "2026-12-31T12:00:00Z", read: false });
+    onTestFinished(() => { messages.length = 0; });
+    await render(<Dock {...p} />);
+    const entry = getByRole("button", "Meldungen"), mark = () => !!entry.querySelector(".unread-dot");
+    expect(mark()).toBe(true);
+    await render(<Dock {...p} asks={{ item: "notifications", spoken: "Freigabe wartet: Codex", face: <span>Freigabe wartet</span>, open }} />);
+    expect(getByRole("button", "Freigabe wartet: Codex")).toBe(entry);
+    expect([entry.textContent, mark()]).toEqual(["Freigabe wartet", false]);
+    await click(entry);
+    expect([open.mock.calls.length, onPanel.mock.calls.length]).toEqual([1, 0]);
+    await render(<Dock {...p} asks={null} />);
+    expect([entry.getAttribute("aria-label"), mark()]).toEqual(["Meldungen", true]);
   });
 
   it("shows waiting approvals and a failed save", async () => {
@@ -144,13 +177,13 @@ describe("Dock: layout editor", () => {
   it("adds pages up to twelve, removes one only while there are two, and finishes", async () => {
     const p = props({ editing: true, pageCount: 12, confirmRemove: true });
     await render(<Dock {...p} />);
-    expect((getByRole("button", "Seite hinzufügen") as HTMLButtonElement).disabled).toBe(true);
+    expect((getByRole("button", "Neue Seite") as HTMLButtonElement).disabled).toBe(true);
     await click(getByRole("button", "Seite wirklich löschen"));
     expect(p.onRemovePage).toHaveBeenCalled();
     await click(getByRole("button", "Fertig"));
     expect(p.onDone).toHaveBeenCalled();
     await render(<Dock {...props({ editing: true, pageCount: 1 })} />);
     expect(queryByRole("button", "Seite löschen")).toBeNull();
-    expect((getByRole("button", "Seite hinzufügen") as HTMLButtonElement).disabled).toBe(false);
+    expect((getByRole("button", "Neue Seite") as HTMLButtonElement).disabled).toBe(false);
   });
 });

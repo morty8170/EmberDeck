@@ -2,7 +2,7 @@
 // same way the widgets' own buttons do) and, where the interface knows it, whether they are connected right now. The
 // live preview always shows the widget's real state; without the integration that is its own "not connected" state,
 // never invented data. Pure functions, tested in widgetLibrary.test.tsx.
-import { codexConnected } from "../agentStatus";
+import { agentReady } from "../agentStatus";
 import { msg } from "../i18n";
 import type { Profile, Snapshot, WidgetConfig, WidgetKind } from "../types";
 
@@ -11,7 +11,7 @@ export interface Presence { ha: boolean; codex: boolean; claude: boolean; discor
 
 /** The live data's part of Presence, as one short key (a selector that changes only when one of them changes). */
 export const presenceKey = (snapshot: Pick<Snapshot, "haStatus" | "codex" | "claude" | "discord">) =>
-  [snapshot.haStatus === "Verbunden", codexConnected(snapshot.codex?.status), !!snapshot.claude?.installed, !!snapshot.discord?.ready].map(Number).join("");
+  [snapshot.haStatus === "Verbunden", agentReady(snapshot.codex), agentReady(snapshot.claude), !!snapshot.discord?.ready].map(Number).join("");
 export function presenceFrom(key: string, settings: Pick<Profile["settings"], "weather">): Presence {
   const [ha, codex, claude, discord] = [...key].map((c) => c === "1");
   return { ha, codex, claude, discord, weather: !!settings.weather?.enabled };
@@ -27,7 +27,7 @@ export interface WidgetSetup {
   missing?: (config: WidgetConfig) => string;
 }
 
-const agentMissing = (agent: "codex" | "claude") => agent === "claude" ? msg("Claude Code ist auf diesem PC nicht eingerichtet.") : msg("Codex ist nicht verbunden.");
+const agentMissing = (agent: "codex" | "claude") => agent === "claude" ? msg("Claude Code ist noch nicht eingerichtet.") : msg("Codex ist noch nicht eingerichtet.");
 
 export const widgetSetups: Partial<Record<WidgetKind, WidgetSetup>> = {
   weather: { tab: "weather", connected: (p) => p.weather, missing: () => msg("Noch kein Wetterstandort eingerichtet.") },

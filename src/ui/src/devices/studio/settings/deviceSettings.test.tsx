@@ -172,7 +172,7 @@ describe("Aussehen", () => {
     await pick("Design", "Wie am PC");
     expect(sets()[1]).toEqual({ id: "dev-phone-0001", interfaceDesign: null });
     await click(getByRole("button", "Textgröße erhöhen"));
-    await pick("Beim Drehen", "Immer quer");
+    await pick("Beim Drehen", "Querformat");
     expect(layouts()).toHaveLength(1);
     expect(layouts()[0]).toMatchObject({ name: "Handy", form: "phone", mode: "auto", fontScale: 1, orientation: "landscape" });
     expect(status.devices[0].layoutId).toBe(layouts()[0].id);
@@ -194,13 +194,13 @@ describe("Aussehen", () => {
     // The island is the tablet's, a start page needs a second page.
     expect(queryByRole("radiogroup", "Audio-Insel")).toBeNull();
     expect(queryByRole("radiogroup", "Startseite")).toBeNull();
-    await pick("Beim Drehen", "Immer hoch");
+    await pick("Beim Drehen", "Hochformat");
     expect(queryByRole("radiogroup", "Hier am PC zuerst zeigen")).toBeNull();
   });
 
   // The rows are laid out by these numbers (deviceSettings.css): what fits in German must not be guessed for English.
   it.each([
-    ["de", { rows: ["Design", "Beim Drehen"], more: "Mehr anzeigen", control: "Bedienung" }, { name: "Beim Drehen", answer: "Immer hoch", controls: "Automatisch" }],
+    ["de", { rows: ["Design", "Beim Drehen"], more: "Mehr anzeigen", control: "Bedienung" }, { name: "Beim Drehen", answer: "Automatisch", controls: "Automatisch" }],
     ["en", { rows: ["Style", "Rotation"], more: "Show more", control: "Controls" }, { name: "Text size", answer: "Landscape", controls: "Automatic" }],
   ] as const)("measures the words of its rows in the font the person chose (%s)", async (language, shown, longest) => {
     const app = document.body.appendChild(Object.assign(document.createElement("div"), { className: "app" })), fonts = new Set<string>();
@@ -599,7 +599,9 @@ describe("surfaces of the settings", () => {
   const open = share(css, /--set-open:color-mix\(in srgb,var\(--u-ink\) (\d+)%/), well = share(css, /--u-well:color-mix\(in srgb,var\(--u-ink\) (\d+)%/);
   const more = share(css, /--control-line:color-mix\(in srgb,var\(--u-ink\) calc\(var\(--line-ink,48%\) \+ (\d+)%\)/);
   const line = { dark: share(css, /var\(--line-ink,(\d+)%\)/) + more, light: share(controls, /\[data-scheme=light\] \{--line-ink:(\d+)%\}/) + more };
-  const danger = { dark: parseHex("#ff9f9e")!, light: parseHex("#a02229")! }, tint = share(css, /\.danger-button \{color:var\(--danger\);background:color-mix\(in srgb,var\(--danger\) (\d+)%/);
+  // The one button for what ends or deletes something (design/dashboard.css, --stop), on its own ground.
+  const shell = readFileSync(join(__dirname, "../../../design/dashboard.css"), "utf8"), red = share(shell, /--stop:color-mix\(in srgb,#ff6262 (\d+)%/), wellOf = share(shell, /--well:color-mix\(in srgb,var\(--u-ink\) (\d+)%/);
+  const stop = { dark: parseHex(/--stop-ink:(#[0-9a-f]{6})/.exec(shell)![1])!, light: parseHex([...shell.matchAll(/--stop-ink:(#[0-9a-f]{6})/g)][1][1])! };
   const link = share(css, /--set-link:color-mix\(in srgb,var\(--accent\) (\d+)%,var\(--u-ink\)\)/);
   it.each(looks)("$name: the open group and its controls are visible steps, lines have 3:1, texts 4.5:1", ({ scheme, base, muted, ink, accents }) => {
     const ground = mix(ink, base, open), box = mix(ink, base, well);
@@ -607,7 +609,7 @@ describe("surfaces of the settings", () => {
     expect(contrastRatio(box, ground)).toBeGreaterThan(1.12);
     expect(contrastRatio(mix(ink, base, line[scheme]), ground)).toBeGreaterThanOrEqual(3);
     for (const under of [base, ground, box]) expect(contrastRatio(muted, under)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(danger[scheme], mix(danger[scheme], ground, tint))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(stop[scheme], mix(parseHex("#ff6262")!, mix(ink, base, wellOf), red))).toBeGreaterThanOrEqual(4.5);
     // "Schließen" in a note is written in the accent's colour.
     for (const accent of accents) expect(contrastRatio(mix(accent, ink, link), box)).toBeGreaterThanOrEqual(4.5);
   });

@@ -138,11 +138,33 @@ Cards too small for the source line name it as a tooltip.
 
 ## Discord
 
-**What you get:** the **Discord Stream** view and **Discord** widget show the voice channel you are in, who is talking,
-mute and deafen state, quick join for favourite channels and the call time. Tapping the widget opens **Discord on your
-deck**; under **Volume** you set your **Microphone (input)** and **Speakers (output)** and, in a call, the volume of
-each member or mute them for yourself. Member volume and mute are local to your Discord client, exactly like the
-right-click menu in Discord; nobody else hears a difference.
+**What you get:** the **Discord** view, arranged like Discord itself. On a portrait screen the call stands on top and the rest below it.
+
+- **Channels** (**Kanäle**): first the server of your call with all its voice channels, then your favourites and the channels you used
+  last on other servers, with the people below each of them. A tap joins a channel or changes to it. If Discord does not say who is
+  there, the row offers **Join** (**Beitreten**) or **Switch** (**Wechseln**) and never claims that it is empty. EmberDeck asks for
+  twelve channels at most every ten seconds. On a server with more they take turns, the ones you see and those with people in them more
+  often, so a row further down can take a minute until it shows who is there. Outside a call your channels are also large in the middle.
+- **The call,** with the server's logo and name and the time: everybody is a large round face, with a green ring while they speak.
+  **Tap a face** to mute that person for you, tap again to hear them. This counts only in your Discord, exactly like the right-click menu
+  there; nobody else hears a difference. Your own face is your microphone. How loud somebody is for you is set in Discord itself, and
+  EmberDeck leaves that as it is.
+- **The chat,** once you switched on your [text channels](#text-channels); the volumes of the most important programs then lie below the
+  faces. Until then the audio mixer, what plays and two keys stand there: **Do not disturb** (**Nicht stören**) and the last
+  30 seconds as a clip, if the PC keeps them, else **Screenshot**.
+- **The large key** at the bottom is your microphone. It says **Mic on** (**Mikro an**) only when the others can really hear
+  you: if Discord, Discord's sound, the server or Windows mutes you, it says **Muted** (**Stumm**) and why, and one tap
+  lifts exactly that. If EmberDeck cannot tell which microphone Discord uses, and not all of them are in the same state,
+  it says **On in Discord** (**In Discord an**) and claims nothing about Windows. Beside it are **Deafen** (**Ton aus**) and, apart from the microphone, **Leave** (**Verlassen**); the
+  message after leaving offers **Rejoin** (**Wieder beitreten**).
+- **All servers** (**Alle Server**) opens the window **Discord**, during a call also a tap on its name in the widget: every
+  server with its voice channels, the star that keeps a channel as a favourite (at most 12; the star
+  beside a favourite takes it away again, also when its channel or server is gone), and how loud your microphone and
+  Discord itself are. If Discord does not name the servers, it says so and offers **Try again**
+  (**Erneut versuchen**).
+
+The widget shows the same in the size it has: the people of the call as round faces (a tap mutes them for you), outside a call the
+channels with who is in them.
 
 Discord only lets applications that it has approved, or their own developers, use its local interface. That is why
 you create your own (free) Discord application once:
@@ -178,17 +200,19 @@ application; you can also delete the application in the Developer Portal.
 **Limits:** without an application, EmberDeck can open Discord but shows no voice state. (If the game launcher
 *Console* is installed and has its own Discord application stored in Windows, EmberDeck uses that one until you enter
 yours.) Screen sharing ("Go Live")
-cannot be controlled through Discord's interface. The volume controls use the voice permission EmberDeck already asks
-for (no new consent), but they are further writing use of an application Discord has not approved (see the note
-above).
+cannot be controlled through Discord's interface. The volume of your microphone and of Discord itself, and muting a person for you, use
+the voice permission EmberDeck already asks for (no new consent), but they are further writing use of an application Discord has
+not approved (see the note above).
 
 **On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): with the data
 area **Discord voice channel** the Discord card shows the voice channel, and with the right **Control Discord**
 (**Discord bedienen**) it switches the PC's microphone and sound, leaves the call and joins a voice channel: one of your
-favourites (on the PC, press and hold a voice channel in the Discord widget to save it) or any voice channel of your
-servers, which you look up on the device and can save as a favourite there too. Text channels stay on the PC. On a phone
-you tap the people themselves: yourself to mute the PC's microphone, another person to mute them for you on the PC
-(Discord's local mute; the others still hear them), and after leaving, **Rejoin** (**Wieder beitreten**) joins the same
+favourites or any voice channel of your servers, which you look up on the device and can save as a favourite there too. The
+view **Discord** on the device is the PC's page: the call with its round faces, the channels with the people in them, and the large key; on
+a phone one at a time, behind the tabs **Call** (**Gespräch**) and **Channels** (**Kanäle**), on a tablet all at once, with the mixer and
+what plays. Text channels and streams stay on the PC. You tap yourself to mute the PC's microphone and another person
+to mute them for you on the PC (the others hear no difference), and after
+leaving, **Rejoin** (**Wieder beitreten**) joins the same
 call again within 60 seconds ([direct controls](phone-and-tablet.md#direct-controls)). The PC shows no notification for
 it; each action leaves a line in the local log.
 
@@ -198,8 +222,8 @@ Discord does not hand streams to other programs, but a stream can be popped out 
 move that window:
 
 1. In Discord, open the stream and choose **Pop out** at the top right.
-2. In EmberDeck's Discord Stream view, tap **Stream to the panel** and pick the new window. On the dashboard's monitor
-   it lies over EmberDeck and leaves the menu bar free; on any other monitor it fills that monitor. Minimised or
+2. In EmberDeck's Discord view, tap **Stream** in the line of the call, or open the tab **Stream** of the Discord window, and pick the
+   new window. On the dashboard's monitor it lies over EmberDeck and leaves the menu bar free; on any other monitor it fills that monitor. Minimised or
    maximised windows are restored first.
 3. **Put stream back** (bottom left while a stream lies over the dashboard, or in the same dialog) returns the window to
    where it was. Closing EmberDeck does this too.
@@ -210,10 +234,9 @@ take the focus from a game.
 ### Text channels
 
 **What you get (optional):** switch on **Settings → Integrations → Discord text channels → Show text channels in
-EmberDeck**. The window **Servers & channels** of the Discord view (a tap on the Discord widget opens it too) then shows
-your servers and their text channels, the latest messages of the chosen channel and new messages live; mentions arrive as
-notifications.
-Channels can be pinned as quick access. Right after switching it on, Discord signs in again with the reading
+EmberDeck**, or tap **Turn on chat** (**Chat einschalten**) in the Discord view. The **Chat** then stands beside the call, on a small screen
+behind a tab, and the Discord window has a tab **Chat**: the latest messages of the chosen channel and new ones
+live. The line above them with the channel's name leads to your other servers and text channels, and the star there pins one; mentions arrive as notifications. Right after switching it on, Discord signs in again with the reading
 permission; EmberDeck asks for a list again by itself if that first request fails, and **Try again** reloads channels.
 
 - **Reading only.** Discord's local interface has no way to send messages for applications like yours, so EmberDeck
@@ -225,39 +248,71 @@ permission; EmberDeck asks for a list again by itself if that first request fail
 
 ## AI coding agents: Codex and Claude Code
 
-**What you get:** the **Development** view, the **AI Center** and **Usage limits** widgets and
-the **AI Center** window: current tasks, approvals for commands and file changes on the panel, and the usage periods
-your plan has (for example 5 hours and a week) with their reset times. Useful if you work with these tools; everyone
-else can ignore them.
+**What you get:** the [**Development** view](user-guide.md#development-view), the **AI Center** and **Usage limits** widgets and
+the **AI Center** window: give tasks and follow them ([how it works](user-guide.md#ai-center)), approvals for commands
+and file changes on the panel, and the usage periods your plan has (for example 5 hours and a week) with their reset
+times. Useful if you work with these tools; everyone else can ignore them.
 
-**You need:** the official command-line tools, installed and signed in with your own account:
+Both are optional, and one of them is enough. **You need** the program and an account of its maker:
 
-- **Codex:** install the Codex CLI and sign in with your ChatGPT account. EmberDeck uses the CLI's local app server.
-  API-key sign-in is not used for new tasks.
-- **Claude Code:** install Claude Code and sign in (`claude auth login`). The Claude desktop app and the CLI do not
-  share their sign-in, so sign in the CLI even if the desktop app is already signed in.
+| | Program | Account |
+| --- | --- | --- |
+| **Codex** | from OpenAI | Any ChatGPT plan, the free one included |
+| **Claude Code** | from Anthropic | Claude Pro, Max, Ultra, Team or Enterprise, or an Anthropic Console account; the free Claude plan is not enough |
 
-EmberDeck stores no AI credentials and does not set up paid API connections. It starts the unchanged original
-programs.
+### Connecting Codex or Claude Code
 
-**Claude Code status (optional):** in the **AI Center** under Claude (or **Settings → AI agents**, which has the same
-switches), **Connect local Claude** shows the status and messages of Claude sessions you run in a terminal or the desktop app. It adds
+Open **Settings → AI agents** (**Einstellungen → KI-Agenten**). Each agent has a card with its state and the one next
+step as a button; no terminal is needed. The first setup shows the same cards in its step **Connections** if you chose
+AI there, and **Set up** on an agent's card or in **Help & info** leads to this place as well.
+
+1. **Not installed:** choose **Install Codex** or **Install Claude Code**. A window of Windows' own package manager
+   (winget) opens and installs the official package (`OpenAI.Codex` or `Anthropic.ClaudeCode`). Answer its questions
+   there and press a key when it has finished. If the program is on this PC already, choose **Already there? Look
+   again**. If Windows has no package manager, the card says how to get it ("App Installer" from the Microsoft Store);
+   you can also install the program the way its maker describes it.
+2. **Not signed in:**
+   - **Codex:** **Sign in with ChatGPT** opens OpenAI's page in your browser. **Use a code instead** shows a one-time
+     code with **Copy code**; enter it only on the page that opens, never in a chat or an e-mail. ChatGPT has to allow
+     signing in with a device code (in its security settings).
+   - **Claude Code:** **Sign in to Claude Code** opens a window of Claude Code, which opens the sign-in page in your
+     browser. The Claude desktop app and Claude Code do not share their sign-in, so this is needed even if the desktop
+     app is signed in.
+3. **Ready:** the card changes by itself. **Open AI Center** leads to your first task.
+
+The sign-in belongs to OpenAI or Anthropic: EmberDeck starts it when you ask for it and never sees or stores a password,
+key or token. It starts the unchanged original programs and sets up no paid API connections. A Codex that is signed in
+with an API key or another provider shows **Not signed in to ChatGPT** and gets no tasks from EmberDeck, because each
+one could cost money.
+
+If the installation or the sign-in does not work, see
+[troubleshooting](troubleshooting.md#codex-or-claude-code-is-not-ready).
+
+### Using them
+
+**Claude in the terminal and editor (optional):** **Show conversations here** (**Settings → AI agents**) shows the state
+and the last answer of Claude sessions you run in a terminal, an editor or the desktop app. It adds
 EmberDeck's hooks and, if you have none yet, a status line to `%USERPROFILE%\.claude\settings.json`. Your previous
-file is backed up and your own settings, hooks and plug-ins stay. **Remove connection**
+file is backed up and your own settings, hooks and plug-ins stay. Switching it off
 removes only EmberDeck's entries. Uninstalling EmberDeck always removes them as well (also when you keep your data);
-after a reinstall, connect again.
+after a reinstall, switch it on again.
 
 **Approvals:** when a task started from EmberDeck wants to run a command or change files, the panel shows exactly what
-will happen, and a large **Approval waiting** button stays visible until you decide. Nothing is ever approved
-automatically. For tasks EmberDeck runs in the background, a lost connection, no answer within 9 minutes, a closed
-EmberDeck or a request it cannot handle declines the request, so Claude Code does not fall back to rules in your own
-Claude settings. For a task started in the Claude terminal, EmberDeck gives no decision in these cases and Claude asks
-in the terminal itself. When the request is answered or cancelled elsewhere (for example in the terminal), the card
-on the panel goes at once, together with its notification. An answer that can no longer reach Claude is reported as
-failed; the request then stays for about 10 minutes as **Outcome unclear** (**Ausgang unklar**). The terminal
-start passes your task to Claude Code directly (at most 30,000 characters; longer tasks run without the terminal), and
-closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
-default execution policy; a policy enforced by Group Policy still takes precedence.
+will happen. If you decide later, **AI Center** in the menu bar turns into **Approval waiting** until you do, and a tap on
+it opens the request again; nothing else on the panel moves. In a menu bar without it, **Notifications** does the same. With a window open, the same notice stands in the window's
+head line. It is left out only while a card or the AI Center on the screen offers the same request with a button of its
+own. When the panel or the phone is turned while a request is open, the approving buttons wait for a moment again.
+**View in the AI Center** in the dialog on the PC opens the conversation the request belongs to; that is no answer,
+the request goes on waiting. Nothing is ever approved automatically. For tasks EmberDeck runs in the background, a
+lost connection, no answer within 9 minutes, a closed EmberDeck or a request it cannot handle declines the request, so
+Claude Code does not fall back to rules in your own Claude settings. For a task started in the Claude terminal,
+EmberDeck gives no decision in these cases and Claude asks in the terminal itself. When the request is answered or
+cancelled elsewhere (for example in the terminal), the card on the panel goes at once, together with its notification.
+An answer that can no longer reach Claude is reported as failed; the request then stays for about 10 minutes as
+**Outcome unclear** (**Ausgang unklar**). The terminal start passes your task to Claude Code directly (at most 30,000
+characters; longer tasks run without the terminal), and closing the terminal ends the session on the panel. EmberDeck
+starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows' default execution policy; a policy
+enforced by Group Policy still takes precedence.
 
 **Claude's multiple-choice questions:** when Claude asks you to choose (for example "Which framework?" with a few
 options), the approval window shows **Claude is asking a question** with every question, its short label, all options
@@ -277,43 +332,44 @@ File approvals show the changed lines (old in red, new in green) above the full 
 preview are listed with a note, and from 21 files on the rest is counted ("… 5 more files, only in the details").
 
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
-shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
+shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open or an agent that a task started is still at work.
 
 **When EmberDeck checks the agents:** on start, when you open the **AI Center**, on **Refresh**, and every minute only
 while an **AI Center** or **Usage limits** widget, the **Development** view or the AI Center window is on screen or a
 task you started from EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
-asked at most every 20 minutes (and at once after an error); a CLI that hangs is ended after 15 seconds. Codex
-installed through npm is found as well (EmberDeck starts the `codex.exe` inside the npm package, never the `codex.cmd`
-shim).
+asked at most every 20 minutes (every 5 minutes while nobody is signed in, and at once after an error); a CLI that hangs
+is ended after 15 seconds. EmberDeck finds both programs where their own installers, npm and Windows' package manager
+(winget) put them, also when they were installed while EmberDeck runs; it starts the `codex.exe` or `claude.exe` inside
+an npm package, never the `.cmd` shim.
 
 **Usage refresh (optional, off by default):** Claude usage values arrive with every task EmberDeck runs and with the
-status line, and **Refresh** in the AI Center reads them through a minimal request (".", small model, no tools). With
-**Refresh Claude limits automatically** (AI Center, Claude, or **Settings → AI agents**) EmberDeck sends that request
+status line, and **Refresh now** (**Settings → AI agents**, beside the time of the last values) reads them through a
+minimal request (".", small model, no tools). With **Refresh the limits automatically** EmberDeck sends that request
 every 15 minutes while a limits or agent widget, the **Development** view or the AI Center is open. Each such request
-counts against your Claude plan (about 1,600 tokens). While it is off, the **Usage limits** widget and the AI Center
-say so next to the time of the last values ("As of 14:05 · automatic refresh off"; narrow cards: **Auto refresh
-off**), and the widget's line opens the switch in the settings. Version 0.26.0 switched the automatic refresh off
+counts against your Claude plan (about 1,600 tokens). While it is off, the **Usage limits** widget
+says so next to the time of the last values ("As of 14:05 · automatic refresh off"; narrow cards: **Auto refresh
+off**), and that line opens the switch in the settings. Version 0.26.0 switched the automatic refresh off
 without saying so; profiles from before get a one-time card about it (**Keep off** or **Refresh automatically**) once
 Claude Code is signed in. Values older than their usual refresh interval are dimmed and show their time ("As of
 14:05"), in the widgets, the AI Center and the **Development** view alike.
 
 **Pace forecast:** each usage window also shows whether it lasts until its reset at the current pace: **Lasts until
 reset**, **Tight until reset** or **Full in ~1 h 20 min**. EmberDeck works this out from the share already used and
-the time elapsed in the window, with the values it already has (no extra requests). On the rings a small mark shows
-where the use will be at the reset, and a line appears when it gets tight. It is a straight-line estimate: in the
-first 5 % of a window there is no forecast, and values older than 30 minutes are marked "forecast uncertain".
+the time elapsed in the window, with the values it already has (no extra requests). The cards say it only when it gets
+tight; the details always do. It is a straight-line estimate: in the first 5 % of a window there is no forecast, and values older than 30 minutes are marked "forecast uncertain".
 
 **Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
-notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
-Claude, or **Settings → AI agents**) reports every one. Questions and errors are always reported. A question leaves the
+notification only after a turn of a minute or longer; **Notify me about every answer** (**Settings → AI agents**)
+reports every one. While agents of the session still work in the background, the end is reported only once they are done. Questions and
+errors are always reported. A question leaves the
 list with your next prompt or at the end of the turn or session, a limit notice when the limit resets, a finished answer
 or an error once you have read it, after 24 hours at the latest.
 
-**Approvals of external Claude sessions (optional, off by default):** with **Answer approvals of external Claude
-sessions on the panel** (AI Center, Claude, or **Settings → AI agents**; needs **Connect local Claude**) a Claude
-session you started yourself in a
-terminal or an IDE asks on the panel too when it wants permission. Switching it on asks once more and adds one hook
-to your Claude settings (**Remove connection** takes it out again); it applies to Claude sessions started afterwards.
+**Approvals of external Claude sessions (optional, off by default):** with **Answer approvals here**
+(**Settings → AI agents**; needs **Show conversations here**) a Claude session you started yourself in a
+terminal or an IDE asks on the panel too when it wants permission. Anyone standing in front of the panel can then
+answer. Switching it on asks once more and adds one hook
+to your Claude settings (switching it off takes it out again); it applies to Claude sessions started afterwards.
 The approval shows **External Claude session (terminal or IDE)** with the session, the project folder and the full
 command; invisible or direction-changing characters are marked as ⟦U+…⟧. You can only **Allow** once or **Decline**,
 never "always"; tools that can change something need a second tap (**Really allow?**). Multiple-choice questions of
@@ -328,7 +384,8 @@ documented hooks but has not been tried with a real Claude session yet (see [BUG
 started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
 
 **On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): the data area
-**AI agents** shows the agents' state with their usage limits. With the right **AI approvals**
+**AI agents** shows whether an agent works, waits or rests and since when, its usage limits and, in the **Development** view,
+its last hour; never which task, project or folder. With the right **AI approvals**
 (**KI-Freigaben**) the agents card also offers **Decline** and **Allow** for open requests: **Allow** only for commands,
 web pages and searches the device shows completely and only while the PC is unlocked; file changes, other tools,
 questions and "allow for this session" stay on the PC. The PC shows no notification for an answer from a device; it leaves a line in the local log. Over
@@ -338,7 +395,8 @@ way.
 ## Games and FPS
 
 **What you get:** the **Gaming** view and **Games** widget with your installed games, the running game,
-FPS with 1 % and 0.1 % lows and frame time.
+FPS with 1 % and 0.1 % lows and frame time, the frame rate of the last ten minutes as a line and, in the hardware details of
+the graphics card, of the last hour.
 
 - **Library:** installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games
   appear automatically and can be started with a tap. Games without a launcher come from the Windows games list (the
@@ -365,11 +423,16 @@ FPS with 1 % and 0.1 % lows and frame time.
   so (or why not). The membership stays after uninstalling; remove it with
   `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator, or in Computer
   Management.
-- **Artwork:** Steam games use the pictures in Steam's local cache, then Steam's public images. With an optional free
+- **Artwork:** Steam games use the pictures in Steam's local cache, then Steam's public images. Games from the Epic Games
+  launcher use the official cover and wide picture that the launcher names in its own files; they come from Epic's picture
+  servers, once per game. GOG games use the pictures that GOG Galaxy keeps on this PC. The other launchers offer no such
+  source, so their games need SteamGridDB. A game without any cover shows its program's symbol and its name. An installed
+  Unreal Engine is not listed as a game; if you want it there, add its EXE yourself. With an optional free
   [SteamGridDB](https://www.steamgriddb.com/) API key (**Settings → Integrations**, or the guide page
   **Guide: game covers from SteamGridDB**) EmberDeck fetches covers and wide artwork for more games: sign in on
   steamgriddb.com with Steam, create a key under **Profile → Preferences → API** and paste it. The key is stored in the
-  Windows Credential Manager. With your key, SteamGridDB learns the titles of games from other launchers (and their
+  Windows Credential Manager. SteamGridDB has to know the game by the same title; if it does not, EmberDeck tries the title
+  without its subtitle and takes it only when exactly one game has that name. With your key, SteamGridDB learns the titles of games from other launchers (and their
   SteamGridDB IDs), and the app IDs of Steam games only when Steam itself has no picture for them. Pictures that were
   found stay on this PC and are not asked for again.
 
@@ -504,9 +567,9 @@ with its current price and change; **+** adds a symbol.
 
 ## Steam friends
 
-**What you get:** the **Steam friends** widget and, on wide screens, a friends column in the Gaming view: who is
-online, away or busy,
-who is playing what, avatars, favourites, and quick actions that open the friend's Steam profile or the chat in Steam.
+**What you get:** the **Steam friends** widget: who is online, away or busy, who is playing what, avatars, favourites, and quick
+actions that open the friend's Steam profile or the chat in Steam. In the [Gaming view](user-guide.md#the-gaming-view) a
+friend's picture stands on the game they are playing.
 
 1. Create a free key on [Steam's Web API key page](https://steamcommunity.com/dev/apikey) (as domain, for example
    `localhost` is enough).
@@ -531,7 +594,7 @@ it from your liked songs, and **Open Spotify library** adds the queue, playlists
 queue, remove; a tapped song plays on with the ones after it), **Last played**, search and switching the playback device.
 Tapping a playlist (under **Playlists** or in the search) opens it: **Play all** plays the whole playlist, and a tapped
 song plays inside the playlist, so next, previous and shuffle work as in the Spotify app. The list shows the first 200
-songs and has a filter field. On the **Media** widget these appear where
+songs and has a filter field. In the Media view the cover also comes from Spotify in a sharper size. On the **Media** widget these appear where
 the card has room: the heart from 240 px width, the library button from 320 px, and on large cards (640 px high) the
 next three tracks of the queue.
 

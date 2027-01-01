@@ -88,10 +88,10 @@ describe("own triggers of an automatic view", () => {
     await render("standby", "Standby");
     await click(byLabel("Standby zu festen Uhrzeiten"));
     expect(triggers().standby).toEqual({ time: { from: 23, to: 7 } });
-    await click(byLabel("Ab (Stunde) verringern"));
-    await click(byLabel("Bis (Stunde) erhöhen"));
+    await click(byLabel("Ab verringern"));
+    await click(byLabel("Bis erhöhen"));
     expect(triggers().standby).toEqual({ time: { from: 22, to: 8 } });
-    expect(container.textContent).toContain("Eigene Auslöser · 22–8 Uhr");
+    expect(container.textContent).toContain("Eigene Auslöser · 22:00–08:00");
     expect(container.textContent).toContain("Den OLED-Schutz startet weiterhin nur die Inaktivität.");
     await click(byLabel("Standby zu festen Uhrzeiten"));
     expect(triggers().standby).toBeUndefined();
@@ -102,7 +102,7 @@ describe("own triggers of an automatic view", () => {
     await render("media", "Medien");
     expect(container.querySelector("details")!.open).toBe(true);
     expect(container.textContent).not.toContain("So greift das Zeitfenster nie");
-    await click(byLabel("Bis (Stunde) verringern"));
+    await click(byLabel("Bis verringern"));
     expect(triggers().media).toEqual({ time: { from: 9, to: 9 } });
     expect(container.textContent).toContain("Ab und Bis sind gleich: So greift das Zeitfenster nie.");
   });

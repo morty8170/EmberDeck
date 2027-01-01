@@ -7,12 +7,12 @@
 // Checked per device: pairing by the short code in the Home Screen app, every widget kind live with demo data (no
 // placeholder but the calm tile of a kind that stays on the PC, no crashed widget, no widget the page could not place, no page scroll), cards outside the safe areas of
 // the notch and the home indicator, the approval card's measurement of a cut command ("Ganzen Text zeigen" before
-// "Zulassen"), the approval card at every phone or tablet size of preview/deviceSizes.ts and on a small phone turned in a
+// "Erlauben"), the approval card at every phone or tablet size of preview/deviceSizes.ts and on a small phone turned in a
 // browser, upright and turned, at text sizes 1 and 1.4, small and over the whole page (its buttons whole inside the card,
 // 44 px and with their words, its headline and a whole line of its command, no line cut through, review F2; over the whole
 // page the whole request), the agents' card at every size of the raster (a larger one never shows less than a smaller one),
 // letters of 16 px or more in every field (Safari enlarges the page for smaller ones), and the direct controls that exist
-// now (tap the own avatar = the PC's Discord microphone; without the right the way to it, never a command). Pictures of
+// now (the key with the own picture = the PC's Discord microphone; without the right the way to it, never a command). Pictures of
 // every page go to artifacts/webkit-phone (demo data only).
 // Skipped with a note when WebKit for Playwright is not installed (npx playwright install webkit) or dist is missing
 // (npm run build). Run: npx playwright test e2e/webkit-phone.spec.ts (in src/ui).
@@ -129,7 +129,7 @@ function approvalFit(item: HTMLElement): { found: string[]; measured: string } {
     if (r.height < 43.5 || r.width < 43.5) found.push(`button "${name(b)}" ${Math.round(r.width)}x${Math.round(r.height)} below 44 px`);
     if (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1) found.push(`button "${name(b)}" label runs out of the button`);
   }
-  // "Ablehnen" and "Zulassen" keep their words; a symbol alone does not say what a tap allows.
+  // "Ablehnen" and "Erlauben" keep their words; a symbol alone does not say what a tap allows.
   for (const b of root.querySelectorAll<HTMLElement>(".device-approval-actions > button:not(.device-approval-open) > span"))
     if (!shown(b)) found.push(`the answer "${b.textContent}" is a symbol only`);
   const action = root.querySelector<HTMLElement>(".device-approval-action");
@@ -167,7 +167,7 @@ function agentParts(item: HTMLElement): string[] {
     return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden";
   });
   const parts = Object.entries({
-    connection: ".agent-top .agent-line > span", "how its approvals stand": ".agent-say", sessions: ".agent-counts strong", "limits as bars": ".limit-value",
+    "how it is doing": ".agent-top .agent-state", "how its approvals stand": ".agent-say", "the present in large letters": ".agent-now > strong", "limits as bars": ".limit-value",
     "reset times": ".limit-block > small:not(.limit-forecast)", forecast: ".limit-forecast", "project or folder": ".device-approvals-head > span, .device-approval-where",
     headline: ".device-approval-action", decline: ".device-approval-actions > .danger-button", allow: ".device-approval-actions > .primary-button", pager: ".device-approvals-pager > span",
   }).filter(([, selector]) => shown(selector).length > 0).map(([name]) => name);
@@ -384,24 +384,24 @@ for (const target of targets) {
 
   test.describe(`WebKit ${target.label}: direct controls`, () => {
     const { s, shot, pair, notCrashed, toApprovalPage } = device(target);
-    test("tapping the own avatar mutes the PC's Discord microphone; without the right it says where", async () => {
+    test("the key with the own picture mutes the PC's Discord microphone; without the right a tap on a person says where", async () => {
       await pair();
       await toApprovalPage();
       const { page, pc } = s;
       const discord = page.locator('.grid-stack-item[gs-id="wk-approvals-discord"]');
       await expect(discord.locator(".remote-discord").first()).toBeVisible({ timeout: 15_000 });
-      // The own avatar only: the call's other people share the class for their local mute ("direct-self direct-person").
-      const self = discord.locator(".direct-self:not(.direct-person)");
+      // With "Discord bedienen" the device can switch the PC's microphone, on a phone and on a tablet: the large key carries the
+      // own picture (remote/DiscordCard.tsx), the other people stand above it, each a button for the local mute.
       const mute = discord.getByRole("button", { name: "Mikro stumm", exact: true });
-      // With "Discord bedienen" the device can switch the PC's microphone, on a phone and on a tablet: the own avatar (lane
-      // L9a's reference) and the card's button (remote/DiscordCard.tsx) are one switch.
-      await expect(self, "the own avatar as a button").toBeVisible({ timeout: 5_000 });
-      await expect(mute, "the microphone's button on the device's Discord card").toBeVisible({ timeout: 5_000 });
+      const other = discord.getByRole("button", { name: /^.+ für dich stummschalten$/ }).first();
+      await expect(mute, "the microphone's key on the device's Discord card").toBeVisible({ timeout: 5_000 });
+      await expect(mute.locator(".dc-face"), "the own picture on it").toBeVisible();
+      await expect(other, "another person as a button").toBeVisible();
       const before = pc.commands.filter((c) => c.method === "discord.action").length;
-      for (const control of [self, mute]) await expect(control).toHaveAttribute("aria-pressed", "false");
+      await expect(mute).toHaveAttribute("aria-pressed", "false");
       await shot("4-discord");
-      await self.tap();
-      for (const control of [self, mute]) await expect(control).toHaveAttribute("aria-pressed", "true");
+      await mute.tap();
+      await expect(mute).toHaveAttribute("aria-pressed", "true");
       await expect.poll(() => pc.commands.filter((c) => c.method === "discord.action").slice(before).map((c) => c.args)).toEqual([{ action: "mute" }]);
       // "Nur ansehen" without "Discord bedienen": the session signs in again with the new rights.
       const signedIn = pc.readies;
@@ -410,9 +410,9 @@ for (const target of targets) {
       await settle(page);
       await notCrashed();
       const count = pc.commands.filter((c) => c.method === "discord.action").length;
-      // The buttons go; a tap on the own avatar names the way to the right (ruling R43), never a command the host would refuse.
+      // The keys go; a tap on a person names the way to the right (ruling R43), never a command the host would refuse.
       await expect(mute).toHaveCount(0, { timeout: 15_000 });
-      await self.tap();
+      await other.tap();
       const message = page.locator(".toast-stack .toast").filter({ hasText: /Discord|freigegeben|Einstellungen/ }).first();
       await expect(message).toBeVisible({ timeout: 5_000 });
       await shot("4-discord-refused");
@@ -618,7 +618,12 @@ for (const target of targets) {
       pc.leave();
       await page.getByRole("button", { name: "Dieses Gerät", exact: true }).tap();
       await page.getByRole("dialog").getByRole("button", { name: "Standby", exact: true }).tap();
-      await shown('.device-view [data-widget-kind="weather"]');
+      await expect(page.locator(".one-thing .ot-sky")).toContainText("°", { timeout: 2_000 });
+      // The one huge thing is as wide as its box lets it, and nothing runs out of the page (standby/oneThing.css, in Safari too).
+      const measured = await page.evaluate(() => { const box = (at: string) => document.querySelector(at)!.getBoundingClientRect(), page = box(".one-thing"), big = box(".ot-big > *");
+        return { wide: big.width / page.width, out: [...document.querySelectorAll(".one-thing :is(button, .ot-row, .ot-line, .ot-head > *)")].filter((el) => { const at = el.getBoundingClientRect(); return at.left < page.left - 1 || at.right > page.right + 1 || at.bottom > page.bottom + 1; }).map((el) => el.className) }; });
+      expect(measured.wide).toBeGreaterThan(.5);
+      expect(measured.out).toEqual([]);
       await shot("9-weather-standby");
       expect(await page.evaluate(() => (window as unknown as { unreachable: string[] }).unreachable)).toEqual([]);
     });
@@ -626,7 +631,7 @@ for (const target of targets) {
 
   test.describe(`WebKit ${target.label}: approvals`, () => {
     const { s, shot, pair, toApprovalPage } = device(target);
-    test("the approval card measures a cut command: the whole text first, then Zulassen", async () => {
+    test("the approval card measures a cut command: the whole text first, then Erlauben", async () => {
       await pair();
       await toApprovalPage();
       const { page, pc } = s;
@@ -644,7 +649,7 @@ for (const target of targets) {
       const measured = await card.locator(".device-approval code").evaluate((el) => ({ cut: el.scrollHeight > el.clientHeight + 1, size: `${el.clientWidth}x${el.clientHeight}`, full: `${el.scrollWidth}x${el.scrollHeight}` }));
       test.info().annotations.push({ type: "measured", description: `command box ${measured.size}, content ${measured.full}` });
       const whole = card.getByRole("button", { name: "Ganzen Text zeigen" });
-      const allow = card.getByRole("button", { name: "Zulassen" });
+      const allow = card.getByRole("button", { name: "Erlauben" });
       // On the small card the command is cut (WebKit's line clamp measured by the card): allowing waits for the whole text.
       expect(measured.cut, `the small card cuts the ${asked.detail.length}-character command`).toBe(true);
       await expect(whole).toBeVisible();
@@ -699,7 +704,7 @@ for (const target of targets) {
         s.pc.setProfile(demoProfile(target.form, [variant.page(target.form)], scale));
         await expect(item.locator(".device-approval")).toBeVisible({ timeout: 15_000 });
         const label = `${variant.name} ${id} ${orientation} ${view.width}x${view.height} text ${scale}`;
-        // The short request ("git status": Ablehnen and Zulassen), then the long one fresh (Ablehnen and "Ganzen Text
+        // The short request ("git status": Ablehnen and Erlauben), then the long one fresh (Ablehnen and "Ganzen Text
         // zeigen"), then the long one after its whole text was read (all three).
         // (Pressed by their click event: a button the card cuts off is a finding, not a test that cannot go on. Again until
         // it took: the new profile may draw the card anew right after a press.)
@@ -717,7 +722,7 @@ for (const target of targets) {
         if (await whole.count()) {
           await whole.dispatchEvent("click");
           await page.getByRole("dialog", { name: "Ganzer Text der Anfrage" }).getByRole("button", { name: "Schließen" }).click();
-          await expect(item.getByRole("button", { name: "Zulassen" })).toBeVisible();
+          await expect(item.getByRole("button", { name: "Erlauben" })).toBeVisible();
           await check(`${label}, long request read`, true);
           if (variant.name === "whole page" && scale === 1) found.push(`${label}: the whole page has no room for the whole request`);
         }

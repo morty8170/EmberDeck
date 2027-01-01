@@ -192,6 +192,36 @@ public sealed class DiscordProtocolTests
         Assert.Equal(["token-1", "token-1", "token-2"], tokens);
     }
 
+    // Found on a busy PC (0.37.0): the connection before ended only after the new one had asked its first question, and took that
+    // question with it. Discord then counted as unreachable for 30 seconds although it had just answered.
+    [Fact]
+    public async Task AConnectionThatEndsLateDoesNotTakeTheQuestionsOfTheNextOneWithIt()
+    {
+        using var scope = Scope(Tokens());
+        await using var fake = new FakeDiscord();
+        var now = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix, Clock = () => now };
+        Assert.True((await discord.ReadAsync())["ready"]!.GetValue<bool>());
+
+        // The reader of the first connection is held up in an event, so it does not notice yet that Discord is gone.
+        using var late = new ManualResetEventSlim();
+        using var ended = new ManualResetEventSlim();
+        int told = 0;
+        discord.VoiceChanged += () => { if (Interlocked.Increment(ref told) == 1) late.Wait(Hang.Limit); else ended.Set(); };
+        await fake.SendAsync("VOICE_SETTINGS_UPDATE", new { });
+        await FakeScope.Until(() => Volatile.Read(ref told) == 1);
+        fake.Drop();
+        Assert.False((await discord.ReadAsync())["ready"]!.GetValue<bool>());
+
+        // It ends while the next connection waits for the answer to its sign-in.
+        var inTime = false;
+        fake.RefuseToken = _ => { late.Set(); inTime = ended.Wait(Hang.Limit); return null; };
+        now += TimeSpan.FromMinutes(1);
+        var state = await discord.ReadAsync();
+        Assert.True(inTime);
+        Assert.True(state["ready"]!.GetValue<bool>(), state["message"]?.ToString());
+    }
+
     [Fact]
     public async Task AFreshTokenThatIsRefusedTooShowsTheAccountHintAndIsNotSentAgain()
     {
@@ -337,6 +367,15 @@ internal sealed class FakeDiscord : IAsyncDisposable
     public bool CloseOnRefusal { get; set; }
     /// <summary>Discord's ERROR answer to this command, or null to carry it out.</summary>
     public Func<string, JsonObject?>? Refuse { get; init; }
+    /// <summary>What Discord tells about a channel by its id (GET_CHANNEL); null: it refuses.</summary>
+    public Func<string, JsonNode?> Channel { get; set; } = _ => null;
+    /// <summary>The account that signs in.</summary>
+    public JsonObject User { get; init; } = new() { ["id"] = "42", ["username"] = "tester" };
+    /// <summary>The servers of GET_GUILDS, and what Discord tells about one (GET_GUILD); null: it refuses.</summary>
+    public JsonObject[] Guilds { get; init; } = [];
+    public Func<string, JsonObject?> Guild { get; set; } = _ => null;
+    /// <summary>How long Discord takes for a question about a server or a channel.</summary>
+    public TimeSpan Slow { get; init; }
     public JsonNode? Pong { get; private set; }
     /// <summary>The voice channel the account is in (GET_SELECTED_VOICE_CHANNEL).</summary>
     public JsonObject? Voice { get; set; }
@@ -401,12 +440,20 @@ internal sealed class FakeDiscord : IAsyncDisposable
                 await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = "ERROR", data = no });
                 continue;
             }
+            if (Slow > TimeSpan.Zero && command is "GET_CHANNEL" or "GET_GUILD") await Task.Delay(Slow, _stop.Token);
+            var channel = command == "GET_CHANNEL" ? Channel(frame["args"]!["channel_id"]!.GetValue<string>()) : command == "GET_GUILD" ? Guild(frame["args"]!["guild_id"]!.GetValue<string>()) : null;
+            if (command is "GET_CHANNEL" or "GET_GUILD" && channel == null)
+            {
+                await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = "ERROR", data = new { code = 4005, message = "Invalid Channel" } });
+                continue;
+            }
             object? data = command switch
             {
-                "AUTHENTICATE" => new { user = new { id = "42", username = "tester" } },
+                "GET_CHANNEL" or "GET_GUILD" => channel,
+                "AUTHENTICATE" => new { user = User.DeepClone() },
                 "GET_SELECTED_VOICE_CHANNEL" => Voice?.DeepClone(),
                 "GET_VOICE_SETTINGS" => new { mute = false, deaf = false },
-                "GET_GUILDS" => new { guilds = Array.Empty<object>() },
+                "GET_GUILDS" => new { guilds = Guilds.Select(guild => guild.DeepClone()) },
                 _ => new { },
             };
             await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = (string?)null, data });

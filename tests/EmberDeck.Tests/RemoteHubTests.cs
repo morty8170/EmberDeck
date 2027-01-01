@@ -360,7 +360,7 @@ public sealed class RemoteHubTests : IDisposable
     {
         var hold = new TaskCompletionSource();
         var link = new Link(hold: hold.Task);
-        var session = Connect(link);
+        var session = Connect(link, time: new SteppedTime());
         _spectrum.Set(Holders.Remote(session.SessionId), true);
         // One frame in the send, a full queue behind it (not over the limit yet).
         _hub.PublishEvent("spectrum", new float[] { -1 });
@@ -471,8 +471,8 @@ public sealed class RemoteHubTests : IDisposable
     {
         var phoneLink = new Link();
         var tabletLink = new Link();
-        Connect(phoneLink);
-        Connect(tabletLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"));
+        Connect(phoneLink, time: new SteppedTime());
+        Connect(tabletLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"), time: new SteppedTime());
         var changes = 0;
         _hub.Changed += () => Interlocked.Increment(ref changes);
 
@@ -503,8 +503,8 @@ public sealed class RemoteHubTests : IDisposable
         // The USB mode's listener stops; the devices on the LAN listener stay connected.
         var usbLink = new Link();
         var lanLink = new Link();
-        var usb = Connect(usbLink);
-        var lan = Connect(lanLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"));
+        var usb = Connect(usbLink, time: new SteppedTime());
+        var lan = Connect(lanLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"), time: new SteppedTime());
         await _hub.StopAll("stopped", session => session == usb).WaitAsync(Patience);
         Assert.Equal(["""{"t":"bye","reason":"stopped"}""", "close:4503"], usbLink.Log);
         Assert.Empty(lanLink.Log);

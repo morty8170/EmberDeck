@@ -1,7 +1,7 @@
 // Notes and checklists, written right on the dashboard. Both keep their content in the widget's configuration, so it
 // travels with profiles, exports and the daily backups. Typing saves by itself shortly after the last key press.
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { ArrowDown, ArrowUp, Check, Heading1, Italic, Keyboard, List, ListChecks, ListTodo, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleCheck, Heading1, Italic, Keyboard, List, ListChecks, ListTodo, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { Dialog, ConfirmActions } from "./dialogs";
 import type { Widget } from "./types";
@@ -14,7 +14,8 @@ import { hostRole } from "./transport";
 import { ListWritingContext, NoteWritingContext } from "./widgets/deviceWriting";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 import { fitColumns, useFitEntries } from "./widgets/panelRoom";
-import { PanelTabs } from "./widgets/PanelTabs";
+import { AllTabs, PanelTabs } from "./widgets/PanelTabs";
+import { Nothing } from "./widgets/Nothing";
 
 /** What the normal views need in a card on a device (CSS px at text size 1, the cards' own "small" limits below). They are
  * made for writing at the PC, so a device shows them only when asked to („Knöpfe wie am PC“); else widgets/NotesDirect.tsx.
@@ -116,7 +117,7 @@ function NoteEditor({ note, onChange, onDone, onDelete, autoFocus = true }: {
       placeholder={t("Schreiben … **fett**, *kursiv*, - Liste, - [ ] Aufgabe")}
       onChange={(e) => onChange({ ...note, text: e.target.value, updated: Date.now() })} />
     <small className="note-count" aria-live="off">{note.text.length.toLocaleString(locale())} / {limits.noteText.toLocaleString(locale())}</small>
-    {confirm && <Dialog title={t("Notiz löschen?")} subtitle={note.title || t("Ohne Überschrift")} onClose={() => setConfirm(false)}>
+    {confirm && <Dialog icon={<Trash2 size={24} />} title={t("Notiz löschen?")} subtitle={note.title || t("Ohne Überschrift")} onClose={() => setConfirm(false)}>
       <p>{t("Die Notiz wird überall gelöscht, wo sie steht. Rückgängig machen lässt sich das nicht.")}</p>
       <ConfirmActions danger label={t("Löschen")} onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); onDelete?.(); }} />
     </Dialog>}
@@ -127,7 +128,7 @@ export function NotesWidget({ widget }: { widget: Widget }) {
   const edit = useWidgetEdit(widget.id), device = useContext(NoteWritingContext);
   const saved = widget.config.notes ?? [];
   const [active, setActive] = useStoredState(`emberdeck-note-${widget.id}`, "");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(false), [all, setAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
   const direct = useControlStyle("notes", root, notesNormalSize) === "direct";
@@ -150,12 +151,13 @@ export function NotesWidget({ widget }: { widget: Widget }) {
   const read = useRef<HTMLDivElement>(null), text = note?.text;
   useLayoutEffect(() => { if (writes) fitColumns(read.current, 270); }, [writes, text, size, small]);
   const tabs = useMemo(() => notes.map((n) => ({ id: n.id, name: n.title || t("Ohne Überschrift") })), [notes]);
+  const row = { label: t("Notizen"), entries: tabs, active: note?.id ?? "", onPick: (id: string) => { flush(); setActive(id); setEditing(false); }, add: (device ? device.may : notes.length < limits.notes) ? { label: t("Neue Notiz"), onAdd: write } : undefined };
   // The same root element in both views (one <div>), so the size above keeps following it.
   if (note ? direct : device) return <div ref={root} className="notes-direct"><NotesDirect notes={notes} active={note} sizeClass={sizeClass} onAdded={setActive} /></div>;
   return <div ref={root} className={`notes-widget ${sizeClass} ${small ? "small" : ""}`}>
     {!note ? <button className="notes-empty" onClick={add}><Plus size={30} strokeWidth={2.2} aria-hidden="true" /><strong>{t("Erste Notiz schreiben")}</strong><span>{t("Tippen zum Schreiben")}</span></button> : <>
-      {!small && <PanelTabs label={t("Notizen")} icon={<StickyNote size={22} />} entries={tabs} active={note.id} onPick={(id) => { flush(); setActive(id); setEditing(false); }}
-        add={(device ? device.may : notes.length < limits.notes) ? { label: t("Neue Notiz"), onAdd: write } : undefined} />}
+      {!small && <PanelTabs {...row} onAll={() => setAll(true)} />}
+      {all && <AllTabs key="all" {...row} icon={<StickyNote size={24} />} onClose={() => setAll(false)} />}
       {/* The text is no button (its ticks are controls of their own): a tap on it still opens the editor, keyboard and
           screen reader use the pencil. */}
       <div ref={read} className="note-read" onClick={open}>
@@ -220,7 +222,7 @@ function ListTools({ list, lists, onRename, onReset, onClear, onDelete, onAdd }:
       <button className="secondary-button" disabled={lists >= limits.lists} onClick={onAdd}><Plus size={16} />{t("Neue Liste")}</button>
       <button className="danger-button" onClick={() => setConfirm(true)}><Trash2 size={16} />{t("Liste löschen")}</button>
     </div>
-    {confirm && <Dialog title={t("Liste löschen?")} subtitle={list.title} onClose={() => setConfirm(false)}>
+    {confirm && <Dialog icon={<Trash2 size={24} />} title={t("Liste löschen?")} subtitle={list.title} onClose={() => setConfirm(false)}>
       <p>{t("{n} Aufgaben werden entfernt.", { n: list.items.length })}</p>
       <ConfirmActions danger label={t("Löschen")} onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); onDelete(); }} />
     </Dialog>}
@@ -232,7 +234,7 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
   const saved = widget.config.lists ?? [];
   const [active, setActive] = useStoredState(`emberdeck-list-${widget.id}`, "");
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(false), [all, setAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
   const direct = useControlStyle("checklist", root, checklistNormalSize) === "direct";
@@ -267,7 +269,9 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
   /** The whole list in a sheet; `typing`: for a new task (the PC's has the cursor in its field anyway). */
   const openList = (typing: boolean) => (e: MouseEvent<HTMLElement>) => { if (device) device.open(list, typing, e.currentTarget); else setSheet(true); };
   const plus = (!device || device.may) && <button className="icon-button small check-plus" aria-label={t("Neue Aufgabe")} onClick={openList(true)}><Plus size={18} /></button>;
-  const sheetView = sheet && <Dialog title={list.title || t("Liste")} subtitle={t("{done} von {total} erledigt", { done, total })} icon={<ListChecks size={22} />} onClose={() => { flush(); setSheet(false); setEditing(false); }}>
+  const row = { label: t("Listen"), entries: tabs, active: list.id, onPick: setActive };
+  const allView = all && <AllTabs key="all" {...row} icon={<ListChecks size={24} />} onClose={() => setAll(false)} />;
+  const sheetView = sheet && <Dialog key="sheet" title={list.title || t("Liste")} subtitle={t("{done} von {total} erledigt", { done, total })} icon={<ListChecks size={22} />} onClose={() => { flush(); setSheet(false); setEditing(false); }}>
     <div className="checklist-sheet">
       <AddItem onAdd={addItem} full={list.items.length >= limits.items} autoFocus />
       <div className="check-items">{list.items.map((item, index) => <ItemRow key={item.id} item={item} editing={editing} first={index === 0} last={index === list.items.length - 1} fresh={item.id === added.current}
@@ -290,10 +294,11 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
     return <div ref={root} className="checklist-widget tiny">
       <button className="check-tiny" onClick={openList(false)} aria-label={t("{done} von {total} erledigt", { done, total }) + (next ? `. ${next.text}` : "")}>
         <span className="check-tiny-ring" style={{ ["--done" as string]: `${total ? Math.round((done / total) * 360) : 0}deg` }}><strong>{done}/{total}</strong></span>
-        <span className="check-tiny-text"><small>{list.title}</small><strong>{next?.text ?? (total ? t("Alles erledigt.") : t("Noch keine Aufgaben."))}</strong></span>
+        <span className="check-tiny-text"><small>{list.title}</small><strong>{next?.text ?? (total ? t("Alles erledigt") : t("Noch keine Aufgaben"))}</strong></span>
       </button>
       {plus}
       {sheetView}
+      {allView}
     </div>;
   }
   const body: ReactNode = <>
@@ -304,11 +309,11 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
         onMove={(by) => changeList({ ...list, items: moveItem(list.items, index, index + by) }, true)}
         onDelete={() => changeList({ ...list, items: list.items.filter((i) => i.id !== item.id) }, true)} />)}
       {hiddenDone > 0 && <small className="check-hidden">{t("{n} erledigt ausgeblendet", { n: hiddenDone })}</small>}
-    </div> : <p className="muted check-none">{total && !showDone ? t("Alles erledigt.") : t("Noch keine Aufgaben.")}</p>}
+    </div> : <Nothing icon={total && !showDone ? CircleCheck : ListChecks} title={total && !showDone ? t("Alles erledigt") : t("Noch keine Aufgaben")} />}
   </>;
   return <div ref={root} className={`checklist-widget ${small ? "small" : ""}`} data-named={title ? "" : undefined}>
     <div className="check-head">
-      {lists.length > 1 ? <PanelTabs label={t("Listen")} icon={<ListChecks size={22} />} entries={tabs} active={list.id} onPick={setActive} /> : <strong className="check-title">{list.title}</strong>}
+      {lists.length > 1 ? <PanelTabs {...row} onAll={() => setAll(true)} /> : <strong className="check-title">{list.title}</strong>}
       {total > 0 && <span className="check-count" aria-label={t("{done} von {total} erledigt", { done, total })}>{done}/{total}</span>}
       {(small || device) && plus}
       {!device && <button className={`icon-button small ${editing ? "active" : ""}`} aria-pressed={editing} aria-label={editing ? t("Bearbeiten beenden") : t("Liste bearbeiten")}
@@ -323,5 +328,6 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
       onAdd={addList} />}
     {!small && !device && <AddItem onAdd={addItem} full={list.items.length >= limits.items} />}
     {sheetView}
+    {allView}
   </div>;
 }

@@ -41,6 +41,8 @@ public sealed class RemoteCommandsDiscordTests
         public JsonNode? Profile = JsonNode.Parse("""{"settings":{"discordFavorites":[{"id":"111","name":"Spiele","guildId":"902","guildName":"Zweiter Server"}]}}""");
         /// <summary>What the host does with "favorite": the interface writes it, and the profile is saved.</summary>
         public Func<JsonObject, Task<object?>> Favorite = _ => Task.FromResult<object?>(true);
+        /// <summary>The host's "discord.members" (DiscordMembersTests), by real ids.</summary>
+        public string Members = "null";
 
         public RemoteCommandTable Table()
         {
@@ -49,6 +51,7 @@ public sealed class RemoteCommandsDiscordTests
                 host.Add(name, async args =>
                 {
                     Asked.Add(args.ToJsonString(Json));
+                    if (name == "discord.members") return JsonNode.Parse(Members);
                     return args["action"]?.GetValue<string>() switch
                     {
                         "servers" => JsonNode.Parse(Guilds),
@@ -118,6 +121,21 @@ public sealed class RemoteCommandsDiscordTests
         Assert.Equal($$"""{"channels":[{"id":"{{lounge}}","name":"Lounge","type":2},{"id":"{{stage}}","name":"Bühne","type":13}]}""", answer.ToJsonString(Json));
         Assert.Equal("""{"action":"channels","id":"901"}""", _pc.Asked[^1]);
         Assert.Empty(_pc.Reports);
+    }
+
+    [Fact]
+    public async Task The_server_of_the_call_opens_without_a_look_at_the_list_of_all()
+    {
+        // By the handle the state has for it (RemoteProjection: voice.guild), also where no channel of it is a favourite.
+        _pc.State = JsonNode.Parse("""{"discord":{"ready":true,"voice":{"id":"301","guild":{"id":"901","name":"Demo-Server","icon":null}}}}""")!.AsObject();
+        var table = _pc.Table();
+        var server = S(RemoteProjection.Snapshot(_pc.State, RemoteScopes.All, _phone.Handles, "/m/CAP")["discord"]!["voice"]!["guild"]!["id"]);
+        var channels = (await Ask(table, _phone, With("channels", server)))["channels"]!.AsArray();
+        Assert.Equal(["Lounge", "Bühne"], channels.Select(c => S(c!["name"])));
+        Assert.Equal(["""{"action":"channels","id":"901"}"""], _pc.Asked);
+        // One of them becomes a favourite with the server's name, as if it came from the list.
+        await Ask(table, _phone, With("favorite", S(channels[0]!["id"]), ""","on":true"""));
+        Assert.Contains(""""guildId":"901","guildName":"Demo-Server"""", _pc.Asked[^1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -297,6 +315,63 @@ public sealed class RemoteCommandsDiscordTests
         var answer = await Ask(table, _phone, With("favorite", stage, ""","on":true"""));
         Assert.Equal(["""{"op":"discordFavorite","on":true,"channel":{"id":"302","name":"Bühne","guildId":"901","guildName":"Demo-Server"}}"""], asked);
         Assert.Equal(["Spiele", "Bühne"], answer["channels"]!.AsArray().Select(c => S(c!["name"])));
+    }
+
+    /* ---------------- who sits in a channel ("discord.members") ---------------- */
+
+    private static string Of(params string[] handles) => new JsonObject { ["ids"] = new JsonArray([.. handles.Select(h => (JsonNode)h)]) }.ToJsonString();
+
+    [Fact]
+    public async Task Who_sits_in_a_channel_reaches_a_device_with_the_area_alone_by_handles()
+    {
+        // "Nur ansehen" without "Discord bedienen", like the people of the PC's call; also while Windows is locked, like those.
+        var viewer = new Caller(RemoteTier.View, RemoteScopes.DiscordVoice, right: false);
+        _pc.Locked = true;
+        _pc.Members = """
+            {"channels":{"301":{"count":3,"topic":"Geheimes Thema","people":[{"id":"501","name":"Bea\u0007 B","mute":true,"deaf":false,"avatarData":"data:image/png;base64,iVBORw0KGgo=","email":"x"},
+              {"id":"502","name":"file: Max","mute":false,"deaf":true,"avatarData":"https://cdn.discordapp.com/avatars/502/a.png"},{"id":"kein","name":"Ohne"}]},"302":null,"999":{"count":1,"people":[]}}}
+            """;
+        var table = _pc.Table();
+        string lounge = viewer.Handles.Handle(RemoteHandles.DiscordChannel, "301"), stage = viewer.Handles.Handle(RemoteHandles.DiscordChannel, "302");
+        var answer = (await table.RunAsync(viewer, "discord.members", JsonNode.Parse(Of(lounge, stage))))!;
+        // The same handles as in the call and among the favourites; a name on one line; pictures only embedded.
+        string bea = viewer.Handles.Handle(RemoteHandles.DiscordUser, "501"), max = viewer.Handles.Handle(RemoteHandles.DiscordUser, "502");
+        Assert.Equal($$$"""{"channels":{"{{{lounge}}}":{"count":3,"people":[{"id":"{{{bea}}}","name":"Bea B","mute":true,"deaf":false,"avatarData":"data:image/png;base64,iVBORw0KGgo="},{"id":"{{{max}}}","name":"Max","mute":false,"deaf":true}]},"{{{stage}}}":null}}""", answer.ToJsonString(Json));
+        Assert.Equal("""{"ids":["301","302"],"pictures":true}""", Assert.Single(_pc.Asked));
+        foreach (var real in new[] { "301", "302", "501", "502", "999", "Geheim" }) Assert.DoesNotContain(real, answer.ToJsonString(Json));
+        // Looking leaves no line in the trail; the pictures can be left out.
+        Assert.Empty(_pc.Reports);
+        await table.RunAsync(viewer, "discord.members", new JsonObject { ["ids"] = new JsonArray(lounge), ["pictures"] = false, ["shown"] = true });
+        Assert.Equal("""{"ids":["301"],"pictures":false}""", _pc.Asked[^1]);
+    }
+
+    [Fact]
+    public async Task Without_the_area_or_with_a_channel_of_somebody_else_nothing_is_asked()
+    {
+        var table = _pc.Table();
+        foreach (var caller in new[] { new Caller(scopes: RemoteScopes.All & ~RemoteScopes.DiscordVoice), new Caller(RemoteTier.Launch, RemoteScopes.None) })
+            Assert.Equal(NotGranted, (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(caller, "discord.members", JsonNode.Parse(Of(caller.Handles.Handle(RemoteHandles.DiscordChannel, "301")))))).Message);
+        var mine = _phone.Handles.Handle(RemoteHandles.DiscordChannel, "301");
+        var other = new Caller(session: "s2");
+        // The real id, another session's handle, one of another kind; one wrong one refuses the whole question; at most twelve.
+        foreach (var ids in new[] { Of("301"), Of(mine, "301"), Of(mine, other.Handles.Handle(RemoteHandles.DiscordChannel, "301")), Of(_phone.Handles.Handle(RemoteHandles.DiscordUser, "301")),
+                     Of([.. Enumerable.Range(1, 13).Select(i => _phone.Handles.Handle(RemoteHandles.DiscordChannel, i.ToString()))]), "{}", """{"ids":"x"}""", """{"ids":[5]}""" })
+            Assert.Equal("Ungültige Anfrage: ids", (await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(_phone, "discord.members", JsonNode.Parse(ids)))).Message);
+        Assert.Empty(_pc.Asked);
+        // Nothing readable from the host: nobody can say, never an error.
+        Assert.Equal($$$"""{"channels":{"{{{mine}}}":null}}""", (await table.RunAsync(_phone, "discord.members", JsonNode.Parse(Of(mine))))!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Twelve_full_channels_never_make_a_huge_message()
+    {
+        var worst = Png(96, 96, clear: true);
+        var people = new JsonArray([.. Enumerable.Range(1, 60).Select(i => (JsonNode)new JsonObject { ["id"] = $"{500 + i}", ["name"] = new string('n', 300), ["mute"] = false, ["deaf"] = false, ["avatarData"] = worst })]);
+        _pc.Members = new JsonObject { ["channels"] = new JsonObject(Enumerable.Range(1, 12).Select(i => KeyValuePair.Create($"{300 + i}", (JsonNode?)new JsonObject { ["count"] = 60, ["people"] = people.DeepClone() }))) }.ToJsonString();
+        var answer = (await _pc.Table().RunAsync(_phone, "discord.members", JsonNode.Parse(Of([.. Enumerable.Range(1, 12).Select(i => _phone.Handles.Handle(RemoteHandles.DiscordChannel, $"{300 + i}"))]))))!;
+        Assert.All(answer["channels"]!.AsObject(), c => Assert.Equal((60, DiscordConnection.MaxMembers), (c.Value!["count"]!.GetValue<int>(), c.Value["people"]!.AsArray().Count)));
+        Assert.All(answer["channels"]!.AsObject(), c => Assert.All(c.Value!["people"]!.AsArray(), p => Assert.Equal(RemoteCommandTable.MaxDiscordName, S(p!["name"]).Length)));
+        Assert.InRange(answer.ToJsonString().Length, RemoteServerIcons.Room / 2, RemoteServerIcons.Room + 100_000);
     }
 
     /* ---------------- limits ---------------- */

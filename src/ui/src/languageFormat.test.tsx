@@ -134,7 +134,7 @@ describe("short words", () => {
 
 describe("Discord deafen button", () => {
   const discord = (deaf: boolean) => snapshot({ discord: { ready: true, user: { id: "1", username: "demo" }, audio: { mute: false, deaf } } } as Partial<Snapshot>);
-  const button = () => [...container.querySelectorAll(".discord-switches button")].find((b) => b.textContent?.includes("Deafen")) as HTMLButtonElement | undefined;
+  const button = () => [...container.querySelectorAll(".deck-keys button")].find((b) => b.textContent?.includes("Deafen")) as HTMLButtonElement | undefined;
   /** The card's part for the PC loads on its own (DiscordPanel.tsx). */
   const shown = () => soon(async () => { await act(async () => { await Promise.resolve(); }); expect(button()).toBeTruthy(); });
 

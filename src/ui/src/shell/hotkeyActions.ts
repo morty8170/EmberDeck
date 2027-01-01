@@ -56,7 +56,7 @@ export function runHotkeyAction(action: string, { snapshot, profile, mode, run, 
       void run("power.plans").then((state) => {
         if (!state?.plans.length) return toast(t("Keine Energiepläne"));
         const next = state.plans[(state.plans.findIndex((p) => p.id === state.active) + 1) % state.plans.length];
-        void run("power.setPlan", { id: next.id }).then((r) => { if (r) toast(t("Energiesparplan: {name}", { name: next.name })); });
+        void run("power.setPlan", { id: next.id }).then((r) => { if (r) toast(t("Energieplan: {name}", { name: next.name })); });
       });
       return;
   }

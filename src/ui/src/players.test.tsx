@@ -23,8 +23,10 @@ vi.mock("./DeckContext", () => {
 import { defaultProfile, newWidget } from "./profile";
 import { ClockWidget, MediaWidget, Slider } from "./widgets";
 import { Timeline } from "./NowPlaying";
+import { MediaTimeline } from "./widgets/MediaTimeline";
 import { setShowRemaining } from "./playbackTime";
 import { setLanguage } from "./i18n";
+import { settle } from "./test/dom";
 
 const NOW = new Date(2026, 11, 12, 9, 41, 46).getTime();
 const track = (extra: Partial<Media> = {}): Media => ({
@@ -57,8 +59,10 @@ afterEach(() => {
   setShowRemaining(false);
   setLanguage("de");
 });
+/** What is drawn, with the parts that load when they are first shown (the card's player, the window's). */
 async function render(node: ReactNode) {
   await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
+  await settle();
 }
 /** Moves the clock in small steps, each in its own act, so every tick that renders is its own commit. */
 async function advance(ms: number, step = 250) {
@@ -79,20 +83,35 @@ describe("media card ticks", () => {
   it("does not render while a track plays on a small card without a timeline", async () => {
     const probe = counted(<MediaWidget />);
     await render(probe.node);
+    // (The player itself, not the empty place it is loaded into.)
+    expect(container.querySelector(".media-panel strong")?.textContent).toBe("Slow Ember");
     const before = probe.commits.n;
     await advance(3000);
     expect(probe.commits.n - before).toBe(0);
   });
 
-  it("moves the timeline of the large card once per second, not four times", async () => {
+  it("moves the ring and the time of the large player once per second, not four times", async () => {
     const probe = counted(<MediaWidget expanded />);
     await render(probe.node);
-    expect(container.querySelector(".media-timeline")?.textContent).toContain("0:10");
+    const shown = () => [container.querySelector(".mp-clock b")?.textContent, container.querySelector(".disc [role=slider]")?.getAttribute("aria-valuenow")];
+    expect(shown()).toEqual(["0:10", "10"]);
     const before = probe.commits.n;
     await advance(3100);
-    expect(container.querySelector(".media-timeline")?.textContent).toContain("0:13");
-    // Three ticks; the slider takes the new value in a second commit each (until 0.26: twelve ticks).
+    expect(shown()).toEqual(["0:13", "13"]);
+    // Three ticks, the ring and the time in one commit or two (until 0.26: twelve ticks).
     expect(probe.commits.n - before).toBeLessThanOrEqual(6);
+  });
+
+  it("draws nothing while the player is paused, on the card and in the large player", async () => {
+    for (const expanded of [false, true]) {
+      setDeck(snapshotWith(track({ playing: false })));
+      const probe = counted(<MediaWidget expanded={expanded} />);
+      await render(probe.node);
+      expect(container.textContent).toContain("Slow Ember");
+      const before = probe.commits.n;
+      await advance(3000);
+      expect(probe.commits.n - before, `expanded ${expanded}`).toBe(0);
+    }
   });
 });
 
@@ -120,13 +139,13 @@ describe("digital clock", () => {
 describe("one time convention in every player", () => {
   it("shows the total length everywhere; a tap switches every player to the time left and is remembered", async () => {
     await render(<><Timeline media={track()} seekable /><MediaWidget expanded /></>);
-    expect(times()).toEqual(["3:20", "3:20"]);
+    expect(times()).toEqual(["3:20", "von 3:20"]);
     await act(async () => { container.querySelector<HTMLButtonElement>(".time-toggle")!.click(); });
-    expect(times()).toEqual(["-3:10", "-3:10"]);
+    expect(times()).toEqual(["-3:10", "noch 3:10"]);
     expect(container.querySelector(".time-toggle")?.getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem("emberdeck-media-remaining")).toBe("1");
     await act(async () => { container.querySelectorAll<HTMLButtonElement>(".time-toggle")[1].click(); });
-    expect(times()).toEqual(["3:20", "3:20"]);
+    expect(times()).toEqual(["3:20", "von 3:20"]);
   });
 });
 
@@ -141,10 +160,7 @@ describe("media page timeline", () => {
     await key(bar, "PageDown");
     await key(bar, "End");
     await key(bar, "Home");
-    expect(run.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
-      { action: "seek", position: 40 }, { action: "seek", position: 15 }, { action: "seek", position: 0 },
-      { action: "seek", position: 199 }, { action: "seek", position: 0 },
-    ]);
+    expect(run.mock.calls.map((call) => (call as unknown[])[1])).toEqual([40, 15, 0, 199, 0].map((position) => ({ action: "seek", position, source: "Demo-Player" })));
   });
 
   it("shows the real position again after a cancelled gesture or a lost pointer capture", async () => {
@@ -160,6 +176,22 @@ describe("media page timeline", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("10");
   });
 
+  it("ends a pull unsent when another title or player comes, or the title has no length for a moment", async () => {
+    const run = setDeck(snapshotWith(track())), bar = () => container.querySelector<HTMLElement>("[role=slider]")!;
+    for (const other of [{ title: "Paper Lanterns" }, { source: "Demo-Browser" }, { duration: 0 }]) {
+      await render(<Timeline media={track()} seekable />);
+      await pointer(bar(), "pointerdown", 0.5);
+      expect(bar().getAttribute("aria-valuenow")).toBe("100");
+      await render(<Timeline media={track(other)} seekable />);
+      await render(<Timeline media={track()} seekable />);
+      expect(bar().getAttribute("aria-valuenow")).toBe("10");
+      // The finger is still down.
+      await pointer(bar(), "pointermove", 0.75);
+      await pointer(bar(), "pointerup", 0.75);
+      expect([bar().getAttribute("aria-valuenow"), run.mock.calls]).toEqual(["10", []]);
+    }
+  });
+
   it("is not focusable when the player cannot seek", async () => {
     await render(<Timeline media={track()} seekable={false} />);
     expect(container.querySelector<HTMLElement>("[role=slider]")!.tabIndex).toBe(-1);
@@ -172,6 +204,65 @@ describe("slider", () => {
     await render(<Slider label="Volume" value={0.4} onCommit={() => undefined} stepButtons />);
     const labels = [...container.querySelectorAll(".slider-step")].map((b) => b.getAttribute("aria-label"));
     expect(labels).toEqual(["Decrease Volume", "Increase Volume"]);
+  });
+
+  it("lets go when the device is turned under the finger, and takes the keys again afterwards", async () => {
+    const onCommit = vi.fn(), width = vi.spyOn(window, "innerWidth", "get").mockReturnValue(390);
+    await render(<Slider label="Wiedergabeposition" value={0.2} onCommit={onCommit} />);
+    const input = container.querySelector<HTMLInputElement>("input[type=range]")!;
+    const says = (value: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await pointer(input, "pointerdown");
+    await says("40");
+    width.mockReturnValue(844);
+    // The finger is still down, now over another place of the turned line.
+    await says("90");
+    await says("95");
+    await pointer(input, "pointerup");
+    expect(onCommit.mock.calls).toEqual([[0.4]]);
+    expect(input.value).toBe("40");
+    await key(input, "ArrowRight");
+    await says("41");
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true })); });
+    expect(onCommit.mock.calls).toEqual([[0.4], [0.41]]);
+    width.mockRestore();
+  });
+
+  it("ends a pull unsent when the title changes or the line is switched off under the finger", async () => {
+    const onCommit = vi.fn(), line = (of: string, value: number, disabled = false) => render(<Slider label="Wiedergabeposition" of={of} value={value} disabled={disabled} onCommit={onCommit} />);
+    const input = () => container.querySelector<HTMLInputElement>("input[type=range]")!;
+    const says = (value: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), value); input().dispatchEvent(new Event("input", { bubbles: true })); });
+    for (const [of, disabled] of [["b", false], ["a", true]] as const) {
+      await line("a", .2);
+      await pointer(input(), "pointerdown");
+      await says("40");
+      await line(of, .1, disabled);
+      expect(input().value).toBe("10");
+      // The finger is still down.
+      await says("90");
+      await pointer(input(), "pointerup");
+      expect([input().value, onCommit.mock.calls]).toEqual(["10", []]);
+      // It follows its title again, and the next pull counts.
+      await line(of, .3);
+      expect(input().value).toBe("30");
+      await pointer(input(), "pointerdown");
+      await says("50");
+      await pointer(input(), "pointerup");
+      expect(onCommit.mock.calls).toEqual([[.5]]);
+      onCommit.mockClear();
+      await render(null);
+    }
+  });
+
+  it("sends a title without a length for a moment no jump to its beginning", async () => {
+    const onSeek = vi.fn(), input = () => container.querySelector<HTMLInputElement>("input[type=range]")!;
+    await render(<MediaTimeline media={track()} onSeek={onSeek} />);
+    await pointer(input(), "pointerdown");
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), "40"); input().dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(input().value).toBe("40");
+    await render(<MediaTimeline media={track({ duration: 0 })} onSeek={onSeek} />);
+    await pointer(input(), "pointerup");
+    await render(<MediaTimeline media={track()} onSeek={onSeek} />);
+    expect([input().value, onSeek.mock.calls]).toEqual(["5", []]);
   });
 
   it("keeps the new value until Windows confirms instead of jumping back to an old one", async () => {

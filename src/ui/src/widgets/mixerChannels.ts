@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
-import { choiceOf, inOrder, isShown, level, micMuteCalls, microphones, outputLine, programs, reopen, seat, seatClosed, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
+import { choiceOf, inOrder, isShown, level, micMuteCalls, microphones, outputLine, programs, seat, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice, Widget } from "../types";
 
@@ -129,15 +129,15 @@ const memory = new Map<string, Seats>();
 export const seatsOf = (id: string): Seats => memory.get(id) ?? [];
 export const forgetSeats = () => memory.clear();
 /** The seats of a mixer from one state to the next. `from`: the card whose seats it begins with; `keep`: the mixer is that card,
- * so they are remembered for it. `key`: what may change them besides the programs (the places, the choice of all apps); a new
- * one, and a card that is shown again, close the gaps, but a size nobody saw (a card is measured more than once before its
- * first frame) counts for nothing; null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
+ * so they are remembered for it. `key`: what may change them besides the programs (the places, the choice of all apps); a size
+ * nobody saw (a card is measured more than once before its first frame) counts for nothing; null: the card has no size yet,
+ * nobody sits. While the mixer rests nobody comes or goes, and the row closes only after it. */
 export function useSeats(from: string, key: string | null, resting: boolean, next: (before: Seats) => Seats, keep: boolean): Seats {
-  const [first] = useState(() => reopen(seatsOf(from)));
+  const [first] = useState(() => seatsOf(from));
   const last = useRef<{ key: string; seats: Seats } | null>(null);
   const seen = useRef(false);
   const same = last.current?.key === key, before = same || seen.current ? last.current?.seats ?? first : first;
-  const seats = !same ? reopen(next(before)) : resting ? before : next(before);
+  const seats = same && resting ? before : next(before);
   useLayoutEffect(() => { if (key === null) return; last.current = { key, seats }; if (keep) memory.set(from, seats); });
   useEffect(() => {
     if (key === null) return;
@@ -148,13 +148,12 @@ export function useSeats(from: string, key: string | null, resting: boolean, nex
 }
 
 /** Every program of a mixer that has room for all (the PC's window, the sheet of a phone or tablet), in the order of the card it
- * belongs to; null is a place that became free (never with `closed`). Without a card it shows "Nur Wichtiges". `everything`: all
- * apps, also hidden ones, for as long as it is open. */
-export function useWholeMixer(card: Widget | undefined, closed = false) {
+ * belongs to. Without a card it shows "Nur Wichtiges". `everything`: all apps, also hidden ones, for as long as it is open. */
+export function useWholeMixer(card: Widget | undefined) {
   const [everything, setEverything] = useState(false), own = choiceOf(card?.config), choice: MixerChoice = everything ? { mode: "all", pinned: own.pinned } : own;
   const mixer = useMixer(choice), { apps, resting } = mixer;
-  const seats = useSeats(card?.id ?? "", String(everything), resting, (before) => (closed ? seatClosed : seat)(before, apps, choice, Infinity), false);
-  return { ...mixer, seated: seats.map((key) => apps.find((p) => p.key === key) ?? null), everything, toggle: () => setEverything((v) => !v) };
+  const seats = useSeats(card?.id ?? "", String(everything), resting, (before) => seat(before, apps, choice, Infinity), false);
+  return { ...mixer, seated: seats.flatMap((key) => apps.find((p) => p.key === key) ?? []), everything, toggle: () => setEverything((v) => !v) };
 }
 
 /** How many programs have no room on a card, for its title line (MixerHead.tsx), which Grid draws beside the card's content. */

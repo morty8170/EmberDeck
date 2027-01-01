@@ -309,7 +309,7 @@ const listen = (page: Page) => page.evaluate(() => {
   Object.assign(window, { sent });
   view.postMessage = (request) => { sent.push(request.method); post(request); };
 });
-const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((method) => /^(audio|media|power|shortcut|ha|display)\.(?!controls$|list$|status$)/.test(method)));
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((method) => /^(audio|media|power|shortcut|ha|display)\.(?!controls$|list$|status$|spectrum$)/.test(method)));
 const touch = async (cdp: Awaited<ReturnType<typeof open>>["cdp"], [x, y]: [number, number], ms = 60) => { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }] }); await new Promise((done) => setTimeout(done, ms)); await letGo(cdp); };
 const always = { op: "<" as const, value: "1000", hide: true };
 

@@ -81,23 +81,11 @@
   @container tile (width >= 146px) and (height >= 109px) {
     /* What a PC action does, in two lines instead of cut off. */
     .power-grid .deck-tile .deck-tile-text small {white-space:normal}
-    .deck-tile.solo:not(.volume-tile) .deck-tile-inner {
+    .deck-tile.solo .deck-tile-inner {
       padding:6px; gap:clamp(4px,4cqh,24px);
       & strong {font-size:clamp(14px,min(10cqw,13cqh,calc(38px * var(--font-scale))),52px)}
       & small {font-size:clamp(13px,min(8cqw,10cqh,calc(26px * var(--font-scale))),34px)}
     }
-  }
-  .deck-tile.volume-tile .volume-tile-open {min-height:44px}
-  .volume-tile .volume-step {width:44px;min-width:44px;min-height:44px}
-  .volume-tile .volume-slider {height:44px}
-  @container tile (height < 90px) {
-    .volume-tile .volume-tile-open .deck-tile-text {position:static;width:auto;height:auto;clip-path:none}
-    .volume-tile .volume-tile-open .deck-tile-text strong {display:none}
-    .volume-tile .volume-step {display:none}
-  }
-  @container tile (width >= 150px) and (height < 181px) {
-    .volume-tile.solo .volume-tile-open .deck-tile-text strong {font-size:max(13px,calc(clamp(14px,min(9cqw,13cqh),21px) * var(--card-text)))}
-    .volume-tile.solo .volume-tile-open .deck-tile-icon svg {width:clamp(22px,18cqh,32px);height:auto}
   }
   .shortcut-grid.quick-shortcuts.fill > :is(.shortcut-all,.shortcut-button):not([data-role=device] *) {
     min-height:44px;min-width:0;gap:4px;padding:3px;container:shortcut / inline-size;
@@ -141,31 +129,5 @@
     /* Beside the one row, at its middle (44 px high, the button 32). */
     .audio-devices-widget[data-paged] .audio-devices-list {margin-inline-end:82px;min-width:0}
     .audio-devices-widget .audio-devices-more {white-space:nowrap;position:absolute;inset:6px 0 auto auto;width:76px;padding:0 2px;font-size:max(12px,calc(12px * var(--card-text)))}
-  }
-}
-
-/* Nothing plays: what has no room leaves whole, first the picture, then the explanation, then the offer. The heights hold
-   for the largest text size. */
-:root[data-ultra] .app .widget .media-rest {
-  gap:clamp(4px,2.6cqh,14px);min-height:0;overflow:hidden;
-  & .media-rest-art {width:clamp(48px,24cqh,120px);flex:none}
-  & > strong {font-size:max(13px,calc(clamp(14px,min(4.6cqw,8cqh),20px) * var(--card-text)));line-height:1.25}
-  & > span {font-size:max(12px,calc(clamp(12px,3.4cqw,15px) * var(--card-text)));line-height:1.3;max-width:44ch}
-  & .media-rest-error {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-  & .media-weather-on {margin:0;flex:none;min-width:0;min-height:44px;width:min(100%,calc(330px * var(--card-text)));padding:4px 14px;gap:8px;justify-content:center;
-    font-size:max(13px,calc(clamp(13px,3.6cqw,16px) * var(--card-text)));line-height:1.2;
-    & svg {flex:none}
-    & .fit-label {min-width:0;flex:1 1 0;text-align:center;white-space:nowrap}}
-  @container deck-widget (height < 330px) {
-    & .media-rest-art {display:none}
-  }
-  @container deck-widget (height < 240px) or ((width < 300px) and (height < 330px)) {
-    & > span:not(.media-rest-error) {display:none}
-  }
-  @container deck-widget (height < 150px) {
-    & .media-weather-on {display:none}
-  }
-  @container deck-widget (width < 200px) {
-    & .media-weather-on {padding:4px 6px;& svg {display:none}}
   }
 }

@@ -10,13 +10,14 @@ import { useRef, useState } from "react";
 import type { RemoteDeviceInfo } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { shownDeviceLayout } from "../deviceLayouts";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 import { setupBackup } from "../shell/tourRuns";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
 import { customizedPages, makeCustom, newPanelWidgets, pagesFor, standardWidgetIds, withSeen } from "./customLayout";
 import type { DeviceEdit } from "./deviceLayoutEdit";
 import { letFollow } from "./layout/follow";
 import type { Side } from "./layout/types";
+import { dayAndTime } from "../calendarTime";
 
 /** What taking pages over and following the PC change of a layout, to put back with "Rückgängig". */
 type Own = Pick<DeviceLayout, "mode" | "pages" | "seenPanelWidgets" | "columns">;
@@ -60,7 +61,7 @@ export function useArrangement({ form, layout, edit, pcShows = true, onPages, on
     try {
       // The backup first, like before the setup runs again; without it nothing changes (run says why), the editing
       // included.
-      const saved = await run("profiles.create", { name: t("{name}: eigene Seiten {value}", { name, value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }),
+      const saved = await run("profiles.create", { name: t("{name}: eigene Seiten {value}", { name, value: dayAndTime(Date.now()) }),
         profile: setupBackup(profile), auto: true });
       if (!saved) return;
       onFollow?.();

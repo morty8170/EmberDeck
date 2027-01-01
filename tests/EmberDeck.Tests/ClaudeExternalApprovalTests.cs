@@ -111,7 +111,8 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         await RunScript("Claude-Observe.ps1", ["-PipeName", name], stop.ToJsonString());
         var sent = JsonNode.Parse((await received.WaitAsync(Hang.Limit))!)!["payload"]!;
         Assert.Equal("agent-1", sent["agent_id"]!.GetValue<string>());
-        Assert.Equal("""[{"type":"shell"}]""", sent["background_tasks"]!.ToJsonString());
+        // Its kind and whether it still works, no more (an older Claude does not name the second).
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"type":"shell","status":"running"}]"""), sent["background_tasks"]), sent["background_tasks"]!.ToJsonString());
     }
 
     [Fact]

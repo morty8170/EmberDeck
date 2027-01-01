@@ -122,7 +122,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    keyboard focus show on it. */
 .app .info-cover { background: transparent; color: inherit; cursor: pointer; }
 .app .info-cover:active { background: color-mix(in srgb, currentColor 10%, transparent); }
-.app .info-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app .info-cover:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 /* In a sheet: what this device may not change (the mixer, the audio devices). */
 .device-mixer-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #2a2218; color: #f6d2b3; }
@@ -202,7 +202,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-card-help { margin: 0; max-width: 30em; color: #d8dce4; font-size: calc(16px * var(--font-scale, 1)); }
 .remote-diag-link { min-height: 44px; min-width: 44px; padding: 10px 16px; border: 0; border-radius: 10px; background: none; color: #d8dce4;
   font: inherit; font-size: calc(16px * var(--font-scale, 1)); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.remote-diag-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.remote-diag-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* The audio island on a device (DeviceIsland.tsx; the panel's island in styles/nowplaying.css stays as it is): a slim
    pure black capsule like a phone's own island, centred in the strip above the cards, the cover as a small circle and
@@ -218,7 +218,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   box-shadow: 0 0 0 1px #ffffff14, 0 4px 14px #0007 /* keep-color */; }
 /* The touch target: 44 px high around the 36 px capsule, reaching only into the strip's gaps, never onto a card. */
 .di-pill::after { content: ""; position: absolute; inset: -4px -6px; }
-.di-pill:focus-visible, .di-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.di-pill:focus-visible, .di-controls button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .di-cover { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
   background: #ffffff1f /* keep-color */; color: #ffffffb0 /* keep-color */; }
 .di-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -238,6 +238,8 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .di-controls button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff /* keep-color */; }
 .di-controls button:disabled { opacity: .35; }
 .di-controls .di-play { width: 56px; height: 56px; background: #fff /* keep-color */; color: #000 /* keep-color */; }
+/* What plays gives it its colour, as the PC's island (styles/nowplaying.css). */
+.device-island[data-tone] { & .np-track i { background: var(--accent); } & .di-controls .di-play { --focus-ring: currentColor; background: var(--accent); color: var(--accent-ink); } }
 @media (prefers-reduced-motion: no-preference) {
   .device-island:not([data-still]) .di-pill { animation: di-in .3s cubic-bezier(.3, 1.3, .4, 1); }
   .device-island:not([data-still]) .di-player { animation: di-open .4s cubic-bezier(.3, 1.2, .4, 1); }
@@ -342,7 +344,12 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    theme (OLED). */
 .remote-dim { position: fixed; inset: 0; z-index: calc(var(--z-system) + 1); background: #000 /* keep-color */; opacity: .45; pointer-events: none; }
 .remote-saver { position: fixed; inset: 0; z-index: calc(var(--z-system) + 3); background: #000 /* keep-color */; display: grid; place-items: center; cursor: pointer; }
-.remote-saver time { font-size: clamp(56px, 22vmin, 180px); font-weight: 300; color: #8d929c; font-variant-numeric: tabular-nums; transition: translate 2s ease-in-out; }
+.remote-saver { --saver-ink: #9f978f /* keep-color */; }
+.remote-saver[data-night] { --saver-ink: var(--st-face); }
+/* The Standby page has its own night (standby/standbyParts.css); the menu button beside it goes along. */
+.remote-standby:has(.standby-night) .remote-sheet-open svg { color: #a87c58 /* keep-color */; }
+.remote-standby:has(.standby-night) ~ .remote-dim { display: none; }
+.remote-saver > time { font-size: clamp(56px, 22vmin, 180px); font-weight: 300; color: var(--saver-ink); font-variant-numeric: tabular-nums; transition: translate 2s ease-in-out; }
 .remote-identify { position: fixed; inset: 0; z-index: calc(var(--z-system) + 4); display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 18px; background: #101114f2; color: var(--accent); }
 .remote-identify strong { font-size: clamp(32px, 11vmin, 96px); font-weight: 600; color: #f6f6f8; text-align: center; padding: 0 20px; overflow-wrap: anywhere; }
@@ -357,12 +364,11 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   padding: 18px calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 18px);
   border-radius: 22px 22px 0 0; background: #1b1c22; color: #f1f1f3; box-shadow: 0 -8px 30px #0008; }
 .remote-sheet:focus { outline: none; }
-.remote-sheet header { display: flex; align-items: center; justify-content: space-between; }
+.remote-sheet header { display: flex; align-items: center; gap: 12px; & > h2 { flex: 1; min-width: 0; } }
 .remote-sheet h2 { margin: 0; font-size: 19px; font-weight: 500; }
 .remote-sheet h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: #a4a8b2; text-transform: none; }
 .remote-sheet h4 { margin: 12px 0 4px; font-size: 13px; font-weight: 500; color: #d8dce4; }
 .remote-sheet section { display: flex; flex-direction: column; }
-.remote-sheet-choices button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .remote-keep-awake p { margin: 0; }
 .remote-forget p { margin: 0 0 8px; color: #d8dce4; }
 .remote-sheet-note { margin: 0; font-size: 12px; }

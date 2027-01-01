@@ -5,8 +5,9 @@
 //   an app) belong to it.
 // - "Nur Wichtiges" (default) shows the running game, what is heard or was heard in the last five minutes, and what the person
 //   pinned. Being a well-known program is no reason. "Alle Apps" shows every program with a session.
-// - A program keeps its place until it leaves. Nobody moves because somebody else came or went. Only when places are short a
-//   more important one takes the place of the least important one: what you hear wins, also before a silent pin.
+// - The row has no gaps: the output, then the programs directly beside each other, then whatever is free, the microphone last.
+//   Who stays keeps the order, a new one comes after the last one. Only when places are short a more important one takes the
+//   place of the least important one: what you hear wins, also before a silent pin.
 import type { AudioDevice, AudioSession, Widget, WidgetConfig } from "./types";
 
 export type MixerMode = "smart" | "all";
@@ -81,50 +82,42 @@ export function rank(p: Program, choice: MixerChoice): number {
   if (p.heard === "now" && !p.mute) return kept ? 0 : p.game ? 1 : p.mic ? 2 : 3;
   return p.game ? 4 : p.heard ? 5 : kept ? 6 : 7;
 }
-/** Programs by key; null is a place that became free. */
-export type Seats = (string | null)[];
-/** Seats keep their program until it leaves, a new one takes the first free seat, and only a strictly more important one takes
- * an occupied seat: the one of the least important. */
+/** Programs by key, from left to right. */
+export type Seats = string[];
+/** Who stays keeps the order and the row closes where one left; a new one comes after the last one, and only a strictly more
+ * important one takes an occupied seat: the one of the least important. */
 export function seat(before: Seats, apps: readonly Program[], choice: MixerChoice, room: number): Seats {
-  const of = new Map(apps.map((p) => [p.key, p])), seats = before.slice(0, room).map((key) => (key !== null && of.has(key) ? key : null));
+  const of = new Map(apps.map((p) => [p.key, p])), seats = before.filter((key) => of.has(key)).slice(0, room);
   const waiting = apps.filter((p) => !seats.includes(p.key)).map((p, i) => ({ p, i, r: rank(p, choice) })).sort((a, b) => a.r - b.r || a.i - b.i);
   // A card with nobody on it: the most important ones, seated in the first order.
-  if (seats.every((key) => key === null)) {
+  if (!seats.length) {
     const best = new Set(waiting.slice(0, room).map(({ p }) => p));
     return apps.filter((p) => best.has(p)).map((p) => p.key);
   }
-  const rankAt = (i: number) => rank(of.get(seats[i]!)!, choice);
+  const rankAt = (i: number) => rank(of.get(seats[i])!, choice);
   for (const { p, r } of waiting) {
-    const free = seats.indexOf(null);
-    if (free >= 0) { seats[free] = p.key; continue; }
     if (seats.length < room) { seats.push(p.key); continue; }
     let least = 0;
     for (let i = 1; i < seats.length; i++) if (rankAt(i) >= rankAt(least)) least = i;
     if (r < rankAt(least)) seats[least] = p.key;
   }
-  while (seats.length && seats.at(-1) === null) seats.pop();
   return seats;
 }
-/** When a card is opened anew (another page and back) its gaps close; the order stays. */
-export const reopen = (before: Seats): Seats => before.filter((key) => key !== null);
-/** The same without gaps, for a phone's or tablet's card and its sheet, where one is closed at once: a new program comes after
- * the ones that stay, not to where one left. */
-export const seatClosed = (before: Seats, apps: readonly Program[], choice: MixerChoice, room: number): Seats =>
-  reopen(seat(before.filter((key) => apps.some((p) => p.key === key)), apps, choice, room));
 /** Who gets a place first when a card has to say how many fit (a phone's or tablet's): the ones `seat` would keep. */
 export function byImportance(apps: readonly Program[], choice: MixerChoice, before: Seats): Program[] {
   const at = (p: Program) => { const i = before.indexOf(p.key); return i < 0 ? before.length + apps.indexOf(p) : i; };
   return [...apps].sort((a, b) => rank(a, choice) - rank(b, choice) || at(a) - at(b));
 }
 
-/** From this many places on the microphone has the last one; below that they all belong to programs, so no place ever changes
- * between the two. */
-const MIC_FROM = 4;
-export interface CardPlaces { seats: Seats; mic: boolean; more: number; /** All places of the row, equally wide. */ slots: number }
-/** What a card with `capacity` places shows. `titled`: "+N" stands in the title line and costs no place. */
+/** From this many places on the microphone has the last one; the smallest card has the output and one program, so no place
+ * ever changes between the two. */
+const MIC_FROM = 3;
+export interface CardPlaces { seats: Seats; mic: boolean; more: number; /** How many columns the row is divided into, all equally wide; what is not taken stays free before the microphone. */ slots: number }
+/** What a card with `capacity` places shows. `titled`: "+N" stands in the title line and costs no place; without one a place is
+ * kept for it. */
 export function card(apps: readonly Program[], choice: MixerChoice, capacity: number, hasMic: boolean, titled = true, before: Seats = []): CardPlaces {
-  const mic = hasMic && capacity >= MIC_FROM, places = capacity - 1 - (mic ? 1 : 0), strip = !titled && apps.length > places, room = Math.max(0, strip ? places - 1 : places);
-  const seats = seat(before, apps, choice, room), more = apps.length - seats.filter((key) => key !== null).length;
+  const mic = hasMic && capacity - (titled ? 0 : 1) >= MIC_FROM, places = capacity - 1 - (mic ? 1 : 0), strip = !titled && apps.length > places, room = Math.max(0, strip ? places - 1 : places);
+  const seats = seat(before, apps, choice, room), more = apps.length - seats.length;
   return { seats, mic, more, slots: Math.min(capacity, Math.max(5, 1 + seats.length + (mic ? 1 : 0) + (strip ? 1 : 0))) };
 }
 /** The channels of a phone's or tablet's card in the order they get a place: the first `n` are the ones a card with `n` shows. */
@@ -164,6 +157,11 @@ export function level(sessions: readonly Level[], usual?: string): { volume: num
 export const spread = (start: readonly number[], shown: number, target: number): number[] =>
   start.map((volume) => Math.round(Math.min(1, Math.max(0, shown < .005 ? target : volume * target / shown)) * 100) / 100);
 
+/** A program's name of one word, as Windows has it ("RocketLeague", "ts3client_win64"), with places to break: before a
+ * capital or a number inside it and after "_". */
+export const loose = (name: string) => (/\s/.test(name) ? name : name.replace(/\p{Ll}(?=[\p{Lu}\d])|_(?=.)/gu, "$&\u200b"));
+/** A device's name with the places where Windows' long German words may go on in the next line ("Laut-sprecher"). For the eye only. */
+export const softName = (name: string) => name.replace(/(Laut)(?=sprecher)|(Kopf)(?=hörer)|(Mikro)(?=fon)/g, "$&\u00ad");
 /** A Windows endpoint name such as "Lautsprecher (Demo Headset)" as its name and its device; the brackets at the end may
  * hold brackets themselves ("Digital Output (2- Demo(R) Audio)"). Without such brackets the whole name, no device. */
 export function deviceNameParts(name: string): { main: string; detail: string | null } {
@@ -216,19 +214,25 @@ export function microphones(devices: AudioDevice[] = []): { devices: AudioDevice
 /** The audio.set arguments that bring every one of these microphones to `mute`. */
 export const micMuteCalls = (mics: AudioDevice[], mute: boolean) => mics.filter((d) => d.mute !== mute).map((d) => ({ deviceId: d.id, mute }));
 
+/** How wide an upright channel is at least where several share a card, on the PC as on a device (px): more than a finger, and the usual
+ * names fit in two lines. */
+export const COLUMN_LEAST = 58;
+/** And at most (px), however few there are: what is left stays free before the microphone. Larger text (`text`: the person's font
+ * size) gets as much more. */
+export const columnMost = (text = 1): number => Math.round(100 * Math.max(1, text));
 /** How many strips a card has room for, at least the output and one program. Only the width counts, so a taller card never
- * shows fewer channels. A strip gets by with 62 px, more only with larger text (`text`: the person's font size; the names
- * have a little room to spare). */
-export function mixerStripCapacity(width: number, gap: number, text = 1): number {
-  const minimum = 62 * Math.max(1, .4 + .6 * text);
+ * shows fewer channels. A strip needs more than COLUMN_LEAST only with larger text (the names have a little room to spare) and where
+ * the row is too low for a name in two lines (`low`). */
+export function mixerStripCapacity(width: number, gap: number, text = 1, low = false): number {
+  const minimum = (low ? 62 : COLUMN_LEAST) * Math.max(1, .4 + .6 * text);
   return Math.max(2, Math.floor((width + gap) / (minimum + gap)));
 }
 
-/** − and + on the volume tile: to the next multiple of 5 % below or above (47 % → 45 % or 50 %), within 0-100 %. */
-export function volumeStep(value: number, direction: -1 | 1): number {
+/** − and + of a volume: to the next multiple of 5 % below or above (47 % → 45 % or 50 %), within 0-100 % (`most`: 1). */
+export function volumeStep(value: number, direction: -1 | 1, most = 1): number {
   const pct = Math.round(value * 100);
   const next = direction > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5;
-  return Math.min(100, Math.max(0, next)) / 100;
+  return Math.min(Math.round(most * 100), Math.max(0, next)) / 100;
 }
 
 /** Whose app choice a mixer without a card of its own uses: the mixer widget it was opened from, else one on the current page,

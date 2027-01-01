@@ -13,9 +13,11 @@ const rules = (name: string) => [...css(name).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
 
 describe("the places in the window", () => {
   it("come from the window's size alone", () => {
-    expect(placesFor(1280, 720)).toEqual({ side: 408, pages: 118, top: 62, foot: 70, pad: 16 });
-    expect(placesFor(800, 480)).toEqual({ side: 272, pages: 92, top: 54, foot: 58, pad: 8 });
-    expect(placesFor(1920, 1040)).toEqual({ side: 724, pages: 128, top: 74, foot: 78, pad: 16 });
+    expect(placesFor(1280, 720)).toEqual({ side: 408, pages: 118, top: 62, row: 62, foot: 70, pad: 16 });
+    expect(placesFor(800, 480)).toEqual({ side: 272, pages: 92, top: 54, row: 54, foot: 58, pad: 8 });
+    expect(placesFor(1920, 1040)).toEqual({ side: 724, pages: 128, top: 74, row: 74, foot: 78, pad: 16 });
+    // A narrow one (a small screen on its side): two rows on top, the button to close stays in the first.
+    expect(placesFor(464, 784)).toEqual({ side: 190, pages: 92, top: 126, row: 74, foot: 78, pad: 8 });
   });
   it("leave the device most of the room, in every window from the smallest one on", () => {
     for (let width = 800; width <= 3840; width += 16) for (const height of [480, 600, 720, 900, 1440]) {

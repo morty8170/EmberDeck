@@ -1,18 +1,15 @@
-// With several players at once (for example Spotify and a video in the browser) Windows decides which one the deck
-// shows. This small row lets the person pick one instead; the host keeps the choice while that player is open.
-import { useDeckActions } from "./DeckContext";
+// What the players are called: with several at once (for example Spotify and a video in the browser) music that plays comes
+// first, and the person can pick another one (media/parts.tsx Players); the host chooses and keeps the pick (PlayerChoice.cs).
 import { appLabel } from "./NowPlaying";
-import { sourceChoices } from "./sourceChoices";
 import type { Media } from "./types";
 import { t } from "./i18n";
 
-export function MediaSources({ media }: { media: Media | undefined }) {
-  const { run } = useDeckActions();
-  const choices = sourceChoices(media?.available ? media.sessions : undefined, appLabel);
-  if (!choices.length) return null;
-  return <div className="np-sources" role="group" aria-label={t("Wiedergabequelle")}>
-    {choices.map(({ source, label }) => <button key={source} className={`sleep-tiny ${source === media?.source ? "on" : ""}`}
-      aria-pressed={source === media?.source} onClick={() => void run("media.source", { source })}>{label}</button>)}
-    {media?.chosen && <button className="sleep-tiny" onClick={() => void run("media.source", { source: null })}>{t("Automatisch")}</button>}
-  </div>;
+/** What a player is called in the choice: by the host's catalogue, else by its id. A device gets an id that names a place on the
+ * PC's disk only as a handle (RemoteHandles.cs: "h" and 16 characters), which says nothing to anybody. */
+export function playerName(source: string, media: Media | undefined): string {
+  const name = media?.sessionNames?.[media.sessions?.indexOf(source) ?? -1] || (source === media?.source && media.appName);
+  return name ? t(name) : /^h[\w-]{16}$/.test(source) ? t("Anderer Player") : appLabel(source);
 }
+
+/** Who plays: the artist, or the player when a title has none (a video, a station). */
+export const artistOf = (media: Media) => media.artist || playerName(media.source ?? "", media);

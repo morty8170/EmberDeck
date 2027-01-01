@@ -62,6 +62,8 @@ const namespaces = new Set([...host].filter((c) => c.includes(".")).map((c) => c
 /** Event names with a dot ("remote.open") share the namespace of commands, so a listener is no command call. */
 const events = new Set(mapEntries(commandsFile, "Events").names.filter((name) => !host.has(name)));
 const texts = sources(ui).map((file) => ({ file: file.slice(ui.length + 1).replace(/\\/g, "/"), src: strip(readFileSync(file, "utf8")) }));
+/** Series of "hardware.history", named like a command: the frame rate and its lows (SensorHistory). */
+const series = new Set(["fps.avg", "fps.low"]);
 /** Names passed straight to the bridge (run/call/send wrappers; commands are "namespace.name", only "init" has no dot,
  * and Grid.tsx has its own send() for touch events), and every "namespace.name" literal of a host namespace (commands
  * chosen in a condition, method tables). */
@@ -69,7 +71,7 @@ const sent = texts.flatMap(({ file, src }) => [
   ...[...src.matchAll(/\b(?:run|call|send|runQuiet)\s*(?:<[^>()]*>)?\(\s*["'`]([A-Za-z][\w.]*)["'`]/g)]
     .filter((m) => m[1].includes(".") || host.has(m[1])).map((m) => ({ file, name: m[1] })),
   ...[...src.matchAll(/["'`]([a-z][A-Za-z]*\.[A-Za-z]+)["'`]/g)].filter((m) => namespaces.has(m[1].split(".")[0])).map((m) => ({ file, name: m[1] })),
-]).filter(({ name }) => !events.has(name));
+]).filter(({ name }) => !events.has(name) && !series.has(name));
 
 /** Host commands without a caller in the interface, each with its reason. */
 const hostOnly: Record<string, string> = {

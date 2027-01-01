@@ -74,6 +74,12 @@ export function useOwnCopy<T>(saved: T, busy: boolean, merge: (mine: T, before: 
   return [copy, setCopy] as const;
 }
 
+/** Whether it was ever true while this part is shown. */
+export function useOnce(now: boolean): boolean {
+  const [was, setWas] = useState(now);
+  if (now && !was) setWas(true);
+  return was || now;
+}
 /** Width and height of an element in CSS pixels (follows resizing). */
 export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>, limitToScreenHeight = false) {
   const [size, setSize] = useState({ width: 0, height: 0 });

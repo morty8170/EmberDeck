@@ -117,7 +117,7 @@ public static partial class StepTable
         new("hotkey", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Tastenkürzel senden", "Send a key combination"),
         new("text", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Text eintippen", "Type a text"),
         // ---- capture ----
-        new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.Screen, "Screenshot machen", "Take a screenshot"),
+        new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.Screen, "Screenshot aufnehmen", "Take a screenshot"),
         new("capture", "replay", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.ClipSeconds, "Letzte Sekunden speichern", "Save the last seconds"),
         // ---- music and sound ----
         new("media", "toggle", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Wiedergabe / Pause", "Play / pause"),
@@ -142,8 +142,8 @@ public static partial class StepTable
         new("power", "displayoff", "screen", StepNeeds.PcActions, FromFile.Quiet, StepValue.None, "Bildschirme aus", "Displays off"),
         // ---- PC ----
         new("dnd", "deck", "pc", StepNeeds.PcControl, FromFile.Quiet, StepValue.Switch, "Nicht stören an oder aus", "Do not disturb on or off"),
-        new("powerplan", null, "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Energiesparplan wählen", "Choose a power plan"),
-        new("powerplan", "next", "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Nächster Energiesparplan", "Next power plan"),
+        new("powerplan", null, "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Energieplan wählen", "Choose a power plan"),
+        new("powerplan", "next", "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Nächster Energieplan", "Next power plan"),
         new("power", "lock", "pc", StepNeeds.PcActions, FromFile.Quiet, StepValue.None, "PC sperren", "Lock PC"),
         new("power", "sleep", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Energiesparen", "Sleep"),
         new("power", "hibernate", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Ruhezustand", "Hibernate"),
@@ -154,7 +154,7 @@ public static partial class StepTable
         new("view", "standard", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Start", "Home view"),
         new("view", "gaming", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Gaming", "Gaming view"),
         new("view", "media", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Medien", "Media view"),
-        new("view", "discord", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Discord Stream", "Discord Stream view"),
+        new("view", "discord", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Discord", "Discord view"),
         new("view", "development", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Development", "Development view"),
         new("view", "standby", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Standby", "Standby view"),
         new("view", "next", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Nächste Ansicht", "Next view"),

@@ -14,7 +14,7 @@
   & li {--tone:var(--accent);--say:var(--u-dim);position:relative;min-width:0;min-height:0;display:grid}
   & li[data-tone=good] {--tone:#7fd18a}
   & li:is([data-tone=half],[data-tone=warning]) {--tone:#f0b45c}
-  & li[data-tone=critical] {--tone:#ef6a5e}
+  & li[data-tone=critical] {--tone:var(--danger)}
   & li[data-tone=old] {--tone:var(--u-dim)}
   & li[data-tone=hot] {--tone:#ffb16e}
   & li[data-mark=alert] {--say:var(--tone)}

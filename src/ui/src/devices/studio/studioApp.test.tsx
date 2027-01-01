@@ -327,7 +327,7 @@ describe("\"Layout anpassen\" by the usage", () => {
     await click(getByRole("button", "Handy-Layout anpassen"));
     await soon(() => expect([half(), fakeDeck.recorder]).toEqual(["Gestalten", "device"]));
     expect(document.querySelector(".app.is-editing")).toBeNull();
-    expect(queryByRole("dialog", "Dein EmberDeck")).toBeNull();
+    expect(queryByRole("dialog", "Einstellungen")).toBeNull();
     expect(fakeDeck.profile.deviceLayouts!.map((l) => l.mode)).toEqual(["auto"]);
     // The first change makes the pages the phone's own; the PC keeps its own.
     await newPage();

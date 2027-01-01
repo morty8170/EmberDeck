@@ -50,10 +50,8 @@
 .view-choices > button { min-height: 76px; padding: 16px; border: 1px solid #ffffff20; border-radius: 18px; background: #ffffff07; display: flex; align-items: center; gap: 14px; text-align: left; font-size: max(12px, calc(16px * var(--font-scale))); }
 .view-choices > button.selected { background: color-mix(in srgb,var(--accent) 18%,transparent); border-color: var(--accent); }
 .view-choices > button:active { background: #ffffff18; }
-.dialog.glass-surface { background: linear-gradient(130deg,#ffffff13,#ffffff04),#101a298c; border-radius: 28px; animation: glass-arrive .16s ease-out; }
+.dialog.glass-surface { background: linear-gradient(130deg,#ffffff13,#ffffff04),#101a298c; border-radius: 28px; }
 .dialog-backdrop { background: #02071165; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.dialog-header { min-height: 86px; padding: 18px 22px; background: transparent; }
-.dialog-header .icon-button { min-width: 56px; width: 56px; height: 56px; border: 1px solid #ffffff20; border-radius: 18px; }
 .dialog-content { background: #0d1726df; padding: 24px; border-radius: 0 0 27px 27px; }
 .app:has(.dialog-backdrop) > .workspace .glass-surface { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .icon-button, .primary-button, .secondary-button, .danger-button { min-height: 56px; }
@@ -62,7 +60,7 @@
 .secondary-button { background: #ffffff09; border-color: #ffffff25; }
 .settings-tabs > button { min-height: 56px; padding: 12px; font-size: max(12px, calc(14px * var(--font-scale))); }
 .field { font-size: max(12px, calc(15px * var(--font-scale))); }
-input:not([type=range]):not([type=checkbox]):not([type=color]), select { min-height: 56px; font-size: max(12px, calc(15px * var(--font-scale))); background-color: var(--field-bg); border-color: #ffffff25; }
+input:not([type=range]):not([type=checkbox]):not([type=color]), select { min-height: 56px; font-size: max(12px, calc(15px * var(--font-scale))); background-color: var(--field-fill, var(--well)); border-color: var(--field-edge, color-mix(in srgb, var(--u-ink) var(--line-ink, 48%), var(--u-base))); }
 input[type=range] { min-height: 56px; }
 .background-choice { display: flex; flex-direction: column; min-width: 0; text-align: left; gap: 6px; padding: 8px 8px 12px; border: 1px solid #ffffff22; border-radius: 18px; background: #111b2a; }
 .background-choice.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent); }
@@ -84,7 +82,7 @@ input[type=range] { min-height: 56px; }
 .default-sensors.graphs .sensor-detail { display: block; font-size: max(12px, calc(13px * var(--font-scale))); color: #c4cfdf; margin-top: 9px; }
 .sensor-issue { text-align: left; font-size: max(12px, calc(12px * var(--font-scale))); color: var(--accent); min-height: 48px; line-height: 1.4; padding: 4px 0; margin-top: 4px; }
 .default-sensors.graphs .sparkline { height: 42px; }
-.meter > span { background: linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,white),var(--accent)); }
+.meter > span { background: var(--accent); }
 .slider-control { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .slider-control .touch-slider { min-width: 0; flex: 1; }
 .touch-slider { display: block; height: 56px; min-height: 56px; }
@@ -115,14 +113,9 @@ input[type=range] { min-height: 56px; }
 @media (forced-colors: active) { .dashboard-wallpaper { display: none; } .glass-surface, .default-sensors.graphs .sensor-row, .shortcut-button { background: Canvas !important; border: 1px solid CanvasText; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } .glass-surface::before, .glass-surface::after { display: none; } }
 .grid-stack:not(.editing) [data-widget-kind=shortcuts] .widget,
 .grid-stack:not(.editing) [data-widget-kind=shortcuts] .widget-body { overflow: visible; }
-@keyframes glass-arrive { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
-.reduce-motion .dialog.glass-surface { animation: none; }
-@media (prefers-reduced-motion: reduce) { .dialog.glass-surface { animation: none; } }
 .toggle-row { min-height: 64px; cursor: pointer; }
 .toggle-row strong { font-size: max(13px, calc(15px * var(--font-scale))); }
 .dialog button:not(.background-choice):not(.icon-button) { min-height: 56px; }
-.segmented > button, .new-session { min-height: 56px; font-size: max(12px, calc(14px * var(--font-scale))); }
-.session-list > button { min-height: 72px; }
 .settings-tabs, .dialog-content { touch-action: pan-y; overscroll-behavior: contain; }
 .editing .ui-resizable-se { width: 56px; height: 56px; }
 
@@ -184,9 +177,6 @@ input[type=range] { min-height: 56px; }
 .all-shortcuts { height: auto; grid-auto-rows: minmax(60px,auto); }
 .app .clock-digits { font-size: calc(clamp(38px, 22cqw, 130px) * var(--font-scale)); font-weight: 580; font-family: var(--clock-font, inherit); }
 .app .clock-content p { gap: 5px; font-size: max(12px, calc(clamp(12px, 4.4cqw, 22px) * var(--font-scale))); }
-/* The big clock of the classic Standby page (also in its preview in the settings); a Standby page of widgets (0.34) sizes
-   its clocks like Start (spacing.css). */
-.app :is(.workspace[data-view=standby], .standby-thumb) .standby-page .clock-digits { font-size: calc(clamp(66px, 24cqw, 180px) * var(--font-scale)); }
 @media (max-width: 900px) { .deck-dock .touch-action { font-size: max(12px, calc(13px * var(--font-scale))); padding: 6px 3px; gap: 5px; } }
 @container (max-height: 150px) {
   .quick-shortcuts { justify-content: start; align-content: start; }

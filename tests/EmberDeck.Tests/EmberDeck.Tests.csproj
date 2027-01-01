@@ -31,7 +31,6 @@
     <Compile Include="..\..\src\EmberDeck.Setup\SetupLog.cs" Link="Setup\SetupLog.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\SetupFlow.cs" Link="Setup\SetupFlow.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\ConsentStep.cs" Link="Setup\ConsentStep.cs" />
-    <Compile Include="..\..\src\EmberDeck.Setup\CommunityStats.cs" Link="Setup\CommunityStats.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\WindowFit.cs" Link="Setup\WindowFit.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\SetupArt.cs" Link="Setup\SetupArt.cs" />
     <!-- The setup window itself: its pages are measured, never shown, and the engine never runs. -->

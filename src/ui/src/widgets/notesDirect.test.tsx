@@ -408,11 +408,11 @@ describe("checklists", () => {
     w.config.lists![0].items.forEach((item) => { item.done = true; });
     for (const tier of ["view", "control"] as const) {
       await show(w, { role: "remote", tier });
-      expect(document.querySelector(".checklist-direct")!.textContent).toContain("Alles erledigt.");
+      expect(document.querySelector(".checklist-direct")!.textContent).toContain("Alles erledigt");
       cleanup();
     }
     await show(tasks(), { role: "remote", tier: "view" });
-    expect(document.querySelector(".checklist-direct")!.textContent).toContain("Noch keine Aufgaben.");
+    expect(document.querySelector(".checklist-direct")!.textContent).toContain("Noch keine Aufgaben");
   });
 
   it("leave done entries out on the card when the PC hides them", async () => {

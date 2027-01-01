@@ -3,6 +3,7 @@
 // before get the mark in migration 4 (profile.ts); the card comes in the small slot top right (HintCard.tsx) once
 // Claude Code is signed in, and only while nothing else is offered there.
 import { useEffect, useEffectEvent } from "react";
+import { agentReady } from "../agentStatus";
 import { useDeckActions, useSnapshot } from "../DeckContext";
 import { HintCard } from "../HintCard";
 import { t } from "../i18n";
@@ -11,7 +12,7 @@ import type { Profile } from "../types";
 /** `free`: calm, and no other card (update, community) is shown. */
 export function useClaudeLimitsNotice(settings: Profile["settings"], free: boolean) {
   const { update, toast } = useDeckActions();
-  const signedIn = useSnapshot((s) => s.claude.auth?.loggedIn === true && !s.claude.limitsBlocked);
+  const signedIn = useSnapshot((s) => agentReady(s.claude) && !s.claude.limitsBlocked);
   const due = settings.onboarding?.claudeLimitsNotice === true;
   const auto = settings.claudeLimitsAuto === true;
   const clear = (p: Profile) => {

@@ -15,12 +15,12 @@
 @keyframes mark-finish { 40% { transform: scale(1.6); } to { transform: scale(1.6); opacity: 0; } }
 .setup.finishing .setup-body, .setup.finishing .setup-actions { animation: setup-out .7s ease-in .25s both; }
 @keyframes setup-out { to { opacity: 0; transform: translateY(-8px); } }
-.setup-text { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding-top: clamp(4px, 2vh, 28px); }
+.setup-text { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding-top: clamp(4px, 2vh, 28px); }
 /* No last line of one short word, in either language. */
 :is(.setup-text, .setup-note, .setup-choice, .setup-step, .summary-step, .preset-list, .preset-tagline, .integration-card) { text-wrap: pretty; }
 .setup-text h1:focus { outline: none; }
-.setup-text h1 { margin: 0; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-weight: 650; font-size: calc(clamp(26px, 2.7vw, 42px) * var(--font-scale)); line-height: 1.1; letter-spacing: -.5px; text-wrap: balance; }
-.setup-content { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; scrollbar-width: thin; }
+.setup-text h1 { margin: 0; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-weight: 650; font-size: max(13px, min(calc(clamp(26px, 2.7vw, 42px) * var(--font-scale)), 11.6cqi)); line-height: 1.1; letter-spacing: -.5px; text-wrap: balance; }
+.setup-content { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; }
 .setup-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; color: #bdb4ba; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
 /* Symbol and text: the text wraps beside the symbol, and a button after it stands below the text, never the symbol alone
    on a line of its own. */
@@ -73,7 +73,7 @@
 .interest-grid .tick { position: absolute; top: 10px; right: 12px; color: var(--accent); }
 /* A column of cards that each take their content's height (as grid rows they were sized too low, so the last line of a
    description ran over the card's edge). */
-.preset-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; }
+.preset-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
 .preset-list strong .preset-name { min-width: 0; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; hyphens: auto; }
 /* The recommended template: badge above the name (both fit in every language), description on one line. */
 .preset-list strong:has(em) { flex-direction: column-reverse; align-items: flex-start; gap: 2px; }
@@ -96,7 +96,7 @@
 .live-preview-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; color: #b7aeb4; font-size: 28px; border: 3px dashed #ffffff22; border-radius: 28px; }
 .live-preview-pages { --even-text: calc(13px * var(--font-scale)); --even-pad: 30px; max-width: calc(var(--even-n) * 176px); }
 /* Design */
-.design-controls { min-height: 0; overflow: hidden auto; container: design-controls / inline-size; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; scrollbar-width: thin; }
+.design-controls { min-height: 0; overflow: hidden auto; container: design-controls / inline-size; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
 /* Classic or Glass (DesignChoice.tsx) as one more choice of the step: a flat sample, so the themes below stay in sight. */
 .design-controls .design-choice { flex: none; margin: 0; }
 .design-controls .design-choice h3 { margin: 0 0 6px; color: #bdb4ba; font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; letter-spacing: 0; }
@@ -112,7 +112,7 @@
 .setup-seg > span { color: #bdb4ba; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; }
 .setup-seg > div { --even-gap: 4px; --even-text: calc(14px * var(--font-scale)); --even-pad: 10px; padding: 4px; border-radius: 16px; background: #ffffff09; }
 /* Integrations */
-.integration-grid { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-content: start; align-items: start; padding-right: 4px; scrollbar-width: thin; }
+.integration-grid { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-content: start; align-items: start; padding-right: 4px; }
 .integration-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 20px; background: #ffffff09; border: 1px solid #ffffff18; }
 .integration-card.wide { grid-column: 1 / -1; }
 .integration-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: max(13px, calc(16px * var(--font-scale))); }
@@ -120,7 +120,7 @@
 @container (min-width: 500px) {
   .connections-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.connections-grid > .integration-card.wide, .connections-grid > .integration-card:last-child:nth-child(even) { grid-column: 1 / -1; }
+.connections-grid > .integration-card.wide, .connections-grid > .integration-card:last-child:nth-child(even), .connections-grid > .agent-connect:last-child:nth-child(even) { grid-column: 1 / -1; }
 .connections-grid > .integration-card > .secondary-button:last-child { margin-top: auto; }
 /* An opened guide (Home Assistant, Discord) makes its card long: then every card keeps its own height, instead of the
    neighbour standing tall and empty beside it with its button far below its text. */
@@ -142,7 +142,7 @@
 .weather-card .place-results { margin: 0 0 8px; }
 .weather-card .place-results:empty { display: none; }
 .weather-card p.muted { font-size: max(12px, calc(12.5px * var(--font-scale))); color: #a99fa6; }
-.integration-card p.ok svg { color: #7bd88f; flex: none; margin-top: 2px; }
+.integration-card p.ok svg { color: var(--state-ok); flex: none; margin-top: 2px; }
 .integration-card .dot { flex: none; width: 8px; height: 8px; margin: 6px 4px 0; border-radius: 50%; background: #8c838a; }
 /* Summary */
 .summary-step { container: summary-step / inline-size; font-size: max(13px, calc(16px * var(--font-scale))); }
@@ -166,7 +166,7 @@
   .setup-frame { gap: 6px; }
   .setup-head { min-height: 40px; }
   .setup-text { gap: 8px; padding-top: 0; }
-  .setup-text h1 { font-size: calc(22px * var(--font-scale)); }
+  .setup-text h1 { font-size: max(13px, min(calc(22px * var(--font-scale)), 11.6cqi)); }
   .setup-choice { min-height: 60px; padding: 10px 14px; }
   .interest-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 8px; }
   /* The line below the name is left out here (setup.css): one row, the name level with its symbol. */

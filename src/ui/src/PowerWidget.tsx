@@ -69,7 +69,7 @@ export function TileGrid({ count, className = "", probe, children }: { count: nu
  * the grant "PC-Aktionen" (R42; the gate shows the widget only then) the same tiles ask the same questions there, and
  * the device says that the PC got it; the device centre's preview shows them but never sends one. */
 export function usePowerTiles() {
-  const { run, toast } = useDeckActions();
+  const { run, toast, worked } = useDeckActions();
   const [ask, setAsk] = useState<PowerAction | null>(null);
   const send = (action: PowerAction) => {
     const role = hostRole();
@@ -77,7 +77,7 @@ export function usePowerTiles() {
     void Promise.resolve(run("power.action", { action })).then((done) => {
       if (role !== "remote") return;
       // Windows refused it (hibernate switched off, for example): the device says so instead of nothing.
-      if (done === true) toast(t("„{action}“ am PC ausgelöst.", { action: powerActions[action].title }));
+      if (done === true) worked(t("„{action}“ am PC ausgelöst.", { action: powerActions[action].title }));
       else if (done === false) toast(t("Aktion fehlgeschlagen."));
     });
   };
@@ -86,7 +86,8 @@ export function usePowerTiles() {
     const a = powerActions[action];
     return <DeckTile key={action} icon={a.icon} title={a.title} label={hostRole() === "panel" ? `${a.title}, ${a.state}` : undefined} short={hostRole() !== "panel" ? powerText(action).names.slice(1) : solo ? undefined : shortTitles[action]?.map((s) => t(s))} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
-  const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
+  const AskIcon = ask && powerActions[ask].icon;
+  const dialog = ask && <Dialog icon={AskIcon && <AskIcon size={24} />} title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
     <ConfirmActions label={powerActions[ask].title} danger
       onCancel={() => setAsk(null)} onConfirm={() => { const action = ask; setAsk(null); send(action); }} />
   </Dialog>;

@@ -107,6 +107,8 @@ public sealed class HelpActionTests
         Assert.Equal("ms-settings:network-status", LauncherService.SettingsTarget("network"));
         Assert.Equal("ms-settings:sound", LauncherService.SettingsTarget("audio"));
         Assert.Equal("ms-settings:apps-volume", LauncherService.SettingsTarget("volumes"));
+        // "Windows-Einstellung öffnen" beside the tap feedback, while Windows' animation effects are off.
+        Assert.StartsWith("ms-settings:easeofaccess-", LauncherService.SettingsTarget("effects"), StringComparison.Ordinal);
         Assert.Null(LauncherService.SettingsTarget("ms-settings:privacy"));
     }
 }

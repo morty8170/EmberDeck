@@ -31,6 +31,14 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
     private readonly string _lastPath = lastPath ?? AppPaths.FilePath("media-last.json");
     /// <summary>The catalogue name of the app behind a media session ("Apple Music", "Amazon Music" …), or null.</summary>
     public static string? AppName(string? source) => string.IsNullOrEmpty(source) ? null : Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase))?.Name;
+    /// <summary>More programs for music, which EmberDeck neither starts nor lists; by what their media sessions are called.</summary>
+    private static readonly string[] MoreMusic = ["Qobuz", "Plexamp", "Winamp", "YouTube Music", "youtube-music", "music.youtube.com"];
+    /// <summary>Whether a player is a program for music: while it plays it is shown before a video or a stream in the browser
+    /// (<see cref="PlayerChoice"/>). Those that play films as well count only as long as it is none (<paramref name="video"/>).</summary>
+    public static bool PlaysMusic(string source, bool video) => AppFor(source) is { } app ? !video || app.Id is not ("vlc" or "mediaplayer")
+        : MoreMusic.Any(name => source.Contains(name, StringComparison.OrdinalIgnoreCase));
+    /// <summary>What the processes of the music app behind a media session may be called; none for any other source.</summary>
+    internal static IEnumerable<string> ProcessesOf(string source) => AppFor(source) is not { } app ? [] : app.Exes.Select(exe => Path.GetFileNameWithoutExtension(exe)!).Append(app.SessionMatch).Distinct(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string?> _icons = [];
     private JsonNode? _last;
     private string? _lastKey;
@@ -103,7 +111,7 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
     private string? Icon(string exe)
     {
         if (_icons.TryGetValue(exe, out var cached)) return cached;
-        var png = GameService.ExeIcon(exe, 96);
+        var png = GameService.SizedIcon(exe, 96);
         return _icons[exe] = png == null ? null : "data:image/png;base64," + Convert.ToBase64String(png);
     }
 

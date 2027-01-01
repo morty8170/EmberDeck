@@ -21,12 +21,13 @@ import { setTransport } from "../transport";
 import type { DiscordState, Profile, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { deviceNameParts } from "../mixer";
-import { forgetWayBackForTests } from "../widgets/DiscordCallDirect";
-import { setSelfMuteFlip } from "../widgets/discordSelfMute";
+import { forgetWayBackForTests } from "../discord/calls";
+import { forgetOwnVoiceForTests } from "../discord/ownVoice";
+import { forgetSittingForTests } from "../discord/sitting";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { DiscordCard, forgetFavoritesForTests } from "./DiscordCard";
+import { forgetFavoritesForTests, forgetServersForTests } from "./deviceDiscord";
+import { DiscordCard } from "./DiscordCard";
 import { FINGER } from "./discordPlan";
-import { forgetServersForTests } from "./DiscordSheet";
 import { commandWay, refusedText } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
@@ -65,7 +66,7 @@ beforeAll(() => {
   }
 });
 afterAll(() => { for (const [name, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor); });
-beforeEach(() => { clearRefused(); setSelfMuteFlip(null); forgetFavoritesForTests(); forgetServersForTests(); forgetWayBackForTests(); room.width = room.height = 0; });
+beforeEach(() => { clearRefused(); forgetOwnVoiceForTests(); forgetSittingForTests(); forgetFavoritesForTests(); forgetServersForTests(); forgetWayBackForTests(); room.width = room.height = 0; });
 afterEach(() => { cleanup(); setLanguage("de"); });
 
 describe("Discord on a device outside a call", () => {
@@ -78,7 +79,7 @@ describe("Discord on a device outside a call", () => {
     expect(cardEl().querySelector("small")?.textContent).toMatch(/^Mikro:\u00a0stumm(\u00a0·\u00a0Ton:\u00a0an)?$/);
     expect(cardEl().querySelectorAll("button")).toHaveLength(0);
     // No invented call: nobody in a voice channel.
-    expect(document.querySelector(".device-voice, .voice-grid")).toBeNull();
+    expect(document.querySelector(".dc-stage")).toBeNull();
     for (const [width, height] of [[145, 65], [162, 157], [336, 157], [220, 325]]) {
       cleanup(); room.width = width; room.height = height;
       await onPhone("discord", "view", ["discordVoice"]);
@@ -99,16 +100,14 @@ describe("Discord on a device outside a call", () => {
       room.width = width; room.height = height;
       withDiscord({ ready: false, message: "Discord läuft nicht." });
       await onPhone("discord", "control", ["discordVoice"]);
-      expect(says()).toBe("Discord, Nicht verbunden. Discord läuft nicht.");
-      // An outage stays visible: what it is, and where there is room why.
-      expect(cardEl().querySelector("strong")?.textContent).toBe("Discord");
-      expect(cardEl().querySelector("small")?.textContent).toBe("Nicht verbunden");
+      // The empty state every card has (direct/DeviceEmpty.tsx), which fits every size.
+      expect(cardEl().querySelector("strong")?.textContent).toBe("Discord nicht verbunden");
+      expect(cardEl().textContent).toContain("Discord läuft nicht.");
       cleanup();
     }
     withDiscord(undefined);
     await onPhone("discord", "view", ["discordVoice"]);
-    expect(says()).toBe("Discord, Nicht verbunden. Die Verbindung richtest du am PC ein.");
-    expect(cardEl().querySelector("p")?.textContent).toBe("Die Verbindung richtest du am PC ein.");
+    expect(cardEl().textContent).toBe("Discord nicht verbundenAm PC einrichten.");
   });
 
   it("still shows the people of a call", async () => {
@@ -117,7 +116,7 @@ describe("Discord on a device outside a call", () => {
     await onPhone("discord", "view", ["discordVoice"]);
     expect(says()).toBeUndefined();
     expect(cardEl().textContent).toContain("Lounge");
-    expect(document.querySelectorAll(".voice-member")).toHaveLength(1);
+    expect(document.querySelectorAll(".dc-person")).toHaveLength(1);
     expect(document.querySelector(".discord-keys")).toBeNull();
   });
 });
@@ -135,10 +134,12 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     fakeDeck.actions.run.mockImplementation(async (_method: string, args?: unknown) => answers[(args as { action: string }).action]);
     return render(<RemoteLinkContext.Provider value={link}><div className="app"><div className="grid-stack-item-content"><DiscordCard /></div></div></RemoteLinkContext.Provider>);
   };
-  const calls = () => (fakeDeck.actions.run.mock.calls as Call[]).map(([method, args]) => ({ method, args }));
-  const reads = () => calls().filter((c) => (c.args as { action: string }).action === "favorites").length;
+  /** What was sent to the PC's Discord, without what the card only reads. */
+  const asked = () => (fakeDeck.actions.run.mock.calls as Call[]).filter(([method]) => method === "discord.action").map(([method, args]) => ({ method, args }));
+  const calls = () => asked().filter((c) => !["favorites", "servers"].includes((c.args as { action: string }).action));
+  const reads = () => asked().filter((c) => (c.args as { action: string }).action === "favorites").length;
   const joins = () => calls().filter((c) => (c.args as { action: string }).action === "join").map((c) => (c.args as { id: string }).id);
-  const switches = () => [...document.querySelectorAll<HTMLButtonElement>(".discord-key")];
+  const switches = () => [...document.querySelectorAll<HTMLButtonElement>(".dc-key")];
   const lounge = { ...signedIn, voice: { id: "hA1", name: "Lounge", voice_states: [] } };
   beforeEach(() => {
     room.width = 336; room.height = 325;
@@ -163,8 +164,8 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     const mic = getByRole("button", "Mikro stumm"), sound = getByRole("button", "Ton aus");
     expect([mic.getAttribute("aria-pressed"), sound.getAttribute("aria-pressed")]).toEqual(["true", "false"]);
     // Outside a call the favourites are read (quietly); no "leave".
-    expect(calls().length).toBeGreaterThan(0);
-    expect(calls().filter((c) => JSON.stringify(c) !== JSON.stringify({ method: "discord.action", args: { action: "favorites" } }))).toEqual([]);
+    expect(reads()).toBeGreaterThan(0);
+    expect(calls()).toEqual([]);
     expect(queryByRole("button", "Gespräch verlassen")).toBeNull();
     answers.mute = new Promise(() => undefined);
     await click(mic);
@@ -191,7 +192,7 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     cleanup();
     await card(lounge);
     // In a call: no favourites to read, "leave" instead.
-    expect(calls()).toEqual([]);
+    expect(asked()).toEqual([]);
     await click(getByRole("button", "Gespräch verlassen"));
     expect(calls()).toEqual([{ method: "discord.action", args: { action: "leave" } }]);
   });
@@ -204,10 +205,9 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     await click(getByRole("button", "Einem Sprachkanal beitreten"));
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(sheet.querySelector(".widget-sheet-title")?.textContent).toBe("Discord");
-    // Every name stands whole there: the tiles are as wide as the longest word (EvenTiles.tsx, deviceTiles.css).
-    const told = (name: string) => parseFloat(sheet.querySelector<HTMLElement>(".even-sheet")!.style.getPropertyValue(name));
-    expect(told("--tile-word")).toBeGreaterThan(7);
-    expect(told("--tile-wide")).toBe(told("--tile-word"));
+    // Every name stands whole there, in as many lines as it needs.
+    const whole = cssRules(readFileSync(join(__dirname, "discordSheet.css"), "utf8")).find((r) => r.selector === ".app .discord-menu .dc-row-button .dc-words > *")!;
+    expect(whole.declarations).toContainEqual({ prop: "white-space", value: "normal", important: false });
     await click(getByRole("button", "Lounge auf Demo-Server beitreten", sheet));
     expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "join", id: "hA1" } });
     // Chosen: the sheet is gone.
@@ -287,7 +287,7 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
       answers.favorites = { channels: [favorite("hNew", "Musik")] };
       await move({ sessionAt: 2_000 });
       await act(async () => { late(lounge1); });
-      expect(document.querySelectorAll(".discord-main .deck-tile:not(.discord-all)")).toHaveLength(1);
+      expect(document.querySelectorAll(".discord-main .dc-channel")).toHaveLength(1);
       expect(tile("Musik")).not.toBeNull();
       // A card that comes back in the next session shows the last list at once, without sending from it.
       cleanup();
@@ -308,7 +308,7 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
       await card(signedIn);
       answers.favorites = { channels: [...lounge1.channels, favorite("hB2", "Spiele")] };
       await click(getByRole("button", "Einem Sprachkanal beitreten"));
-      const sheet = () => [...document.querySelectorAll('[role="dialog"] .even-sheet button')].map((b) => b.getAttribute("aria-label"));
+      const sheet = () => [...document.querySelectorAll('[role="dialog"] .discord-part .dc-channel .dc-row-button')].map((b) => b.getAttribute("aria-label"));
       const both = ["Lounge auf Demo-Server beitreten", "Spiele auf Demo-Server beitreten"];
       expect(sheet()).toEqual(both);
       cleanup();
@@ -351,12 +351,13 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
       await card(discord);
       const style = document.querySelector<HTMLElement>(".discord-card")!.style;
       expect(switches(), `${width}×${height}`).toHaveLength(3);
-      for (const side of ["--key-w", "--key-h"]) expect(parseFloat(style.getPropertyValue(side)), `${width}×${height} ${side}`).toBeGreaterThanOrEqual(FINGER);
+      expect(parseFloat(style.getPropertyValue("--key-h")), `${width}×${height}`).toBeGreaterThanOrEqual(FINGER);
+      const row = document.querySelector<HTMLElement>(".discord-keys")!.style;
+      for (const side of ["--mic", "--other"]) expect(parseFloat(row.getPropertyValue(side)), `${width}×${height} ${side}`).toBeGreaterThanOrEqual(FINGER);
       cleanup();
     }
     const rules = cssRules(readFileSync(join(__dirname, "discordCard.css"), "utf8"));
-    const key = rules.find((r) => r.selector === ".discord-key")?.declarations ?? [];
-    expect(key).toEqual(expect.arrayContaining([{ prop: "width", value: "var(--key-w)", important: false }, { prop: "height", value: "var(--key-h)", important: false }]));
+    expect(rules.find((r) => r.selector === ".discord-keys")?.declarations).toContainEqual({ prop: "height", value: "var(--key-h)", important: false });
     expect(rules.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
     // Nothing on the card wraps out of it or scrolls.
     expect(rules.flatMap((r) => r.declarations.filter((d) => d.prop.startsWith("overflow") && /auto|scroll/.test(d.value)))).toEqual([]);
@@ -368,49 +369,40 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     expect(weight(pill("discordCard.css").selector)).toBeGreaterThan(weight(pill("mobileDesign.css").selector));
   });
 
-  it("drop the visible words of narrow switches instead of leaving „…“, their names stay (fit FF2)", async () => {
-    // All three words or none, so the row never looks uneven.
-    room.width = 162; room.height = 100;
-    await card(lounge);
-    const named = [["Mikro stumm", "Mikro stumm"], ["Ton aus", "Ton aus"], ["Gespräch verlassen", "Gespräch verlassen"]];
-    expect(switches().map((b) => [b.getAttribute("aria-label"), b.getAttribute("title")])).toEqual(named);
-    expect(switches().map((b) => b.textContent)).toEqual(["", "", ""]);
-    cleanup();
-    room.width = 336; room.height = 662;
-    await card(lounge);
-    expect(switches().map((b) => [b.getAttribute("aria-label"), b.getAttribute("title")])).toEqual(named);
-    expect(switches().map((b) => b.textContent)).toEqual(["Mikro", "Ton", "Verlassen"]);
+  it("have their names whatever their size, and drop the words where they are too narrow for them (discord.css)", async () => {
+    for (const [width, height] of [[162, 100], [336, 662]]) {
+      room.width = width; room.height = height;
+      await card(lounge);
+      expect(switches().map((b) => b.getAttribute("aria-label"))).toEqual(["Mikro stumm", "Ton aus", "Gespräch verlassen"]);
+      cleanup();
+    }
+    const narrow = cssRules(readFileSync(join(__dirname, "../discord/discord.css"), "utf8")).filter((r) => r.selector === ".dc-key-words" && r.declarations.some((d) => d.prop === "display" && d.value === "none"));
+    expect(narrow.map((r) => r.context.at(-1))).toEqual(["@container dckey (height < 58px) and (width < 114px)", "@container dckey (width < 80px)"]);
   });
 
   it("stay on their places in and outside a call, the focus with them", async () => {
-    const words: boolean[] = [];
     for (const [width, height] of [[145, 65], [407, 65], [220, 141], [220, 157], [162, 325], [336, 325], [616, 218]]) {
       room.width = width; room.height = height;
-      const look: (string | null | undefined)[] = [], said: string[] = [];
+      const look: (string | null | undefined)[] = [];
       for (const discord of [signedIn, lounge]) {
         await card(discord);
-        look.push(document.querySelector(".discord-card")?.getAttribute("style")); said.push(switches().map((b) => b.textContent).join(" "));
+        look.push([".discord-card", ".discord-keys"].map((part) => document.querySelector(part)?.getAttribute("style")).join());
         cleanup();
       }
       // (A short name; a long one may take a second line from the people, never from the buttons: discordPlan.test.ts.)
       expect(look[0], `${width}×${height}`).toBe(look[1]);
-      // Their words, too: below all three of both or of neither.
-      expect([["Mikro Ton Beitreten", "Mikro Ton Verlassen"], ["  ", "  "]], `${width}×${height}`).toContainEqual(said);
-      words.push(said[0] !== "  ");
     }
-    // (Not on the smallest card, on a flat one, where people stand beside narrow buttons, and on a narrow one.)
-    expect(words).toEqual([false, false, true, true, false, true, true]);
   });
 });
 
 describe("Discord in a call fits its card on a device (A3, E8)", () => {
   const people = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { id: `p${i}`, username: `demo${i}`, global_name: `Demo ${String.fromCharCode(65 + i)}` } }) as never);
   const inCall = (n: number) => withDiscord({ ...signedIn, voice: { id: "c1", name: "Lounge", voice_states: people(n) } });
-  const shown = () => document.querySelectorAll(".device-voice .voice-member").length;
+  const shown = () => document.querySelectorAll(".dc-stage .dc-person:not(:has(.dc-plus))").length;
 
   it("discordShowsPlusNWhenMembersDoNotFit", async () => {
     // Room for a few people only: the rest is "+N", never a scrolling list.
-    room.width = 200; room.height = 100;
+    room.width = 130; room.height = 90;
     inCall(8);
     await onPhone("discord", "view", ["discordVoice"]);
     expect(shown()).toBeGreaterThan(0);
@@ -418,15 +410,15 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
     expect(more.textContent).toBe(`+${8 - shown()}`);
     // It opens the list with everybody, also on a device that may only look.
     await click(more);
-    expect([...document.querySelectorAll('[role="dialog"] .direct-person-name')].map((e) => e.textContent)).toEqual("ABCDEFGH".split("").map((c) => `Demo ${c}`));
+    expect([...document.querySelectorAll('[role="dialog"] .dc-person-words strong')].map((e) => e.textContent)).toEqual("ABCDEFGH".split("").map((c) => `Demo ${c}`));
     cleanup();
     // A large room: everybody with the name, no "+N".
     room.width = 600; room.height = 300;
     inCall(8);
     await onPhone("discord", "view", ["discordVoice"]);
     expect(shown()).toBe(8);
-    expect(document.querySelector(".plus-chip")).toBeNull();
-    expect([...document.querySelectorAll(".voice-name")].map((e) => e.textContent)).toEqual("ABCDEFGH".split("").map((c) => `Demo ${c}`));
+    expect(document.querySelector(".dc-plus")).toBeNull();
+    expect([...document.querySelectorAll(".dc-stage .dc-person-words strong")].map((e) => e.textContent)).toEqual("ABCDEFGH".split("").map((c) => `Demo ${c}`));
   });
 
   it("discordNeverScrollsOnPhone", async () => {
@@ -434,14 +426,12 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
     inCall(4);
     await onPhone("discord", "view", ["discordVoice"]);
     const card = cardEl();
-    // Never the panel's three-row raster (".discord-panel.compact:has(>.discord-room)": 52px minmax(100px,1fr) 64px) or
-    // its scrolling room.
-    expect(card.classList.contains("discord-panel")).toBe(false);
-    expect(card.querySelector(".discord-room")).toBeNull();
-    // One head line: the channel and "4 im Sprachkanal".
+    // Never the card of the PC (widgets/DiscordPanel.tsx).
+    expect(card.querySelector(".discord-deck")).toBeNull();
+    // One head line: the channel and "4 im Kanal".
     const head = card.querySelector<HTMLElement>(".remote-call-head")!;
     expect(head.querySelector(".remote-call-name")?.textContent).toBe("Lounge");
-    expect(head.querySelector(".remote-call-count")?.getAttribute("aria-label")).toBe("4 im Sprachkanal");
+    expect(head.querySelector(".remote-call-count")?.getAttribute("aria-label")).toBe("4 im Kanal");
   });
 
   it.each([["de", "Gespräch"], ["en", "Call"]] as const)("shows the people of a call Discord gives no name (a private one), in every size, with words where a name is needed (%s)", async (language, word) => {
@@ -451,13 +441,13 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
       room.width = width; room.height = height;
       withDiscord({ ...signedIn, voice: { id: "c1", name, voice_states: people(3) } });
       await render(<RemoteLinkContext.Provider value={fakeLink("control", ["discordVoice"], true)}><DiscordCard /></RemoteLinkContext.Provider>);
-      expect(document.querySelectorAll(".discord-key"), at).toHaveLength(3);
+      expect(document.querySelectorAll(".dc-key"), at).toHaveLength(3);
       expect(document.querySelector(".remote-call-head .remote-call-name")?.textContent, at).toBe(word);
       if (height >= 160) expect(shown(), at).toBe(3);
       // The menu has a title, too.
       await click(document.querySelector(".info-cover")!);
       expect(document.querySelector('[role="dialog"] .widget-sheet-title')?.textContent, at).toBe(word);
-      expect(document.querySelectorAll('[role="dialog"] .direct-person-row'), at).toHaveLength(3);
+      expect(document.querySelectorAll('[role="dialog"] .dc-person'), at).toHaveLength(3);
       cleanup();
     }
   });
@@ -465,14 +455,14 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
   it("says how many are there and who speaks where the people have no room, and lists them on a tap", async () => {
     fakeDeck.reset({ snapshot: { ...emptySnapshot, discord: { ...signedIn, voice: { id: "c1", name: "Lounge", voice_states: people(3) } }, discordSpeaking: ["p1"] } as Snapshot });
     // Also on a device that may only look (without buttons the people have room much sooner); they are all it opens there.
-    for (const [granted, leads, width, height] of [[true, "Server & Kanäle", 278, 84], [false, "Alle zeigen", 145, 65]] as const) {
+    for (const [granted, leads, width, height] of [[true, "Alle Server", 278, 84], [false, "Alle zeigen", 145, 65]] as const) {
       room.width = width; room.height = height;
       await render(<RemoteLinkContext.Provider value={fakeLink("control", ["discordVoice"], granted)}><DiscordCard /></RemoteLinkContext.Provider>);
       expect(shown()).toBe(0);
       expect(document.querySelector(".remote-call-head .remote-call-count")?.textContent).toBe("Spricht: Demo B");
-      await click(getByRole("button", `Lounge, Spricht: Demo B, 3 im Sprachkanal · ${leads}`));
-      expect(document.querySelectorAll('[role="dialog"] .direct-person-row')).toHaveLength(3);
-      expect(!!document.querySelector('[role="dialog"] .discord-menu')).toBe(granted);
+      await click(getByRole("button", `Lounge, Spricht: Demo B, 3 im Kanal · ${leads}`));
+      expect(document.querySelectorAll('[role="dialog"] .dc-person')).toHaveLength(3);
+      expect(!!document.querySelector('[role="dialog"] .discord-part')).toBe(granted);
       cleanup();
     }
   });

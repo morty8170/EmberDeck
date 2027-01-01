@@ -71,7 +71,7 @@ describe("removing a card in the editor", () => {
   it("offers no removal button in a grid without a confirmation handler", async () => {
     await grid(pageOf(clock("Berlin", 0, 0, 4, 3)), true);
     expect(queryByRole("button", "Berlin entfernen")).toBeNull();
-    expect(getByRole("button", "Berlin konfigurieren")).not.toBeNull();
+    expect(getByRole("button", "Berlin einstellen")).not.toBeNull();
   });
 });
 

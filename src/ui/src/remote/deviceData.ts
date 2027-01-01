@@ -3,6 +3,7 @@
 // page never runs the profile's checks, repairs or migrations on it: they would fill the gaps with default widgets. Only
 // the shape the interface needs to draw anything is checked. The state of the agents arrives as status and counts.
 import type { AgentState, Profile, Snapshot } from "../types";
+import { learnHostTime } from "../hostClock";
 
 /** The profile as received, or null when it cannot be one (not an object, no Start pages, no settings). The "profile"
  * event carries it with the id of its layout ({ profile, layout }, RemoteSession and the preview); init carries it bare. */
@@ -31,10 +32,12 @@ export function agentCounts(state: AgentState & Partial<AgentCounts>) {
   };
 }
 
-/** The host's state for a device: the agents' counts get an empty session list, so the state checks keep them. */
+/** The host's state for a device: the agents' counts get an empty session list, so the state checks keep them. Every one that
+ * says what time it is on the PC sets the page's idea of that clock. */
 export function deviceSnapshot(value: unknown): Partial<Snapshot> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  learnHostTime(out.time);
   for (const key of ["codex", "claude"]) {
     const agent = out[key];
     if (agent && typeof agent === "object" && !Array.isArray(agent) && !Array.isArray((agent as { sessions?: unknown }).sessions))

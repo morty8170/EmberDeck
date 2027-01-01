@@ -12,7 +12,7 @@
 section.sheet-entry > svg { color: var(--m-sub); }
 .remote-sheet button.sheet-entry { grid-template-columns: auto minmax(0, 1fr) auto; }
 button.sheet-entry:active { background: color-mix(in srgb, var(--m-ink) 16%, var(--m-surface)); }
-/* A switch the device keeps itself (StartNoticeRow.tsx): the same row, with the switch where the others have their arrow. */
+/* A switch the device keeps itself (WorkedRow.tsx): the same row, with the switch where the others have their arrow. */
 .remote-sheet .sheet-switch { box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 68px; margin: 0; padding: 10px 14px; border: 0; border-radius: 16px;
   background: var(--m-well); color: var(--m-ink); font: inherit; text-align: start; }
 .sheet-switch > svg { color: var(--m-action); }

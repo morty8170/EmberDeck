@@ -29,7 +29,8 @@ public sealed class ClipQuestionTests
     {
         Assert.Null(_question.Ask("a"));
         Later(1);
-        _question.NotNow();
+        Assert.Equal("a", _question.NotNow()); // whose question it was
+        Assert.Null(_question.NotNow());
         Assert.Equal("declined", _question.Ask("a"));
         // Another device has not been told no.
         Assert.Null(_question.Ask("b"));

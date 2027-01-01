@@ -5,6 +5,7 @@
 // device whose clock is a little off still counts down to the same second. A device also rings itself when a timer it
 // shows runs out (TimerWidget; its tone: alarmSound.ts, loaded on a device only).
 import { useSyncExternalStore } from "react";
+import { forgetHostTime, learnHostTime } from "./hostClock";
 
 export type KitchenTimer = {
   /** Its length in seconds. */
@@ -23,7 +24,12 @@ export type KitchenTimer = {
   ringing?: number | null;
 };
 /** What the host answers (TimerService.Read): its clock and the timers (a device: only those of its dashboard). */
-export type KitchenTimers = { now: number | null; timers: Record<string, KitchenTimer> };
+export type KitchenTimers = { now: number | null; timers: Record<string, KitchenTimer>;
+  /** Asked for with "running" (a device's Standby page): the timers that run on the PC, without id and name. */
+  running?: { end: number; duration: number }[] };
+
+/** The focus timer of the Development page (development/FocusCard.tsx): it stands on no page (host: TimerService.FocusId). */
+export const focusTimer = "view-focus";
 
 export const freshTimer = (): KitchenTimer => ({ duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false, rang: null, recent: [], ringing: null });
 
@@ -52,8 +58,6 @@ function timerOf(value: unknown): KitchenTimer | null {
 }
 
 let timers: Readonly<Record<string, KitchenTimer>> = {};
-/** The PC's clock minus this one (ms). */
-let offset = 0;
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of [...listeners]) listener(); };
 
@@ -62,7 +66,7 @@ export function takeTimers(answer: unknown, whole = false) {
   if (!answer || typeof answer !== "object") return;
   const { now, timers: given } = answer as { now?: unknown; timers?: unknown };
   if (!given || typeof given !== "object" || Array.isArray(given)) return;
-  if (finite(now)) offset = now - Date.now();
+  learnHostTime(now);
   const next: Record<string, KitchenTimer> = whole ? {} : { ...timers };
   for (const [id, value] of Object.entries(given)) { const timer = timerOf(value); if (timer) next[id] = timer; }
   timers = next;
@@ -70,11 +74,8 @@ export function takeTimers(answer: unknown, whole = false) {
 }
 /** The timers known right now (the panel keeps a copy of them, timerAlarm.ts). */
 export const knownTimers = () => timers;
-/** Now on the PC's clock; a moment of the PC's clock on this device's own. */
-export const hostNow = () => Date.now() + offset;
-export const hereAt = (at: number) => at - offset;
 /** For tests: nothing known. */
-export function forgetTimers() { timers = {}; offset = 0; changed(); }
+export function forgetTimers() { timers = {}; forgetHostTime(); changed(); }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 /** One timer as the host has it (fresh until it was used). */
@@ -82,6 +83,8 @@ export function useKitchenTimer(id: string): KitchenTimer {
   return useSyncExternalStore(subscribe, () => timers[id]) ?? fresh;
 }
 const fresh = freshTimer();
+/** Every timer the host has (on the panel; the Standby page looks for the running ones). */
+export const useKnownTimers = () => useSyncExternalStore(subscribe, knownTimers);
 /** The ids of the timers whose alarm repeats right now, one string so React compares it cheaply ("" when none rings). */
 export function useRingingTimers(): string[] {
   const key = useSyncExternalStore(subscribe, () => Object.entries(timers).filter(([, timer]) => timer.ringing != null).map(([id]) => id).sort().join("\n"));

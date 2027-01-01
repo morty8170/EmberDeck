@@ -165,7 +165,7 @@ export const widgetCatalog: Record<
   timer: { name: msg("Timer"), description: msg("Kurzzeitwecker (Countdown) mit Voreinstellungen, optional mit Nicht stören."), minW: 2, minH: 2, w: 4, h: 3 },
   calendar: { name: msg("Kalender"), description: msg("Nächste Termine aus Home Assistant."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("Home Assistant") },
   windows: { name: msg("Fenster"), description: msg("Offene Programme nach vorne holen oder verschieben."), minW: 3, minH: 2, w: 4, h: 3 },
-  volume: { name: msg("Lautstärke"), description: msg("Lautstärke direkt einstellen; der Name öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
+  volume: { name: msg("Lautstärke"), description: msg("Die ganze Karte ist der Regler: ziehen stellt die Lautstärke ein, antippen schaltet stumm."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Meldungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Selbst zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
@@ -376,7 +376,7 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.32: updates can no longer be switched off. "Aus" becomes "Manuell" (EmberDeck reminds at every start), and the
   // dismissed version of the old notice goes (the reminder no longer skips versions).
   [7, (profile) => { if (profile.settings.updateMode === "off") profile.settings.updateMode = "manual"; delete profile.settings.updateSkip; }],
-  // The anonymous usage numbers became opt-in: the decision lives on the PC (host UsageStats, file usage-consent). The
+  // The anonymous usage numbers need a decision: it lives on the PC (host UsageStats, file usage-consent). The
   // 0.32 field goes from every profile, so a profile imported or restored later carries nothing about it.
   [8, (profile) => { delete profile.settings.usageStats; }],
   // 0.34: the what's-new tours that were offered get their own marker next to `seenVersion` (onboarding/newsTour.ts). Every
@@ -421,7 +421,7 @@ const olderWasBack = ({ savedBy }: Profile["settings"], running: string) =>
 /** The version of this build (package.json). */
 const thisVersion = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
- * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
+ * version stamp existed), not a setup in progress, with "Limits von selbst aktualisieren" never chosen. A
  * profile made by a later version has a later stamp and never gets it. */
 export function claudeLimitsNoticeDue(profile: Profile): boolean {
   const s = profile.settings;
@@ -600,6 +600,7 @@ const settingRules: SettingRule[] = [
   ["splash", (s) => s.splash === undefined || typeof s.splash === "boolean"],
   ["audioIsland", (s) => s.audioIsland === undefined || typeof s.audioIsland === "boolean"],
   ["visualizer", (s) => s.visualizer === undefined || (visualizerStyles as readonly string[]).includes(s.visualizer)],
+  ["musicAppsHidden", (s) => s.musicAppsHidden === undefined || validApps(s.musicAppsHidden)],
   ["discordText", (s) => s.discordText === undefined || typeof s.discordText === "boolean"],
   ["claudeLimitsAuto", (s) => s.claudeLimitsAuto === undefined || typeof s.claudeLimitsAuto === "boolean"],
   ["batteryReceivers", (s) => s.batteryReceivers === undefined || typeof s.batteryReceivers === "boolean"],
@@ -661,6 +662,8 @@ function clampPlace(w: Widget, unit: GridUnit): boolean {
 const validProgram = (p: NonNullable<Widget["config"]["programs"]>[number]) => !!p && typeof p === "object" && typeof p.exe === "string" && /^[^\\/:*?"<>|\p{C}]{1,100}$/u.test(p.exe)
   && typeof p.name === "string" && p.name.length > 0 && p.name.length <= 100
   && Array.isArray(p.shortcuts) && p.shortcuts.length <= 100 && p.shortcuts.every((id) => typeof id === "string" && id.length <= 100);
+/** Music apps taken off a card or the media page: ids of the host's catalogue ("media.apps"), also of later versions. */
+const validApps = (ids: unknown) => Array.isArray(ids) && ids.length <= 40 && ids.every(nameLike);
 /** One check per widget setting, named by its key, so an error can say which field is wrong (never its content). */
 const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boolean][] = [
   ["title", (c) => c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)],
@@ -669,6 +672,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["hardwareNames", (c) => c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean"],
   ["showRange", (c) => c.showRange !== undefined && typeof c.showRange !== "boolean"],
   ["visualizer", (c) => c.visualizer !== undefined && !(visualizerStyles as readonly string[]).includes(c.visualizer)],
+  ["visualizerOff", (c) => c.visualizerOff !== undefined && typeof c.visualizerOff !== "boolean"],
   ["agent", (c) => c.agent !== undefined && !["codex", "claude"].includes(c.agent)],
   ["pollSeconds", (c) => c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)],
   ["warning", (c) => c.warning !== undefined && !finite(c.warning, -1e12, 1e12)],
@@ -688,7 +692,8 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
   ["timerRepeat", (c) => c.timerRepeat !== undefined && typeof c.timerRepeat !== "boolean"],
   ["idleWeather", (c) => c.idleWeather !== undefined && typeof c.idleWeather !== "boolean"],
-  ["musicAppsHidden", (c, w) => c.musicAppsHidden !== undefined && (w.kind !== "media" || !Array.isArray(c.musicAppsHidden) || c.musicAppsHidden.length > 40 || !c.musicAppsHidden.every(nameLike))],
+  ["musicAppsHidden", (c, w) => c.musicAppsHidden !== undefined && (w.kind !== "media" || !validApps(c.musicAppsHidden))],
+  ["mediaSkip", (c) => c.mediaSkip !== undefined && typeof c.mediaSkip !== "boolean"],
   ["cardStyle", (c) => c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)],
   ["accent", (c) => c.accent !== undefined && !validColor(c.accent)],
   ["hideTitle", (c) => c.hideTitle !== undefined && typeof c.hideTitle !== "boolean"],
@@ -736,7 +741,7 @@ export class ProfileError extends Error {
 /** "Ansicht Gaming, Seite 1, Widget Hardware, Feld title" in the interface language; empty without a path. */
 export function profilePathText(path: ProfilePath): string {
   const parts: string[] = [];
-  if (path.mode) parts.push(t("Ansicht {name}", { name: path.mode === "standard" ? t("Start") : modeLabels[path.mode] }));
+  if (path.mode) parts.push(t("Ansicht {name}", { name: modeLabels[path.mode] }));
   if (path.layout !== undefined) parts.push(t("Geräte-Layout {v}", { v: path.layout + 1 }));
   if (path.page !== undefined) parts.push(t("Seite {v}", { v: path.page + 1 }));
   if (path.widget) parts.push(t("Widget {name}", { name: Object.hasOwn(widgetCatalog, path.widget) ? widgetCatalog[path.widget as WidgetKind].name : path.widget }));

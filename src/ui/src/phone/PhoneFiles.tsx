@@ -4,7 +4,7 @@
 import { ArrowDownToLine, Check, FolderX } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useDeckActions } from "../DeckContext";
-import { openWidgetSettings } from "../dialogs/WidgetSettings";
+import { openWidgetSettings } from "../dialogs/openWidgetSettings";
 import { t } from "../i18n";
 import "../locales/en-phone";
 import { BURST_MS, folderTrouble, nextBurst, type Burst } from "./phoneFace";

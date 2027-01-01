@@ -22,6 +22,7 @@ vi.mock("./DeckContext", () => {
 import { NotificationCenterDialog, RequestDialog } from "./AgentDialogs";
 import { foldMs } from "./calmRows";
 import { defaultProfile } from "./profile";
+import { emptySnapshot } from "./snapshotStore";
 import { cleanup, click, getByRole, queryByRole, render } from "./test/dom";
 
 const note = (id: string): Notification => ({ id, source: "Claude Code", title: `Titel ${id}`, message: "Text", priority: "normal", time: "2026-12-12T08:00:00Z", read: false });
@@ -132,14 +133,14 @@ describe("a request whose outcome is unclear", () => {
   });
 
   it("explains itself when opened and offers no answer", async () => {
-    deck.value = { profile: defaultProfile(), run, toast: vi.fn(), notifications: [], requests: [] };
+    deck.value = { profile: defaultProfile(), snapshot: emptySnapshot, run, toast: vi.fn(), notifications: [], requests: [] };
     await render(<RequestDialog request={request("lost", true)} onClose={() => undefined} />);
     expect(getByRole("dialog", "Ausgang unklar").textContent).toContain("Nichts wurde automatisch erlaubt.");
     for (const name of ["Erlauben", "Ablehnen", "Später entscheiden"]) expect(queryByRole("button", name)).toBeNull();
   });
 
   it("replaces the buttons when an answer did not arrive, and the focus stays in the window", async () => {
-    deck.value = { profile: defaultProfile(), run, toast: vi.fn(), notifications: [], requests: [] };
+    deck.value = { profile: defaultProfile(), snapshot: emptySnapshot, run, toast: vi.fn(), notifications: [], requests: [] };
     await render(<RequestDialog request={request("a")} onClose={() => undefined} />);
     await later(0);
     expect(document.activeElement).toBe(getByRole("button", "Ablehnen"));

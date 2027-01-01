@@ -2,7 +2,7 @@
 // editor, its own background and the phone's and tablet's clock screen saver. Spread into en.ts like en-clock34.ts.
 export const enStandby34: Record<string, string> = {
   // ---- templates ----
-  "Uhr, Wetter, Termine und Status wie bisher.": "Clock, weather, events and status as before.",
+  "Eine Sache ganz groß: meist die Uhr, sonst was gerade ansteht oder wer auf dich wartet.": "One thing, very large: mostly the clock, otherwise what is coming up or who is waiting for you.",
   "Nachttisch": "Bedside",
   "Große Uhr mit Datum, dazu Wetter und der nächste Termin.": "A large clock with the date, plus the weather and the next event.",
   "Uhr + Wetter": "Clock + weather",
@@ -39,7 +39,7 @@ export const enStandby34: Record<string, string> = {
   "Langsam wandern": "Drift slowly",
   "Der ganze Inhalt wandert über die Minuten ein Stück, zusätzlich zur Pixelverschiebung. Schont OLED-Bildschirme.":
     "The whole content drifts a little over the minutes, on top of the pixel shift. Easy on OLED screens.",
-  "Pixelverschiebung und Nachtdimmung (22 bis 7 Uhr) laufen im Standby immer.": "Pixel shift and night dimming (10 pm to 7 am) always run in Standby.",
+  "Pixelverschiebung und die dunklen, warmen Farben am Abend (22 bis 7 Uhr) laufen im Standby immer.": "Pixel shift and the dark, warm evening colours (10 pm to 7 am) always run in Standby.",
   "Wann Standby kommt": "When Standby starts",
   "Standby kommt von selbst nur mit „Ansicht automatisch wechseln“ und eingeschalteter Standby-Regel. Bis dahin wählst du ihn unter „Ansichten“.":
     "Standby only starts by itself when “Switch views automatically” and the Standby rule are on. Until then, choose it under “Views”.",

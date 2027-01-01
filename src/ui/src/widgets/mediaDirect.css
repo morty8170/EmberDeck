@@ -52,6 +52,8 @@
 .media-device-cover > svg { width: 38%; height: 38%; }
 .media-device-cover img { width: 100%; height: 100%; object-fit: cover; transition: opacity .18s ease; }
 .app .media-device .media-direct-cover { cursor: pointer; }
+/* Round with the music around it (media/RoundCover.tsx): as large as the room allows, always a circle. */
+.media-device-art > .round-cover { width: min(100cqw, 100cqh); }
 :is(.media-direct-cover:not([data-playing]), .media-idle .media-device-cover) img { opacity: .58; }
 /* Without a picture the large play mark stands there alone. */
 .media-direct-cover:not([data-playing]) > svg { display: none; }
@@ -66,21 +68,34 @@
 .media-direct-state svg { width: 56%; height: 56%; }
 .media-direct-cover:not([data-playing]) .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: clamp(30px, 40cqmin, 76px); aspect-ratio: 1; }
 .media-direct-cover[data-playing] .media-direct-state { right: 4cqmin; bottom: 4cqmin; width: clamp(22px, 24cqmin, 42px); aspect-ratio: 1; box-shadow: 0 0 0 1px #ffffff38; }
-.app .media-device .media-direct-cover:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* On the round one the moving music says that it plays: the pause mark stands there while a finger is on it. */
+.round-cover > .media-direct-cover:not([data-playing]) > .media-direct-state { width: clamp(24px, 27cqmin, 76px); }
+.round-cover > .media-direct-cover[data-playing] > .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: clamp(24px, 27cqmin, 76px); box-shadow: none; opacity: 0; transition: opacity .16s ease-out; }
+.round-cover > .media-direct-cover:active > .media-direct-state { opacity: 1; transition-duration: 0s; }
+.app .media-device .media-direct-cover:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
+/* One line of each is not as high as a finger, so the button reaches over the free edge above and below (--more), which takes no room in the
+   card. Never past the card's own edge: it would count as cut, and the phone would draw the whole card smaller (remote/fitLevel.ts
+   controlCut). --high: the least height of what stands in it. */
 .app .media-device .media-direct-title {
-  position: relative; display: flex; flex-direction: column; align-items: inherit; gap: 1px; width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: none;
+  --high: calc(1.2 * var(--title)); --more: min(var(--media-pad, 16px), max(4px, (48px - var(--high)) / 2));
+  display: flex; flex-direction: column; align-items: inherit; gap: 1px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 0; margin-block: calc(-1 * var(--more)); padding: var(--more) 0; border: 0; background: none;
   color: inherit; font: inherit; text-align: inherit; cursor: pointer;
 }
-/* (One line of each is not as high as a finger: the free edge above and below belongs to it.) */
-.app .media-device .media-direct-title::before { content: ""; position: absolute; inset: min(-4px, (100% - 44px) / 2) 0; }
+.app .media-device .media-direct-title:has(> small:not(:empty)) { --high: calc(1.2 * var(--title) + 1px + 1.28 * max(12px, .76 * var(--title))); }
+/* The one-time hint stands right below the title: then it reaches upwards only, where the cover stands beside it. In one column the cover is
+   above, whose own tap plays: there the button stays as high as the title, and the area around it ends at the cover and the hint. */
+.app .media-device .media-direct-text:has(> .hint-chip) > .media-direct-title { --high: calc(1.2 * var(--title)); --more: 0px; position: relative; }
+.app .media-device:not([data-form="tall"], [data-form="stack"]) .media-direct-text:has(> .hint-chip) > .media-direct-title { --more: clamp(0px, 48px - var(--high), var(--media-pad, 16px)); padding-bottom: 0; margin-bottom: 0; }
+.app .media-device:is([data-form="tall"], [data-form="stack"]) .media-direct-text:has(> .hint-chip) > .media-direct-title::before { content: ""; position: absolute; inset: min(-4px, (100% - 44px) / 2) 0; }
+.app .media-device:is([data-form="tall"], [data-form="stack"]) > .media-device-art { z-index: 1; }
 /* Titles break between words; a word longer than the line ends with "…". (The padding: the low ends of g, p and y.) */
 .app .media-device .media-device-text :is(strong, small) { max-width: 100%; margin-bottom: -.08em; padding-bottom: .08em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .app .media-device .media-device-text strong { font-size: var(--title); font-weight: 650; line-height: 1.2; letter-spacing: -.018em; }
 /* (A break after "_" would also end a line that must not wrap.) */
 .media-device-text wbr { display: var(--break, inline); }
 .app .media-device .media-device-text small { font-size: max(12px, calc(var(--title) * .76)); line-height: 1.28; color: var(--u-dim, var(--muted)); }
-.app .media-device .media-direct-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.app .media-device .media-direct-title:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 8px; }
 .app .media-device .hint-chip-text { white-space: normal; text-align: left; text-wrap: balance; font-size: max(12px, calc(12px * var(--card-text))); }
 /* While the one-time hint stands there, the title keeps to one line. */
 .app .media-device .media-direct-text:has(> .hint-chip) strong { display: block; white-space: nowrap; --break: none; }
@@ -93,15 +108,22 @@
 /* Out of sight, not out of reach: keyboard and screen readers still have it, and it shows while it has the focus. */
 .app .media-device .media-device-buttons .tucked:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 
-/* Times and line in one row, as high as a finger. The length's tap area is as wide as one, too, and stays inside the card. */
+/* Times and line in one row, as high as a finger. The length is a button of that size, up to the card's edge; only where it stands under the
+   line (narrow cards, below) it is small with an area around it. */
 .app .media-device .media-timeline { display: flex; align-items: center; gap: 8px; height: 44px; }
 .app .media-device .media-timeline > .slider-control { order: 1; flex: 1 1 0; min-width: 0; }
 .app .media-device .media-timeline > div:last-child { display: contents; font-size: max(12px, calc(12px * var(--card-text))); }
 .app .media-device .media-timeline .time-toggle { order: 2; }
 .app .media-device .time-toggle::before { --edge: calc(var(--media-pad, 16px) - 2px); inset: -14px calc(-1 * var(--edge)) -14px min(-8px, 100% + var(--edge) - 44px); }
+@container deck-widget (width >= 230px) {
+  .app .media-device .time-toggle { --edge: calc(var(--media-pad, 16px) - 2px); display: flex; align-items: center; justify-content: flex-end; flex: none; box-sizing: border-box; min-width: 48px; height: 48px; min-height: 0; margin: -2px calc(-1 * var(--edge)) -2px -8px; padding: 0 var(--edge) 0 8px; }
+  .app .media-device .time-toggle::before { content: none; }
+}
 
-/* The visualizer behind the player reaches to the card's edges; it is fainter where small text stands in front of it. */
+/* A video's music reaches to the card's edges, beside the picture where that is as high as the card; it is fainter where small text stands
+   in front of it. */
 .app .media-device .media-visualizer { inset-inline: calc(-1 * var(--media-pad, 16px)); bottom: calc(-1 * var(--media-pad, 16px)); }
+.app .media-device:is([data-form="row"], [data-form="bar"], [data-form="large"]) .media-visualizer { left: calc(var(--art) + 4px); }
 .app .media-device:has(> .sp-next) .media-visualizer { opacity: .2; }
 
 /* Low cards: the artist on one line, the title too where the timeline stands between it and the buttons. In a bar those
@@ -179,7 +201,8 @@
 }
 
 .app .media-player.media-device[data-form="bar"] {
-  --type: clamp(15px, min(3.2cqw + 4px, 15cqh), 28px); --art: min(30cqw, var(--high)); --free: calc(var(--high) - var(--bar));
+  /* (Beside many buttons the names keep their width before the cover does.) */
+  --type: clamp(15px, min(3.2cqw + 4px, 15cqh), 28px); --art: min(30cqw, var(--high), var(--beside) - 110px); --free: calc(var(--high) - var(--bar));
   --names: calc(var(--room) - var(--art) - 2 * var(--gap) - 12px - var(--count, 3) * (var(--button) + var(--space)));
   grid-template: minmax(0, 1fr) auto auto minmax(0, 1fr) / var(--art) minmax(0, 1fr) auto;
   .media-device-art { grid-row-end: 5; }
@@ -206,6 +229,7 @@
   --type: clamp(15px, min(6cqw + 9px + max(0px, 1.5cqh - 3.6cqw), 4.6cqh), 40px);
   grid-template: minmax(0, clamp(var(--room), 45cqh, 1.35 * var(--room))) / minmax(0, 1fr); grid-auto-rows: auto; row-gap: var(--gap); align-content: space-evenly;
   :is(.media-device-art, .media-device-text, .media-device-time, .media-device-buttons) { grid-area: auto; margin: 0; }
+  &:has(.round-cover) { grid-template: minmax(0, var(--room)) / minmax(0, 1fr); }
   .media-device-cover { height: min(100cqh, 135cqw); aspect-ratio: auto; }
   .media-device-text { align-items: center; text-align: center; }
   .media-device-album { display: block; white-space: nowrap; }
@@ -231,7 +255,7 @@
   .app .media-player.media-device[data-form="tall"] .media-device-album { display: -webkit-box; white-space: normal; }
 }
 
-/* With a cover that is the button itself the others are longer: their row fills the width. The music apps too. */
+/* With a cover that plays and pauses the others are longer: their row fills the width. The music apps too. */
 .app .media-player:is(.media-direct, .media-idle):not([data-form="stack"], [data-form="bar"]) .media-device-buttons .icon-button { flex: 1 1 0; max-width: calc(1.7 * var(--button)); border-radius: 44px; }
 .app .media-player.media-direct:not([data-form="stack"], [data-form="bar"]) .media-device-buttons svg { width: auto; }
 /* Two rows of buttons: the first one large. */
@@ -300,32 +324,6 @@
   .media-device-art { flex: none; align-self: center; width: var(--art); aspect-ratio: 1; }
   .media-device-text { flex: 0 1 auto; max-width: 100%; }
   .media-device-cover > svg { width: 84%; height: 84%; }
-}
-
-/* The sheet of the title. */
-.media-sheet-now { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.media-sheet-cover { flex: 0 0 auto; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 14px; overflow: hidden;
-  background: linear-gradient(145deg, #fff1ce1d, #452d392e); color: var(--accent); }
-.media-sheet-cover img { width: 100%; height: 100%; object-fit: cover; }
-.media-sheet-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.media-sheet-text strong { font-size: calc(15px * var(--font-scale)); overflow-wrap: anywhere; }
-.media-sheet-text small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); overflow-wrap: anywhere; }
-.media-sheet-heart { flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; }
-.media-sheet .media-timeline { margin-top: 14px; }
-.media-sheet-buttons { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-.media-sheet-buttons .icon-button { width: 48px; min-width: 48px; height: 48px; }
-.media-sheet-buttons button[aria-pressed="true"] { color: var(--accent); background: #ffffff12; }
-.media-sheet-play { width: 58px; min-width: 58px; height: 58px; border: 0; border-radius: 50%; display: grid; place-items: center;
-  background: #fff2df; color: #36222a; cursor: pointer; }
-.media-sheet-play:disabled { opacity: .5; cursor: default; }
-.media-sheet-spotify { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; & > .sp-next { align-self: stretch; } }
-.media-sheet-library { width: 44px; min-width: 44px; height: 44px; }
-/* On a phone held across the cover stands beside the timeline and the buttons, so all of them show without scrolling. */
-@media (height < 420px) and (520px <= width) {
-  .media-sheet > .widget-sheet-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 20px; align-items: center; }
-  .media-sheet-now { grid-row: 1 / span 2; }
-  .media-sheet :is(.media-timeline, .media-sheet-buttons) { grid-column: 2; margin-top: 0; }
-  .media-sheet-spotify { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

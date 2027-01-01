@@ -173,10 +173,13 @@ describe("notifications widget", () => {
   });
 });
 
+/** What a card loads the first time it needs it has arrived. */
+const parts = async () => { for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; }); };
 describe("media widget", () => {
   it("shows the player's error instead of a fake track when nothing plays", async () => {
     setDeck({ snapshot: { ...emptySnapshot(), media: { available: false }, mediaError: "Medienwiedergabe nicht verfügbar." } as Snapshot });
     await render(<MediaWidget />);
+    await parts();
     expect(text()).toContain("Keine Wiedergabe");
     expect(text()).toContain("Medienwiedergabe nicht verfügbar.");
   });
@@ -186,13 +189,14 @@ describe("media widget", () => {
     const widget = newWidget("media");
     setDeck({ snapshot: { ...emptySnapshot(), media: { available: false } } as Snapshot });
     await render(<MediaWidget widget={widget} />);
+    await parts();
     expect(text()).toContain("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.");
     for (const role of ["remote", "preview"] as const) {
       setTransport(webviewTransport(), role);
       try {
         await render(<MediaWidget widget={{ ...widget }} />);
         // (A device loads its own card for it the first time nothing plays.)
-        for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
+        await parts();
         expect(text()).toContain("Keine Wiedergabe");
         expect(text()).not.toContain("Wetter");
         expect(container.querySelector(".media-weather-on")).toBeNull();
@@ -203,6 +207,8 @@ describe("media widget", () => {
   it("disables the controls the player does not offer", async () => {
     setDeck({ snapshot: mediaSnapshot({ play: true, next: false, previous: true, seek: false, shuffle: false, repeat: false }) });
     await render(<MediaWidget />);
+    // (The player loads when it is first shown.)
+    await act(async () => { await partsLoading(); });
     expect(text()).toContain("Slow Ember");
     const button = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
     expect(button("Nächster Titel").disabled).toBe(true);
@@ -213,6 +219,7 @@ describe("media widget", () => {
 describe("custom widget", () => {
   it("says it is empty until it is put together", async () => {
     await render(<WidgetContent widget={widget("custom")} />);
+    await parts();
     expect(text()).toContain("Was willst du sehen?");
     expect(text()).toContain("Wert hinzufügen");
   });

@@ -2,9 +2,9 @@
 /* ===== Settings that had no visible effect ===== */
 /* Card rounding: the glass surface set a fixed 25 px after the card rule; inner boxes follow the card. */
 .app .widget.glass-surface { border-radius: var(--card-radius); }
-.app .deck-tile:not(.solo), .app .limits-agent, .app .mix-strip, .app .discord-room, .app .discord-switches button { border-radius: calc(var(--card-radius) * .72); }
+.app .deck-tile:not(.solo) { border-radius: calc(var(--card-radius) * .72); }
 /* Menu bar opacity: the value is the dock's background alpha (new-widgets.css); reduced transparency makes it opaque. */
-.app.reduce-transparency .deck-dock { background: #221e25; }
+.app.reduce-transparency .deck-dock { background: var(--u-base); }
 
 /* ===== Settings on the panel: menu on the left stays, the open area scrolls on its own ===== */
 .app .dialog.wide:has(.settings-layout:not(.compact)) { width: min(1400px, 100%); height: calc(100dvh - 48px); }
@@ -40,19 +40,16 @@
 .net-rate .net-graph { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 58%; pointer-events: none; }
 .net-rate .net-graph polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
 .net-rate .net-graph polyline { fill: none; stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-.net-rate.up .net-graph polygon { fill: #7fbcff1f; }
-.net-rate.up .net-graph polyline { stroke: #7fbcffb0; }
 .net-rate-label { position: relative; display: flex; align-items: center; gap: 6px; margin-bottom: auto; font-size: max(12px, calc(clamp(12px, 3cqw, 15px) * var(--font-scale))); color: #d9ccd4; }
 .net-rate-label svg { color: var(--accent); flex-shrink: 0; }
-.net-rate.up .net-rate-label svg { color: #7fbcff; }
 .net-rate strong { position: relative; font-size: calc(clamp(22px, min(9cqw, 22cqh), 52px) * var(--font-scale)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff8f1; }
 .net-rate small { position: relative; font-size: max(12px, calc(clamp(11px, 2.6cqw, 14px) * var(--font-scale))); color: var(--muted); }
 .net-ping-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: max(12px, calc(clamp(13px, 3cqw, 16px) * var(--font-scale))); color: #d9ccd4; }
 .net-ping-row strong { color: #fff8f1; font-variant-numeric: tabular-nums; }
 .net-ping-row svg { color: var(--muted); flex-shrink: 0; }
-.net-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #6fcf8f; box-shadow: 0 0 8px #6fcf8f80; }
-.net-ping-row.high .net-dot { background: #f0b45c; box-shadow: 0 0 8px #f0b45c80; }
-.net-ping-row.bad .net-dot { background: #ef6a5e; box-shadow: 0 0 8px #ef6a5e80; }
+.net-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--state-ok); }
+.net-ping-row.high .net-dot { background: #f0b45c; }
+.net-ping-row.bad .net-dot { background: var(--danger); }
 .net-loss { margin-left: auto; color: #f0b45c; white-space: nowrap; }
 @container deck-widget (max-width: 300px) {
   .app .widget .net-rate { padding: 8px; }
@@ -73,44 +70,11 @@
   .app .widget .net-rate-label { font-size: 0; gap: 0; }
   .app .widget .net-rate strong { font-size: max(13px, calc(clamp(18px, 34cqh, 28px) * var(--font-scale))); }
 }
-/* ===== Approval: large, clear, and one tap away until answered ===== */
-.app .dialog.approval-dialog { width: min(760px, 100%); border-color: color-mix(in srgb, var(--accent) 55%, #51464e); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent), 0 24px 100px #000a; }
-.approval-summary { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, #1c191e); border: 1px solid color-mix(in srgb, var(--accent) 35%, #51464e); }
-.approval-action { font-size: calc(22px * var(--font-scale)); font-weight: 700; color: #fff4e6; }
-.approval-summary code { display: block; padding: 10px 12px; border-radius: 12px; background: #110f13; color: #ffd9b3; font-size: max(12px, calc(16px * var(--font-scale))); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
-.approval-summary p { margin: 0; color: #e9dfe2; font-size: max(12px, calc(15px * var(--font-scale))); }
-.approval-summary small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); word-break: break-all; }
-/* Change preview of file approvals: old lines red, new lines green, scrollable and limited in height. */
-.approval-diff { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
-.approval-diff-file { display: flex; flex-direction: column; gap: 6px; }
-.approval-diff-file strong { font-size: max(13px, calc(13px * var(--font-scale))); color: #e9dfe2; word-break: break-all; }
-.approval-diff pre { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #110f13; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
-.approval-diff .diff-add { color: #9fe0a8; background: #2f8f4a1f; }
-.approval-diff .diff-del { color: #ffaaa0; background: #c4413a1f; }
-.approval-diff .diff-hunk { color: var(--muted); }
-.approval-diff .diff-same { color: #cfc4c9; }
-.app .approval-dialog .dialog-actions { --even-gap: 10px; --even-text: max(12px, calc(17px * var(--font-scale))); --even-pad: 62px; }
-.app .approval-dialog .dialog-actions button { min-height: 64px; font-size: max(12px, calc(17px * var(--font-scale))); justify-content: center; border-radius: 18px; }
-.app .approval-dialog .text-button { margin-top: 10px; min-height: 48px; }
-.app .pending-float {
-  position: fixed; top: 14px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); z-index: var(--z-pending);
-  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 22px 8px 16px; border-radius: 30px;
-  background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
-  animation: approval-pulse 2s ease-out infinite;
-}
-.app .pending-float span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
-.app .pending-float strong { font-size: max(13px, calc(17px * var(--font-scale))); }
-.app .pending-float small { font-size: max(12px, calc(13px * var(--font-scale))); }
-@keyframes approval-pulse { 0% { box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70% { box-shadow: 0 10px 40px #000a, 0 0 0 16px transparent; } 100% { box-shadow: 0 10px 40px #000a, 0 0 0 0 transparent; } }
-.reduce-motion .pending-float { animation: none; }
-@media (prefers-reduced-motion: reduce) { .app .pending-float { animation: none; } }
 /* Long press on touch selects text by default; on the deck a long press is an action (e.g. favourite). */
 .app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.app input, .app textarea, .app [contenteditable="true"], .app pre, .app code, .app .development-output { -webkit-user-select: text; user-select: text; }
-.discord-hint { margin-top: 10px; }
-.app .channel-row .channel-join { touch-action: manipulation; }
+.app input, .app textarea, .app [contenteditable="true"], .app pre, .app code { -webkit-user-select: text; user-select: text; }
 /* ===== Automatic modes: which games switch to Gaming ===== */
-.app .mode-game { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #1c191e; border: 1px solid #4a4148; text-align: left; color: #d9ccd4; opacity: .7; }
+.app .mode-game { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #1c191e; border: 1px solid var(--u-edge); text-align: left; color: #d9ccd4; opacity: .7; }
 .mode-game-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mode-game-text strong { font-size: max(13px, calc(15px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mode-game-text small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }

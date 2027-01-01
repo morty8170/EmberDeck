@@ -1,12 +1,7 @@
 /* fixed-colors */
 /* Phone and tablet controls. */
 :root[data-device][data-ultra] {
-  --m-surface:#211f28; --m-well:#302e38; --m-ink:#f8f6fa; --m-sub:#ccc8d2; --m-edge:#ffffff1a;
-  --m-action:#ffb989; --m-act-ink:#321e11;
-  &[data-scheme=light] {
-    --m-surface:#fff8fa; --m-well:#f2e8eb; --m-ink:#241821; --m-sub:#5d515d; --m-edge:#41112624;
-    --m-action:#943254; --m-act-ink:#fff;
-  }
+  &, & .app {--m-surface:var(--u-base);--m-well:var(--well);--m-ink:var(--u-ink);--m-sub:var(--u-dim);--m-edge:var(--u-edge);--m-action:var(--accent);--m-act-ink:var(--accent-ink)}
   /* What can be typed into has letters of 16 px or more: at a tap on smaller ones Safari on an iPhone enlarges the whole page
      and leaves it so. (The rule for every field, styles/glass.css, starts at 15 px and beats a component's own.) */
   :is(input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea,select) {font-size:max(16px,calc(16px * var(--font-scale)))}
@@ -36,9 +31,8 @@
       grid-template-rows:minmax(108px,1.15fr) minmax(112px,1.15fr) minmax(110px,1fr) minmax(68px,.72fr);
       & > :nth-child(-n+3) {grid-column:1/-1}
     }
-    &.device-view-media {grid-template-columns:1fr;grid-template-rows:minmax(140px,1.3fr) minmax(108px,1fr) minmax(90px,.8fr)}
-    &.device-view-development, &.device-view-discord {grid-template-columns:minmax(0,1fr)}
-    &.device-view-standby > :is([data-widget-kind=clock],[data-widget-kind=oled]) {grid-column:1/-1}
+    /* The player as a whole page (remote/DeviceMedia.tsx). */
+    &.device-view-media {display:block;padding:0;overflow:hidden}
     & .device-view-heading {
       flex:none;min-height:0;padding:10px 12px 0;font-size:clamp(14px,calc(15px * var(--font-scale)),19px);
       line-height:1.2;gap:6px
@@ -61,9 +55,6 @@
         & > :nth-child(-n+3) {grid-column:auto}
         & > :first-child {grid-row:1/3}
       }
-      &.device-view-media {grid-template-columns:1.16fr 1fr 1fr;grid-template-rows:minmax(140px,1fr)}
-      &.device-view-development, &.device-view-discord {grid-template-columns:repeat(2,minmax(0,1fr))}
-      &.device-view-standby > :is([data-widget-kind=clock],[data-widget-kind=oled]) {grid-column:auto}
     }
   }
   .remote-standby:has([role=dialog],[role=alertdialog],.remote-overlay,.device-island.open,.remote-saver,.remote-rotate) .remote-sheet-open {visibility:hidden}
@@ -76,21 +67,22 @@
     width:min(calc(100vw - var(--safe-left) - var(--safe-right)),640px);
     max-height:calc(100dvh - var(--status-fade) - var(--safe-top) - 16px); gap:18px;
     color:var(--m-ink);background:var(--m-surface);border:0;
-    border-radius:24px 24px 0 0;overscroll-behavior:contain;scroll-padding:66px 0 14px;
+    border-radius:22px 22px 0 0;overscroll-behavior:contain;scroll-padding:66px 0 14px;
   }
   .app[data-role=device] .remote-sheet > * {flex:none}
   .app[data-role=device] .remote-sheet header {
     position:sticky;top:0;z-index:2;margin:0 calc(-1 * var(--g));
     padding:10px var(--g);background:var(--m-surface);border-bottom:1px solid var(--m-edge);
   }
-  .remote-sheet h2 {font-size:21px;font-weight:650;letter-spacing:-.02em}
+  .remote-sheet h2 {font-size:clamp(20px,calc(20px * var(--font-scale)),32px);font-weight:650;letter-spacing:-.025em}
+  .remote-sheet-icon {flex:none;display:grid;place-items:center;color:var(--accent);& + h2 {flex:1 1 auto;min-width:0}}
   .remote-sheet h3 {font-size:16px;font-weight:650;color:var(--m-ink);margin-bottom:9px}
   .remote-sheet h4 {font-size:15px;color:var(--m-ink)}
-  .remote-sheet header .icon-button {background:var(--m-well);border-radius:50%;width:44px;height:44px;color:var(--m-ink)}
+  .remote-sheet header .icon-button {background:var(--m-well);border-radius:50%;width:48px;height:48px;min-width:48px;min-height:48px;border:0;color:var(--m-ink)}
   .remote-sheet .remote-sheet-choices {--even-gap:7px;--even-text:15px;--even-pad:16px}
   .remote-sheet .remote-sheet-choices button {min-height:48px; padding:8px 7px;line-height:1.18;font-weight:560;font-size:15px;overflow-wrap:anywhere;white-space:normal;border:0;border-radius:13px}
   .remote-sheet .remote-sheet-choices button.secondary-button {color:var(--m-ink);background:var(--m-well)}
-  .remote-sheet .remote-sheet-choices button[aria-pressed=true] {color:var(--m-act-ink);background:var(--m-action)}
+  .remote-sheet .remote-sheet-choices button[aria-pressed=true] {color:var(--m-ink);background:var(--pick);font-weight:640}
   .remote-sheet .remote-sheet-rights {gap:0}
   .remote-sheet .remote-sheet-rights dl {gap:0;font-size:15px;line-height:1.4;margin-bottom:8px}
   .remote-sheet .remote-sheet-rights dl div {padding-block:8px;border-bottom:1px solid var(--m-edge)}

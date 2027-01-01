@@ -1,7 +1,8 @@
 // The shapes of the volume card, the mixer and the audio devices, asked for at every size a card can have on a phone (upright
 // and turned, as the app and in a browser) and on a tablet, in both languages and at both ends of the text size.
 import { describe, expect, it } from "vitest";
-import { deviceShape, levelAxis, loose, mixerShape, parts, volumeForm, type DeviceText, type TileRoom } from "./audioShape";
+import { columnMost, loose } from "../mixer";
+import { deviceShape, mixerShape, parts, type DeviceText, type TileRoom } from "./audioShape";
 
 /** Sizes of `n` steps from the smallest card on. */
 const line = (from: number, step: number, n: number) => Array.from({ length: n }, (_, i) => Math.round(from + i * step));
@@ -25,54 +26,9 @@ const outputs: DeviceText[] = [{ name: "Lautsprecher", detail: "Demo Audio" }, {
 const speakers: DeviceText[] = [{ name: "Speakers", detail: "Demo Audio" }, { name: "Headphones", detail: "Demo Headset" }, { name: "Monitor", detail: "Demo Display" }];
 const mic: DeviceText[] = [{ name: "Mikrofon", detail: "Demo Audio" }], mics = [...mic, { name: "Webcam", detail: "Demo Camera" }];
 
-describe("the way a level runs", () => {
-  it("follows the longer side, sideways only where a finger has a way to go", () => {
-    expect(levelAxis(336, 156)).toBe("x");
-    expect(levelAxis(162, 156)).toBe("y");
-    expect(levelAxis(104, 324)).toBe("y");
-    expect(levelAxis(120, 63)).toBe("y");
-  });
-});
-
-describe("the volume card's parts", () => {
-  it("leave the smallest card the number alone and add the name, the mixer's button and its word with room", () => {
-    expect(volumeForm(93, 63, false)).toMatchObject({ more: false, under: 0, words: false, hint: false });
-    expect(volumeForm(104, 100, false)).toMatchObject({ more: false, lines: 1, words: false, hint: false });
-    expect(volumeForm(162, 156, false)).toMatchObject({ more: false, lines: 2, hint: true });
-    expect(volumeForm(336, 661, false)).toMatchObject({ axis: "y", more: true, lines: 2, words: true });
-    expect(volumeForm(336, 100, false)).toMatchObject({ axis: "x", row: true, lines: 1, more: true });
-  });
-  it("have room for “Lautsprecher” and “Headphones” in 12 px on every card but the flattest ones", () => {
-    for (const [widths, heights] of [...phones, ...tablets]) for (const w of widths) for (const h of heights) if (h >= 96)
-      expect(volumeForm(w, h, false).under, `${w} × ${h}`).toBeGreaterThan(12 * 6.5);
-  });
-  it("keep the buttons in a row of three until the mixer's fits as well", () => {
-    expect(volumeForm(199, 214, true)).toMatchObject({ more: false, row: false });
-    expect(volumeForm(250, 214, true)).toMatchObject({ more: true, row: false });
-  });
-});
-
-describe("a program's name of one word", () => {
-  it("may break before a capital or a number and after “_”; with a space it breaks there only", () => {
-    expect(parts(loose("SkylineDriftNorth"))).toEqual(["Skyline", "Drift", "North"]);
-    expect(parts(loose("voice2client_win64"))).toEqual(["voice", "2client_", "win", "64"]);
-    for (const name of ["Demo-Player", "DemoPlayer Studio", "browser", "Ausgabe"]) expect(loose(name)).toBe(name);
-  });
-});
-
 describe("the mixer's channels", () => {
-  it("have the icon beside a button only where it costs neither the number nor the name anything", () => {
-    const shape = (w: number, h: number) => mixerShape(channels.de.slice(0, 5), { ...roomOf(w, h, 1), buttons: "asked" });
-    for (const [w, h] of [[1100, 500], [900, 260], [420, 420], [300, 560], [262, 182]]) if (shape(w, h).icon) expect(shape(w, h).icon, `${w} × ${h}`).toBeGreaterThanOrEqual(18);
-    expect(shape(1100, 500)).toMatchObject({ look: "stack", buttons: true });
-    expect(shape(1100, 500).icon).toBeGreaterThan(24);
-    expect(shape(420, 420)).toMatchObject({ look: "row", buttons: true });
-    expect(shape(420, 420).icon).toBeGreaterThanOrEqual(18);
-    expect(mixerShape(channels.de.slice(0, 5), { ...roomOf(1100, 500, 1), buttons: false }).icon).toBeUndefined();
-  });
-
   /** A channel's surface; the only one of a card has all of it. */
-  const surface = (s: ReturnType<typeof mixerShape>, room: TileRoom) => s.more === "under" || s.more === "after" ? [room.width, room.height]
+  const surface = (s: ReturnType<typeof mixerShape>, room: TileRoom) => s.more === "corner" || s.more === "after" ? [room.width, room.height]
     : [(room.width - 2 * s.gap - (s.more === "beside" ? 44 + s.gap : 0) + s.gap) / s.cols - s.gap, (room.height - s.gap) / s.rows - s.gap];
 
   it("are never smaller than a finger, never in letters below 12 px, and nothing gets lost", () => {
@@ -82,19 +38,9 @@ describe("the mixer's channels", () => {
       expect(shape.shown + shape.hidden, at).toBe(count);
       expect(shape.shown, at).toBeGreaterThan(0);
       if (shape.name) expect(shape.name, at).toBeGreaterThanOrEqual(12);
-      expect(shape.value, at).toBeGreaterThanOrEqual(13);
+      expect(shape.symbol, at).toBeGreaterThanOrEqual(18);
       // "+N" only when something is behind it.
       expect(!!shape.more, at).toBe(shape.hidden > 0);
-    }
-  });
-
-  it("keep the number's letters inside, which are higher than its line", () => {
-    for (const buttons of [false, "asked"] as const) for (const count of [1, 2, 4, 8]) for (const scale of scales) for (const room of every([...phones, ...tablets], scale)) {
-      const shape = mixerShape(channels.de.slice(0, count), { ...room, buttons });
-      // (No mixer card is narrower than three columns, devices/layout/sizes.ts.)
-      if (shape.look === "row" || shape.symbol || room.width < 140) continue;
-      const high = surface(shape, room)[1] - (shape.more === "under" ? 49 : 0), used = shape.value * 1.07 + shape.lines * shape.name * 1.2 + (shape.buttons ? 50 : 0);
-      expect((high - used) / 2, `${count} at ${room.width} × ${room.height}, ${scale}, ${buttons}`).toBeGreaterThanOrEqual(shape.value * .165);
     }
   });
 
@@ -103,11 +49,33 @@ describe("the mixer's channels", () => {
       expect(mixerShape(names.slice(0, count), { ...room, buttons: false }).cut, `${names[0]}: ${count} at ${room.width} × ${room.height}`).toBe(0);
   });
 
-  it("keep their icons on large rows, also beside long names", () => {
+  it("have room for symbol and name, one over the other or beside each other, at every size", () => {
+    for (const names of Object.values(channels)) for (const count of [1, 2, 4, 8]) for (const buttons of [false, "asked"] as const) for (const scale of scales) for (const room of every([...phones, ...tablets], scale)) {
+      // (Buttons only on a card that has room for them, MixerDirect.tsx.)
+      if (buttons && (room.width < 260 || room.height < 136)) continue;
+      const shape = mixerShape(names.slice(0, count), { ...room, buttons }), [, h] = surface(shape, room), at = `${names[0]}: ${count} at ${room.width} × ${room.height}, ${scale}, ${buttons}`, high = h - (shape.buttons && shape.axis === "y" ? 50 : 0);
+      if (shape.axis === "x") expect(shape.lines * shape.name * 1.2, at).toBeLessThanOrEqual(h);
+      // (Flat ones have symbol and name beside each other, fader/fader.css.)
+      else if (high >= 58) expect(shape.lines * shape.name * 1.2 + shape.symbol + Math.min(12, Math.max(4, .065 * high)), at).toBeLessThanOrEqual(high);
+    }
+  });
+
+  it("have names for the width they really get: no wider than on the PC, in the letters that suit the card", () => {
+    // Wide cards, where a column could be much wider than it is.
+    for (const names of [["Ausgabe", "Mikro", "Wallpaper Studio", "Google Player", "RecorderStudio"], ["Output", "Mic", "Videokonferenz", "Counter-Player 2"]]) for (const scale of scales) for (const [w, h] of [[766, 265], [1138, 650], [818, 265]]) {
+      const shape = mixerShape(names.map(loose), { ...roomOf(w, h, scale), buttons: false }), at = `${names[2]} at ${w} × ${h}, ${scale}`, room = columnMost(scale) - 8;
+      expect(shape, at).toMatchObject({ axis: "y", rows: 1, capped: true, cut: 0, hidden: 0 });
+      // The widest piece of a name stands whole in its column.
+      for (const piece of names.flatMap((name) => parts(loose(name)))) expect(piece.length * .46 * shape.name, `${at}: ${piece}`).toBeLessThanOrEqual(room);
+      if (scale === 1 && h > 400 && names[0] === "Ausgabe") expect(shape.name, at).toBeGreaterThanOrEqual(13);
+    }
+  });
+
+  it("keep their icons on high cards, also with long names", () => {
     const long = ["Ausgabe", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Demo-Aufnahmestudio Professional", "Mikro"];
     for (const [w, h] of [[372, 780], [372, 640], [300, 780], [300, 640], [372, 480]]) {
       const shape = mixerShape(long, { ...roomOf(w, h, 1), titled: true, buttons: false });
-      expect(shape, `${w} × ${h}`).toMatchObject({ look: "row", hidden: 0, cut: 0 });
+      expect(shape, `${w} × ${h}`).toMatchObject({ hidden: 0, cut: 0 });
       expect(shape.symbol, `${w} × ${h}`).toBeGreaterThanOrEqual(18);
       expect(shape.name, `${w} × ${h}`).toBeGreaterThanOrEqual(12);
     }
@@ -132,7 +100,10 @@ describe("the mixer's channels", () => {
   });
 
   it("stand side by side on a wide card and one below the other on a high one", () => {
-    expect(mixerShape(channels.de, { ...roomOf(616, 179, 1), buttons: false })).toMatchObject({ look: "stack", cols: 8, rows: 1, shown: 8, axis: "y" });
+    expect(mixerShape(channels.de, { ...roomOf(616, 179, 1), buttons: false })).toMatchObject({ cols: 8, rows: 1, shown: 8, axis: "y" });
+    // As on the PC they stand upright wherever they fit, not wider than there, and what is left stays free before the microphone.
+    expect(mixerShape(channels.de.slice(0, 5), { ...roomOf(369, 211, 1), buttons: false })).toMatchObject({ cols: 5, rows: 1, axis: "y", capped: false });
+    expect(mixerShape(channels.de.slice(0, 5), { ...roomOf(1150, 353, 1), buttons: false })).toMatchObject({ cols: 5, rows: 1, axis: "y", capped: true });
     expect(mixerShape(channels.de, { ...roomOf(162, 436, 1), buttons: false })).toMatchObject({ cols: 1, rows: 8, shown: 8, axis: "x" });
   });
 
@@ -145,30 +116,32 @@ describe("the mixer's channels", () => {
           .toMatchObject({ shown: count, hidden: 0, cut: 0 });
   });
 
+  it("beside a call stand in one row or lie one below the other, without a gap between them", () => {
+    // Measured on the page "Discord" (discord/discordPage.css): 740 × 360, 667 × 375, 844 × 390 with and without a call, then
+    // 390 × 844, 360 × 740, 820 × 1180 (two forms) and 1180 × 820.
+    for (const [width, height] of [[234, 239], [218, 254], [269, 269], [234, 295], [269, 325], [364, 134], [334, 134], [362, 317], [766, 164], [419, 141]])
+      for (const names of [["Ausgabe", "Mikro", "Skyline Drift", "Discord", "Musik"], ["Output", "Mic", "Skyline Drift", "Discord", "Music"]]) for (const count of [3, 4, 5]) for (const scale of scales) {
+        // (A small card has smaller letters.)
+        const shape = mixerShape(names.slice(0, count), { ...roomOf(width, height, scale), height, titled: false, buttons: false }), at = `${names[0]}: ${count} at ${width} × ${height}, ${scale}`;
+        expect(shape, at).toMatchObject({ shown: count, hidden: 0, cut: 0 });
+        expect(Math.min(shape.cols, shape.rows), at).toBe(1);
+      }
+  });
+
+  it("leave a gap in several rows only where a channel would have no place otherwise", () => {
+    for (const count of [4, 5, 6, 8]) for (const scale of scales) for (const room of every([...phones, ...tablets], scale)) {
+      const shape = mixerShape(channels.de.slice(0, count), { ...room, buttons: false });
+      if (shape.more || shape.cols * shape.rows === count) continue;
+      // Neither one row nor one column has room for all of them.
+      const at = `${count} at ${room.width} × ${room.height}, ${scale}`;
+      expect((room.height - 6 + 3) / count - 3, at).toBeLessThan(44);
+      expect((room.width - 6 + 3) / count - 3, at).toBeLessThan(58 * 1.1);
+    }
+  });
+
   it("leave the smallest card to the output, with “+N” on it", () => {
     for (const [w, h] of [[104, 100], [93, 64], [108, 63]])
       expect(mixerShape(channels.de, { ...roomOf(w, h, 1), buttons: false })).toMatchObject({ shown: 1, hidden: 7, gap: 0 });
-  });
-
-  it("show their value larger than their name, and an app's letter at 12 px or more", () => {
-    for (const names of Object.values(channels)) for (const count of [1, 2, 4, 8]) for (const scale of scales) for (const room of every([...phones, ...tablets], scale)) {
-      const shape = mixerShape(names.slice(0, count), { ...room, buttons: false }), at = `${names[0]}: ${count} at ${room.width} × ${room.height}, ${scale}`;
-      expect(shape.value, at).toBeGreaterThan(shape.name);
-      if (shape.symbol) expect(shape.symbol, at).toBeGreaterThanOrEqual(18);
-    }
-  });
-
-  it("do not write their number much smaller on a higher card, also with long names", () => {
-    const long = { de: ["Ausgabe", "Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Mikro"],
-      en: ["Output", "Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Screen Sharing", "Mic"] };
-    for (const names of Object.values(long)) for (const scale of [.9, 1, 1.11]) for (const [widths, heights] of [...phones, ...tablets]) for (const w of widths) {
-      const shapes = heights.map((h) => mixerShape(names, { ...roomOf(w, h, scale), buttons: false }));
-      for (const [j, lower] of shapes.slice(0, -1).entries()) {
-        const higher = shapes[j + 1];
-        if (lower.shown === higher.shown && lower.look === higher.look && lower.cols === higher.cols)
-          expect(higher.value, `${names[0]} at ${w} × ${heights[j + 1]}, ${scale}: ${lower.value} px on the lower card`).toBeGreaterThanOrEqual(lower.value * .75);
-      }
-    }
   });
 
   it("have a mute button of their own where it changes nothing else, or always when the person asked for it", () => {
@@ -176,7 +149,7 @@ describe("the mixer's channels", () => {
       const all = channels.de.slice(0, count), shape = mixerShape(all, { ...room, buttons }), [w, h] = surface(shape, room), at = `${count} at ${room.width} × ${room.height}, ${buttons}`;
       if (buttons === "asked") expect(shape.buttons, at).toBe(true);
       else expect(shape.shown, at).toBeGreaterThanOrEqual(mixerShape(all, { ...room, buttons: false }).shown);
-      if (shape.buttons) expect(shape.look === "stack" ? h : w, at).toBeGreaterThanOrEqual(shape.look === "stack" ? 110 : 168);
+      if (shape.buttons) expect(shape.axis === "y" ? h : w, at).toBeGreaterThanOrEqual(shape.axis === "y" ? 100 : 168);
     }
   });
 
@@ -240,6 +213,13 @@ describe("the audio devices' tiles", () => {
     expect(deviceShape(outputs, mic, roomOf(162, 156, 1)).inputs).toBeUndefined();
     expect(deviceShape(outputs, mic, roomOf(336, 380, 1)).inputs).toBeDefined();
     expect(deviceShape(outputs.slice(0, 2), mic, roomOf(400, 300, 1)).inputs).toBe("beside");
+  });
+
+  it("have room for the word over them: a column beside the others is never narrower than “Microphone” in the smallest letters", () => {
+    for (const list of [outputs, speakers]) for (const count of [1, 2, 3]) for (const inputs of [mic, mics]) for (const scale of scales) for (let width = 120; width < 480; width += 6) for (const height of [150, 220, 300]) {
+      const shape = deviceShape(list.slice(0, count), inputs, { width, height, scale, titled: true });
+      if (shape.inputs === "beside") expect((width - shape.gap) / (shape.cols + shape.inCols) - shape.gap, `${count} + ${inputs.length} at ${width} × ${height}, ${scale}`).toBeGreaterThanOrEqual(68);
+    }
   });
 
   it("have a shape before the card is laid out", () => {

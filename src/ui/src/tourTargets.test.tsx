@@ -116,7 +116,7 @@ describe("every what's-new tour points at controls that exist", () => {
       });
 
   it("0.37.0 with the design Classic: points at the choice of the design and says what comes with Glass", async () => {
-    const card = await start("0.37.0"), [strength] = tours["0.37.0"];
+    const card = await start("0.37.0"), strength = tours["0.37.0"].find((step) => step.enter === "settings-themes")!;
     await press(card, t("Neuheiten zeigen"));
     await follow(stepsFor("0.37.0", "panel"), (step, shown) => {
       if (step !== strength) return;
@@ -145,7 +145,9 @@ describe("every what's-new tour points at controls that exist", () => {
   it("names nothing that is gone: no list of every core, text channels where they are now", () => {
     const text = Object.values(tours).flat().map((s) => `${s.text} ${s.fallbackText ?? ""}`).join(" ");
     expect(text).not.toContain("jeden Kern");
-    expect(tours["0.24.0"].find((s) => s.title === "Discord-Textkanäle")!.text).toContain("„Server & Kanäle“");
+    expect(text).not.toContain("Server & Kanäle");
+    expect(tours["0.37.0"].length).toBeLessThanOrEqual(7);
+    expect(tours["0.24.0"].find((s) => s.title === "Discord-Textkanäle")!.text).toContain("„Chat“");
   });
 });
 

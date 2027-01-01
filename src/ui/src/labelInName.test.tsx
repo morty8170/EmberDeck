@@ -101,10 +101,10 @@ describe("a tile that shows a shorter wording", () => {
   it("puts it in front of the full name when that does not contain it", async () => {
     const Icon = () => <svg />;
     await render(<><DeckTile icon={Icon} title="Neu starten" short={["Neustart"]} state="PC neu starten" onClick={() => undefined} />
-      <DeckTile icon={Icon} title="Mikrofon" short={["Mikro"]} state="Offen" onClick={() => undefined} />
+      <DeckTile icon={Icon} title="Mikrofon" short={["Mikro"]} state="An" onClick={() => undefined} />
       <DeckTile icon={Icon} title="Lautstärke" short={["Audio"]} state="40 %" label="Lautstärke 40 %, Mixer öffnen" onClick={() => undefined} /></>);
     expect([...document.querySelectorAll(".deck-tile strong")].map((el) => el.textContent)).toEqual(["Neustart", "Mikro", "Audio"]);
-    expect(names()).toEqual(["Neustart, Neu starten, PC neu starten", "Mikrofon, Offen", "Audio, Lautstärke 40 %, Mixer öffnen"]);
+    expect(names()).toEqual(["Neustart, Neu starten, PC neu starten", "Mikrofon, An", "Audio, Lautstärke 40 %, Mixer öffnen"]);
   });
 
   it("shows the one its card chose, and measures for itself where that is none of its own", async () => {

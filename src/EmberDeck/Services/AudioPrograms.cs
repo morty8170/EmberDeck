@@ -10,11 +10,13 @@ namespace EmberDeck.Services;
 /// <param name="Title">What a person calls it.</param>
 /// <param name="Path">Its file, for the icon; null when Windows does not say or it lies on a network.</param>
 /// <param name="Windows">Its file lies in the Windows folder.</param>
-internal sealed record AudioProgram(string Name, string Title, string? Path, bool Windows, int Pid, AudioProgram? Owner);
+/// <param name="AppId">The app id Windows gives the process of a Store app; null for every other program.</param>
+internal sealed record AudioProgram(string Name, string Title, string? Path, bool Windows, int Pid, AudioProgram? Owner, string? AppId = null);
 
 /// <param name="Path">Null when Windows does not say.</param>
 /// <param name="Started">Start time (FILETIME), 0 when Windows does not say.</param>
-internal sealed record ProcessFacts(int Pid, int Parent, string Name, string? Path, long Started);
+/// <param name="AppId">Only a Store app's process has one.</param>
+internal sealed record ProcessFacts(int Pid, int Parent, string Name, string? Path, long Started, string? AppId = null);
 /// <summary>The names in a program's file.</summary>
 /// <param name="App">What the start menu calls the Store app the file belongs to; null for every other program.</param>
 internal sealed record FileFacts(string? Product, string? Description, string? Company, string? App = null);
@@ -70,7 +72,7 @@ internal sealed partial class AudioPrograms(IProcessFacts processes, Func<string
         var windows = facts.Path != null && GameService.IsInside(facts.Path, windowsFolder);
         // Reading a file on a network would log in to that computer.
         var path = facts.Path is { } p && !p.StartsWith(@"\\", StringComparison.Ordinal) ? p : null;
-        return new AudioProgram(facts.Name, Title(facts.Name, path == null ? null : Names(path), windows), path, windows, facts.Pid, null);
+        return new AudioProgram(facts.Name, Title(facts.Name, path == null ? null : Names(path), windows), path, windows, facts.Pid, null, facts.AppId);
     }
 
     /// <summary>The program's own name from its file, without its maker in front; else the process name. All parts of
@@ -127,7 +129,7 @@ internal sealed class WindowsProcesses : IProcessFacts
 {
     public ProcessFacts? Read(int pid)
     {
-        string? path = null; long started = 0; var parent = 0;
+        string? path = null, app = null; long started = 0; var parent = 0;
         var handle = OpenProcess(QueryLimitedInformation, false, pid);
         if (handle != IntPtr.Zero)
             try
@@ -137,12 +139,14 @@ internal sealed class WindowsProcesses : IProcessFacts
                 if (QueryFullProcessImageName(handle, 0, buffer, ref size)) path = buffer.ToString(0, size);
                 started = StartOf(handle);
                 if (NtQueryInformationProcess(handle, 0, out var basic, Marshal.SizeOf<BasicInformation>(), out _) == 0) parent = (int)basic.Parent;
+                var id = new StringBuilder(256); var length = id.Capacity;
+                if (GetApplicationUserModelId(handle, ref length, id) == 0) app = id.ToString();
             }
             finally { CloseHandle(handle); }
         try
         {
             using var process = Process.GetProcessById(pid);
-            return new ProcessFacts(pid, parent, process.ProcessName, path, started);
+            return new ProcessFacts(pid, parent, process.ProcessName, path, started, app);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; /* it has ended: there is nothing to name */ }
     }
@@ -174,5 +178,6 @@ internal sealed class WindowsProcesses : IProcessFacts
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int GetApplicationUserModelId(IntPtr process, ref int length, StringBuilder id);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
 }

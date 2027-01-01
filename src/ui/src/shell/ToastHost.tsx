@@ -1,16 +1,20 @@
 import { useDeckActions, useToastState } from "../DeckContext";
 import { t } from "../i18n";
 import { openReport } from "../report/launch";
+import { hostRole } from "../transport";
 
 /** The short messages at the bottom (DeckContext toast, up to three, the same one with a counter); renders on its own
  * when a message comes or goes. An error of an action the person started (errorKey) offers "Bericht erstellen", which
  * opens Einstellungen → Problem melden for that action; a message with its own button (e.g. "Details" after a start
- * Windows blocked) keeps only that one, and plain notes get none. */
+ * Windows blocked) keeps only that one, and plain notes get none. A phone or tablet always has the place for what only a screen
+ * reader hears (`heard`): a live region has to be there before its words. */
 export function ToastHost() {
-  const { toasts } = useToastState();
+  const { toasts, heard } = useToastState();
   const { dismissToast } = useDeckActions();
-  if (!toasts.length) return null;
-  return (
+  const quiet = hostRole() === "remote" && <span className="sr-only" role="status">{heard}</span>;
+  if (!toasts.length) return quiet || null;
+  return (<>
+    {quiet}
     <div className="toast-stack" role="status">
       {toasts.map((item) => (
         <div key={item.id} className={`toast glass ${item.action || item.errorKey ? "with-action" : ""}`}>
@@ -21,5 +25,5 @@ export function ToastHost() {
         </div>
       ))}
     </div>
-  );
+  </>);
 }

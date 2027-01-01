@@ -3,7 +3,7 @@
 // only, so it loads with it and never on a phone.
 import "./locales/en-settings35";
 import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Check, ChevronDown, Copy, ExternalLink, Gamepad2, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, TrendingUp, Trash2, Users } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Copy, ExternalLink, Gamepad2, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, Trash2, TrendingUp, Unplug, Users } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
 import { useDemand } from "./featureHooks";
@@ -11,15 +11,18 @@ import { GamesLibraryDialog } from "./GamesLibrary";
 import { openGuidePage } from "./guidePages";
 import { IntegrationGuide } from "./IntegrationGuide";
 import { ConnectedBanner, SavedSecret, SecretField, ServiceState } from "./ServiceStatus";
-import { DiscordApplicationFields, Toggle } from "./dialogs";
+import { Toggle } from "./dialogs";
+import { DiscordApplicationFields } from "./dialogs/ConnectionSettings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { publishIntegrations as publish, useIntegrations, type Integrations } from "./Integrations";
 import { spotifyRefused } from "./Spotify";
 import { useOpenLink } from "./InfoWidgets";
-import { locale, msg, t } from "./i18n";
+import { msg, t } from "./i18n";
+import "./locales/en-pc-windows";
 import { keyCheckMessage } from "./keyCheck";
 import { lazyPart } from "./lazyPart";
 import type { CommandArgs, IntegrationService, SettingsRead } from "./commands";
+import { timeOfDay } from "./calendarTime";
 
 type IntegrationStatus = SettingsRead["integrations"];
 
@@ -107,7 +110,7 @@ export function OnlineServices({ children }: { children?: ReactNode }) {
     const quotaCurrent = resetAt === null || resetAt > Date.now();
     const githubLimited = quotaCurrent && status.github.remaining === 0;
     const helpShown = !!status.spotify.clientId && !!(status.spotify.problem || status.spotify.waiting || status.spotify.checked || spotifyFailed);
-    const reset = status.github.reset ? new Date(status.github.reset * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "";
+    const reset = status.github.reset ? timeOfDay(status.github.reset * 1000) : "";
     return [
       <IntegrationCard key="github" icon={<GitBranch size={20} />} title="GitHub" ok={status.github.authenticated} failed={githubLimited || status.github.rejected} state={status.github.rejected ? t("Token abgelehnt") : githubLimited ? t("Anfragelimit erreicht") : status.github.authenticated ? t("Verbunden mit Token{login}", { login: status.github.login ? ` · ${status.github.login}` : "" }) : t("Ohne Anmeldung")}>
         <p className="muted">{t("Öffentliche Repositories gehen ohne Anmeldung (60 Abfragen pro Stunde). Ein eigenes Token erlaubt 5.000, private Repositories und direktes Anlegen von Issues.")}</p>
@@ -176,7 +179,7 @@ export function OnlineServices({ children }: { children?: ReactNode }) {
           }}>{busy === "spotify" ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}{status.spotify.connected ? t("Neu verbinden") : t("Mit Spotify verbinden")}</button>}
           {(status.spotify.connected || status.spotify.clientId) && <button className="secondary-button" disabled={!!busy} onClick={() => setAskSpotify(true)}><Trash2 size={16} />{t("Trennen und löschen")}</button>}
         </div>
-        {askSpotify && <ConfirmDialog title={t("Spotify trennen und Zugang löschen?")} label={t("Trennen und löschen")}
+        {askSpotify && <ConfirmDialog icon={<Unplug size={24} />} title={t("Spotify trennen und Zugang löschen?")} label={t("Trennen und löschen")}
           detail={t("Anmeldung und Client-ID werden von diesem PC gelöscht. Zum erneuten Verbinden meldest du dich wieder an.")}
           onCancel={() => setAskSpotify(false)} onConfirm={() => { setAskSpotify(false); void set("spotify", { remove: true, all: true }, t("Spotify getrennt und Zugang gelöscht.")); }} />}
       </IntegrationCard>,
@@ -235,7 +238,7 @@ export function IntegrationSettings() {
       {!status ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p> : <>
         {status.games.steamGridDb && !status.games.invalidKey && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
         {status.games.steamGridDb && status.games.invalidKey && <p className="info-box" role="alert">{t("SteamGridDB lehnt den gespeicherten Schlüssel ab. Bis ein neuer Schlüssel gespeichert ist, fragt EmberDeck SteamGridDB nicht mehr.")}</p>}
-        <p className="muted">{t("EmberDeck liest Steam und Epic direkt. Cover kommen zuerst aus dem Steam-Cache, dann von Steam. Mit einem SteamGridDB-Schlüssel lassen sich fehlende Cover ergänzen.")}</p>
+        <p className="muted">{t("EmberDeck liest Steam und Epic direkt. Cover kommen von diesem PC, von Steam und bei Epic-Spielen von Epics Bildservern. Mit einem SteamGridDB-Schlüssel lassen sich fehlende Cover ergänzen.")}</p>
         {!status.games.steamGridDb && <>
           <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
           <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>

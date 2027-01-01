@@ -97,6 +97,7 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
         var profile = ProfileStore.Validate(JsonText.Whole(File.ReadAllText(dialog.FileName)));
+        Services.Capture.CaptureNeeds.WithoutPageKey(profile);
         return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };
     }
     private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }

@@ -1,10 +1,10 @@
 // The device sheet: a long press on the rim of the screen (or the "Dieses Gerät" button that keyboard and screen reader
 // users reach first) opens it. The page and the view to show, what the PC granted this device (read only, with where on
-// the PC it is changed, R43), whether it says that something starts (startNotice.ts), help to keep the screen on and "Gerät
+// the PC it is changed, R43), whether it says that a tap worked (workedNotice.ts), help to keep the screen on and "Gerät
 // vergessen" – deliberately nothing more, everything else is set up on the PC (decision A6). A modal dialog: focus moves into it (onto the sheet itself, so no focus ring
 // flashes up after a touch), stays inside while it is open and returns to where it was when it closes (RemoteApp.tsx).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Lock, LockOpen, TriangleAlert, X } from "lucide-react";
+import { Lock, LockOpen, TriangleAlert, X, Smartphone, Tablet } from "lucide-react";
 import type { DeviceNav } from "../App";
 import { evenRow } from "../evenRow";
 import { t } from "../i18n";
@@ -13,15 +13,15 @@ import "../locales/en-webapp";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
 import { browserSupported, currentDevice, type Platform } from "./device";
-import { changeText, deviceLabel, grantLabels, scopeLabels, tierLabels } from "./grants";
+import { canControl, changeText, deviceLabel, grantLabels, scopeLabels, tierLabels } from "./grants";
 import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
 import { NoticeRow } from "./NoticeEntry";
 import { scopeNames } from "./scopes";
 import { onVpnRoute } from "./route";
 import { SendRow } from "./SendEntry";
-import { StartNoticeRow } from "./StartNoticeRow";
 import { useLinkState } from "./useLink";
+import { WorkedRow } from "./WorkedRow";
 
 /** The way to the PC, and whether anybody else could read along. Only here and not over the cards all the time (the user's word,
  * 30 December 2026); the PC says it under "Handy & Tablet" as well. Over the PC's VPN address the VPN encrypts the link; the
@@ -106,6 +106,7 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
     <section ref={sheet} className="remote-sheet" role="dialog" aria-modal="true" aria-labelledby="remote-sheet-title" tabIndex={-1}
       onClick={(event) => event.stopPropagation()} onKeyDown={onKeyDown}>
       <header>
+        <span className="remote-sheet-icon" aria-hidden="true">{currentDevice().form === "phone" ? <Smartphone size={22} /> : <Tablet size={22} />}</span>
         <h2 id="remote-sheet-title">{t("Dieses Gerät")}</h2>
         <button className="icon-button" aria-label={t("Schließen")} onClick={onClose}><X size={20} /></button>
       </header>
@@ -126,7 +127,8 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
             onClick={() => { nav.selectMode(mode); onClose(); }}>{modeLabels[mode]}</button>)}
         </div>
       </section>}
-      {onForget && link?.tier === "launch" && <StartNoticeRow />}
+      {/* Everything a device can confirm needs „Bedienen“ at least (RemoteCommands.cs). */}
+      {onForget && canControl(link) && <WorkedRow />}
       <LinkWay />
       <DeviceRights />
       {onForget && <KeepAwakeHelp platform={platform} wake={wake} />}

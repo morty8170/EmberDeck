@@ -1,0 +1,9 @@
+/* The music around a cover (RingMusic.tsx) in the cover's accent; its shapes are ring.ts'. */
+.ring-music { --music: color-mix(in srgb, var(--accent) 84%, var(--u-ink)); fill: none; stroke: var(--music); stroke-linecap: round; stroke-linejoin: round;
+  &[data-look="blocks"] { stroke-linecap: butt; }
+  & .ring-unlit { opacity: .17; }
+  & .ring-body { stroke: none; }
+  & stop { stop-color: var(--music); } }
+/* While it moves it has a layer of its own: else every picture of it would draw the cover, the disc and its shadow anew, too (a third of
+   what the page costs while music plays). */
+svg:has(> .ring-music[data-live]) { will-change: transform; }

@@ -3,13 +3,14 @@
 // (another view, the layout editor, a page, an approval, quitting).
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { ownChoice } from "../shortcutCards";
-import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
-import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
+import { Activity, LayoutDashboard, Minimize2, Pencil, Settings2, X, Zap } from "lucide-react";
+import { AudioDialog, NotificationCenterDialog } from "../AgentDialogs";
+import { AgentCenterDialog } from "../agents/lazyCenter";
 import { CardPencil, preloadWidgetEditor } from "../editor/lazyEditor";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { LazyDeviceCenterDialog } from "../devices/lazy";
-import { Dialog, WidgetLibrary } from "../dialogs";
+import { Dialog, WidgetLibrary, WidgetSettings } from "../dialogs";
 import { t } from "../i18n";
 import { lazyPart } from "../lazyPart";
 import { mixerSelection } from "../mixer";
@@ -30,11 +31,13 @@ import { modeIcons, type Panel } from "./panels";
 const SettingsClose = createContext<() => void>(() => undefined);
 function SettingsFrame({ children }: { children: ReactNode }) {
   const close = useContext(SettingsClose);
-  return <Dialog wide title={t("Dein EmberDeck")} onClose={close}>{children}</Dialog>;
+  return <Dialog wide icon={<Settings2 size={24} />} title={t("Einstellungen")} onClose={close}>{children}</Dialog>;
 }
 const SettingsDialog = lazyPart(notOnPhone("dialogs/SettingsDialog.tsx", () => import("../dialogs/SettingsDialog").then((m) => m.SettingsDialog)), {
   frame: (content, state) => (state === "waiting" ? null : <SettingsFrame>{content}</SettingsFrame>),
 });
+/** The Discord window and the stream tools (discord/DiscordWindow.tsx), loaded when one of them first opens. */
+const DiscordDialog = lazyPart(notOnPhone("discord/DiscordWindow.tsx", () => import("../discord/DiscordWindow").then((m) => m.DiscordDialog)));
 // "Hilfe & Info", the window's last section: loads with the window, in its place.
 const HelpPanel = lazyPart(notOnPhone("onboarding/HelpPanel.tsx", () => import("../onboarding/HelpPanel").then((m) => m.HelpPanel)));
 /** On the panel both are fetched this long after the dialogs' layer mounts (the dashboard shows by then): not part of
@@ -44,7 +47,7 @@ export const settingsPreloadMs = 1500;
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onEarlierTour, onRerunSetup,
-  onEditLayout, onQuit, audioFrom, onAudioClosed, shortcutCard, onRequest, centerPrefer = null, centerOpenCount = 0, fromStudio = false, usage = null,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, card, onRequest, centerPrefer = null, centerOpenCount = 0, fromStudio = false, usage = null,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -70,10 +73,9 @@ export function PanelDialogs({
   /** The mixer widget the large mixer was opened from (null: the menu bar). */
   audioFrom: string | null;
   onAudioClosed: () => void;
-  /** The group of the shortcuts card whose "Alle" opened the dialog (none: every shortcut). */
-  /** The card whose "Alle" was tapped. */
-  shortcutCard?: WidgetConfig;
-  /** An approval chosen in the notification centre. */
+  /** The card the dialog was opened from: the shortcuts card whose "Alle" was tapped (none: every shortcut), the media card. */
+  card?: WidgetConfig;
+  /** An approval chosen in the notification centre or the KI-Center. */
   onRequest: (key: string) => void;
   /** "Handy & Tablet" as a dialog: the device to choose (after pairing) and how often it was asked for while open. */
   centerPrefer?: string | null;
@@ -89,8 +91,8 @@ export function PanelDialogs({
   useEffect(() => {
     // The panel only: a phone never opens the settings, nor does the preview's frame of "Handy & Tablet".
     if (hostRole() !== "panel") return;
-    // The widget library (dialogs/lazyLibrary.tsx) as well: opened from the layout editor, it then shows at once.
-    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); CardPencil.preload(); preloadWidgetEditor(); }, settingsPreloadMs);
+    // The widget library (dialogs/lazyLibrary.tsx) and a card's settings as well: opened from the layout editor, they then show at once.
+    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); WidgetSettings.preload(); AgentCenterDialog.preload(); CardPencil.preload(); preloadWidgetEditor(); }, settingsPreloadMs);
     return () => window.clearTimeout(timer);
   }, []);
   // Opened before the timer ran (a tap in the first moment): the help loads beside the window.
@@ -100,14 +102,14 @@ export function PanelDialogs({
       <div className="view-choices">{modes.map((value) => {
         const Icon = modeIcons[value];
         return <button key={value} className={mode === value ? "selected" : ""} aria-pressed={mode === value} onClick={() => { onSelectMode(value); close(); }}>
-          <Icon size={30}/><span>{value === "standard" ? t("Start") : modeLabels[value]}</span></button>;
+          <Icon size={30}/><span>{modeLabels[value]}</span></button>;
       })}</div>
     </Dialog>}
-    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutCard && ownChoice(shortcutCard) ? t("Shortcuts") : shortcutCard?.shortcutGroup && shortcutCard.shortcutShows !== "all" ? t("Shortcuts: {name}", { name: shortcutCard.shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded config={shortcutCard} /></Dialog>}
+    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={card && ownChoice(card) ? t("Shortcuts") : card?.shortcutGroup && card.shortcutShows !== "all" ? t("Shortcuts: {name}", { name: card.shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded config={card} /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
     {/* A row of a hardware card or the network card's title (widgets/hardware/detailTarget.ts). */}
     <HardwareDetailHost />
-    {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
+    {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded hidden={card && (card.musicAppsHidden ?? [])} onOpen={() => onPanel("audio")} /></Dialog>}
     {panel === "settings" && <SettingsClose.Provider value={closeSettings}>
       <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={closeSettings}
         help={(openSection) => <HelpPanel onOpenTab={openSection} onStartTour={onStartTour} onNewsTour={onNewsTour} onEarlierTour={onEarlierTour} onRerunSetup={onRerunSetup} usage={usage} />}
@@ -122,7 +124,7 @@ export function PanelDialogs({
         } />
     </SettingsClose.Provider>}
     {panel === "library" && <WidgetLibrary mode={mode} pageId={page.id} onClose={close} onPage={(index) => onPage(index)} />}
-    {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={close} />}
+    {(panel === "agents" || panel === "claude") && <AgentCenterDialog start={panel === "claude" ? "claude" : null} onClose={close} onRequest={onRequest} />}
     {panel === "audio" && <AudioDialog onClose={() => { close(); onAudioClosed(); }}
       selection={mixerSelection(allPages(profile).flatMap((pg) => pg.widgets),page.widgets, audioFrom)} />}
     {panel === "discord" && <DiscordDialog onClose={close} />}

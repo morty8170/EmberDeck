@@ -117,6 +117,7 @@ public static partial class RemoteProjection
         ["haControls"] = HaControls,
         ["codex"] = (n, _) => Agent(n),
         ["claude"] = (n, _) => Agent(n),
+        ["agentActivity"] = (n, _) => Scalar(n),
         ["discord"] = Discord,
         ["discordSpeaking"] = (n, c) => Ids(n, RemoteHandles.DiscordUser, c),
     }.ToFrozenDictionary(StringComparer.Ordinal);
@@ -221,6 +222,10 @@ public static partial class RemoteProjection
         if (node["cover"] is { } cover) media["cover"] = Image(Str(cover), ctx);
         if (node["controls"] is { } controls) media["controls"] = Pick(controls, "play", "next", "previous", "seek", "shuffle", "repeat");
         if (node["sessions"] is { } sessions) media["sessions"] = Strings(sessions, id => MediaId(id, ctx));
+        // The host's own names of known music apps, one for each player ("" for any other): a handle says nothing to a person.
+        if (node["sessionNames"] is { } names) media["sessionNames"] = Strings(names);
+        // The program in the mixer: a process name in lower case, which the device has with the audio sessions anyway.
+        if (AppId(node["mixer"]) is { } mixer) media["mixer"] = mixer;
         return media;
     }
 
@@ -293,11 +298,13 @@ public static partial class RemoteProjection
     private static JsonNode? Discord(JsonNode node, Ctx ctx)
     {
         if (node is not JsonObject o) return null;
-        // Without the text channels (never to a device), the community check, guild ids and avatar hashes.
+        // Without the text channels (never to a device), the community check, guild ids and avatar hashes. The pictures of a call share one
+        // room (RemoteCallPictures): the whole state goes out again with every change of it.
+        var room = new RemoteCallPictures();
         var discord = new JsonObject();
         Put(discord, o, "ready", Scalar);
         Put(discord, o, "message", Text);
-        Put(discord, o, "user", u => u is JsonObject user ? DiscordUser(user, ctx) : null);
+        Put(discord, o, "user", u => u is JsonObject user ? DiscordUser(user, ctx, room.Own) : null);
         Put(discord, o, "voice", v =>
         {
             if (v is not JsonObject voice) return null;
@@ -305,14 +312,16 @@ public static partial class RemoteProjection
             Put(channel, voice, "id", id => Str(id) is { } text ? ctx.Handle(RemoteHandles.DiscordChannel, text) : null);
             Put(channel, voice, "name", n => Str(n));
             Put(channel, voice, "since", since => Time(since));
+            // The call's server, whether or not it is one of the favourites: its name, its logo in small, and the handle "channels" takes.
+            Put(channel, voice, "guild", g => g is JsonObject guild && Str(guild["id"]) is { } server
+                ? new JsonObject { ["id"] = ctx.Handle(RemoteHandles.DiscordGuild, server), ["name"] = RemoteCommandTable.DiscordName(guild["name"]), ["icon"] = RemoteCallPictures.Logo(Str(guild["icon"])) } : null);
             Put(channel, voice, "voice_states", list => Each(list, member =>
             {
                 if (member is not JsonObject m) return null;
                 var kept = new JsonObject();
                 Put(kept, m, "nick", n => Str(n));
                 Put(kept, m, "mute", Scalar);
-                Put(kept, m, "volume", Scalar);
-                Put(kept, m, "user", u => u is JsonObject user ? DiscordUser(user, ctx) : null);
+                Put(kept, m, "user", u => u is JsonObject user ? DiscordUser(user, ctx, room.Person) : null);
                 Put(kept, m, "voice_state", s => Pick(s, "mute", "deaf", "self_mute", "self_deaf", "suppress"));
                 return kept;
             }));
@@ -322,20 +331,35 @@ public static partial class RemoteProjection
         {
             if (a is not JsonObject audio) return null;
             var kept = Pick(audio, "mute", "deaf")!;
-            Put(kept, audio, "input", i => Pick(i, "volume"));
+            Put(kept, audio, "input", i =>
+            {
+                var input = Pick(i, "volume");
+                if (input != null && DiscordMicrophone(i["device_id"], ctx) is { } microphone) input["device_id"] = microphone;
+                return input;
+            });
             Put(kept, audio, "output", i => Pick(i, "volume"));
             return kept;
         });
         return discord;
     }
 
-    private static JsonObject DiscordUser(JsonObject user, Ctx ctx)
+    /// <summary>Which microphone Discord uses, for the device's microphone key (discord/micTruth.ts): "default" for the usual one of Windows, else
+    /// the handle the same microphone has among the sound devices, for a device that may see those (Discord names a microphone by
+    /// Windows' own id). null: anything else, so the key knows that it does not know. The list of all and their names stay here.</summary>
+    private static string? DiscordMicrophone(JsonNode? id, Ctx ctx) => Str(id) switch
+    {
+        "default" or "communications" => "default",
+        { } chosen when ctx.Has(RemoteScopes.Media) && MicrophonePattern().IsMatch(chosen) => ctx.Handle(RemoteHandles.AudioDevice, chosen),
+        _ => null,
+    };
+
+    private static JsonObject DiscordUser(JsonObject user, Ctx ctx, Func<string?, string?> picture)
     {
         var kept = new JsonObject();
         Put(kept, user, "id", id => Str(id) is { } text ? ctx.Handle(RemoteHandles.DiscordUser, text) : null);
         Put(kept, user, "username", n => Str(n));
         Put(kept, user, "global_name", n => Str(n));
-        Put(kept, user, "avatarData", a => DataImage(Str(a), 4_000_000));
+        Put(kept, user, "avatarData", a => picture(Str(a)));
         return kept;
     }
 
@@ -473,7 +497,7 @@ public static partial class RemoteProjection
                     break;
                 case RemoteSetting.Neutral: settings[key] = NeutralValue(key); break;
                 case RemoteSetting.Reduced:
-                    if (key == "games" && !ctx.Has(RemoteScopes.Games)) break;
+                    if (key == "games" && !ctx.Has(RemoteScopes.Games) || key == "musicAppsHidden" && !ctx.Has(RemoteScopes.Media)) break;
                     settings[key] = Reduced(key, value, ctx);
                     break;
             }
@@ -502,7 +526,8 @@ public static partial class RemoteProjection
 
     private static JsonObject? PageOptions(JsonNode value)
     {
-        if (Pick(value, "gamingLibrary", "gamingQuick", "mediaOutput", "discordTiles", "standbyWeather", "standbyCalendar", "standbyStatus", "standbySeconds") is not { } options) return null;
+        if (Pick(value, "gamingLibrary", "gamingQuick", "mediaOutput", "discordTiles", "standbyWeather", "standbyCalendar", "standbyStatus", "standbySeconds",
+            "codexHintOff", "claudeHintOff") is not { } options) return null;
         Put(options, (JsonObject)value, "gamingStats", stats => Strings(stats));
         return options;
     }
@@ -530,6 +555,8 @@ public static partial class RemoteProjection
         }),
         // Favourites, hidden and renamed games by library id; never the games added by hand (their paths).
         "games" => Games(value),
+        // Ids of the host's own catalogue (MusicService).
+        "musicAppsHidden" => Strings(value),
         _ => null,
     };
 
@@ -726,6 +753,10 @@ public static partial class RemoteProjection
         foreach (var (key, value) in map) if ((keys == null || keys.Contains(key)) && Str(value) is { } text) output[key] = text;
         return output;
     }
+
+    /// <summary>The id Windows gives a microphone (a capture endpoint; the outputs begin with {0.0.0).</summary>
+    [GeneratedRegex(@"^\{0\.0\.1\.[0-9a-fA-F]{8}\}\.\{[0-9a-fA-F-]{36}\}$")]
+    private static partial Regex MicrophonePattern();
 
     [GeneratedRegex(@"^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")]
     private static partial Regex ImageBasePattern();

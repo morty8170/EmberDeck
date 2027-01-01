@@ -18,7 +18,7 @@ public sealed partial class RemoteControllerTests
     {
         _clients.Set(id, client);
         var link = new Link();
-        var session = new RemoteSession("s" + Guid.NewGuid().ToString("N")[..8], _devices.Find(id)! with { LastClient = client }, link.Send, link.Close, secure: secure);
+        var session = new RemoteSession("s" + Guid.NewGuid().ToString("N")[..8], _devices.Find(id)! with { LastClient = client }, link.Send, link.Close, secure: secure, time: new SteppedTime());
         _hub.Add(session);
         if (visible) session.HandleControl(new JsonObject { ["t"] = "vis", ["visible"] = true, ["w"] = 412, ["h"] = 915 });
         return session;

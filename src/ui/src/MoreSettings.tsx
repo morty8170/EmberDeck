@@ -1,4 +1,5 @@
 // Settings: global hotkeys, formats, several profiles and daily backups.
+import "./locales/en-development-pc";
 import "./locales/en-settings35";
 import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
@@ -10,14 +11,15 @@ import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus
 import { needsNewer } from "./newer";
 import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
 import { displaySlotName } from "./slotNames";
-import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
-import { defaultGamingStats } from "./ModePages";
+import { defaultGamingStats, gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { openStudioAt } from "./devices/studio/openAt";
 import { StandbySettings } from "./standby/StandbySettings";
-import { visualizerLabels, visualizerStyles } from "./bars";
+import { defaultLook } from "./bars";
+import { LookChoice } from "./media/LookChoice";
 import { labels, locale, msg, t } from "./i18n";
 import { percent } from "./numberFormat";
 import type { ProfileSlotList } from "./commands";
+import { dayAndTime } from "./calendarTime";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
 export function HotkeySettings() {
@@ -181,7 +183,7 @@ export function ProfileSlotsSettings() {
       let loaded: Profile;
       try { loaded = loadRepairedProfile(old).profile; }
       catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); return; }
-      const saved = await run("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+      const saved = await run("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: dayAndTime(Date.now()) }), profile, auto: true });
       if (!saved) return;
       setSlots(saved);
       const takeBack = replace(loaded);
@@ -248,7 +250,7 @@ export function PageSettings({ hidePanelOnly = false, devices = false }: {
   const pages = profile.settings.pages ?? {};
   const set = (patch: Partial<PageOptions>) => update((p) => { p.settings.pages = { ...(p.settings.pages ?? {}), ...patch }; });
   const stats = pages.gamingStats ?? defaultGamingStats;
-  const sections = [[t("Gaming"), ".gaming-heading"], [t("Medien und Discord"), ".media-heading"]];
+  const sections = [[t("Gaming"), ".gaming-heading"], [t("Medien und Discord"), ".media-heading"], [t("Development"), ".development-heading"]];
   if (!hidePanelOnly) sections.push([t("Standby"), ".standby-heading"], [t("Helligkeit"), ".brightness-heading"]);
   const toggleStat = (stat: GamingStat) => {
     const next = stats.includes(stat) ? stats.filter((s) => s !== stat) : [...stats, stat];
@@ -274,7 +276,7 @@ export function PageSettings({ hidePanelOnly = false, devices = false }: {
       }}>{label}</button>)}
     </nav>
     <h3 className="gaming-heading">Gaming</h3>
-    <p className="muted">{t("Bis zu sechs Werte über dem Artwork. Die Zahl zeigt die Reihenfolge.")}</p>
+    <p className="muted">{t("Bildrate, Grafikkarte, Prozessor und RAM stehen groß auf der Seite, die übrigen Werte klein unter dem Namen des Spiels, in dieser Reihenfolge.")}</p>
     <div className="stat-picker">
       {/* Every value keeps its place in the list, so the next tap meets what it was meant for; the number says the order. */}
       {gamingStats.map((stat) => {
@@ -287,15 +289,17 @@ export function PageSettings({ hidePanelOnly = false, devices = false }: {
         </div>;
       })}
     </div>
-    <Toggle label={t("Schnellschalter")} detail={t("Mikro stumm, Nicht stören und OLED-Schutz unten.")} checked={pages.gamingQuick ?? true} onChange={(v) => set({ gamingQuick: v })} />
-    <Toggle label={t("Weitere Spiele")} detail={t("Cover zum direkten Starten.")} checked={pages.gamingLibrary ?? true} onChange={(v) => set({ gamingLibrary: v })} />
+    <Toggle label={t("Schnellschalter")} detail={t("Nicht stören und OLED-Schutz oben rechts.")} checked={pages.gamingQuick ?? true} onChange={(v) => set({ gamingQuick: v })} />
+    <Toggle label={t("Weitere Spiele")} detail={t("Cover zum direkten Starten, solange kein Spiel läuft.")} checked={pages.gamingLibrary ?? true} onChange={(v) => set({ gamingLibrary: v })} />
     <div className="section-divider" />
     <h3 className="media-heading">{t("Medien und Discord")}</h3>
     <Toggle label={t("Ausgabegerät auf der Medien-Seite")} checked={pages.mediaOutput ?? true} onChange={(v) => set({ mediaOutput: v })} />
-    <ChoiceChips label={t("Visualizer auf der Medien-Seite")} value={profile.settings.visualizer ?? "bars"} columns={4}
-      options={visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)}
-      onChange={(style) => update((p) => { p.settings.visualizer = style === "bars" ? undefined : style; })} />
-    <Toggle label={t("Lautstärke und Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
+    <LookChoice label={t("Visualizer auf der Medien-Seite")} value={profile.settings.visualizer ?? defaultLook} onChange={(look) => update((p) => { p.settings.visualizer = look; })} />
+    <Toggle label={t("Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
+    <div className="section-divider" />
+    <h3 className="development-heading">{t("Development")}</h3>
+    <Toggle label={t("Hinweise zu KI-Agenten, die nicht eingerichtet sind")} detail={t("Klein oben auf der Seite „Development“, mit dem Weg zum Einrichten.")} checked={!pages.codexHintOff && !pages.claudeHintOff}
+      onChange={(v) => set({ codexHintOff: v ? undefined : true, claudeHintOff: v ? undefined : true })} />
     {hidePanelOnly ? <p className="info-box">{t("Standby und Panel-Helligkeit gibt es nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ (Anzeige & Geräte) auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p> : <>
     <div className="section-divider" />
     {/* Template, "Anpassen", background, drift and when Standby comes (0.34, standby/StandbySettings.tsx). */}
@@ -306,7 +310,7 @@ export function PageSettings({ hidePanelOnly = false, devices = false }: {
     <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) für einzelne Ansichten um, z. B. Standby dunkel. Endet so eine Ansicht, kommt die Helligkeit von vorher zurück (auch nach dem Beenden), außer du hast sie inzwischen selbst geändert. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>
     {!monitor ? <p className="muted">{t("Dashboard-Monitor nicht erkannt.")}</p> : <div className="mode-theme-list">
       {modes.map((m) => <label key={m} className="mode-theme-row">
-        <span>{m === "standard" ? t("Start") : modeLabels[m]}</span>
+        <span>{modeLabels[m]}</span>
         {/* The shown view applies a new value itself (useViewBrightness); setting it here as well would make the host
             take the new value for the brightness to give back. */}
         <select value={brightness[m] ?? ""} onChange={(e) => update((p) => {

@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); ring(false); vi.restoreAllMocks(); });
 
 const press = (key: string, target: EventTarget = document.body) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
 const layer = (onClose: () => void, more: Partial<Parameters<typeof QuietLayer>[0]> = {}) =>
-  <QuietLayer title="Welcher Bildschirm?" onClose={onClose} actions={<><button>Nochmal</button><button className="main">Anderer Ordner</button></>} {...more}><p>Text</p></QuietLayer>;
+  <QuietLayer icon={null} title="Welcher Bildschirm?" onClose={onClose} actions={<><button>Nochmal</button><button className="main">Anderer Ordner</button></>} {...more}><p>Text</p></QuietLayer>;
 const backdrop = () => document.querySelector<HTMLElement>(".quiet-backdrop")!;
 
 describe("the quiet layer", () => {

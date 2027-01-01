@@ -3,7 +3,7 @@
 // the PC – a tap shows more. (News and prices: NewsDirect.tsx, MarketsDirect.tsx.)
 //
 // - Cards (OpenDetails): one invisible button over the card (its name says what opens), a tap shows the details sheet –
-//   the clock with seconds, date and calendar week; an agent's counts and limits. (The limits' card: LimitsDevice.tsx.)
+//   the clock with seconds, date and calendar week; an agent's counts and limits. (The limits' card: LimitsCard.tsx.)
 //   The card's own look stays.
 // - The picture frame (PhotoOpen): tap = the picture large in a sheet, swipe sideways = next/previous picture (the frame's
 //   own arrows stay as the accessible way).
@@ -11,26 +11,30 @@
 // Loaded lazily (lazyPart in each widget) only where a widget shows its direct variant, so the PC's panel never loads
 // this file. The widgets decide with useControlStyle (widgets/direct/controlStyle.ts).
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bot, Clock3, Images } from "lucide-react";
+import { Clock3, Images } from "lucide-react";
+import { agentIcon } from "../development/icons";
 import { useProfile, useSnapshot } from "../DeckContext";
 import { limitsFreshness, limitWindows } from "../agentLimits";
 import { zoneOffset } from "../featureConfig";
 import { locale, t } from "../i18n";
 import type { Widget } from "../types";
-import { RateLimit } from "./Agents";
+import { RateLimit } from "./RateLimit";
 import { useDirectGesture } from "./direct/useDirectGesture";
 import { WidgetSheet } from "./sheet/WidgetSheet";
 import { calendarWeek, timeText, zoneName } from "../clock/clockTime";
+import { useHour12 } from "../clock/useHour12";
 import "./infoDirect.css";
 
 /* ------------------------------------------- the card's own button ------------------------------------------- */
 
 /** One invisible button over the card (infoDirect.css .info-open; its name says what opens) and the sheet it opens. */
-export function OpenDetails({ label, title, subtitle, icon, children }: { label: string; title: string; subtitle?: string; icon?: ReactNode; children: ReactNode }) {
+export function OpenDetails({ label, title, subtitle, icon, here = true, children }: { label: string; title: string; subtitle?: string; icon?: ReactNode;
+  /** The card has the button now. An open sheet stays when it goes (a turned device whose card became larger). */
+  here?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={button} type="button" className="info-open" aria-label={label} title={label} onClick={() => setOpen(true)} />
+    {(here || open) && <button ref={button} type="button" className="info-open" aria-label={label} title={label} onClick={() => setOpen(true)} />}
     {open && <WidgetSheet title={title} subtitle={subtitle} icon={icon} returnFocus={button} onClose={() => setOpen(false)}>{children}</WidgetSheet>}
   </>;
 }
@@ -41,7 +45,7 @@ type Provider = "codex" | "claude";
 /** An agent's limits as the device gets them (status and counts, no sessions): both windows with reset and forecast. */
 export function AgentLimits({ provider }: { provider: Provider }) {
   const state = useSnapshot((s) => s[provider]);
-  const fresh = limitsFreshness(provider, state.limitsAt);
+  const fresh = limitsFreshness(provider, state.limitsAt, useHour12());
   return <div className="info-detail-limits">
     {limitWindows(provider, state).map(({ key, window, label }) => <RateLimit key={key} window={window} at={state.limitsAt} label={label} />)}
     {fresh.stale && fresh.at && <small className="limits-age">{t("Stand {time}", { time: fresh.at })}</small>}
@@ -49,8 +53,9 @@ export function AgentLimits({ provider }: { provider: Provider }) {
 }
 
 /** The agent's status card: a tap shows its counts and its usage limits. Approvals keep their own card (DeviceApprovals). */
-export function AgentOpen({ provider, name, status, counts }: { provider: Provider; name: string; status: string; counts: { sessions: number; active: number; waiting: number } }) {
-  return <OpenDetails label={t("{name} – Details", { name })} title={name} subtitle={status} icon={<Bot size={20} />}>
+export function AgentOpen({ provider, name, status, counts, here }: { here?: boolean; provider: Provider; name: string; status: string; counts: { sessions: number; active: number; waiting: number } }) {
+  const Sign = agentIcon[provider];
+  return <OpenDetails here={here} label={t("{name} – Details", { name })} title={name} subtitle={status} icon={<Sign size={20} />}>
     <div className="info-detail">
       <dl className="info-detail-facts">
         <div><dt>{t("Sitzungen")}</dt><dd>{counts.sessions}</dd></div>
@@ -80,7 +85,7 @@ function ClockDetails({ widget }: { widget: Widget }) {
   const offset = zoneOffset(zone, now);
   const places = widget.config.clockDesign === "world" ? widget.config.clockZones ?? [] : [];
   return <div className="info-detail">
-    <strong className="info-detail-big">{now.toLocaleTimeString(hour12 ? "en-US" : locale(), { hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", second: "2-digit", hour12, timeZone: zone })}</strong>
+    <strong className="info-detail-big">{timeText(now, zone, hour12, true)}</strong>
     <p className="info-detail-text">{now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: zone })}</p>
     <dl className="info-detail-facts">
       <div><dt>{t("Kalenderwoche")}</dt><dd>{calendarWeek(now, zone)}</dd></div>

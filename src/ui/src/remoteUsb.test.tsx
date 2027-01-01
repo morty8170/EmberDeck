@@ -202,7 +202,7 @@ describe("USB assistant", () => {
 
     await hostSends(status({ adb: "ok", source: "emberdeck", devices: [{ serial: "TESTSERIAL01", state: "unauthorized" }] }));
     expect(states()).toEqual(["done", "done", "active", "todo", "todo"]);
-    expect(step("Am Handy zulassen").querySelector(".usb-allow")?.textContent).toBe("Am Handy „USB\u2011Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).");
+    expect(step("Am Handy erlauben").querySelector(".usb-allow")?.textContent).toBe("Am Handy „USB\u2011Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).");
 
     // Allowed, the phone not read yet: said so, no guess.
     await hostSends(status({ adb: "ok", source: "emberdeck", devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell" }] }));
@@ -387,7 +387,7 @@ describe("USB assistant", () => {
     expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
     expect(calls("remote.usb.open")).toEqual([]);
     expect(steps().map((s) => s.querySelector("strong")?.textContent)).toEqual([
-      "Android-Werkzeug (adb)", "Handy per USB-Kabel verbinden", "Am Handy zulassen", "EmberDeck-App", "Fertig"]);
+      "Android-Werkzeug (adb)", "Handy per USB-Kabel verbinden", "Am Handy erlauben", "EmberDeck-App", "Fertig"]);
     // The host names no version yet: no version text at all (never a version code dressed up as a version).
     expect(appStep().textContent).toContain("Die App ist installiert.");
     expect(appStep().textContent).not.toContain("Version");

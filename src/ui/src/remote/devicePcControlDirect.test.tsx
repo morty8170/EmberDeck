@@ -91,29 +91,32 @@ describe("the volume with the direct controls on a phone", () => {
   it("does not say “Kein Gerät” before the PC has said anything about its sound", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(widget("controls", { controlTiles: ["volume"] }), { extra: { audio: undefined } });
-    const state = () => document.querySelector(".direct-level small")!.textContent;
-    expect(state()).toBe("…");
+    expect(document.querySelector(".volume-card .fader")!.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".direct-tiles")!.textContent).toBe("Lautstärke");
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-    expect(state()).toBe("Noch nicht gemeldet");
+    expect(document.querySelector(".deck-tile small")!.textContent).toBe("Noch nicht gemeldet");
   });
 
   it("never goes to headphones that become the output while the finger moves", async () => {
     const audio = (active: string) => ({ audio: { devices: ["out", "bt"].map((id) => ({ id, name: id, flow: "Render", active: id === active, volume: id === "out" ? .3 : .8, mute: false })), sessions: [] } }) as unknown as Partial<Snapshot>;
-    await show(widget("controls", { controlTiles: ["volume"] }), { extra: audio("out") });
-    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    await show(widget("controls", { controlTiles: ["volume"] }), { extra: audio("out"), width: 120 });
+    const tile = document.querySelector<HTMLElement>(".fader")!;
     vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
     await touch(tile, "pointerdown", 50, 80);
     await touch(tile, "pointermove", 50, 60);
     await act(async () => { fakeDeck.actions.patchSnapshot(audio("bt")); });
     await touch(tile, "pointermove", 50, 40);
     await touch(tile, "pointerup", 50, 40);
-    expect(sent("audio.set")).toEqual([]);
+    // What was set before they came went to the output the finger came down on, nothing went to them.
+    expect(sent("audio.set")).toEqual([{ deviceId: "out", volume: .38 }]);
+    fakeDeck.actions.run.mockClear();
     expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("80");
-    // A new touch belongs to them, and so do the keys.
+    // A new touch belongs to them, and so do the keys: 10 px make it a pull, 24 of 120 are 20 %.
     await touch(tile, "pointerdown", 50, 40);
-    await touch(tile, "pointermove", 50, 60);
-    await touch(tile, "pointerup", 50, 60);
-    expect(sent("audio.set")).toEqual([{ deviceId: "bt", volume: .6 }]);
+    await touch(tile, "pointermove", 50, 74);
+    await touch(tile, "pointerup", 50, 74);
+    expect(sent("audio.set").at(-1)).toEqual({ deviceId: "bt", volume: .6 });
+    expect(sent("audio.set").every((args) => (args as { deviceId: string }).deviceId === "bt")).toBe(true);
   });
 });
 
@@ -133,6 +136,24 @@ describe("the brightness with the direct controls on a phone", () => {
     expect(sets("display.brightness", "value")).toEqual([]);
     await touch(tile, "pointerup", 50, 50);
     expect(sets("display.brightness", "value")).toEqual([{ widget: "w-controls", id: "hA", value: 70 }]);
+  });
+
+  it("sets nothing at all when another monitor becomes the main one meanwhile, whoever else touches the tile", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(controls);
+    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
+    await touch(tile, "pointerdown", 50, 80);
+    await touch(tile, "pointermove", 50, 60);
+    answers["display.list"] = () => ({ ...displays, monitors: displays.monitors.map((one) => ({ ...one, primary: one.id === "hB" })) });
+    answers["display.brightness"] = (args) => (typeof args.value === "number" ? args.value : args.id === "hB" ? 10 : 40);
+    await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+    expect(getByRole("slider", "Helligkeit von Monitor 2")).toBeTruthy();
+    await act(async () => { tile.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 60, clientY: 90, pointerId: 9, isPrimary: false, pointerType: "touch" })); });
+    await touch(tile, "pointermove", 50, 50);
+    await touch(tile, "pointerup", 50, 50);
+    expect(sets("display.brightness", "value")).toEqual([]);
+    expect(getByRole("slider", "Helligkeit von Monitor 2").getAttribute("aria-valuenow")).toBe("10");
   });
 
   it("follows the monitor's real level after a change from either side (the PC's own buttons, a second device)", async () => {
@@ -223,16 +244,16 @@ describe("the volume in the PC controls with the direct controls on a phone", ()
   };
 
   it("is dragged on the tile and sets the default output (tier „Bedienen“)", async () => {
-    await show(controls, { extra: audio(false) });
+    await show(controls, { extra: audio(false), width: 120 });
     expect(card().dataset.controlStyle).toBe("direct");
     expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("60");
-    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    const tile = document.querySelector<HTMLElement>(".fader")!;
     vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
     await touch(tile, "pointerdown", 50, 80);
     await touch(tile, "pointermove", 50, 60);
-    await touch(tile, "pointermove", 50, 50);
-    await touch(tile, "pointerup", 50, 50);
-    expect(sent("audio.set")).toEqual([{ deviceId: "spk", volume: 0.9 }]);
+    await touch(tile, "pointermove", 50, 34);
+    await touch(tile, "pointerup", 50, 34);
+    expect(sent("audio.set").at(-1)).toEqual({ deviceId: "spk", volume: 0.9 });
     // Until Windows answers, the tile keeps the new level.
     expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("90");
   });
@@ -240,7 +261,7 @@ describe("the volume in the PC controls with the direct controls on a phone", ()
   it("unmutes a muted output as Windows does", async () => {
     await show(controls, { extra: audio(true) });
     await up();
-    expect(sent("audio.set")).toEqual([{ deviceId: "spk", volume: 0.65, mute: false }]);
+    expect(sent("audio.set")).toEqual([{ deviceId: "spk", volume: 0.61, mute: false }]);
   });
 
   it("says where to allow it on a device that may only look, or whose rights are not known yet", async () => {
@@ -317,7 +338,7 @@ describe("the power plans' own card", () => {
   it("lists every plan on a long press", async () => {
     await show(widget("powerplan"), { width: 110, height: 70 });
     await hold(getByRole("button", /Zum nächsten wechseln/));
-    expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+    expect(getByRole("dialog", "Energieplan")).toBeTruthy();
     expect(allByRole("radio").map((r) => r.textContent)).toEqual(["Ausbalanciert", "Leise", "Höchstleistung"]);
     await click(getByRole("radio", "Höchstleistung"));
     expect(sent("power.setPlan")).toEqual([{ widget: "w-powerplan", id: "p3" }]);
@@ -327,14 +348,14 @@ describe("the power plans' own card", () => {
   it("opens the list with a tap when the device asks for the buttons of the PC", async () => {
     await show(widget("powerplan"), { width: 110, height: 70, controlMode: "buttons" });
     await click(getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen"));
-    expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+    expect(getByRole("dialog", "Energieplan")).toBeTruthy();
     expect(sent("power.setPlan")).toEqual([]);
   });
 
   it("opens the list with a tap when the card has only one plan to choose (never a tap that does nothing)", async () => {
     await show(widget("powerplan", { powerPlans: ["p1"] }), { width: 110, height: 70 });
     await click(getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen"));
-    expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+    expect(getByRole("dialog", "Energieplan")).toBeTruthy();
     expect(sent("power.setPlan")).toEqual([]);
   });
 
@@ -348,7 +369,7 @@ describe("the power plans' own card", () => {
   it("has a button for every plan wherever they fit, the active one marked, on phone and tablet", async () => {
     for (const { form, width, height } of [{ form: "phone", width: 330, height: 100 }, { form: "phone", width: 104, height: 330 }, { form: "tablet", width: 320, height: 200 }] as const) {
       await show(widget("powerplan"), { form, width, height });
-      expect(getByRole("radiogroup", "Energiesparplan")).toBeTruthy();
+      expect(getByRole("radiogroup", "Energieplan")).toBeTruthy();
       expect(allByRole("radio").map((r) => [r.getAttribute("title"), r.getAttribute("aria-checked"), !!r.querySelector(".plan-check")]))
         .toEqual([["Ausbalanciert", "true", true], ["Leise", "false", false], ["Höchstleistung", "false", false]]);
       await click(getByRole("radio", "Leise"));
@@ -459,7 +480,7 @@ describe("the PC actions with the direct controls", () => {
 describe("the PC controls card with the direct controls", () => {
   it("uses a second finger-high row when all four switches fit without the sheet", async () => {
     await show(widget("controls"), { width: 202, height: 132, controlMode: "direct" });
-    expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(4);
+    expect(document.querySelectorAll(".direct-tiles :is(.deck-tile, .volume-card)")).toHaveLength(4);
     expect(queryByRole("button", /weitere anzeigen/)).toBeNull();
   });
 

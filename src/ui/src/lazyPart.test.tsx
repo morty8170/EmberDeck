@@ -190,8 +190,10 @@ describe("parts that load when first needed", () => {
       const silent = Object.entries(sources).filter(([file, text]) => !/\.test\.tsx?$/.test(file) && /lazyPart\(.*frame: \(\) => null \}/.test(text)).map(([file]) => file);
       // The note about the Android app is an extra line above the page, not a card. Without its part the layout editor's drag
       // works as GridStack does it, and the tools beside the card, from the same file, say that it is missing. The pencil on
-      // a card is one of several ways into its editor; the card's menu, from the same file, says that it is missing.
-      expect(silent).toEqual(["./Grid.tsx", "./editor/lazyEditor.tsx", "./remote/RemoteApp.tsx"]);
+      // a card is one of several ways into its editor; the card's menu, from the same file, says that it is missing. The notice
+      // over a Standby template is an extra: the menu bar below leads to the approvals and out of Standby, too. The soft cover
+      // behind the media view (App.tsx) is a picture without a word or a button; the page on it says what is missing.
+      expect(silent).toEqual(["./App.tsx", "./Grid.tsx", "./editor/lazyEditor.tsx", "./remote/RemoteApp.tsx", "./standby/lazyStandby.ts"]);
     });
   });
 

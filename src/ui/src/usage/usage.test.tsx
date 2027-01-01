@@ -1,4 +1,4 @@
-// Component tests (happy-dom, no host) for the anonymous usage numbers, opt-in: the one-time question offers two equal
+// Component tests (happy-dom, no host) for the anonymous usage numbers: the one-time question offers two equal
 // answers, preselects and focuses neither, cannot be closed without an answer, shows the privacy details and real
 // community numbers (or its fallback); the settings switch records consent and withdrawal through the host; the prompt
 // hook asks only when the host says so. DeckContext is a fake; numbers are invented test values.

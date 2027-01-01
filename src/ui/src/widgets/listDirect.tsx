@@ -20,6 +20,7 @@ import { rulerOf } from "./direct/ruler";
 import { windowNames } from "./windowNames";
 import { windowHeight, windowPick, windowTight } from "./windowPick";
 import "./listDirect.css";
+import { timeOfDay } from "../calendarTime";
 
 /** An entry's name: what its tap does, then the entry's second line (which would be silent otherwise). */
 const withLine = (label: string, line: string) => (line ? `${label}. ${line}` : label);
@@ -74,7 +75,7 @@ export function WindowsDirect({ windows, focus, stale }: { windows: readonly Win
 const when = (iso: string | null) => {
   if (!iso) return "";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(date.getTime()) ? "" : `${date.toLocaleDateString(locale(), { day: "numeric", month: "short" })}, ${timeOfDay(date.getTime())}`;
 };
 /** The host's texts are German source texts (as the card shows them); a title kept on the PC still says something is there. */
 const noteTitle = (n: DeviceNotification) => (n.title ? t(n.title) : t("Meldung am PC"));

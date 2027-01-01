@@ -116,7 +116,7 @@ describe("Es klappt nicht?: checks and steps", () => {
     await finishChecks([check("network-profile", "ok", "ok"), check("firewall-rule", "fail", "rule-missing"), check("phone-reached", "warn", "not-reached")]);
     const steps = [...getByRole("list", "Schritte").querySelectorAll("li")];
     expect(steps.map((s) => s.querySelector("strong")!.textContent)).toEqual([
-      "Firewall-Freigabe fehlt", "Vom Handy kommt nichts am PC an", "Netz prüfen", "Auf Android die EmberDeck-App nutzen",
+      "Firewall-Freigabe fehlt", "Vom Handy kommt nichts am PC an", "Netzwerk prüfen", "Auf Android die EmberDeck-App nutzen",
     ]);
     expect(steps[2].textContent).toContain("Bitte prüfen");
     // The checks' result folds away, but names what it holds: never a bare heading.

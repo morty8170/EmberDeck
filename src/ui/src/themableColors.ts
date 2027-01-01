@@ -2,8 +2,8 @@
 //
 // The stylesheet keeps its readable literal colours (the Ember design). At build time each literal
 // is wrapped in `oklch(from <literal> …)` whose lightness, chroma and hue read theme variables
-// (`--tc-*`). Without those variables the expression returns the literal unchanged, so Ember looks
-// exactly as written. A theme sets the variables on the root element and thereby recolours every
+// (`--tc-*`). Without those variables the expression returns the literal as written, so Ember looks
+// that way; only its greys all take one hue (EMBER_HUE). A theme sets the variables on the root element and thereby recolours every
 // menu, button and dialog at once — including ones added later, because new literals are covered too.
 //
 // Three kinds of colour:
@@ -19,9 +19,13 @@ import { oklch, parseHex, type Rgba } from "./color.ts"; // extension: this modu
 export type ColorKind = "neutral" | "color" | "shade";
 
 const L = "min(calc(l * var(--tc-la, 1) + var(--tc-lb, 0)), calc(l * var(--tc-lc, 0) + var(--tc-ld, 1)))";
+/** The hue of Ember's own greys (Ember dark has no palette): surfaces that of its panel (#201f2a), texts that of its ink (#fff8f1), by
+ * the lightness `l` a colour is written with, as themePacks.ts writes an `inkTint`. Not the literal's own: Chromium calls the hue of
+ * a near-neutral colour powerless and takes 0, which turned every violet grey of the stylesheet into a reddish brown beside the panel. */
+export const EMBER_HUE = "calc(290 + 138 * clamp(0, l * 4 - 2, 1))";
 export const themedExpression = (literal: string, kind: ColorKind) =>
   kind === "shade" ? `oklch(from ${literal} calc(l + var(--tc-hl, 0)) calc(c + var(--tc-hc, 0)) var(--tc-hh, h) / calc(alpha * var(--tc-ha, 1)))`
-  : kind === "neutral" ? `oklch(from ${literal} ${L} var(--tc-nc, c) var(--tc-nh, h))`
+  : kind === "neutral" ? `oklch(from ${literal} ${L} var(--tc-nc, c) var(--tc-nh, ${EMBER_HUE}))`
   : `oklch(from ${literal} ${L} calc(c * var(--tc-sc, 1)) h)`;
 
 export function classify(color: Rgba): ColorKind {

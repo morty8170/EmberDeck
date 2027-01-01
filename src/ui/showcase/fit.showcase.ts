@@ -330,7 +330,7 @@ test("fixed views", async () => {
   test.skip(!wanted("views"));
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await useProfile(demoProfile("balanced", 0));
-  for (const [label, id] of [["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord Stream", "discord"], ["Standby", "standby"]] as const) {
+  for (const [label, id] of [["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord", "discord"], ["Standby", "standby"]] as const) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await page.evaluate((on) => (window as any).__showcaseSetGaming(on), id === "gaming");
     await openView(label);

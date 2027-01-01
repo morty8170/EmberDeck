@@ -9,18 +9,20 @@ import { ListChecks, LockKeyhole, Monitor, StickyNote } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { Nothing } from "../widgets/Nothing";
 import { Dialog } from "../dialogs/Dialog";
-import { useDemand } from "../featureHooks";
+import { useDemand, useOnce } from "../featureHooks";
 import { t } from "../i18n";
 import { inCard, lazyPart } from "../lazyPart";
 import { widgetCatalog } from "../profile";
 import type { Widget } from "../types";
 import { useControlStyle } from "../widgets/direct/controlStyle";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
-import { AgentOverview, type AgentOnDevice } from "./AgentOverview";
+import { AgentOverview, agentUnset, AgentUnset, type AgentOnDevice } from "./AgentOverview";
 import { agentsNormalSize, approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
 import { agentCounts } from "./deviceData";
 import { bodyLevels, clearCutEntries, contentFits, controlCut, fitLists, fitParts, fitsItself, hideCutEntries, MORE_HEIGHT, textCut, titleClamped, unplaced, useFitLevel, type ListFit } from "./fitLevel";
 import { canControl, launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
+import "../locales/en-phonefit";
+import "../locales/en-rights";
 import "./grants.css";
 import "./photoCard.css";
 import { useLinkState } from "./useLink";
@@ -31,9 +33,10 @@ const DiscordCard = lazyPart(() => import("./DiscordCard").then((m) => m.Discord
 /** Its notes and checklists with what it may write there, loaded the same way. */
 const NotesOnDevice = lazyPart(() => import("../widgets/NotesDirect").then((m) => m.NotesOnDevice), inCard);
 
-/** A placeholder's levels (grants.css): everything; symbol, name and reason; symbol and name; the name alone in two
- * lines, then in one (ended with "…"; the whole sentence is the button's name and tooltip). */
-const placeholderLevels = ["full", "reason", "name", "tiny", "line"] as const;
+/** A placeholder's levels (grants.css): everything; symbol, name and reason; on a low card the symbol beside the name and the reason in
+ * two words; symbol and name; the two beside each other, the name in two lines, then in one (ended with "…"; the whole sentence is
+ * the button's name and tooltip). The symbol is always there: a name alone looks like a card that is broken. */
+const placeholderLevels = ["full", "reason", "row", "name", "tiny", "line"] as const;
 
 /** The calm surface for a widget that is not shown: it names the widget (its catalogue name), says why and, when a right
  * of the device would show it, where on the PC that right is switched on. It shows as much of that as its card holds
@@ -56,6 +59,7 @@ export function RemotePlaceholder({ shown, widget }: { shown: Exclude<WidgetShow
       {name && <strong className="remote-placeholder-name">{t(name)}</strong>}
       <span className="remote-placeholder-reason">{reason}</span>
       <small className="remote-placeholder-way">{detail}</small>
+      <small className="remote-placeholder-short">{shown.kind === "pc-only" ? t("Nur am PC") : t("Nicht freigegeben")}</small>
     </button>
     {open && <Dialog icon={<Icon size={22} />} title={name ? t(name) : reason} subtitle={name ? reason : undefined} onClose={() => setOpen(false)}
       className="remote-placeholder-sheet">
@@ -191,8 +195,9 @@ function DeviceLists() {
     resize.observe(body);
     // The widget's own changes (new data, a longer name, its own pages or variants); not the button's, not the place this
     // sets on a list or a part on itself (useFitLevel), and no style inside a part hidden from screen readers (the
-    // visualizer's bars). Text there counts: a fader's percent or a volume is seen (review K-4).
-    const decoration = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('[aria-hidden="true"]');
+    // visualizer's bars) or of a time line, which runs many times a second and only fills (widgets/Basics.tsx Slider). Text there counts:
+    // a fader's percent or a volume is seen (review K-4).
+    const decoration = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('[aria-hidden="true"], input[type="range"]');
     const mutation = new MutationObserver((records) => {
       const own = records.filter((r) => !el.contains(r.target)
         && !(r.type === "attributes" && r.attributeName === "style" && ((r.target as HTMLElement).dataset?.deviceList !== undefined || fitsItself(r.target) || decoration(r.target))));
@@ -222,17 +227,17 @@ function DeviceLists() {
 // (agentCounts lives in deviceData.ts beside the counts it reads; the approvals card uses it too.)
 export { agentCounts };
 
-// With direct controls the status card is one button: counts and usage limits in a sheet (widgets/infoDirect.tsx);
+// With direct controls the status card is one button: the sessions as numbers and the usage limits in a sheet (widgets/infoDirect.tsx);
 // the approvals card does the same (DeviceApprovals.tsx, agentsNormalSize).
 function AgentStatus({ widget }: { widget: Widget }) {
   useDemand("agents");
   const root = useRef<HTMLDivElement>(null);
-  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct";
+  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct", opens = useOnce(direct);
   const provider = widget.config.agent ?? "codex";
   const state = useSnapshot((s) => s[provider]) as AgentOnDevice;
-  const name = provider === "claude" ? "Claude Code" : "Codex";
+  if (agentUnset(provider, state)) return <div ref={root} className="remote-agent device-agent"><AgentUnset provider={provider} state={state} /></div>;
   return <div ref={root} className="remote-agent device-agent">
-    <AgentOverview provider={provider} name={name} state={state} waiting />
-    {direct && <AgentOpen provider={provider} name={name} status={t(state.status)} counts={agentCounts(state)} />}
+    <AgentOverview provider={provider} state={state} card={widget.id} />
+    {opens && <AgentOpen here={direct} provider={provider} name={provider === "claude" ? "Claude Code" : "Codex"} status={t(state.status)} counts={agentCounts(state)} />}
   </div>;
 }

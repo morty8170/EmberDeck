@@ -1,5 +1,6 @@
 // Which guide page is open: a widget or the settings ask for one from anywhere, App renders it above everything. The pages
 // themselves (GuidePage.tsx) load the first time one opens; most starts never show one, a phone or tablet never does.
+import { BookOpen } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
 import { Dialog } from "./dialogs/Dialog";
 import { t } from "./i18n";
@@ -17,7 +18,7 @@ export function openGuidePage(topic: GuidePageTopic) {
 // A slow load or a missing file shows in a window that can be closed.
 const Close = createContext<() => void>(() => undefined);
 function Frame({ children }: { children: ReactNode }) {
-  return <Dialog title={t("Anleitung und Einrichtung")} onClose={useContext(Close)}>{children}</Dialog>;
+  return <Dialog icon={<BookOpen size={24} />} title={t("Anleitung und Einrichtung")} onClose={useContext(Close)}>{children}</Dialog>;
 }
 const Page = lazyPart(notOnPhone("GuidePage.tsx", () => import("./GuidePage").then((m) => m.GuidePage)), {
   frame: (content, state) => (state === "waiting" ? null : <Frame>{content}</Frame>),

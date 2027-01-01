@@ -4,7 +4,7 @@
 .app .mixer-apps button { font: inherit; color: inherit; border: 0; }
 .app .mixer-apps-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--u-ink) 8%, transparent); }
 .app .mixer-apps-modes > button { min-height: 44px; padding: 4px 8px; border-radius: 11px; background: none; font-size: max(13px, calc(16px * var(--text-user, 1))); font-weight: 620; }
-.app .mixer-apps-modes > [aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.app .mixer-apps-modes > [aria-checked="true"] { background: var(--pick); color: var(--u-ink); font-weight: 640; }
 .app .mixer-apps > p { flex: none; margin: 0 2px; color: var(--u-dim); font-size: max(13px, calc(15px * var(--text-user, 1))); line-height: 1.35; }
 .mixer-apps-list { min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(206px * var(--text-user, 1))), 1fr)); grid-auto-rows: max-content; gap: 8px; }
 .app .mixer-apps-list > button { --app: 34px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 26px; align-items: center; gap: 10px; min-height: 58px; padding: 6px 11px; border-radius: 14px; text-align: left;
@@ -36,7 +36,7 @@
 .mixer-apps-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 8px; color: var(--u-ink); }
 .app .mixer-apps-panel > header strong { font-size: max(15px, calc(19px * var(--text-user, 1))); }
 .app .mixer-apps-panel > header .icon-button { width: 44px; height: 44px; margin-right: -8px; background: none; border: 0; }
-.mixer-apps-panel .mixer-apps-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.mixer-apps-panel .mixer-apps-list { overflow-y: auto; overscroll-behavior: contain; }
 @media (forced-colors: active) {
   .mixer-apps-panel { border: 1px solid CanvasText; }
   .app .mixer-apps-list i { box-shadow: none; border: 1px solid ButtonText; }

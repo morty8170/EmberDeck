@@ -1,6 +1,6 @@
 // Setup step "Wach halten": on an iPhone or iPad a web page may not keep the screen on by itself over the home network, so
 // the device's own setting does it (auto-lock "Never"); on Android the EmberDeck app keeps it on. That one thing is the
-// step, with its picture; everything else waits under "Mehr Tipps": Guided Access and app pinning, which only hold the
+// step, with its picture, and for an iPhone or iPad how it still locks once the PC is off; everything else waits under "Mehr Tipps": Guided Access and app pinning, which only hold the
 // device on EmberDeck (an addition, never instead), brightness, OLED screens and charging limits. The steps fit the
 // device of this run (iPhone/iPad or Android: what it reported, else the kind chosen in the setup; never its name); with
 // neither, both are shown.
@@ -19,7 +19,10 @@ type Guide = { title: string; steps: string[] };
  * screen on; the second only holds the device on EmberDeck and needs the first one as well. */
 export const keepAwakeGuides: Record<"ios" | "android", Guide[]> = {
   ios: [
-    { title: msg("Automatische Sperre: Nie"), steps: [msg("Einstellungen → Anzeige & Helligkeit → Automatische Sperre → „Nie“.")] },
+    { title: msg("Automatische Sperre: Nie"), steps: [
+      msg("Einstellungen → Anzeige & Helligkeit → Automatische Sperre → „Nie“."),
+      msg("Soll es sich sperren, wenn der PC aus ist und nicht mehr lädt: Lege in Apples App „Kurzbefehle“ zwei Automationen für das Ladegerät an: „Getrennt wird“ schaltet den Stromsparmodus ein, „Verbunden wird“ schaltet ihn aus. Im Stromsparmodus sperrt iOS nach 30 Sekunden, auch bei „Nie“."),
+    ] },
     { title: msg("Zusätzlich: Gerät auf EmberDeck festhalten"), steps: [
       msg("Einstellungen → Bedienungshilfen → Geführter Zugriff einschalten."),
       msg("EmberDeck öffnen, dreimal die Seitentaste drücken (bei Geräten mit Home-Taste: die Home-Taste) und „Starten“ tippen."),
@@ -28,7 +31,8 @@ export const keepAwakeGuides: Record<"ios" | "android", Guide[]> = {
   ],
   android: [
     { title: msg("Die App hält den Bildschirm an"), steps: [
-      msg("Solange die App dein Dashboard zeigt, geht der Bildschirm nicht aus, am Kabel und im WLAN."),
+      msg("Solange die App mit dem PC verbunden ist, bleibt der Bildschirm an, am Kabel und im WLAN."),
+      msg("Ist der PC länger als drei Minuten weg, darf sich das Gerät sperren. So läuft sein Akku nicht leer."),
       msg("Am Gerät musst du dafür nichts einstellen."),
     ] },
     { title: msg("Zusätzlich: Gerät auf EmberDeck festhalten"), steps: [

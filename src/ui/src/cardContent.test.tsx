@@ -195,7 +195,7 @@ describe("the text size a card grants", () => {
   it("is read as a number, also from a small card's limit", () => {
     // The browser hands out the limit as written: min(1.4,1.2). Read as 1 it gave the mixer strips too narrow for their names.
     expect(["1.4", " 1", "min(1.4,1.2)", "min( 0.8 , 1.08 )", ""].map(granted)).toEqual([1.4, 1, 1.2, 0.8, 1]);
-    expect(mixerStripCapacity(350, 6, granted("min(1.4,1.2)"))).toBeLessThan(mixerStripCapacity(350, 6, 1));
+    expect(mixerStripCapacity(330, 6, granted("min(1.4,1.2)"))).toBeLessThan(mixerStripCapacity(330, 6, 1));
   });
 });
 
@@ -258,41 +258,47 @@ describe("usage limits", () => {
   const window = (minutes: number, usedPercent: number) => ({ usedPercent, windowDurationMins: minutes, resetsAt: Math.floor(Date.now() / 1000) + 3600 });
   const agent = (primary?: object, secondary?: object) => ({ status: "Verbunden", sessions: [], installed: true, limitsAt: new Date().toISOString(), limits: { rateLimits: { primary, secondary } } }) as unknown as AgentState;
 
-  it("puts the same window of both agents into one column and names it once", async () => {
+  it("puts the same window of both agents into the same place, and says when it starts anew", async () => {
     // Codex reports only its week (as its first window), Claude five hours and the week.
     await show({ codex: agent(window(10080, 42)), claude: agent(window(300, 21), window(10080, 8)) }, "limits");
-    const column = (label: string) => [...document.querySelectorAll<HTMLElement>(`[aria-label^="${label} Nutzungslimits"] .limit-gauge`)].map((g) => g.style.getPropertyValue("--limit-column"));
+    const column = (label: string) => [...document.querySelectorAll<HTMLElement>(`[aria-label^="${label} Nutzungslimits"] .quota-place`)].map((place) => place.style.gridColumn);
     expect(column("Codex")).toEqual(["2"]);
     expect(column("Claude")).toEqual(["1", "2"]);
-    expect([...document.querySelectorAll(".limits-columns span")].map((el) => el.textContent)).toEqual(["5 Std.", "Woche"]);
-    expect(document.querySelector(".limit-gauge")?.getAttribute("title")).toMatch(/^Woche: 42\u202f% genutzt/);
+    expect([...document.querySelectorAll(".quota-heads .quota-windows span")].map((el) => el.textContent)).toEqual(["5 Std.", "Woche"]);
+    // In an hour: from 23:00 on that is tomorrow, and the day stands before it.
+    expect(document.querySelector(".quota-gauge")?.getAttribute("title")).toMatch(/^Woche: 42\u202f% genutzt, Reset (?:\p{L}+ )?\d\d:\d\d/u);
   });
-  const row = (name: string) => document.querySelector(`[aria-label^="${name} "].limits-agent`)!;
-  it("says in its row why an agent has no limits, without a ring between the columns", async () => {
+  const row = (name: string) => document.querySelector(`section[aria-label^="${name} "]`)!;
+  it("says in a strip why an agent has no limits, and only what is missing leads to the settings", async () => {
     const claude = agent(window(300, 21), window(10080, 8));
-    for (const [language, state, words] of [["de", agent(), "Keine Daten"], ["en", agent(), "No data"],
-      ["de", { ...agent(), status: "Nicht verbunden" }, "Nicht verbunden"], ["en", { ...agent(), installed: false }, "Not installed"]] as const) {
+    for (const [language, state, words, way] of [["de", agent(), "Keine Daten", null], ["en", agent(), "No data", null],
+      ["de", { ...agent(), status: "Nicht verbunden" }, "Nicht verbunden", "Codex: Nicht verbunden. Einrichten"], ["en", { ...agent(), installed: false }, "Not installed", "Codex: Not installed. Set up"]] as const) {
       setLanguage(language);
       await show({ codex: state as AgentState, claude }, "limits");
-      expect(row("Codex").querySelector(".limits-none")?.textContent).toBe(words);
+      expect(row("Codex").querySelector("p")?.textContent).toBe(words);
+      expect(row("Codex").querySelector("button")?.getAttribute("aria-label") ?? null).toBe(way);
       expect(row("Codex").getAttribute("aria-label")).toContain(words);
-      expect(row("Codex").querySelectorAll(".limit-gauge")).toHaveLength(0);
-      expect(row("Claude").querySelectorAll(".limit-gauge")).toHaveLength(2);
-      expect(document.querySelectorAll(".limits-columns span")).toHaveLength(2);
+      expect(row("Codex").querySelectorAll(".quota-gauge")).toHaveLength(0);
+      expect(row("Claude").querySelectorAll(".quota-gauge")).toHaveLength(2);
     }
   });
-  it("names no columns when nobody has data, and gives Claude's reason", async () => {
+  it("is one calm card when nobody has data, and leads from what is missing to the settings", async () => {
     await show({ codex: agent(), claude: { ...agent(), auth: { loggedIn: false, authMethod: "" } } as AgentState }, "limits");
-    expect(document.querySelector(".limits-columns")).toBeNull();
-    expect([...document.querySelectorAll(".limits-none strong")].map((el) => el.textContent)).toEqual(["Keine Daten", "Nicht angemeldet"]);
-    expect(row("Claude").querySelector(".limits-none small")?.textContent).toBe("In Claude Code anmelden.");
+    expect(document.querySelector(".quota-card")).toBeNull();
+    expect(document.querySelector(".empty-state")?.textContent).toContain("Codex: Keine Daten, Claude: Nicht angemeldet");
+    const asked: unknown[] = [], listen = (event: Event) => asked.push((event as CustomEvent).detail);
+    globalThis.addEventListener("emberdeck:open-settings", listen);
+    try { await click(getByRole("button", "Einrichten")); } finally { globalThis.removeEventListener("emberdeck:open-settings", listen); }
+    expect(asked).toEqual(["agents"]);
+    // Nothing about the automatic refresh while nobody is signed in.
+    expect(document.querySelector(".limits-auto-note")).toBeNull();
   });
-  it("keeps a window without a value as a dash in its own column", async () => {
+  it("keeps a window without a value as a dash in its own place", async () => {
     await show({ codex: agent({ windowDurationMins: 10080, resetsAt: null }), claude: agent(window(300, 21), window(10080, 8)) }, "limits");
-    const gauges = [...row("Codex").querySelectorAll<HTMLElement>(".limit-gauge")];
-    expect(gauges.map((g) => [g.style.getPropertyValue("--limit-column"), g.querySelector("strong")?.textContent])).toEqual([["2", "—"]]);
-    expect(gauges[0].getAttribute("title")).toBe("Woche: keine Daten");
-    expect(row("Codex").querySelector(".limits-none")).toBeNull();
+    const gauge = row("Codex").querySelector<HTMLElement>(".quota-gauge")!;
+    expect([gauge.parentElement!.style.gridColumn, gauge.querySelector("strong")?.textContent]).toEqual(["2", "—"]);
+    expect(gauge.getAttribute("title")).toBe("Woche: keine Daten");
+    expect(document.querySelector(".quota-rest")).toBeNull();
   });
   it("does not name columns whose windows differ between the agents", () => {
     const codex = limitWindows("codex", agent(window(180, 10), window(10080, 5))), claude = limitWindows("claude", agent(window(300, 10), window(10080, 5)));
@@ -329,16 +335,33 @@ describe("cards without content", () => {
 
 describe("the agent card", () => {
   const state = (sessions: object[] = []) => ({ status: "Nicht verbunden", sessions, installed: true }) as unknown as AgentState;
-  it("speaks the interface's language without a session", async () => {
+  const words = () => [...document.querySelectorAll(".dev-card-name > strong, .dev-card-name .agent-state, .dev-card-title")].map((el) => el.textContent);
+  it("speaks the interface's language without a task", async () => {
     setLanguage("en");
     await show({ codex: state() }, "agents", { agent: "codex" });
-    expect(document.querySelector(".development-status")?.textContent).toBe("CodexReadyNot connected");
+    expect(words()).toEqual(["Codex", "Not connected", "Codex is not set up"]);
+    await show({ codex: { ...state(), status: "Verbunden" } }, "agents", { agent: "codex" });
+    // (What Codex does elsewhere nobody knows here: development/now.ts, unseenOf.)
+    expect(words()).toEqual(["Codex", "Ready", "No task in EmberDeck"]);
   });
-  it("names its agent and keeps the whole title of the session", async () => {
+  it("says calmly that an agent is not set up instead of „Bereit“, and its button leads to the next step", async () => {
+    await show({ codex: { ...state(), status: "Nicht angemeldet", connection: { setup: "signedOut" } } }, "agents", { agent: "codex" });
+    expect(words()).toEqual(["Codex", "Nicht angemeldet", "Codex ist nicht eingerichtet"]);
+    expect(document.body.textContent).not.toContain("Bereit");
+    const asked: unknown[] = [], listen = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener("emberdeck:open-settings", listen);
+    try { await click(getByRole("button", "Einrichten")); } finally { window.removeEventListener("emberdeck:open-settings", listen); }
+    expect(asked).toEqual(["agents"]);
+  });
+  it("names its agent and keeps the whole title of the task", async () => {
     fakeDeck.reset({ profile: defaultProfile() });
     const title = "Ein langer Titel, der auf keine Karte passt, und noch ein paar Worte dazu";
     await show({ claude: state([{ id: "s", status: "running", title, cwd: "C:\\Test\\projekt", owned: true }]) }, "agents", { agent: "claude" });
-    expect(document.querySelector(".development-agent")?.textContent).toBe("Claude");
-    expect(document.querySelector(".development-task h3")?.getAttribute("title")).toBe(title);
+    expect(words()).toEqual(["Claude", "Arbeitet", title]);
+    expect(document.querySelector(".dev-card-title > button")?.getAttribute("title")).toBe(title);
+  });
+  it("carries the name its person gave it", async () => {
+    await show({ codex: { ...state(), status: "Verbunden" } }, "agents", { agent: "codex", title: "Mein Helfer" });
+    expect(words()[0]).toBe("Mein Helfer");
   });
 });

@@ -6,6 +6,7 @@
 // every character outside plain ASCII in a path, arguments or an address is highlighted. The person stands at the device,
 // so the question is asked and answered there; the PC shows nothing. The same buttons as the PC actions ("Abbrechen"
 // first, the start armed after a moment), a finger's size on every device – Safari on iPhone and iPad too.
+import { Play } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DeviceAsk, DeviceAskRow } from "../commands";
 import { ConfirmActions, Dialog } from "../dialogs";
@@ -91,7 +92,7 @@ export function DeviceAskDialog({ ask, onAnswer }: { ask: DeviceAsk["ask"]; onAn
   }, []);
   // Only rows that are objects (the host sends nothing else; an older or changed one never breaks the question).
   const rows = Array.isArray(ask.rows) ? ask.rows.filter((row): row is DeviceAskRow => !!row && typeof row === "object") : [];
-  return <Dialog title={words.title} subtitle={words.detail} className="device-ask" onClose={() => onAnswer(false)}>
+  return <Dialog icon={<Play size={24} />} title={words.title} subtitle={words.detail} className="device-ask" onClose={() => onAnswer(false)}>
     {/* Scrolls by itself: it opens at its first line, and the answers stay in sight below it. */}
     <div className="device-ask-facts" ref={facts} onScroll={measure} data-more={more || undefined}>
       {why && <p className="device-ask-note">{why}</p>}

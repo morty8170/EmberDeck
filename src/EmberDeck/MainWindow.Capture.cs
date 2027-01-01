@@ -3,6 +3,7 @@ using EmberDeck.Agents;
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
 using EmberDeck.Services.Capture.Interop;
+using EmberDeck.Services.Remote;
 
 namespace EmberDeck;
 
@@ -34,7 +35,7 @@ public partial class MainWindow
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
         var files = new CaptureFiles();
-        _capture = new CaptureService(new CaptureEngine(_captureConfig, marker), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System, new AreaOverlay());
+        _capture = new CaptureService(new CaptureEngine(_captureConfig, marker), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System, new AreaOverlay(), hasKey: HasClipKey);
         _captureCommands = new CaptureCommands(_capture, _captures, _captureConfig, files, _captureWorld, shell, PickCaptureFolder,
             keys => { var (shot, clip) = _hotkeys.SetCapture(keys.Shot, keys.Clip); return new CaptureHotkeyStatus(shot, clip); }, () => _capture.ProfileChanged(_profile));
         _capture.ProfileChanged(_profile);
@@ -90,6 +91,19 @@ public partial class MainWindow
             Emit("capture.ask", new { device = device.Name, seconds = (int)ClipQuestion.Stands.TotalSeconds });
             return CaptureForDevices.Yes();
         }).Task;
+
+    /// <summary>Whether a paired device has the clip key of its Gaming page, so that the PC keeps seconds for it. Not while phones and tablets are
+    /// switched off as a whole. Null: nobody can say right now.</summary>
+    private bool? HasClipKey(string id, JsonNode? profile)
+    {
+        if (profile == null) return null;
+        if (_usage == RemoteUsage.Panel || !_remote.Config.Enabled) return false;
+        try { return _remoteDevices.Find(id) is { } device && RemoteCommandTable.HasGamingClip(device, profile); }
+        catch (InvalidOperationException) { return null; }
+    }
+    private void TellPhoneKey(string device, bool used) => Dispatcher.BeginInvoke(() => { if (!_closed) _capture.PhoneKey(device, used, _profile); });
+    /// <summary>The paired devices, their rights or their layouts changed (UI thread).</summary>
+    private void ClipKeysChanged() { if (_captureConfig.Current.ClipDevices.Count > 0) _capture.ProfileChanged(_profile); }
 
     private string? PickCaptureFolder()
     {

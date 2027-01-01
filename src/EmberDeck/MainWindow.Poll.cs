@@ -17,7 +17,7 @@ public partial class MainWindow
         if (AgentStart.Off || _agentProbe || _closed) return; _agentProbe = true; _lastAgentProbe = DateTimeOffset.UtcNow;
         try
         {
-            if (_codex.Installed(renew: explicitCheck)) try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
+            await _codex.CheckAsync(renew: explicitCheck);
             try { await _claude.RefreshAsync(force: explicitCheck); } catch (Exception ex) { Log.Error("claude-status", ex); }
         }
         finally { _agentProbe = false; }
@@ -71,6 +71,8 @@ public partial class MainWindow
             Part("haControls", "ha-controls", Interlocked.Read(ref _haVersion), _ha.DisconnectedAt != null, () => _ha.ControlsSnapshot(_haInterest.Union()));
             Part("codex", "codex", Interlocked.Read(ref _agentVersion), false, () => _codex.Snapshot());
             Part("claude", "claude", Interlocked.Read(ref _agentVersion), false, () => _claude.Snapshot());
+            // Only the number that says "agents.activity" has something new, never the record itself.
+            state["agentActivity"] = _agentActivity.Version;
             state["update"] = Try("update", () => _updates.Snapshot(), null);
             // Core Audio off the UI thread (thread pool = MTA), with the same time limit and single run as the sensors.
             // Current() reads Windows again only after a reported change or every 30 s (safety net), else the cached state.
@@ -78,7 +80,7 @@ public partial class MainWindow
             if (audio != null) state["audio"] = audio;
             else if (_publisher.Snapshot["audio"] is JsonNode lastAudio && !Stale("audio")) state["audio"] = lastAudio.DeepClone();
             else state["audioError"] = "Windows-Audio ist nicht verfügbar.";
-            try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
+            try { state["media"] = WithMixer(await _media.ReadAsync()); _mediaFailures = 0; }
             catch (Exception ex)
             {
                 // A short hiccup keeps the last known track; only a lasting failure shows the error.
@@ -97,6 +99,8 @@ public partial class MainWindow
                     _fps.Want(_games.Frames);
                     return (game, game == null ? null : _fps.Measure(game.Pids));
                 }), (null, null));
+            // The hour of the frame rate, with the next row of the hardware history (null: a gap).
+            _history.Frame(running == null ? null : fps?.Fps);
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
             // The mixer marks the game; a scan that did not answer in time ends no game.
             if (_gameRead is { IsCompletedSuccessfully: true, Result.Game: var playing })
@@ -127,6 +131,8 @@ public partial class MainWindow
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
             if (_security.LastError is { } securityError) state["securityError"] = securityError;
             await CollectOnDemandAsync(state, sensors);
+            // Reading may have taken seconds: a device tells the PC's clock by the moment this goes out (hostClock.ts).
+            state["time"] = DateTimeOffset.UtcNow;
             // Pushes that arrived while this update was reading stay (they are newer than what it read).
             _publisher.Publish(state, pollStart, carried);
             if (_security.Due) _security.TickAsync().Forget("security-check");

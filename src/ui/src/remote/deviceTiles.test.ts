@@ -34,7 +34,7 @@ describe("letters at a small text size (a phone begins with 90 %)", () => {
       const sizes = [...read(file).matchAll(/font-size:\s*([^;}]*--font-scale[^;}]*)/g)].map(([, value]) => value.trim());
       expect(sizes.length, file).toBeGreaterThan(0);
       // A floor of its own, or part of a size that has one (--tile-size, the title of a question: 20px).
-      for (const value of sizes) expect([file, value, /^(max|clamp)\(1[2-9]px,|^min\(max\(20px,/.test(value)]).toEqual([file, value, true]);
+      for (const value of sizes) expect([file, value, /^(max|clamp)\(1[2-9]px,|^min\(clamp\(20px,/.test(value)]).toEqual([file, value, true]);
     }
   });
 });

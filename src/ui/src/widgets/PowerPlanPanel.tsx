@@ -104,7 +104,7 @@ export function PanelPlans({ state, chosen, busy, onChoose }: { state: PowerPlan
   };
   const some = ({ columns, shown, symbols, says }: PlanGrid) => {
     const order = planOrder(plans, state.active, () => shown).order.slice(0, shown), rest = plans.length - shown;
-    return <div className="plan-list" data-whole data-symbols={symbols || undefined} role="radiogroup" aria-label={t("Energiesparplan")} style={{ "--plan-columns": columns } as CSSProperties}>
+    return <div className="plan-list" data-whole data-symbols={symbols || undefined} role="radiogroup" aria-label={t("Energieplan")} style={{ "--plan-columns": columns } as CSSProperties}>
       {order.map((plan) => button(plan, says[plans.indexOf(plan)], wordRoom(columns, symbols, room), symbols))}
       {rest > 0 && <button type="button" className="plan-more" aria-label={t("+{n} weitere", { n: rest })} onClick={() => setSheet(true)}>+{rest}</button>}
     </div>;
@@ -112,8 +112,8 @@ export function PanelPlans({ state, chosen, busy, onChoose }: { state: PowerPlan
   const words = width ? wordRoom(list ?? usual, true, room) : Infinity, says = (name: string) => wording(name, words, em) ?? wording(name, words, em, 99) ?? name;
   return <div ref={box} className={`powerplan-widget plan-fit${tight && !fit ? " small" : ""}`}>
     {fit ? some(fit) : tight ? one()
-      : <div className="plan-list" role="radiogroup" aria-label={t("Energiesparplan")} style={width && list ? { gridTemplateColumns: `repeat(${list},minmax(0,1fr))` } : undefined}>{plans.map((plan) => button(plan, says(plan.name), words))}</div>}
-    {sheet && <Dialog title={t("Energiesparplan")} icon={<Zap size={22} />} onClose={() => setSheet(false)}>
+      : <div className="plan-list" role="radiogroup" aria-label={t("Energieplan")} style={width && list ? { gridTemplateColumns: `repeat(${list},minmax(0,1fr))` } : undefined}>{plans.map((plan) => button(plan, says(plan.name), words))}</div>}
+    {sheet && <Dialog title={t("Energieplan")} icon={<Zap size={22} />} onClose={() => setSheet(false)}>
       <PlanList plans={state.plans} active={state.active} busy={busy} onChoose={(id) => { onChoose(id); setSheet(false); }} />
     </Dialog>}
   </div>;

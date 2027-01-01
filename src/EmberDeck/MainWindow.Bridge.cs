@@ -106,12 +106,25 @@ public partial class MainWindow
         { "codex.connect", async _ => await ConnectCodexAsync() },
         { "codex.start", async args => await _codex.StartAsync(args) },
         { "codex.interrupt", async args => await InterruptAsync(args) },
+        // Codex' own sign-in with ChatGPT and Claude Code's in its own window (CodexAdapter/ClaudeAdapter.Connection.cs).
+        { "codex.login", async args => await _codex.LoginAsync(Arg.Str(args, "way")) },
+        { "codex.login.open", _ => _codex.OpenLoginPage() },
+        { "codex.login.cancel", async _ => await _codex.CancelLoginAsync() },
         { "codex.archive", async args => await ArchiveCodexAsync(args) }, // no button: the host end-to-end tests clean up their test sessions with it
         { "claude.launch", args => _claude.Launch(args) },
         { "claude.interrupt", args => _claude.Interrupt(Arg.Str(args, "sessionId")) },
+        { "claude.login", _ => _claude.SignIn() },
+        { "claude.login.cancel", _ => _claude.CancelSignIn() },
         { "claude.observe", async args => await _claude.ConfigureObservationAsync(Arg.Bool(args, "enabled")) },
         { "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) },
         { "agents.refresh", async _ => await RefreshAgentsAsync() },
+        // Setting an agent up and its conversations (MainWindow.Integrations.cs): for the panel alone, in no device's table.
+        { "agents.check", async args => await CheckAgentAsync(args) },
+        { "agents.install", args => ForCodex(args) ? _codex.Install() : _claude.Install() },
+        { "agents.session", async args => await AgentSessionAsync(args) },
+        { "agents.remove", async args => await RemoveAgentSessionAsync(args) },
+        // When both worked, waited and how it ended (AgentActivity); a device gets it without the session ids.
+        { "agents.activity", _ => _agentActivity.Read() },
         { "request.answer", async args => await AnswerAsync(args) },
         // "KI-Freigaben" from a phone or tablet: only its command table calls these (MainWindow.RemoteData.cs).
         { "agents.requests", _ => DeviceRequests() },
@@ -165,12 +178,16 @@ public partial class MainWindow
         { "system.open", args => OpenSystem(args) },
         { "system.keyboard", _ => OpenKeyboard() },
         { "discord.action", async args => await DiscordActionAsync(args) },
+        // Who sits in voice channels (DiscordMembers.cs): Discord is asked only while something shows it.
+        { "discord.members", async args => await _discordConnection.MembersAsync(DiscordConnection.MemberChannels(args), _demand.Active("discord"), args["pictures"] is null || Arg.Bool(args, "pictures")) },
         { "discord.configure", async args => await ConfigureDiscordAsync(args) },
         { "games.configure", async args => await _games.ConfigureAsync(args) },
         { "games.library", async _ => await Task.Run(_games.Library) },
         { "games.cover", async args => await Task.Run(() => _games.CoverAsync(Arg.Str(args, "id"))) },
         { "games.hero", async args => await Task.Run(() => _games.HeroAsync(Arg.Str(args, "id"))) },
         { "media.apps", _ => _music.Apps() },
+        // What every open player plays (MediaPlayers.cs), only when asked and for the panel alone.
+        { "media.players", async _ => await _media.PlayersAsync() },
         { "media.launch", args => _music.Launch(Arg.Str(args, "id")) },
         { "media.resume", async _ => await ResumeMusicAsync() },
         { "fps.permit", async _ => await FpsPermission.RequestAsync() },
@@ -195,7 +212,7 @@ public partial class MainWindow
         // "version": exactly this one or none (a phone or tablet confirms the version it was shown).
         { "update.install", async args => await InstallUpdateAsync(Arg.Flag(args, "automatic"), Arg.OptStr(args, "version")) },
         { "update.page", _ => _updates.OpenPage() },
-        // "Anonyme Nutzungszahlen" (UsageStats, opt-in): the decision on this PC (file usage-consent, never the profile),
+        // "Anonyme Nutzungszahlen" (UsageStats): the decision on this PC (file usage-consent, never the profile),
         // an answer of the person (the one-time question or the settings switch) and the public community numbers.
         { "usage.consent", _ => _usageStats.State() },
         { "usage.consent.set", args => _usageStats.Set(Arg.Str(args, "choice"), Arg.Str(args, "source")) },
@@ -217,7 +234,7 @@ public partial class MainWindow
         { "capture.area", args => _captureCommands.Area(args) }, { "capture.cancel", args => _captureCommands.Cancel(args) },
         { "capture.read", args => _captureCommands.Read(args) },
         { "capture.clip", args => _captureCommands.Clip(args) },
-        { "capture.notNow", args => { _clipQuestion.NotNow(); return true; } },
+        { "capture.notNow", args => { if (_clipQuestion.NotNow() is { } device) TellPhoneKey(device, used: false); return true; } },
         { "capture.replay", async args => await _captureCommands.ReplayAsync(args) },
         { "capture.retry", async _ => await _captureCommands.RetryAsync() },
         { "capture.discard", args => Task.FromResult<object?>(_captureCommands.Discard(args)) },

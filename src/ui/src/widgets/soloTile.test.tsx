@@ -48,7 +48,7 @@ describe("one switch as a card of its own on a device", () => {
       for (const text of says()) expect(nameOf(tile())).toContain(text);
       cleanup();
     }
-    expect(seen.slice(0, 3)).toEqual([["Mikrofon", "Offen"], ["Nicht stören", "Aus"], ["OLED-Schutz", "Aus · Monitor 2"]]);
+    expect(seen.slice(0, 3)).toEqual([["Mikrofon", "An"], ["Nicht stören", "Aus"], ["OLED-Schutz", "Aus · Monitor 2"]]);
   });
 
   it("shows on as pressed; the OLED switch keeps its name and says what a tap does to the screen reader only", async () => {

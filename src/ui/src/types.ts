@@ -10,11 +10,11 @@ export const modes = [
 ] as const;
 export type Mode = (typeof modes)[number];
 export const modeLabels: Record<Mode, string> = labels({
-  standard: msg("Übersicht"),
+  standard: msg("Start"),
   gaming: msg("Gaming"),
   development: msg("Development"),
   media: msg("Medien"),
-  discord: msg("Discord Stream"),
+  discord: msg("Discord"),
   standby: msg("Standby"),
 });
 export const dockLabels = labels({ views: msg("Ansichten"), audio: msg("Mixer"), agents: msg("KI-Center"), notifications: msg("Meldungen"),
@@ -83,8 +83,10 @@ export interface WidgetConfig {
   pollSeconds?: number;
   /** System widget: lowest and highest temperature since EmberDeck started or the range was reset (missing = off). */
   showRange?: boolean;
-  /** Media widget: live music visualizer behind the controls while something plays (missing = none). */
+  /** Media widget: the look of the music around its cover (missing = bars.ts defaultLook), and that there is none. (Two fields: a version
+   * up to 0.36 takes a card with an unknown look for broken and leaves it out.) */
   visualizer?: import("./bars").VisualizerStyle;
+  visualizerOff?: boolean;
   agent?: "codex" | "claude";
   pinnedSession?: string;
   monitorId?: string;
@@ -114,8 +116,10 @@ export interface WidgetConfig {
   timerRepeat?: boolean;
   /** Media: show the weather while nothing plays (default on, needs a weather location). */
   idleWeather?: boolean;
-  /** Media on a phone or tablet: music apps (ids of "media.apps") the card does not offer while nothing plays. */
+  /** Media: music apps (ids of "media.apps") the card does not offer to open, while nothing plays and behind "⋯". */
   musicAppsHidden?: string[];
+  /** Media: buttons for 5 seconds back and forward beside play, where the player lets one jump (missing = off). */
+  mediaSkip?: boolean;
   /** Card look of this widget; missing = the theme's card style. */
   cardStyle?: CardStyle;
   /** Own accent colour for this widget (#rrggbb). */
@@ -261,16 +265,23 @@ export interface Decor {
 }
 export const gamingStats = ["fps", "frametime", "cpu", "gpu", "ram", "ping", "cputemp", "gputemp", "vram"] as const;
 export type GamingStat = (typeof gamingStats)[number];
+/** Stats on the Gaming page unless chosen otherwise in the settings. */
+export const defaultGamingStats: GamingStat[] = ["fps", "cpu", "gpu", "ram"];
 export interface PageOptions {
   gamingStats?: GamingStat[];
   gamingLibrary?: boolean;
   gamingQuick?: boolean;
+  /** The last seconds were switched on with the page's own key, so the PC keeps 30 of them for it (host CaptureNeeds). */
+  gamingClip?: boolean;
   mediaOutput?: boolean;
   discordTiles?: boolean;
   standbyWeather?: boolean;
   standbyCalendar?: boolean;
   standbyStatus?: boolean;
   standbySeconds?: boolean;
+  /** "Nicht mehr zeigen" at the small hint that this agent is not set up (development/now.ts). */
+  codexHintOff?: boolean;
+  claudeHintOff?: boolean;
 }
 export type Orientation = "auto" | "landscape" | "portrait";
 export interface Widget {
@@ -403,8 +414,11 @@ export interface Profile {
     splash?: boolean;
     /** Audio island at the top centre while music plays (missing = on). */
     audioIsland?: boolean;
-    /** Music visualizer of the media page (missing = bars). Media widgets choose their own (WidgetConfig.visualizer). */
+    /** The look of the music on the media page (missing = bars.ts defaultLook). Media widgets choose their own (WidgetConfig.visualizer). */
     visualizer?: import("./bars").VisualizerStyle;
+    /** Music apps the media page and the large player leave out: both belong to no card, and every card keeps its own choice
+     * (WidgetConfig.musicAppsHidden). Not in `pages`: versions up to 0.36 take no list there and would drop all of it. */
+    musicAppsHidden?: string[];
     displayId: string;
     fullscreen: boolean;
     weather: {
@@ -441,7 +455,7 @@ export interface Profile {
     /** Discord text channels (read-only over the local interface, opt-in) and the channels pinned for quick access. */
     discordText?: boolean;
     discordTextFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
-    /** "Claude-Limits automatisch aktualisieren": automatic limit probes (a small request on the person's Claude plan). Off by default. */
+    /** "Limits von selbst aktualisieren": automatic limit probes (a small request on the person's Claude plan). Off by default. */
     claudeLimitsAuto?: boolean;
     /** "Akkustand von Funkempfängern abfragen": false = no battery query is sent to receivers (missing: on). */
     batteryReceivers?: boolean;
@@ -510,7 +524,7 @@ export interface Profile {
      * start); removed by migration 7. */
     updateSkip?: string;
     /** 0.32 only (opt-out "Anonyme Nutzungszahlen"): true = told and on, false = switched off. No longer used: the
-     * decision is opt-in now and lives on the PC (host UsageStats, file usage-consent), never in the profile, so an
+     * decision lives on the PC (host UsageStats, file usage-consent), never in the profile, so an
      * imported or restored profile can never switch it on. The host reads this once when it migrates a 0.32 data
      * folder; migration 8 removes it from every profile. */
     usageStats?: boolean;
@@ -681,9 +695,17 @@ export interface Media {
   repeat?: string;
   /** App ids of all players Windows knows right now (the shown one is `source`). */
   sessions?: string[];
-  /** The shown player was picked by the person ("media.source"), not by Windows. */
+  /** Their catalogue names in the same order ("": none known). */
+  sessionNames?: string[];
+  /** The shown player was picked by the person ("media.source"), not chosen automatically. */
   chosen?: boolean;
+  /** The program in the mixer this player sounds through: the key of its column (mixer.ts Program.key). Missing: it has no audio session,
+   * or nobody knows which one is its. */
+  mixer?: string;
 }
+/** An open player and what it plays ("media.players"). `source`: its id as in `Media.sessions`; `name`: as in `sessionNames` ("": not a
+ * known app); `title` null: it does not say. */
+export interface OpenPlayer { source: string; name: string; title: string | null; artist: string | null; cover: string | null; playing: boolean }
 export interface AgentSession {
   id: string;
   title: string;
@@ -696,7 +718,12 @@ export interface AgentSession {
   model?: string;
   turnId?: string;
   step?: string;
+  /** The text of the current (or last) turn; the conversation before it comes with "agents.session". */
   output?: string;
+  /** How many turns of the conversation are finished; missing when nobody counted them (a conversation of another program). */
+  turnCount?: number;
+  /** While a turn runs: since when. */
+  turnStartedAt?: string;
   error?: string;
   updatedAt?: string;
   telemetryAt?: string;
@@ -719,8 +746,46 @@ export interface RateWindow {
   windowDurationMins: number | null;
   resetsAt: number | null;
 }
+/** How far an agent is set up; the interface shows exactly one next step for each (agents/AgentConnection.tsx). */
+export type AgentSetup =
+  /** EmberDeck was started without agents. */
+  | "off"
+  /** The first check has not finished yet. */
+  | "checking"
+  /** The program was not found on this PC. */
+  | "missing"
+  /** The installer window EmberDeck opened is still open. */
+  | "installing"
+  /** Found, nobody signed in. */
+  | "signedOut"
+  /** Codex: signed in, but not with ChatGPT; EmberDeck starts no task with it. */
+  | "otherAccount"
+  /** A sign-in EmberDeck started is running. */
+  | "signingIn"
+  /** Found, but it did not start or answer; `problem` says why. */
+  | "failed"
+  /** Tasks can start (Codex also while its idle app server is paused). */
+  | "ready";
+export interface AgentConnection {
+  setup: AgentSetup;
+  version?: string | null;
+  /** A host text about the last step that failed. */
+  problem?: string | null;
+  /** Windows' package manager is there: "agents.install" can open it. */
+  canInstall?: boolean;
+  /** The running sign-in: a page in the browser, a page that wants `code`, or Claude Code's own window. */
+  login?: { way: "browser" | "code" | "window"; code?: string | null; since: string } | null;
+}
+/** One contribution to a conversation ("agents.session"). */
+export interface AgentTurn {
+  who: "you" | "agent";
+  text: string;
+  at?: string | null;
+}
 export interface AgentState {
   status: string;
+  /** Only on the PC; a phone or tablet never gets it. */
+  connection?: AgentConnection;
   connectionId?: string;
   installed?: boolean;
   observationEnabled?: boolean;
@@ -739,16 +804,38 @@ export interface AgentState {
   limitsProbeEmpty?: boolean;
   /** Claude: the last probe got no answer in time, or Claude ended with an error. */
   limitsProbeError?: "timeout" | "failed" | null;
-  /** Claude: "Claude-Limits automatisch aktualisieren" is on. */
+  /** Claude: "Limits von selbst aktualisieren" is on. */
   limitsAuto?: boolean;
   models?: {
     id: string;
     model: string;
     displayName: string;
     isDefault: boolean;
+    description?: string;
+    hidden?: boolean;
+    supportedReasoningEfforts?: { reasoningEffort: string; description?: string }[];
+    defaultReasoningEffort?: string;
   }[];
+  /** Claude: the thinking levels the installed program knows; empty or missing when it has no such option. */
+  efforts?: string[];
   sessions: AgentSession[];
 }
+/** A stretch of time in which one task of an agent worked or waited for the person (host AgentActivity). */
+export interface AgentSpan {
+  agent: "codex" | "claude";
+  state: "working" | "waiting";
+  /** ISO times on the PC's clock (hostClock.ts); `to` null: it still goes on. */
+  from: string;
+  to: string | null;
+  /** On the last stretch of a turn only. "lost": the connection to the agent broke off, or EmberDeck was closed. */
+  end?: "done" | "failed" | "stopped" | "lost";
+  /** Which task: the id of the entry in `codex.sessions` / `claude.sessions` (it may have left that list). Only on the PC; on a phone
+   * or tablet two tasks at the same time are just two stretches. */
+  session?: string;
+}
+/** "agents.activity": the last two hours, by their beginning, oldest first. `since`: from when on EmberDeck knows (two hours ago, or
+ * its own start); a stretch that has gone on for longer begins before it. */
+export interface AgentActivity { since: string; spans: AgentSpan[] }
 export interface Monitor {
   id: string;
   deviceName: string;
@@ -770,19 +857,25 @@ export interface DiscordVoiceMember {
   nick?: string;
   /** Muted locally by this user. */
   mute?: boolean;
-  /** Local volume of this member in this Discord client (0-200, 100 = normal). */
-  volume?: number;
   user: { id: string; username: string; global_name?: string | null; avatar?: string | null; avatarData?: string };
   voice_state?: { mute?: boolean; deaf?: boolean; self_mute?: boolean; self_deaf?: boolean; suppress?: boolean };
 }
+/** Somebody in a voice channel this account is not in ("discord.members"). `mute`: nobody hears them (muted by themselves or the
+ * server, also while deafened); `deaf`: they hear nobody. `avatarData` as in the call; missing: none, not loaded yet, or left out. */
+export interface DiscordPerson { id: string; name: string; mute: boolean; deaf: boolean; avatarData?: string }
+/** Who sits in a voice channel: `count` all of them, `people` the first 25. */
+export interface DiscordRoom { count: number; people: DiscordPerson[] }
 export interface DiscordState {
   ready: boolean;
   message?: string;
   /** The signed-in user; avatarData is the profile picture as a data URI (GIF when animated), added by the host. */
   user?: {id: string; username: string; global_name?: string; avatar?: string | null; avatarData?: string | null};
   /** The call the user is in; Discord gives some no name (private ones). `since`: when they came in, noted by the host. */
-  voice?: {id: string; name?: string | null; guild_id?: string; since?: string; voice_states?: DiscordVoiceMember[]};
-  audio?: {mute: boolean; deaf: boolean; input?: {volume: number}; output?: {volume: number}};
+  voice?: {id: string; name?: string | null; guild_id?: string; since?: string; voice_states?: DiscordVoiceMember[];
+    /** The call's server with its logo (a data URI), sent by the host with the call itself; missing for a private call and while it is not known. On a phone or tablet `id` is a handle
+     * that "channels" and "servers" take as well. */
+    guild?: {id: string; name: string; icon?: string | null} | null};
+  audio?: {mute: boolean; deaf: boolean; /** `device_id`: the microphone chosen in Discord, "default" for the usual one; on a phone or tablet its handle, missing where the PC cannot tell. */ input?: {volume: number; device_id?: string}; output?: {volume: number}};
   /** Whether the signed-in account is on the EmberDeck community server (checked locally by the host); null = unknown. */
   community?: boolean | null;
   /** Text channels (opt-in): switched on, granted by Discord, refused for this application, channel being watched. */
@@ -846,6 +939,9 @@ export interface Snapshot {
   network?: { connected: boolean; name?: string; wireless?: boolean; linkMbps?: number | null; downBytes?: number | null; upBytes?: number | null; pingRouter?: number | null; pingInternet?: number | null; lossPercent?: number | null };
   codex: AgentState;
   claude: AgentState;
+  /** Another number whenever "agents.activity" has something new (a task began, waits, goes on or ended): read it again then.
+   * Between two numbers only the stretches that still go on grow. It begins again with every start of EmberDeck. */
+  agentActivity?: number;
   /** attention: what Windows reports for interruptions (SHQueryUserNotificationState): "busy" (an app wants no
    * interruptions), "fullscreen" (Direct3D full screen), "presentation", "quiet" (focus or quiet time), "normal". */
   /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe", sorted), never
@@ -923,10 +1019,11 @@ export interface SecurityReport {
 export type UpdateMode = "auto" | "manual";
 export const updateModes: readonly UpdateMode[] = ["auto", "manual"];
 
-/** "Anonyme Nutzungszahlen" (host UsageStats, opt-in): the decision on this PC ("usage.consent"). `prompt`: ask now (not
+/** "Anonyme Nutzungszahlen" (host UsageStats): the decision on this PC ("usage.consent"). `prompt`: ask now (not
  * decided, in a copy that can send); `sends`: this copy sends at all (not a test, showcase, portable or Debug copy);
  * `previous`: counting was on by itself before (0.32), which the question says; `at`/`source`: when and where it was
- * decided ("setup", "prompt", "settings", "legacy-off"). */
+ * decided ("setup-preselected": the installer's box, which is ticked in advance; "setup", "prompt", "settings",
+ * "legacy-off"). */
 export interface UsageConsentState {
   state: "unknown" | "granted" | "denied";
   at?: string | null;

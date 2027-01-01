@@ -18,12 +18,13 @@ import { fakeDeck } from "../test/fakeDeck";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DiscordState, Profile, Snapshot } from "../types";
-import { forgetWayBackForTests } from "../widgets/DiscordCallDirect";
+import { forgetWayBackForTests } from "../discord/calls";
+import { forgetOwnVoiceForTests } from "../discord/ownVoice";
+import { forgetSittingForTests } from "../discord/sitting";
 import { forgetHintsForTests } from "../widgets/direct/OnceHint";
-import { setSelfMuteFlip } from "../widgets/discordSelfMute";
 import { SHEET_BACK_EVENT } from "../widgets/sheet/WidgetSheet";
-import { DiscordCard, forgetFavoritesForTests } from "./DiscordCard";
-import { forgetServersForTests } from "./DiscordSheet";
+import { forgetFavoritesForTests, forgetServersForTests } from "./deviceDiscord";
+import { DiscordCard } from "./DiscordCard";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteLinkContext } from "./useLink";
 
@@ -94,20 +95,21 @@ async function card({ discord = idle, role = "remote", granted = true, size: [wi
 const head = () => document.querySelector<HTMLButtonElement>(".info-cover");
 const menu = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const title = () => [".widget-sheet-title", ".widget-sheet-subtitle"].map((part) => menu()?.querySelector(part)?.textContent);
-const serverRows = () => [...menu()!.querySelectorAll<HTMLButtonElement>(".discord-server")];
+const serverRows = () => [...menu()!.querySelectorAll<HTMLButtonElement>(".discord-part li:not(.dc-channel) > .dc-row-button")];
 const serverNames = () => serverRows().map((row) => row.textContent);
 const server = (name: string) => serverRows().find((row) => row.textContent === name)!;
-/** „Lobby Beitreten“: the channel's row as a screen reader says it, and its star. */
-const rows = () => [...menu()!.querySelectorAll<HTMLButtonElement>(".discord-join")];
-const row = (name: string) => rows().find((one) => one.textContent!.startsWith(name))!;
+/** The channels of a server, what each row says („Lobby Beitreten“) and its star. */
+const rows = () => [...menu()!.querySelectorAll<HTMLButtonElement>('[data-level="2"] .dc-row-button')];
+const row = (name: string) => rows().find((one) => one.querySelector("strong")!.textContent === name)!;
+const says = (one: HTMLElement) => [...one.querySelectorAll("strong, small, em")].map((e) => e.textContent).join(" ");
 const star = (name: string) => getByRole("button", `${name} als Favorit merken`, menu()!);
-const favorites = () => [...menu()!.querySelectorAll<HTMLButtonElement>(".even-sheet button")].map((tile) => tile.getAttribute("aria-label"));
+const favorites = () => [...menu()!.querySelectorAll<HTMLButtonElement>(".discord-part .dc-channel .dc-row-button")].map((tile) => tile.getAttribute("aria-label"));
 const toasts = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
 /** The menu, opened from the head line, or already with a server's channels. */
 async function openMenu(name?: string) { await click(head()!); if (name) await click(server(name)); }
 
 beforeEach(() => {
-  localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); forgetWayBackForTests(); forgetFavoritesForTests(); forgetServersForTests();
+  localStorage.clear(); forgetHintsForTests(); forgetOwnVoiceForTests(); forgetSittingForTests(); forgetWayBackForTests(); forgetFavoritesForTests(); forgetServersForTests();
   Object.assign(pc, { session: 1_000, iconsPending: false, asked: [], open: [], waits: new Set(), refuses: new Set(),
     favorites: [{ id: "c21", name: "Werkbank", guildName: "Werkstatt" }],
     servers: [
@@ -124,9 +126,9 @@ describe("the way into the Discord menu", () => {
       const at = `${size.join("×")} ${discord.voice ? "in a call" : "idle"}`;
       await card({ discord, size });
       expect(document.querySelector(".remote-call-head > .info-cue"), at).not.toBeNull();
-      expect(head()!.getAttribute("aria-label"), at).toMatch(discord.voice ? /^Lobby, .*3 im Sprachkanal · Server & Kanäle$/ : /^Kein Gespräch aktiv.* · Server & Kanäle$/);
+      expect(head()!.getAttribute("aria-label"), at).toMatch(discord.voice ? /^Lobby, .*3 im Kanal · Alle Server$/ : /^Kein Gespräch aktiv.* · Alle Server$/);
       expect(head()!.getAttribute("aria-haspopup"), at).toBe("dialog");
-      expect(document.querySelectorAll(".discord-key"), at).toHaveLength(3);
+      expect(document.querySelectorAll(".dc-key"), at).toHaveLength(3);
       await click(head()!);
       expect(serverNames(), at).toEqual(["Spieleabend", "Werkstatt", "Lesekreis"]);
       await click(getByRole("button", "Schließen", menu()!));
@@ -136,9 +138,9 @@ describe("the way into the Discord menu", () => {
     }
   });
 
-  it("is the green button, „Alle Server“ and \"+N\" outside a call, each with the focus back on it", async () => {
+  it("is the green button and „Alle Server“ outside a call, each with the focus back on it", async () => {
     pc.favorites = Array.from({ length: 12 }, (_, i) => ({ id: `c9${i}`, name: `Kanal ${i}`, guildName: "Werkstatt" }));
-    const ways: [string, () => HTMLElement, DiscordFavorite[]?][] = [["green", () => getByRole("button", "Einem Sprachkanal beitreten")], ["more", () => document.querySelector<HTMLElement>(".plus-chip")!],
+    const ways: [string, () => HTMLElement, DiscordFavorite[]?][] = [["green", () => getByRole("button", "Einem Sprachkanal beitreten")], ["more", () => getByRole("button", "Alle Server – Kanal wählen")],
       ["all", () => getByRole("button", "Alle Server – Kanal wählen"), []]];
     for (const [name, way, own] of ways) {
       if (own) { pc.favorites = own; forgetFavoritesForTests(); }
@@ -157,9 +159,9 @@ describe("the way into the Discord menu", () => {
     expect([head(), document.querySelector(".info-cue")]).toEqual([null, null]);
     cleanup();
     await card({ discord: inCall(), granted: false, size: [145, 65] });
-    await click(getByRole("button", "Lobby, 3 im Sprachkanal · Alle zeigen"));
-    expect(menu()!.querySelectorAll(".direct-person-row")).toHaveLength(3);
-    expect(menu()!.querySelector(".discord-menu, .discord-server, .direct-leave")).toBeNull();
+    await click(getByRole("button", "Lobby, 3 im Kanal · Alle zeigen"));
+    expect(menu()!.querySelectorAll(".dc-person")).toHaveLength(3);
+    expect(menu()!.querySelector(".discord-part, .dc-row-button, .dc-leave")).toBeNull();
     cleanup();
     await card({ granted: false });
     expect(document.querySelector("button")).toBeNull();
@@ -193,11 +195,11 @@ describe("the first level", () => {
     pc.favorites.push({ id: "c11", name: "Lobby", guildName: "Spieleabend" });
     await card({ discord: inCall() });
     await openMenu();
-    expect(title()).toEqual(["Lobby", "3 im Sprachkanal"]);
-    expect([...menu()!.querySelectorAll(".direct-person-name")].map((name) => name.textContent)).toEqual(["Demo (du)", "Alex", "Bea"]);
+    expect(title()).toEqual(["Lobby", "3 im Kanal"]);
+    expect([...menu()!.querySelectorAll(".dc-person-words strong")].map((name) => name.textContent)).toEqual(["Du", "Alex", "Bea"]);
     expect(favorites()).toEqual(["Werkbank auf Werkstatt beitreten", "Lobby, Verbunden"]);
     const here = getByRole("button", "Lobby, Verbunden", menu()!) as HTMLButtonElement;
-    expect([here.disabled, here.classList.contains("discord-here"), here.querySelector("small")?.textContent]).toEqual([true, true, "Verbunden"]);
+    expect([here.disabled, !!here.closest("[data-connected]"), here.querySelector("small")?.textContent]).toEqual([true, true, "Verbunden"]);
     await click(getByRole("button", "Gespräch verlassen", menu()!));
     expect([pc.sent("leave").length, menu()]).toEqual([1, null]);
   });
@@ -219,7 +221,7 @@ describe("the first level", () => {
     expect(menu()!.querySelector('[role="status"]')?.textContent).toBe("Server werden geladen …");
     pc.refuses.add("servers");
     await pc.go();
-    expect(menu()!.querySelector('[role="alert"] p')?.textContent).toBe("Discord hat die Server gerade nicht geliefert.");
+    expect(menu()!.querySelector('[role="alert"] span')?.textContent).toBe("Discord hat die Server gerade nicht geliefert.");
     // Read quietly: no message over the menu, which says it itself.
     expect(toasts()).toEqual([]);
     expect(fakeDeck.actions.run.mock.calls.filter(([, args]) => (args as Asked).action === "servers").map((call) => (call as unknown[])[2])).toContainEqual({ quiet: true });
@@ -250,7 +252,8 @@ describe("the first level", () => {
     vi.useFakeTimers();
     const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     pc.iconsPending = true;
-    await card();
+    // (In a call the card itself shows no server, so only the menu asks.)
+    await card({ discord: inCall() });
     await openMenu();
     // (StrictMode runs the effect twice, so the count starts from here.)
     let before = pc.sent("servers").length;
@@ -266,13 +269,13 @@ describe("the first level", () => {
     expect(pc.sent("servers").length).toBe(before);
     // Never without an end.
     cleanup(); pc.iconsPending = true;
-    await card();
+    await card({ discord: inCall() });
     await openMenu();
     before = pc.sent("servers").length;
     await pass(120_000);
     expect(pc.sent("servers").length).toBe(before + 12);
     cleanup();
-    await card();
+    await card({ discord: inCall() });
     await openMenu();
     await click(getByRole("button", "Schließen", menu()!));
     before = pc.sent("servers").length;
@@ -338,7 +341,7 @@ describe("a server's voice channels", () => {
     await click(from);
     expect(title()).toEqual(["Spieleabend", "Sprachkanäle"]);
     expect(pc.sent("channels").at(-1)).toEqual({ action: "channels", id: "s1@1000" });
-    expect(rows().map((one) => one.textContent)).toEqual(["Lobby Beitreten", "Quizrunde Beitreten", "Turnier Beitreten"]);
+    expect(rows().map(says)).toEqual(["Lobby Beitreten", "Quizrunde Beitreten", "Turnier Beitreten"]);
     expect(document.activeElement).toBe(getByRole("button", "Zurück", menu()!));
     // The button, Escape and the phone's own back: all lead to the servers first, onto the row one came from.
     for (const back of [() => click(getByRole("button", "Zurück", menu()!)), () => key(document.activeElement!, "Escape"), () => act(async () => { window.dispatchEvent(new Event(SHEET_BACK_EVENT, { cancelable: true })); })]) {
@@ -355,7 +358,7 @@ describe("a server's voice channels", () => {
     await openMenu("Spieleabend");
     pc.waits.add("join");
     await click(row("Quizrunde"));
-    expect([row("Quizrunde").textContent, row("Quizrunde").getAttribute("aria-busy")]).toEqual(["Quizrunde Verbinde …", "true"]);
+    expect([says(row("Quizrunde")), !!row("Quizrunde").querySelector(".spin"), row("Lobby").disabled]).toEqual(["Quizrunde", true, true]);
     await click(row("Quizrunde"));
     await click(row("Lobby"));
     expect(pc.sent("join")).toEqual([{ action: "join", id: "c12@1000" }]);
@@ -369,7 +372,7 @@ describe("a server's voice channels", () => {
     await openMenu("Spieleabend");
     pc.refuses.add("join");
     await click(row("Lobby"));
-    expect([title()[0], row("Lobby").textContent, row("Lobby").disabled]).toEqual(["Spieleabend", "Lobby Beitreten", false]);
+    expect([title()[0], says(row("Lobby")), row("Lobby").disabled]).toEqual(["Spieleabend", "Lobby Beitreten", false]);
     pc.refuses.clear();
     await click(row("Lobby"));
     expect([pc.sent("join").length, menu()]).toEqual([2, null]);
@@ -378,7 +381,7 @@ describe("a server's voice channels", () => {
   it("say „Wechseln“ in a call, and which one it is in", async () => {
     await card({ discord: inCall() });
     await openMenu("Spieleabend");
-    expect(rows().map((one) => [one.textContent, one.disabled, one.getAttribute("aria-current")])).toEqual([["Lobby Verbunden", true, "true"], ["Quizrunde Wechseln", false, null], ["Turnier Wechseln", false, null]]);
+    expect(rows().map((one) => [says(one), one.disabled, one.getAttribute("aria-current")])).toEqual([["Lobby Verbunden", true, "true"], ["Quizrunde Wechseln", false, null], ["Turnier Wechseln", false, null]]);
     // The way out of the call belongs to the first level.
     expect(queryByRole("button", "Gespräch verlassen", menu()!)).toBeNull();
     await click(row("Quizrunde"));
@@ -392,7 +395,7 @@ describe("a server's voice channels", () => {
     expect(menu()!.querySelector('[data-level="2"] [role="status"]')?.textContent).toBe("Kanäle werden geladen …");
     pc.refuses.add("channels");
     await pc.go();
-    expect(menu()!.querySelector('[role="alert"] p')?.textContent).toBe("Discord hat die Kanäle gerade nicht geliefert.");
+    expect(menu()!.querySelector('[role="alert"] span')?.textContent).toBe("Discord hat die Kanäle gerade nicht geliefert.");
     pc.refuses.clear();
     await click(getByRole("button", "Erneut versuchen", menu()!));
     expect(rows()).toHaveLength(3);
@@ -427,6 +430,16 @@ describe("the star", () => {
     await click(getByRole("button", "Schließen", menu()!));
     expect(queryByRole("button", "Quizrunde auf Spieleabend beitreten")).toBeNull();
     expect(getByRole("button", "Werkbank auf Werkstatt beitreten")).not.toBeNull();
+  });
+
+  it("stands beside every favourite: one whose channel or server is gone can still be taken away", async () => {
+    pc.favorites.push({ id: "c99", name: "Alter Kanal", guildName: "Server von früher" });
+    await card();
+    await openMenu();
+    expect([pressed("Werkbank"), pressed("Alter Kanal")]).toEqual(["true", "true"]);
+    await click(star("Alter Kanal"));
+    expect(pc.sent("favorite")).toEqual([{ action: "favorite", id: "c99@1000", on: false }]);
+    expect(favorites()).toEqual(["Werkbank auf Werkstatt beitreten"]);
   });
 
   it("goes back to what it was when the PC refused: the deck has said why, the menu adds nothing", async () => {
@@ -494,10 +507,10 @@ describe("the link to the PC", () => {
   });
 
   it("is away before the servers were read: it says so in their place", async () => {
-    await card();
+    await card({ discord: inCall() });
     await move({ state: "connecting" });
     await openMenu();
-    expect(menu()!.querySelector('[role="status"]')?.textContent).toBe("Verbinde …");
+    expect([...menu()!.querySelectorAll('.discord-part [role="status"]')].map((e) => e.textContent)).toContain("Verbinde …");
     await move({ state: "open" });
     expect(serverNames()).toHaveLength(3);
   });
@@ -510,7 +523,7 @@ describe("in the device centre's preview on the PC", () => {
     await card({ role: "preview", profile });
     await openMenu();
     expect(menu()!.textContent).toContain("Auf dem Gerät stehen hier deine Discord-Server.");
-    expect(menu()!.querySelector(".discord-server, .discord-note[data-waiting]")).toBeNull();
+    expect(menu()!.querySelector(".discord-part li:not(.dc-channel), .discord-part [role=\"status\"]")).toBeNull();
     await click(getByRole("button", "Lobby auf Spieleabend beitreten", menu()!));
     expect(menu()).toBeNull();
     expect(fakeDeck.actions.run).not.toHaveBeenCalled();
@@ -527,15 +540,14 @@ describe("the menu's words and styles", () => {
     expect(menu()!.textContent).toContain("No favourites yet. Open a server and tap the star next to a voice channel.");
     expect([...menu()!.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Favourites", "Servers"]);
     await click(server("Spieleabend"));
-    expect([title(), row("Lobby").textContent]).toEqual([["Spieleabend", "Voice channels"], "Lobby Join"]);
+    expect([title(), says(row("Lobby"))]).toEqual([["Spieleabend", "Voice channels"], "Lobby Join"]);
   });
 
   it("give every row a finger's size, letters Safari does not enlarge the page for, and scroll nowhere themselves", () => {
     const rules = cssRules(readFileSync(join(__dirname, "discordSheet.css"), "utf8"));
     const value = (selector: string, prop: string) => rules.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value ?? "";
-    for (const selector of [".discord-server", ".discord-channels button", '.app .discord-search > input[type="search"]', ".discord-again"]) expect(parseFloat(value(selector, "min-height")), selector).toBeGreaterThanOrEqual(44);
+    for (const selector of ['.app .discord-search > input[type="search"]']) expect(parseFloat(value(selector, "min-height")), selector).toBeGreaterThanOrEqual(44);
     for (const side of ["width", "height"]) expect(value(".discord-search > button", side)).toBe("44px");
-    expect(parseFloat(value(".discord-star", "width"))).toBeGreaterThanOrEqual(44);
     expect(value('.app .discord-search > input[type="search"]', "font-size")).toMatch(/^max\(16px,/);
     expect(rules.flatMap((r) => r.declarations.filter((d) => d.prop.startsWith("overflow") && /auto|scroll|hidden/.test(d.value)))).toEqual([]);
     for (const rule of rules.filter((r) => r.declarations.some((d) => d.prop.startsWith("animation")))) {

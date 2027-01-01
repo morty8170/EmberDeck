@@ -138,6 +138,49 @@ public sealed class CaptureImportTests : IAsyncLifetime
         Assert.False(_foreign.BringsClips);
     }
 
+    /// <summary>"This person has used the key of the Gaming page" is true of the one who made the file, not of the one who takes it: the
+    /// PC takes it out before the interface gets the file, and the interface leaves it out as well (profileShare.ts).</summary>
+    [Theory]
+    [InlineData(""" "gamingClip": true """, "{}")]
+    [InlineData(""" "gamingQuick": false, "gamingClip": true """, """{"gamingQuick":false}""")]
+    [InlineData(""" "gamingClip": "yes" """, "{}")]
+    public async Task A_file_never_says_that_the_key_of_the_gaming_page_was_used(string pages, string left)
+    {
+        var file = JsonNode.Parse(Profile().Replace("\"settings\": {}", $$""" "settings": { "pages": { {{pages}} } } """))!;
+        CaptureNeeds.WithoutPageKey(file);
+        Assert.Equal(left, file["settings"]!["pages"]!.ToJsonString());
+        Assert.False(CaptureNeeds.Anywhere(file));
+        // Clips are on here and in use by nothing: they stay as the person left them, and nothing starts.
+        LeftOn();
+        Import(file.ToJsonString(), file.ToJsonString());
+        Assert.Equal((CaptureMode.Always, true, 0), Now);
+        // The person's own first tap on that key starts them.
+        Save(Profile().Replace("\"settings\": {}", """ "settings": { "pages": { "gamingClip": true } } """));
+        await Until(() => _engine.Replays.Count == 1);
+    }
+
+    [Theory]
+    [InlineData("""{ "version": 1 }""")]
+    [InlineData("""{ "version": 1, "settings": 5 }""")]
+    [InlineData("""{ "version": 1, "settings": { "pages": [ true ] } }""")]
+    [InlineData("""{ "version": 1, "settings": { "pages": {}, "pages": { "gamingClip": true } } }""")]
+    public void A_file_in_an_odd_shape_is_left_to_the_checks_after_it(string file)
+    {
+        var node = JsonNode.Parse(file)!;
+        CaptureNeeds.WithoutPageKey(node);
+        Assert.Equal(JsonNode.Parse(file)!.ToJsonString(), node.ToJsonString());
+    }
+
+    /// <summary>Lost in a merge, nothing else would notice.</summary>
+    [Fact]
+    public void The_window_takes_it_out_of_every_profile_file()
+    {
+        var window = Repository.ReadMainWindow();
+        var at = window.IndexOf("private object? ImportProfile()", StringComparison.Ordinal);
+        var import = window[at..window.IndexOf("data = profile }", at, StringComparison.Ordinal)];
+        Assert.Contains("CaptureNeeds.WithoutPageKey(profile);", import, StringComparison.Ordinal);
+    }
+
     /// <summary>Lost in a merge, nothing else would notice.</summary>
     [Fact]
     public void The_window_tells_captures_of_a_file_with_every_profile_it_saves()

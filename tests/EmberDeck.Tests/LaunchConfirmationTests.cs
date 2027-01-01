@@ -145,7 +145,7 @@ public sealed class LaunchConfirmationTests
         foreach (var device in new[] { false, true })
         {
             var rows = LaunchConfirmation.Rows(step, (kind, id) => EmberDeck.Services.Steps.StepNames.Of(kind, id, null, Screens), device);
-            Assert.Equal(L("Was: Screenshot machen | Bildschirm: ", "What: Take a screenshot | Screen: ") + L(german, english), string.Join(" | ", rows.Select(r => r.Label + ": " + r.Value)));
+            Assert.Equal(L("Was: Screenshot aufnehmen | Bildschirm: ", "What: Take a screenshot | Screen: ") + L(german, english), string.Join(" | ", rows.Select(r => r.Label + ": " + r.Value)));
         }
     }
 

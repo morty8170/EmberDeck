@@ -61,7 +61,7 @@ const show = (kind: WidgetKind, tier?: RemoteTierName | null) => render(tier ===
 const onDevice = (role: "remote" | "panel") => setTransport({ kind: role === "panel" ? "webview" : "socket", send: () => undefined,
   onMessage: () => undefined, ready: () => true, onState: (fn: (state: "open") => void) => { fn("open"); return () => undefined; } } as never, role);
 const calls = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "audio.set").map(([, args]) => args);
-const sheet = () => queryByRole("dialog", "Dein Audiomixer");
+const sheet = () => queryByRole("dialog", "Audiomixer");
 /** On a card that shows every channel. */
 const openSheet = async () => click(getByRole("button", "Mixer öffnen"));
 
@@ -88,9 +88,9 @@ describe("the mixer card", () => {
     expect(onOpen).not.toHaveBeenCalled();
     const dialog = sheet()!;
     // Output, the four apps the card's choice shows and the microphone, each with its bar.
-    expect([...dialog.querySelectorAll(".mix-label")].map((n) => n.textContent)).toEqual(["Ausgabe", "Discord", "Firefox", "Spotify", "Testspiel", "Mikro"]);
+    expect([...dialog.querySelectorAll(".fader-name")].map((n) => n.textContent)).toEqual(["Ausgabe", "Discord", "Firefox", "Spotify", "Testspiel", "Mikro"]);
     // One output: nothing to say about it.
-    expect(dialog.querySelector(".mix-detail")).toBeNull();
+    expect(dialog.querySelector(".fader-detail")).toBeNull();
     const spotify = getByRole("slider", "Spotify Lautstärke", dialog);
     expect(spotify.getAttribute("aria-valuenow")).toBe("60");
     await key(spotify, "ArrowRight");
@@ -178,19 +178,20 @@ describe("the sideways bar and scrolling (review U3, I2)", () => {
     expect(level()).toBe("60");
   });
 
-  it("a sideways drag follows the finger from where it starts once it is clearly sideways; a tap changes nothing", async () => {
+  it("a sideways drag follows the finger from where it starts once it is clearly sideways; a tap changes no level", async () => {
     await showSheet("control");
     const spotify = bar("Spotify Lautstärke");
     await pointer(spotify, "pointerdown", 220, 10);
     // A few pixels are no drag yet.
     await pointer(spotify, "pointermove", 223, 11);
     expect(calls()).toEqual([]);
-    await pointer(spotify, "pointermove", 260, 12);
+    // 10 px make it a pull, 40 of 200 are 20 %.
+    await pointer(spotify, "pointermove", 270, 10);
     expect(level()).toBe("80");
-    await pointer(spotify, "pointerup", 260, 12);
+    await pointer(spotify, "pointerup", 270, 10);
     expect(calls().at(-1)).toEqual(appSet("hSESSIONMUSIK0002", 0.8));
     const sent = calls().length;
-    // The row has a mute button: a tap beside it neither mutes nor jumps to a level.
+    // A tap never jumps to a level; it mutes, which is the row's own button (mixerDirect.test.tsx).
     await pointer(spotify, "pointerdown", 150, 10);
     await pointer(spotify, "pointerup", 150, 10);
     await click(spotify);
@@ -211,8 +212,8 @@ describe("the sideways bar and scrolling (review U3, I2)", () => {
     expect(level()).toBe("60");
     // A drag with the button held still follows the mouse.
     await mouse("pointerdown", 220, 1);
-    await mouse("pointermove", 260, 1);
-    await mouse("pointerup", 260, 0);
+    await mouse("pointermove", 270, 1);
+    await mouse("pointerup", 270, 0);
     expect(calls().at(-1)).toEqual(appSet("hSESSIONMUSIK0002", 0.8));
   });
 
@@ -255,36 +256,39 @@ describe("the volume tile", () => {
     state.audio!.devices[0].volume = 1;
     fakeDeck.reset({ snapshot: state });
     await show("controls", "control");
-    await click(getByRole("button", "Lautstärke 100 %, Mixer öffnen"));
+    await click(getByRole("button", "Mixer öffnen"));
     expect(onOpen).not.toHaveBeenCalled();
     expect(sheet()).toBeTruthy();
     const slider = sheet()!.querySelector<HTMLElement>('[role="slider"][aria-valuenow="100"]')!;
     await key(slider, "ArrowLeft");
     expect(calls()[0]).toMatchObject({ deviceId: OUT, volume: 0.99 });
   });
-  it("sets the volume on the PC with − and + and the bar; its name still opens the mixer", async () => {
+  /** A card of a usual size (px). */
+  const roomy = () => { vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(240); vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200); };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("sets the volume on the PC with the keys; its own button opens the mixer", async () => {
     onDevice("panel");
+    roomy();
     await show("volume");
-    expect(getByRole("button", "Lautstärke 50 %, Mixer öffnen")).toBeTruthy();
-    await click(getByRole("button", "Lautstärke erhöhen"));
-    await click(getByRole("button", "Lautstärke erhöhen"));
-    await click(getByRole("button", "Lautstärke verringern"));
     await key(getByRole("slider", "Lautstärke"), "ArrowRight");
-    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.55 }, { deviceId: OUT, volume: 0.6 }, { deviceId: OUT, volume: 0.55 }, { deviceId: OUT, volume: 0.56 }]);
+    await key(getByRole("slider", "Lautstärke"), "ArrowRight");
+    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.51 }, { deviceId: OUT, volume: 0.52 }]);
     // The level follows at once (before Windows confirms it).
-    expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("56");
-    await click(getByRole("button", "Lautstärke 56 %, Mixer öffnen"));
+    expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("52");
+    await click(getByRole("button", "Mixer öffnen"));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(sheet()).toBeNull();
   });
 
   it("a muted output is unmuted by a change, as in Windows", async () => {
     onDevice("panel");
+    roomy();
     fakeDeck.reset({ snapshot: snapshot(true) });
     await show("volume");
-    expect(getByRole("button", "Lautstärke Stumm, Mixer öffnen")).toBeTruthy();
-    await click(getByRole("button", "Lautstärke erhöhen"));
-    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.55, mute: false }]);
+    expect(getByRole("button", "Ausgabe: Stummschaltung aufheben").getAttribute("aria-pressed")).toBe("true");
+    await key(getByRole("slider", "Lautstärke"), "ArrowUp");
+    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.51, mute: false }]);
   });
 
   it("works on a phone with “Bedienen”: the card sends audio.set with the output's handle, its button opens the mixer sheet", async () => {

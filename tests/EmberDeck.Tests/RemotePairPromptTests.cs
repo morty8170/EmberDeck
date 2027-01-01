@@ -19,7 +19,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>The host's pairing question in EmberDeck's dark look (user test 1, finding 1): dark window and title bar,
 /// the comparison code large, every right as a ticked list in the order of the rights model (preselected from the device
-/// defaults, Android app plan Task 5.2), layouts as choice cards with one Tab stop, "Zulassen" on the accent and
+/// defaults, Android app plan Task 5.2), layouts as choice cards with one Tab stop, "Erlauben" on the accent and
 /// "Abbrechen" still the default and cancel button; a device that leaves still closes the question. Texts are compared in
 /// the host's current language.</summary>
 public sealed class RemotePairPromptTests
@@ -179,11 +179,11 @@ public sealed class RemotePairPromptTests
                 Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
                 Assert.True(window.ShowInTaskbar);
 
-                // "Abbrechen" is the default and the cancel button (Enter and Esc decline); "Zulassen" is on the accent.
+                // "Abbrechen" is the default and the cancel button (Enter and Esc decline); "Erlauben" is on the accent.
                 Assert.Equal(L("Abbrechen", "Cancel"), dialog.Cancel.Content);
                 Assert.True(dialog.Cancel.IsDefault);
                 Assert.True(dialog.Cancel.IsCancel);
-                Assert.Equal(L("Zulassen", "Allow"), dialog.Allow.Content);
+                Assert.Equal(L("Erlauben", "Allow"), dialog.Allow.Content);
                 Assert.False(dialog.Allow.IsDefault || dialog.Allow.IsCancel);
                 Assert.Equal(Color.FromRgb(0x21, 0x16, 0x0d), ((SolidColorBrush)dialog.Allow.Foreground).Color);
                 Assert.True(dialog.Allow.MinHeight >= 44 && dialog.Cancel.MinHeight >= 44);
@@ -302,7 +302,7 @@ public sealed class RemotePairPromptTests
             // A question that is never answered ends after 20 s as "cancelled" instead of hanging the run.
             using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
-            // "Zulassen" with "Bedienen" ticked on top of "Nur ansehen" and the existing layout.
+            // "Erlauben" with "Bedienen" ticked on top of "Nur ansehen" and the existing layout.
             var allowed = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", RemoteDefaults.Conservative, [new("layout-a", "Küche")], guard.Token,
                 dialog => WhenShown(dialog, () => { dialog.Right("control").IsChecked = true; dialog.Layouts[1].IsChecked = true; Press(dialog.Allow); }));
             Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, "layout-a"), allowed);

@@ -14,7 +14,7 @@ import { pcTileNormalSize, useDirectGuard } from "./pcDirect";
 import { useUnderSheet } from "./pcDirectCover";
 
 export function DeviceOled({ compact, direct: inCard = false }: { compact: boolean; direct?: boolean }) {
-  const { run, toast } = useDeckActions();
+  const { run, worked } = useDeckActions();
   const args = useWidgetArgs();
   // Under the "+N" sheet that shows this tile again it rests (pcDirectCover.ts).
   const [list, again] = useDisplays(!useUnderSheet());
@@ -40,7 +40,7 @@ export function DeviceOled({ compact, direct: inCard = false }: { compact: boole
         setBusy(true);
         void Promise.resolve(run("oled.toggle", args({}))).then((on) => {
           setBusy(false);
-          if (typeof on === "boolean") toast(on ? t("OLED-Schutz am PC eingeschaltet.") : t("OLED-Schutz am PC beendet."));
+          if (typeof on === "boolean") worked(on ? t("OLED-Schutz am PC eingeschaltet.") : t("OLED-Schutz am PC beendet."));
           again();
         });
       }} /></>;

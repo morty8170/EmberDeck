@@ -4,7 +4,7 @@
 // anything of the PC's profile. The host is a stand-in (fakeDeck); invented data only.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
@@ -155,15 +155,15 @@ describe("AI usage limits on a device (data area “KI-Agenten”)", () => {
     expect(document.querySelector(".limits-auto-note")).toBeNull();
   });
 
-  it("gives each agent its own button and a ring where there is room, and old values their time", async () => {
+  it("gives each agent its own button where there is room, every window its name, and old values their time", async () => {
     size(340, 300);
     const old = new Date(Date.now() - 50 * 60_000);
     await show(agent(42), { ...agent(87), limitsAt: old.toISOString() });
-    expect(document.querySelectorAll(".quota-ring")).toHaveLength(4);
-    expect([...document.querySelectorAll(".quota-label")].map((label) => label.textContent)).toEqual([]);
-    expect([...document.querySelectorAll(".quota-heads .quota-windows span")].map((head) => head.textContent)).toEqual(["5 Std.", "Woche"]);
+    expect(document.querySelectorAll(".quota-bar")).toHaveLength(4);
+    expect([...document.querySelectorAll(".quota-label")].map((label) => label.textContent)).toEqual(["5 Std.", "Woche", "5 Std.", "Woche"]);
+    expect(document.querySelector(".quota-when")!.textContent).toMatch(/^Reset /);
     const time = old.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    expect([...document.querySelectorAll(".quota-name")].map((name) => name.textContent)).toEqual(["Codex", `Claude${time}`]);
+    expect([...document.querySelectorAll(".quota-name")].map((name) => name.textContent)).toEqual(["Codex", `ClaudeStand ${time}`]);
     expect([...document.querySelectorAll("section.quota-agent")].map((part) => part.getAttribute("aria-label"))).toEqual(["Codex Nutzungslimits", `Claude Nutzungslimits · Stand ${time}`]);
     expect(buttons()).toEqual(["Codex Nutzungslimits – Details", "Claude Nutzungslimits – Details"]);
     await click(getByRole("button", "Claude Nutzungslimits – Details"));
@@ -238,28 +238,41 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(shown.querySelector("code")?.textContent).toBe("npm test");
     expect(shown.textContent).toContain("Tests ausführen");
     expect(shown.textContent).toContain("in D:\\Projekte\\app");
-    expect(document.body.textContent).toContain("Claude Code");
-    expect(document.body.textContent).toContain("app");
-    expect([...shown.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+    expect(document.querySelector(".device-approvals-head")!.textContent).toBe("Claudeapp");
+    expect([...shown.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Erlauben"]);
   });
 
   it("allows only after a moment and only a press that began on “Zulassen”, then asks again", async () => {
     await card();
     // Too early: nothing is sent (a tap meant for something else must not allow a command).
-    await tap("Zulassen");
+    await tap("Erlauben");
     expect(calls("agents.decide")).toHaveLength(0);
     cleanup();
     await card();
     await armed();
     // A click without a press on the button (it moved under the finger) does not count either.
-    await act(async () => { button("Zulassen")!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    await act(async () => { button("Erlauben")!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
     expect(calls("agents.decide")).toHaveLength(0);
-    await tap("Zulassen");
+    await tap("Erlauben");
     // The handle and the choice; the host adds who answered.
     expect(calls("agents.decide")).toEqual([["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]]);
     expect(calls("agents.requests").length).toBeGreaterThan(1);
     expect(document.querySelector(".device-approval")).toBeNull();
-    expect(document.body.textContent).toContain("Keine offenen Freigaben");
+    // The PC still counts it as waiting: with no request left for a device, it is answered there.
+    expect(document.querySelector(".agent-say")!.textContent).toBe("Antworten nur am PC.");
+  });
+
+  it("arms again when the phone is turned: the tap right after it allows nothing", async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => { Object.assign(window, { innerWidth, innerHeight }); });
+    await card();
+    await armed();
+    await act(async () => { Object.assign(window, { innerWidth: 844, innerHeight: 390 }); window.dispatchEvent(new Event("resize")); });
+    await tap("Erlauben");
+    expect(calls("agents.decide")).toHaveLength(0);
+    await armed();
+    await tap("Erlauben");
+    expect(calls("agents.decide")).toHaveLength(1);
   });
 
   it("is what the phone page's gate shows on the agents' card with the right, the status card without it", async () => {
@@ -269,7 +282,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(document.querySelector(".device-approval")).not.toBeNull();
     expect(document.querySelector(".remote-agent")).toBeNull();
     expect(calls("agents.requests")[0]).toEqual(["agents.requests", { widget: "w-agents" }, { quiet: true }]);
-    // Without the right, or with it but only "Nur ansehen": status and counts only, and no request is asked for.
+    // Without the right, or with it but only "Nur ansehen": that it waits, and no request is asked for.
     for (const rights of [{ tier: "control", agentApprovals: false }, { tier: "view", agentApprovals: true }] as Partial<LinkState>[]) {
       cleanup();
       fakeDeck.actions.run.mockClear();
@@ -277,7 +290,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       await settle();
       expect(approvalsGranted(fakeLink(["agents"], rights).get())).toBe(false);
       expect(document.querySelector(".device-approval")).toBeNull();
-      expect(document.querySelector(".remote-agent .agent-counts")?.textContent).toContain("1 Wartet auf dich");
+      expect(document.querySelector(".remote-agent .agent-state")?.textContent).toBe("Wartet auf dich");
       expect(calls("agents.requests")).toHaveLength(0);
     }
   });
@@ -292,10 +305,10 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     open = [request({ external: true, confirm: true })];
     await card();
     await armed();
-    await tap("Zulassen");
+    await tap("Erlauben");
     expect(calls("agents.decide")).toHaveLength(0);
-    expect(button("Wirklich zulassen?")).toBeDefined();
-    await tap("Wirklich zulassen?");
+    expect(button("Wirklich erlauben?")).toBeDefined();
+    await tap("Wirklich erlauben?");
     expect(calls("agents.decide")).toEqual([["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]]);
   });
 
@@ -304,7 +317,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     await card();
     expect(document.querySelector(".device-approval-action")?.textContent).toBe("Der Agent braucht deine Antwort");
     expect(document.body.textContent).toContain("Antworten nur am PC.");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
     expect(button("Ablehnen")).toBeDefined();
     cleanup();
     open = [request({ detail: "rm -r build\u202Etxt.exe" })];
@@ -316,7 +329,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     open = [request({ detail: null })];
     await card();
     expect(document.body.textContent).toContain("Genaue Angaben nur am PC.");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
     cleanup();
     // A file change: its preview stays on the PC, the files are listed; it is checked and allowed at the PC (R18).
     open = [request({ kind: "files", detail: "D:\\Projekte\\app", reason: null, where: null, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"], moreFiles: 6, choices: ["decline"] })];
@@ -325,8 +338,8 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(document.body.textContent).toContain("Schreibzugriff auf D:\\Projekte\\app");
     expect(document.body.textContent).toContain("src/a.ts");
     expect(document.body.textContent).toContain("+7");
-    expect(document.body.textContent).toContain("Prüfen und zulassen am PC.");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(document.body.textContent).toContain("Prüfen und erlauben am PC.");
+    expect(button("Erlauben")).toBeUndefined();
   });
 
   it("offers “Zulassen” for a change of files or another tool never, whatever the list says (ruling R18)", async () => {
@@ -335,8 +348,8 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       open = [request({ ...over, reason: null, where: null })];
       await card();
       await armed();
-      expect([over.kind, document.body.textContent?.includes("Prüfen und zulassen am PC.")]).toEqual([over.kind, true]);
-      expect([over.kind, button("Zulassen")]).toEqual([over.kind, undefined]);
+      expect([over.kind, document.body.textContent?.includes("Prüfen und erlauben am PC.")]).toEqual([over.kind, true]);
+      expect([over.kind, button("Erlauben")]).toEqual([over.kind, undefined]);
       expect(button("Ablehnen")).toBeDefined();
       cleanup();
     }
@@ -347,14 +360,14 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     await card();
     await armed();
     expect(document.body.textContent).toContain("Ganzer Befehl nur am PC.");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
     expect(button("Ganzen Text zeigen")).toBeUndefined();
     cleanup();
     // Even when the list of answers (wrongly) offered it.
     open = [request({ detail: "rm -rf /", complete: false })];
     await card();
     await armed();
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
   });
 
   it("shows a command that does not fit whole first, then lets it be allowed", async () => {
@@ -363,7 +376,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       open = [request({ detail })];
       await card();
       await armed();
-      expect([detail, button("Zulassen")]).toEqual([detail, undefined]);
+      expect([detail, button("Erlauben")]).toEqual([detail, undefined]);
       await tap("Ganzen Text zeigen");
       const sheet = document.querySelector<HTMLElement>("[role=dialog]")!;
       expect(sheet.getAttribute("aria-modal")).toBe("true");
@@ -371,9 +384,9 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       await tap("Schließen");
       expect(document.querySelector("[role=dialog]")).toBeNull();
       // Armed again after the sheet closed: a tap meant for "Schließen" never allows.
-      expect(button("Zulassen")?.getAttribute("aria-disabled")).toBe("true");
+      expect(button("Erlauben")?.getAttribute("aria-disabled")).toBe("true");
       await armed();
-      await tap("Zulassen");
+      await tap("Erlauben");
       expect(calls("agents.decide").at(-1)).toEqual(["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]);
       cleanup();
       open = [];
@@ -402,12 +415,12 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     await armed();
     expect(document.querySelector(".device-approval-where")?.textContent).toBe("in D:\\Projekte⟦U+202E⟧ppa");
     expect(document.body.textContent).toContain("Enthält unsichtbare oder richtungsändernde Zeichen");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
     await tap("Ganzen Text zeigen");
     expect(document.querySelector("[role=dialog] small")?.textContent).toBe("in D:\\Projekte⟦U+202E⟧ppa");
     await tap("Schließen");
     await armed();
-    expect(button("Zulassen")).toBeDefined();
+    expect(button("Erlauben")).toBeDefined();
   });
 
   it("keeps the focus in the sheet, gives it back to its button and keeps the button", async () => {
@@ -431,7 +444,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     // Back on the button that opened it, which stays: the text can be read again before allowing.
     expect(document.activeElement).toBe(button("Ganzen Text zeigen"));
     await armed();
-    expect(button("Zulassen")).toBeDefined();
+    expect(button("Erlauben")).toBeDefined();
     await tap("Ganzen Text zeigen");
     expect(document.querySelector("[role=dialog]")).not.toBeNull();
   });
@@ -461,7 +474,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     try {
       await card();
       await armed();
-      expect(button("Zulassen")).toBeUndefined();
+      expect(button("Erlauben")).toBeUndefined();
       expect(button("Ganzen Text zeigen")).toBeDefined();
     } finally {
       if (height) Object.defineProperty(HTMLElement.prototype, "scrollHeight", height);

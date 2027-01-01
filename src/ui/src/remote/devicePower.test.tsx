@@ -89,7 +89,7 @@ describe("PC actions on a device", () => {
     await click(confirmButton("Neu starten"));
     expect(sentActions()).toEqual([{ action: "restart" }]);
     expect(dialogTitle()).toBeNull();
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("„Neu starten“ am PC ausgelöst.");
+    expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("„Neu starten“ am PC ausgelöst.");
     // Cancelled: nothing goes out.
     await click(tile("shutdown"));
     expect(dialogTitle()).toBe("Herunterfahren?");
@@ -113,6 +113,7 @@ describe("PC actions on a device", () => {
     await click(confirmButton("Ruhezustand"));
     expect(sentActions()).toEqual([{ action: "hibernate" }]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Aktion fehlgeschlagen.");
+    expect(fakeDeck.actions.worked).not.toHaveBeenCalled();
   });
 
   it("never sends from the device centre's preview", async () => {
@@ -123,6 +124,6 @@ describe("PC actions on a device", () => {
     await arm();
     await click(confirmButton("Neu starten"));
     expect(sentActions()).toEqual([]);
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    expect([fakeDeck.actions.toast, fakeDeck.actions.worked].flatMap((said) => said.mock.calls)).toEqual([]);
   });
 });

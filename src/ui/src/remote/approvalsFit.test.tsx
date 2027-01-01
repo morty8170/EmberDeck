@@ -1,8 +1,8 @@
 // The approval card on a phone or tablet (DeviceApprovals.tsx) at every size and text size (review F2: on an iPhone
-// upright the command shrank to a sliver and "Ablehnen"/"Zulassen" were cut in half). Its buttons and the pager never
+// upright the command shrank to a sliver and "Ablehnen"/"Erlauben" were cut in half). Its buttons and the pager never
 // shrink below a finger; the request's text takes the room they leave: first as much of it as fits with the smallest
 // letters (approvalLevels), then as large as that allows. A narrow row of buttons shows symbols (actionLevels), and what a
-// level leaves out counts as not shown, so "Zulassen" waits for the whole text. On a tall card the agent's sessions and
+// level leaves out counts as not shown, so "Erlauben" waits for the whole text. On a tall card the agent's sessions and
 // limits stand below it. happy-dom lays nothing out: the stylesheet's rules are read, and the sizes the levels measure are
 // given here. The real layout at iPhone, Android and iPad sizes: e2e/webkit-phone.spec.ts. Invented data only.
 import { readFileSync } from "node:fs";
@@ -195,7 +195,7 @@ describe("the card fitting its box", () => {
       await card();
       expect([root().dataset.fit, letters()]).toEqual(["full", "0.8"]);
       await armed();
-      expect(names()).toContain("Zulassen");
+      expect(names()).toContain("Erlauben");
       expect(button("Ganzen Text zeigen")).toBeUndefined();
       cleanup();
       most = 0;
@@ -329,17 +329,18 @@ describe("the card fitting its box", () => {
       await card();
       expect(root().dataset.fit).toBe("flat named");
       await armed();
-      expect(names()).toContain("Zulassen");
+      expect(names()).toContain("Erlauben");
     } finally { resetSize(); }
   });
 
-  it("onATallCardTheSessionsAndLimitsStandBelowTheRequestAndGoBeforeAnyOfIt", async () => {
+  it("onATallCardTheLimitsStandBelowTheRequestAndGoBeforeAnyOfIt", async () => {
     const below = () => document.querySelector<HTMLElement>(".device-approvals > .agent-overview")!;
     const resetSize = size("clientHeight", (el) => (el.classList.contains("device-approvals") ? 500 : 0));
     try {
       await card();
       expect([root().dataset.fit, below().dataset.fit]).toEqual(["full rich", "full"]);
-      expect([...below().querySelectorAll("li")].map((li) => li.textContent)).toEqual(["1 Sitzung", "1 Aktiv"]);
+      expect(below().querySelector(".agent-top")).toBeNull();
+      expect(below().querySelector(".agent-windows")).not.toBeNull();
       // The card names the agent once, in its first line.
       expect(root().textContent!.match(/Codex/g)).toHaveLength(1);
       cleanup();
@@ -357,7 +358,7 @@ describe("the card fitting its box", () => {
     try {
       await card();
       expect(root().dataset.fit).toBe("full rich");
-      await act(async () => { below().querySelector("li > span")!.firstChild!.nodeValue = "ganz lange her"; });
+      await act(async () => { below().querySelector(".agent-windows")!.firstChild!.nodeValue = "ganz lange her"; });
       expect(root().dataset.fit).toBe("full");
     } finally { undo.reverse().forEach((fn) => fn()); }
     // A flat card does not even draw them.
@@ -441,7 +442,7 @@ describe("the card fitting its box", () => {
     expect(root().dataset.fit).toBe("full");
     expect(row().dataset.fit).toBe("label");
     await armed();
-    expect(names()).toEqual(expect.arrayContaining(["Ablehnen", "Zulassen"]));
+    expect(names()).toEqual(expect.arrayContaining(["Ablehnen", "Erlauben"]));
     expect(button("Ganzen Text zeigen")).toBeUndefined();
   });
 
@@ -453,12 +454,12 @@ describe("the card fitting its box", () => {
     const why = document.querySelector<HTMLElement>(".device-approval-why")!;
     expect(getComputedStyle(why).display).toBe("none");
     await armed();
-    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Erlauben")).toBeUndefined();
     await tap("Ganzen Text zeigen");
     expect(document.querySelector("[role=dialog]")?.textContent).toContain("Prüft die Tests der Demo.");
     await tap("Schließen");
     await armed();
-    expect(button("Zulassen")).toBeDefined();
+    expect(button("Erlauben")).toBeDefined();
     // Nothing fits at all: the last level stays (the command keeps its line).
     cleanup();
     textFrom = "none";
@@ -481,7 +482,7 @@ describe("the card fitting its box", () => {
     expect([row().dataset.fit, ...opens()]).toEqual(["icon text", true, true]);
     expect(names()).toEqual(expect.arrayContaining(["Ablehnen", "Ganzen Text zeigen"]));
     expect(getComputedStyle(document.querySelector<HTMLElement>(".device-approval-open > span")!).display).toBe("none");
-    // Narrower still: every button as its symbol, the label its name; after the whole text "Zulassen" joins them.
+    // Narrower still: every button as its symbol, the label its name; after the whole text "Erlauben" joins them.
     cleanup();
     rowFrom = "none";
     await card();
@@ -489,20 +490,20 @@ describe("the card fitting its box", () => {
     await tap("Ganzen Text zeigen");
     await tap("Schließen");
     await armed();
-    expect(names()).toEqual(expect.arrayContaining(["Ablehnen", "Zulassen", "Ganzen Text zeigen"]));
-    for (const name of ["Ablehnen", "Zulassen"]) expect(getComputedStyle(button(name)!.querySelector("span")!).display).toBe("none");
+    expect(names()).toEqual(expect.arrayContaining(["Ablehnen", "Erlauben", "Ganzen Text zeigen"]));
+    for (const name of ["Ablehnen", "Erlauben"]) expect(getComputedStyle(button(name)!.querySelector("span")!).display).toBe("none");
   });
 
   it("besideANoteDeclineKeepsItsWord", async () => {
-    // Files are checked at the PC: the note stands in the place of "Zulassen", and the row leaves out symbols only.
+    // Files are checked at the PC: the note stands in the place of "Erlauben", and the row leaves out symbols only.
     open = [request({ kind: "files", detail: null, files: ["docs/CHANGELOG.md"] })];
     rowFrom = "none";
     await card();
     expect(row().dataset.fit).toBe("brief text");
     expect(names()).toEqual(expect.arrayContaining(["Ablehnen"]));
     expect(getComputedStyle(button("Ablehnen")!.querySelector("span")!).display).not.toBe("none");
-    expect(row().textContent).toContain("Prüfen und zulassen am PC.");
-    expect(button("Zulassen")).toBeUndefined();
+    expect(row().textContent).toContain("Prüfen und erlauben am PC.");
+    expect(button("Erlauben")).toBeUndefined();
   });
 
   it("severalRequestsGoRoundWithTwoArrowsOnANarrowCardWithOne", async () => {
@@ -531,7 +532,7 @@ describe("the card fitting its box", () => {
     await card();
     expect(root().dataset.fit).toBe("flat lean line named");
     await tap("Ablehnen");
-    expect(document.body.textContent).toContain("Keine offenen Freigaben");
+    expect(document.querySelector(".agent-top .agent-line")).not.toBeNull();
     expect(root().dataset.fit).toBeUndefined();
   });
 });

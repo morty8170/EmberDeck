@@ -24,9 +24,6 @@
   display: flex;
   flex-direction: column;
 }
-.page-title {
-  min-width: 0;
-}
 h1 {
   font-size: calc(28px * var(--font-scale));
   letter-spacing: -0.8px;
@@ -89,9 +86,9 @@ h1 {
   background: #32343a;
 }
 .danger-button {
-  color: #ffaf9b;
-  background: #ff886616;
-  border: 1px solid #ff886630;
+  color: var(--stop-ink);
+  background: var(--stop);
+  border: 1px solid var(--stop-line);
 }
 .text-button {
   display: inline-flex;

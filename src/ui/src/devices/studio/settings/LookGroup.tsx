@@ -36,7 +36,7 @@ export function LookGroup({ device, shown, pages, pcShows, others, edit }: Group
   const { changeLayout, setDevice } = edit;
   const first = { design: tIn("device", "Design"), text: t("Textgröße"), turning: t("Beim Drehen") };
   const designs = [["auto", names.auto], ["classic", names.classic], ["glass", names.glass]] as const;
-  const turns = [["auto", t("Dreht mit")], ["portrait", t("Immer hoch")], ["landscape", t("Immer quer")]] as const;
+  const turns = [["auto", t("Automatisch")], ["portrait", t("Hochformat")], ["landscape", t("Querformat")]] as const;
   return <>
     <SharedNote others={others} edit={edit} />
     <Rows names={Object.values(first)} answers={[...designs, ...turns].map(([, answer]) => answer)}>
@@ -63,7 +63,7 @@ export function LookGroup({ device, shown, pages, pcShows, others, edit }: Group
       </Noted>}
       <Toggle label={t("Automatische Ansichten")} detail={t("Wechselt von selbst zu Spiel, Medien oder Standby. Aus: immer deine Seiten.")}
         checked={shown.autoViews !== false} onChange={(autoViews) => changeLayout((l) => { l.autoViews = autoViews; })} />
-      {shown.autoViews !== false && <Choice label={t("Hardware in der Gaming-Ansicht")} value={shown.gamingHardware ?? "graph"}
+      {shown.autoViews !== false && <Choice label={t("Hardware in der Gaming-Ansicht")} value={shown.gamingHardware ?? "numbers"}
         options={[["graph", t("Verlauf")], ["bars", t("Werte & Balken")], ["numbers", t("Zahlenwerte")]] as const}
         onChange={(choice) => changeLayout((l) => { l.gamingHardware = choice; })} />}
       {pages.length > 1 && <Choice<number> label={t("Startseite")} value={Math.min(shown.startPage ?? 0, pages.length - 1)}

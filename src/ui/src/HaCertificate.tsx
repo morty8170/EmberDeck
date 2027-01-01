@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LoaderCircle, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { locale, t } from "./i18n";
+import "./locales/en-pc-windows";
 
 export type CertificatePin = { address: string; sha256: string };
 export type Certificate = CertificatePin & { trusted: boolean; subject: string; issuer: string; validUntil: number };

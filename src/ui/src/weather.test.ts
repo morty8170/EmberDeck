@@ -1,5 +1,6 @@
 import {afterEach,describe,it,expect} from 'vitest';
 import {degrees, forecastHour, forecastStart, weatherAhead, weatherStaleNote, weatherStaleNotes} from './weather';
+import { setHour12 } from './calendarTime';
 import { setLanguage } from './i18n';
 import type { Weather } from './types';
 
@@ -19,14 +20,15 @@ it('selects upcoming hours using the provider location clock, independent of the
 });
 
 describe('the weather on a card of a phone or tablet', () => {
-  afterEach(() => setLanguage('de'));
+  afterEach(() => { setLanguage('de'); setHour12(false); });
   it('says how old kept weather is in several lengths, the time as the clock setting writes it', () => {
     expect(weatherStaleNotes('2026-12-12T13:05:00', false)).toEqual([]);
     expect(weatherStaleNotes(undefined, true)).toEqual(['Aktualisierung fehlgeschlagen']);
     expect(weatherStaleNotes('2026-12-12T13:05:00', true)).toEqual(['Stand 13:05 · Aktualisierung fehlgeschlagen', 'Stand 13:05 · nicht aktualisiert', 'Stand 13:05', '13:05']);
     setLanguage('en');
-    expect(weatherStaleNotes('2026-12-12T13:05:00', true, true).map((note) => note.replace(/\s/g, ' '))).toEqual(['As of 1:05 PM · update failed', 'As of 1:05 PM · not updated', 'As of 1:05 PM', '1:05 PM']);
     expect(weatherStaleNotes('2026-12-12T13:05:00', true)[2]).toBe('As of 13:05');
+    setHour12(true);
+    expect(weatherStaleNotes('2026-12-12T13:05:00', true)).toEqual(['As of 1:05 PM · update failed', 'As of 1:05 PM · not updated', 'As of 1:05 PM', '1:05 PM']);
   });
   it('writes whole degrees with a real minus sign, never "−0"', () => {
     expect([6.4, -12.6, -0.4, 0.5, 101.7].map(degrees)).toEqual(['6°', '−13°', '0°', '1°', '102°']);

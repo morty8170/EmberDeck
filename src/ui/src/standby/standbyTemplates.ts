@@ -1,8 +1,8 @@
 // Standby templates (0.34): the pages the Standby view can start from, built from real widgets in the fine raster
 // (24 × 12, portrait 12 × 24). A part that needs an optional integration is left out when it is not set up (the next
 // appointment without a Home Assistant calendar, the weather without a place), unless the template is about it ("Uhr +
-// Wetter" keeps its weather card, which then says how to set it up): nothing is ever invented. "Klassisch" is the fixed
-// view of before (ModePages.tsx); `classicPage` is the same view made of widgets, the start of "Anpassen" from there.
+// Wetter" keeps its weather card, which then says how to set it up): nothing is ever invented. "Klassisch" is a fixed
+// page (OneThing.tsx); `classicPage` has the same parts as widgets, the start of "Anpassen" from there.
 // Pure apart from new ids, so the settings, App and the tests share it.
 import { allPages } from "../deviceLayouts";
 import { fineUnit } from "../gridUnit";
@@ -10,13 +10,13 @@ import { localize, msg, t } from "../i18n";
 import { newWidget, uid } from "../profile";
 import type { Page, PageOptions, Profile, Snapshot, Widget, WidgetConfig, WidgetKind } from "../types";
 import type { PhotoSource } from "../featureConfig";
-import { standbyTemplateIds, standbyTemplateLooks, type StandbyDesign, type StandbyTemplateId } from "./standbyDesign";
+import { defaultStandbyBackground, standbyTemplateIds, standbyTemplateLooks, type StandbyDesign, type StandbyTemplateId } from "./standbyDesign";
 
 export { standbyTemplateIds };
 
 /** Names and one line for the template picker. */
 export const standbyTemplateInfo: Record<StandbyTemplateId, { name: string; detail: string }> = {
-  classic: { name: msg("Klassisch"), detail: msg("Uhr, Wetter, Termine und Status wie bisher.") },
+  classic: { name: msg("Klassisch"), detail: msg("Eine Sache ganz groß: meist die Uhr, sonst was gerade ansteht oder wer auf dich wartet.") },
   nightstand: { name: msg("Nachttisch"), detail: msg("Große Uhr mit Datum, dazu Wetter und der nächste Termin.") },
   clockWeather: { name: msg("Uhr + Wetter"), detail: msg("Ruhig und groß: die Zeit und das Wetter.") },
   infoWall: { name: msg("Info-Wand"), detail: msg("Uhr, Wetter, Termine, Musik und Hardware auf einen Blick.") },
@@ -46,8 +46,8 @@ const at = (x: number, y: number, w: number, h: number): Place => ({ x, y, w, h 
 const bare: WidgetConfig = { cardStyle: "clear", hideTitle: true };
 const untitled: WidgetConfig = { hideTitle: true };
 
-/** Klassisch as widgets: the big clock on the left, weather, appointments and status beside it, as the fixed view
- * arranges them (its four switches decide the same parts). The status card is the notifications widget here. */
+/** Klassisch as widgets: the big clock on the left, weather, appointments and status beside it (its four switches decide
+ * the same parts). The status card is the notifications widget here. */
 function classicSlots(o: PageOptions): Slot[] {
   const rows: Slot[][] = [];
   if (o.standbyWeather ?? true) rows.push([{ kind: "weather", land: at(14, 0, 10, 0), config: { hideTitle: true } }]);
@@ -141,7 +141,7 @@ export function applyStandbyTemplate(p: Profile, id: StandbyTemplateId, caps: St
   const before = p.settings.standby;
   const look = standbyTemplateLooks[id];
   const next: StandbyDesign = { template: id };
-  if (look.background !== "theme") next.background = look.background;
+  if (look.background !== defaultStandbyBackground(id)) next.background = look.background;
   const photoSource = before?.photoSource ?? (look.background === "photo" ? photoSourceInProfile(p) : undefined);
   if (photoSource) next.photoSource = photoSource;
   if (before?.photoSeconds !== undefined) next.photoSeconds = before.photoSeconds;

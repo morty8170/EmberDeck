@@ -76,7 +76,6 @@ export const enEditors: Record<string, string> = {
   "Herz": "Heart",
   "Hier loslassen zum Entfernen": "Let go here to remove it",
   "hinzufügen": "add",
-  "Im Gespräch": "In a call",
   "In der Datei werden Webadressen gekürzt (betrifft {n}): Parameter nach „?“, Anker nach „#“ und Anmeldedaten fallen weg.": "Web addresses are shortened in the file (affects {n}): parameters after “?”, anchors after “#” and sign-in data are left out.",
   "In Worten": "In words",
   "Jedes Mal fragen": "Ask every time",

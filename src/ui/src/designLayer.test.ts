@@ -20,7 +20,10 @@ describe("keyboard focus", () => {
   const labelled = rules.filter((r) => value(r, "--focus-ring") === "currentColor");
 
   it("has one ring for the whole interface, whose colour is a token", () => {
-    expect(ring.map(name)).toEqual(['../design/controls.css: :root[data-ultra] .app :is(a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible']);
+    expect(ring.map(name)).toContain('../design/controls.css: :root[data-ultra] .app :is(a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible');
+    // A control with a ring of its own only puts it elsewhere: same line, same token, so a chosen one gets its label's colour too.
+    const own = rules.filter((r) => /:focus-visible/.test(r.selector) && !forced(r) && /accent/.test(value(r, "outline") ?? "") && !/fader\.css$/.test(r.file));
+    expect(own.map(name)).toEqual([]);
     // No other rule of the design layer draws its own ring in the accent: on an accent surface nobody would see it.
     // (A game's cover also gets an edge of its own; the tile around it carries the ring.)
     const others = rules.filter((r) => r.file.startsWith("../design/") && !ring.includes(r) && /:focus-visible/.test(r.selector) && !/\.game-cover$/.test(r.selector) && /accent/.test(value(r, "outline") ?? value(r, "outline-color") ?? ""));
@@ -66,13 +69,12 @@ describe("dialogs", () => {
     expect(danger.some((r) => /data-scheme=light/.test(r.selector)) && danger.some((r) => !/data-scheme/.test(r.selector))).toBe(true);
   });
 
-  it("keep the drawn scroll bar: scrollbar-color or -width beside it would bring back the system bar with arrows", () => {
-    const standard = rules.filter((r) => (value(r, "scrollbar-width") ?? "none") !== "none" || (value(r, "scrollbar-color") ?? "auto") !== "auto")
-      .filter((r) => value(r, "scrollbar-width") !== "auto" && !r.context.some((c) => c === "@supports not selector(::-webkit-scrollbar)"));
-    // What the start sheets still set is taken back for these places by controls.css.
-    const back = rules.find((r) => r.file === "../design/controls.css" && value(r, "scrollbar-width") === "auto")!.selector;
-    const left = standard.filter((r) => r.file.startsWith("../design/") ? !/battery-list/.test(r.selector) : !selectorList(r.selector).every((s) => back.includes(s.split(/[\s>]+/).at(-1)!)));
-    expect(left.map(name)).toEqual([]);
+  it("keep the drawn scroll bar: scrollbar-color or -width beside it brings back the system's grey bar with arrows in WebView2", () => {
+    // Every stylesheet there is, also those of parts that load later (the server list of the Discord page had one). "none" hides a bar on purpose.
+    const sheets = (readdirSync(__dirname, { recursive: true }) as string[]).filter((file) => file.endsWith(".css")).map((file) => file.replaceAll("\\", "/"));
+    expect(sheets.length).toBeGreaterThan(100);
+    const own = sheets.flatMap((file) => [...readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/scrollbar-(?:color|width)\s*:\s*([^;}]+)/g)].filter(([, value]) => value.trim() !== "none").map(([rule]) => `${file}: ${rule}`));
+    expect(own).toEqual(["design/controls.css: scrollbar-color:var(--scroll-ink) transparent", "design/controls.css: scrollbar-width:thin", "design/controls.css: scrollbar-color:auto"]);
   });
 });
 
@@ -132,8 +134,8 @@ describe("rows and choices", () => {
   it("never make the last of several equal buttons wider: no full row for it, no growing in a row that wraps", () => {
     const full = rules.filter((r) => /^(1\/-1|span)/.test((value(r, "grid-column") ?? "").replace(/\s+/g, "")))
       .flatMap((r) => selectorList(r.selector).filter((s) => /:(last-|nth-)/.test(compounds(s).at(-1)!)).map((s) => `${r.file}: ${s}`));
-    // Cards of the setup's integrations and of the phone's hardware page, no choices.
-    expect(full.filter((s) => !/\.integration-card:|:nth-child\(-n \+ 3\)$/.test(s))).toEqual([]);
+    // Cards of the setup's integrations and agents and of the phone's hardware page, no choices.
+    expect(full.filter((s) => !/\.(integration-card|agent-connect):|:nth-child\(-n \+ 3\)$/.test(s))).toEqual([]);
 
     const wraps = new Set(rules.filter((r) => value(r, "flex-wrap") === "wrap").flatMap((r) => selectorList(r.selector).flatMap((s) => compounds(s).at(-1)!.match(/\.[\w-]+/g) ?? [])));
     const grows = rules.filter((r) => /^(auto|[1-9])/.test(value(r, "flex") ?? "")).flatMap((r) => selectorList(r.selector).map(compounds)

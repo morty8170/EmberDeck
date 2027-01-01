@@ -28,7 +28,6 @@ export const enLaunch: Record<string, string> = {
   "{title}: am PC gespeichert": "{title}: saved on the PC",
   "Discord bedienen": "Control Discord",
   // The Discord buttons with "Discord bedienen" (remote/DiscordCard.tsx).
-  "Discord am PC bedienen": "Control Discord on the PC",
   // Music apps on an idle media card (widgets/DeviceMusic.tsx).
   "Musik am PC starten": "Start music on the PC",
   "{app} öffnen": "Open {app}",

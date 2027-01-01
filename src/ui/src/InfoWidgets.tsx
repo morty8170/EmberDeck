@@ -2,12 +2,13 @@
 // and only shown as plain text; links open in the browser.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Check, CheckCheck, ChartCandlestick, LoaderCircle, Newspaper, Plus, RefreshCw, ShieldAlert, TriangleAlert } from "lucide-react";
-import { MarketsSetup, NewsSetup } from "./WidgetSetup";
+import { MarketsSetup, NewsSetup } from "./lateSetup";
 import { useDeckActions, useProfile } from "./DeckContext";
 import type { Widget } from "./types";
 import { claimMarketAlert, expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
 import { localWritesAllowed } from "./localWrites";
 import { useElementSize, useMinuteTick, useStoredState, useWidgetEdit } from "./featureHooks";
+import { hostNow } from "./hostClock";
 import { locale, t } from "./i18n";
 import { percentChange } from "./numberFormat";
 import { startPolling } from "./polling";
@@ -19,6 +20,7 @@ import { MarketsDirect, NewsDirect } from "./widgets/infoDirectParts";
 import { fitRows, fitStrip, fitTiles } from "./widgets/infoPanel";
 import { Nothing } from "./widgets/Nothing";
 import { usePanelFit } from "./widgets/panelRoom";
+import { timeOfDay } from "./calendarTime";
 
 /** What the panel's lists need in a card (CSS px at --font-scale 1; widgets/direct/README.md); a device shows them only
  * when asked to („Knöpfe wie am PC“). */
@@ -29,7 +31,7 @@ type NewsItem = { id: string; feedId: string; title: string; link?: string | nul
 type NewsFeedState = { id: string; title?: string | null; ok: boolean; error?: string | null; fetchedAt: number };
 export type NewsResult = { feeds: NewsFeedState[]; items: NewsItem[] };
 
-export function ago(ms: number, now = Date.now()): string {
+export function ago(ms: number, now = hostNow()): string {
   if (!ms || ms <= 0) return "";
   const minutes = Math.round((now - ms) / 60_000);
   if (minutes < 1) return t("gerade eben");
@@ -61,7 +63,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   // Home network feeds from an imported profile: nothing is fetched until the person allows them here.
   const pending = (c.newsFeeds ?? []).filter((f) => f.confirm);
   const feeds = pending.length ? [] : c.newsFeeds ?? [];
-  const [data, setData] = useState<NewsResult | null>(null);
+  const [data, setData] = useState<NewsResult | null>(null), [unanswered, setUnanswered] = useState(false);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState("");
   const [setup, setSetup] = useState(false);
@@ -81,6 +83,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
     try {
       result = await run("feeds.read", deviceArgs({ feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force }));
       if (result) setData(result);
+      setUnanswered(!result);
     } finally { setLoading(false); }
     // Headlines show at once; pictures the host does not know yet follow in a second step (a phone asks for at most 50;
     // the preview shows the pictures the host already has).
@@ -99,14 +102,16 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   const failed = data?.feeds.filter((f) => !f.ok) ?? [];
   const ticker = c.newsLayout === "ticker" || (size.height > 0 && size.height < 90);
   const openItem = (item: NewsItem) => { markRead([item.id]); open(item.link); };
-  const setupDialog = setup && <NewsSetup widget={widget} onClose={() => setSetup(false)} />;
+  const setupDialog = setup && <NewsSetup key="setup" widget={widget} onClose={() => setSetup(false)} />;
   if (pending.length) return <div ref={root} className="news-widget"><Nothing icon={ShieldAlert} title={t("Feed im Heimnetz aus einer importierten Datei")}
     detail={hostRole() !== "panel" ? t("Am PC einrichten.") : t("Wird erst nach deiner Bestätigung abgerufen: {urls}", { urls: pending.map((f) => f.url).join(", ") })}
     action={() => edit((config) => { for (const f of config.newsFeeds ?? []) delete f.confirm; })} actionLabel={t("Abrufen erlauben")} actionIcon={Check} />{setupDialog}</div>;
   if (!feeds.length) return <div ref={root} className="news-widget"><Nothing icon={Newspaper} title={t("Noch keine Feeds")} detail={hostRole() !== "panel" ? t("Am PC einrichten.") : t("Die Adresse steht meist unter „RSS“ auf der Webseite.")}
     action={() => setSetup(true)} actionLabel={t("Feed hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
-  if (!data) return <div ref={root} className="news-widget"><Nothing icon={LoaderCircle} title={t("Schlagzeilen werden geladen …")} />{setupDialog}</div>;
-  const empty = failed.length ? t("Feeds gerade nicht erreichbar.") : c.newsUnreadOnly ? t("Alles gelesen.") : t("Keine Schlagzeilen.");
+  if (!data) return <div ref={root} className="news-widget">{unanswered ? <Nothing icon={TriangleAlert} title={t("Feeds nicht erreichbar")} detail={t("EmberDeck versucht es von selbst wieder.")} />
+    : <Nothing icon={LoaderCircle} title={t("Schlagzeilen werden geladen …")} />}{setupDialog}</div>;
+  const empty = failed.length ? t("Feeds nicht erreichbar") : c.newsUnreadOnly ? t("Alles gelesen") : t("Keine Schlagzeilen");
+  const emptyIcon = loading ? LoaderCircle : failed.length ? TriangleAlert : c.newsUnreadOnly ? CheckCheck : Newspaper;
   const tabs = categories.length > 1 && <div className="news-categories" role="tablist" aria-label={t("Kategorien")}>
     <button role="tab" aria-selected={!category} className={!category ? "active" : ""} onClick={() => setCategory("")}>{t("Alle")}</button>
     {categories.map((cat) => <button key={cat} role="tab" aria-selected={category === cat} className={category === cat ? "active" : ""} onClick={() => setCategory(cat)}>{cat}</button>)}
@@ -123,12 +128,13 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   if (direct) return <div ref={root} className="news-widget info-direct">
     {items.length > 0 && size.width >= 320 && size.height >= 260 && tabs}
     <NewsDirect items={items.slice(0, 60)} feedName={feedName} read={readSet} when={ago} onRead={markRead} onOpenLink={openItem} failed={failed} tools={tools} note={category}
-      pictures={images} empty={{ title: empty, icon: loading ? LoaderCircle : failed.length ? TriangleAlert : c.newsUnreadOnly ? CheckCheck : Newspaper,
+      pictures={images} empty={{ title: empty, icon: emptyIcon,
         detail: failed.map((f) => `${feedName(f.id) || f.id}: ${t(f.error ?? "Nicht erreichbar")}`).join("\u00a0· "),
         // The card has no title line then, which would open the sheet with the categories and "Aktualisieren".
         ...(category ? { help: t("Alle zeigen"), onHelp: () => setCategory("") } : failed.length ? { help: t("Aktualisieren"), onHelp: () => void load(true) } : {}) }} /></div>;
   if (ticker) return <div ref={root} className="news-widget ticker">
     {items.length ? <NewsTicker items={items.slice(0, 20)} name={feedName} onOpen={openItem} /> : <p className="muted news-none">{empty}</p>}
+    {setupDialog}
   </div>;
   const compact = size.width > 0 && (size.width < 300 || size.height < 180);
   const showImages = images && !compact;
@@ -136,7 +142,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   return <div ref={root} className={`news-widget ${compact ? "compact" : ""}`}>
     {!compact && tools}
     {setupDialog}
-    {!items.length ? <p className="muted news-none">{empty}</p>
+    {!items.length ? <Nothing icon={emptyIcon} title={empty} />
       : <div key={cards ? "tiles" : "list"} ref={cards ? tiles : list} className={cards ? "news-cards" : "news-list"}>
         {items.slice(0, 60).map((item) => <button key={item.id} className={`news-item ${readSet.has(item.id) ? "read" : ""}`} onClick={() => openItem(item)}
           aria-label={`${item.title}. ${feedName(item.feedId)}, ${ago(item.published)}${readSet.has(item.id) ? "" : ", " + t("ungelesen")}`}>
@@ -176,9 +182,8 @@ export type Quote = {
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
 export type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
-export const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 /** Time of a quote: the clock time today, otherwise the date (a closed exchange shows yesterday's close). */
-export const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+export const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? timeOfDay(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 // Price alert markers in browser storage: those older than a week are removed once per start.
 let markersCleaned = false;
 function cleanMarketMarkers() {
@@ -248,7 +253,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
         message: hit === "above" ? t("Über {limit}: jetzt {price}.", { limit: money(s.above, q.currency), price: money(q.price, q.currency) }) : t("Unter {limit}: jetzt {price}.", { limit: money(s.below, q.currency), price: money(q.price, q.currency) }) });
     }
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setupDialog = setup && <MarketsSetup widget={widget} onClose={() => setSetup(false)} />;
+  const setupDialog = setup && <MarketsSetup key="setup" widget={widget} onClose={() => setSetup(false)} />;
   if (!symbols.length) return <div ref={root} className="markets-widget"><Nothing icon={ChartCandlestick} title={t("Noch nichts beobachtet")}
     detail={hostRole() !== "panel" ? t("Am PC einrichten.") : t("Kryptowährungen ohne Schlüssel; Aktien, ETFs und Indizes mit kostenlosem Twelve-Data-Schlüssel.")}
     action={() => setSetup(true)} actionLabel={t("Kurse auswählen")} actionIcon={Plus} />{setupDialog}</div>;
@@ -259,10 +264,10 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
   if (direct) return <div ref={root} className="markets-widget info-direct"><MarketsDirect rows={rows} result={data} failed={failed} low={size.height < 90}
-    footer={size.height >= 200 && newest ? [t("Stand {time}", { time: clockTime(newest) }), sources.join(", ")].filter(Boolean) : undefined} /></div>;
+    footer={size.height >= 200 && newest ? [t("Stand {time}", { time: timeOfDay(newest) }), sources.join(", ")].filter(Boolean) : undefined} /></div>;
   const closed = data.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);
-  const refreshError = data.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: clockTime(data.stale) }) : failed ? t("Aktualisierung fehlgeschlagen") : null;
-  const facts = [refreshError, newest ? t("Stand {time}", { time: clockTime(newest) }) : null, sources.join(", "), closed ? t("Börse geschlossen") : null,
+  const refreshError = data.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: timeOfDay(data.stale) }) : failed ? t("Aktualisierung fehlgeschlagen") : null;
+  const facts = [refreshError, newest ? t("Stand {time}", { time: timeOfDay(newest) }) : null, sources.join(", "), closed ? t("Börse geschlossen") : null,
     data.usage ? t("Twelve Data heute: {used} von {limit}", { used: data.usage.used, limit: data.usage.limit }) : null].filter(Boolean).join(" · ");
   const footer = <small className="market-footer" title={facts}>{facts}</small>;
   // Flat cards often have no room for the footer. Never show an old quote as current.
@@ -281,6 +286,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
         </div>;
       })}</div>
       {size.height >= 120 && footer}
+      {setupDialog}
     </div>;
   }
   const single = size.width > 0 && ((size.width < 260 && (rows.length === 1 || size.width < 185 || size.height < 210)) || size.height < 170);
@@ -293,6 +299,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
       {compactWarning(q) || <span className={`market-change ${change == null ? "" : change >= 0 ? "up" : "down"}`}>{change != null && (change >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />)}{percent(change)}</span>}
       {q?.chart && <Spark points={q.chart} up={(change ?? 0) >= 0} />}
       {footer}
+      {setupDialog}
     </div>;
   }
   return <div ref={root} className="markets-widget">

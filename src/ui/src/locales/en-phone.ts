@@ -21,7 +21,6 @@ export const enPhone: Record<string, string> = {
   "Mitteilungen": "Notifications",
   "1 Mitteilung": "1 notification",
   "{n} Mitteilungen": "{n} notifications",
-  "{n} weitere": "{n} more",
   "Auf dem Handy bleiben sie.": "They stay on the phone.",
   // Files.
   "1 Foto auf dem PC": "1 photo on the PC",

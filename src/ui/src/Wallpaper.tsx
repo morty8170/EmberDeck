@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BackgroundArt } from "./Backgrounds";
 import { useDeckActions } from "./DeckContext";
-import { dominantColor } from "./themes";
+import { useCover } from "./coverSample";
 import type { BackgroundMedia, Scheme, ThemeValues } from "./types";
 import { t } from "./i18n";
 
@@ -92,33 +92,15 @@ function Media({ media, paused, hidden }: { media: BackgroundMedia; paused: bool
   return <img className="wall-media current" src={media.url} alt="" draggable={false} onError={() => setFailed(true)} />;
 }
 
-export function Wallpaper({ values, paused, hidden = false, cover, scheme }: { values: ThemeValues; paused: boolean; hidden?: boolean; cover?: string | null; scheme: Scheme }) {
+export function Wallpaper({ values, paused, hidden = false, scheme }: { values: ThemeValues; paused: boolean; hidden?: boolean; scheme: Scheme }) {
   return <>
     <BackgroundArt id={values.background} scheme={scheme} />
-    {cover ? <img className="wall-media current wall-cover" src={cover} alt="" draggable={false} />
-      : values.backgroundMedia && <Media media={values.backgroundMedia} paused={paused} hidden={hidden} />}
+    {values.backgroundMedia && <Media media={values.backgroundMedia} paused={paused} hidden={hidden} />}
   </>;
 }
 
-/** Dominant colour of an image (data URI or EmberDeck host), for the automatic accent. */
+/** The most colourful spot of an image (data URI or EmberDeck host), for the automatic accent; null: no image, or none in it. */
 export function useImageColor(src: string | null | undefined) {
-  const [color, setColor] = useState<string | null>(null);
-  useEffect(() => {
-    if (!src) { setColor(null); return; }
-    let live = true;
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas"); canvas.width = 48; canvas.height = 48;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context || !live) return;
-      context.drawImage(image, 0, 0, 48, 48);
-      try { setColor(dominantColor(context.getImageData(0, 0, 48, 48).data)); } catch { setColor(null); }
-    };
-    image.onerror = () => { if (live) setColor(null); };
-    // Album covers come from the host's cover store, which allows the dashboard to read their pixels (CORS).
-    if (src.startsWith("https://cover.emberdeck.local/")) image.crossOrigin = "anonymous";
-    image.src = src;
-    return () => { live = false; };
-  }, [src]);
-  return color;
+  const cover = useCover(src);
+  return cover.state === "read" ? cover.spot : null;
 }

@@ -25,7 +25,10 @@ import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
-import type { DeviceLayout, Media, Snapshot, Widget } from "../types";
+import type { DeviceLayout, Media, Snapshot, Widget, WidgetConfig } from "../types";
+import { call } from "../bridge";
+import { forgetMusicApps } from "../musicApps";
+import { forgetPlace } from "../useSeek";
 import { RefusalTextContext } from "../widgetContext";
 import { forgetHintsForTests } from "./direct/OnceHint";
 import { MediaCard } from "./Media";
@@ -42,26 +45,30 @@ const link = (tier: RemoteTierName): RemoteLink => {
 const way = "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Bedienen freigeben.";
 
 /** The media card in a card of `width` × `height` px, on a device with a layout of `form` (or the panel). */
-async function card({ role, form = "phone", tier = "control", width = 320, height = 160, controlMode, media = track(), linked = role !== "panel" }:
-  { role: HostRole; form?: DeviceLayout["form"]; tier?: RemoteTierName; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; media?: Media; linked?: boolean }) {
+async function card({ role, form = "phone", tier = "control", width = 320, height = 160, controlMode, media = track(), linked = role !== "panel", config = {}, apps = [], onOpen }:
+  { role: HostRole; form?: DeviceLayout["form"]; tier?: RemoteTierName; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; media?: Media; linked?: boolean; config?: WidgetConfig; apps?: object[]; onOpen?: () => void }) {
   asRole(role);
   const profile = defaultProfile();
   profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
   fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, media } as Snapshot });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+  fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps" ? apps : method === "media.control" ? true : undefined);
+  // The card has the size asked for, the player in its sheet that of a phone's sheet.
+  const inSheet = (of: HTMLElement) => !!of.closest(".mp");
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return inSheet(this) ? 366 : width; });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return inSheet(this) ? 700 : height; });
   await render(<RemoteLinkContext.Provider value={linked ? link(tier) : null}>
     <RefusalTextContext.Provider value={role === "panel" ? null : () => way}>
-      <div className="app"><div className="grid-stack-item-content"><div className="widget-body"><MediaCard widget={widget} /></div></div></div>
+      <div className="app"><div className="grid-stack-item-content"><div className="widget-body"><MediaCard widget={{ ...widget, config }} onOpen={onOpen} /></div></div></div>
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>);
 }
 const cardBox = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const cover = () => document.querySelector<HTMLButtonElement>(".media-direct-cover");
-const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.control").map(([, args]) => args);
-const hintText = "Cover tippen · ⋯ für mehr. Tippe auf ⋯ für Lieblingssongs und Bibliothek, aufs Cover zum Abspielen.";
+/** What was sent to the player; each command names the one that is shown. */
+const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.control").map(([, args]) => { const { source, ...rest } = args as { source?: string }; expect(source).toBe("Demo.Player"); return rest; });
+const hintText = "Cover tippen · ⋯ für mehr. Tippe auf ⋯ für andere Player und Musik-Apps, aufs Cover zum Abspielen.";
 /** The visible way to the sheet beside the title (0.31.1: the title tap alone was not discoverable). */
-const moreName = "Mehr: Warteschlange, Lieblingssongs, Bibliothek";
+const moreName = "Mehr: Player wechseln, Musik-Apps öffnen";
 /** The title button's name keeps what it shows: title and artist (fix round 1). */
 const titleName = "Slow Ember, Demo Band – Warteschlange und mehr";
 const noPlay = "Der Player bietet gerade kein Abspielen oder Pausieren.";
@@ -78,18 +85,21 @@ async function swipe(x0: number, x1: number, on: Element = document.querySelecto
   await act(async () => { on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
 }
 
-beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSpotifyStatus(null); });
+beforeEach(() => { localStorage.clear(); forgetHintsForTests(); forgetMusicApps(); forgetPlace(); setSpotifyStatus(null); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); setSpotifyStatus(null); });
 
 describe("media on the PC's panel", () => {
-  it("is unchanged: the normal player, nothing measured, marked or hinted", async () => {
-    await card({ role: "panel" });
+  it("is the panel's own player, nothing measured, marked or hinted; „⋯“ opens its window", async () => {
+    const open = vi.fn();
+    await card({ role: "panel", onOpen: open });
     expect(document.querySelector(".media-panel")).not.toBeNull();
     expect(document.querySelector(".media-direct")).toBeNull();
     expect(cover()).toBeNull();
     expect(cardBox().dataset.controlStyle).toBeUndefined();
     expect(document.querySelector(".hint-chip")).toBeNull();
-    expect(queryByRole("button", moreName)).toBeNull();
+    await click(getByRole("button", moreName));
+    expect(open).toHaveBeenCalledOnce();
+    expect(queryByRole("dialog")).toBeNull();
     expect(getByRole("button", "Pause").classList.contains("play-button")).toBe(true);
   });
 });
@@ -135,11 +145,11 @@ describe("media with the direct controls on a phone", () => {
   it("opens a sheet from the title with only what the player offers", async () => {
     await card({ role: "remote", media: track({ controls: { ...all, shuffle: false } }) });
     await click(getByRole("button", titleName));
-    const sheet = getByRole("dialog", "Slow Ember");
+    const sheet = getByRole("dialog", "Mediensteuerung");
     expect(sheet.textContent).toContain("Demo Band");
-    expect(sheet.textContent).toContain("Night Desk");
-    // The timeline goes sideways (values in a sheet never go up and down: the sheet scrolls).
-    expect(sheet.querySelector('input[type="range"][aria-label="Wiedergabeposition"]')).not.toBeNull();
+    // The record of the view „Medien“, whose ring is the timeline.
+    expect(queryByRole("slider", "Position im Titel", sheet)).not.toBeNull();
+    expect(getByRole("button", "Pause", sheet).className).toBe("disc-cover");
     expect(queryByRole("button", "Wiederholung umschalten", sheet)).not.toBeNull();
     expect(queryByRole("button", "Shuffle umschalten", sheet)).toBeNull();
     // No Spotify: no heart, no library, no queue.
@@ -148,7 +158,7 @@ describe("media with the direct controls on a phone", () => {
     expect(runs()).toEqual([{ action: "repeat" }]);
     // Opening the sheet sends nothing by itself and plays nothing.
     await click(getByRole("button", "Schließen", sheet));
-    expect(queryByRole("dialog", "Slow Ember")).toBeNull();
+    expect(queryByRole("dialog", "Mediensteuerung")).toBeNull();
     expect(runs()).toEqual([{ action: "repeat" }]);
   });
 
@@ -156,7 +166,7 @@ describe("media with the direct controls on a phone", () => {
     setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
     await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
     await click(getByRole("button", titleName));
-    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Mediensteuerung"))).not.toBeNull();
   });
 
   // Bug 0.31.1: on a phone the Spotify extras of the sheet (heart, queue, library) did not come when the first read of the
@@ -164,7 +174,7 @@ describe("media with the direct controls on a phone", () => {
   it("finds the connected account by itself on a device (no status handed over), heart and library included", async () => {
     await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
     await click(getByRole("button", titleName));
-    const sheet = getByRole("dialog", "Slow Ember");
+    const sheet = getByRole("dialog", "Mediensteuerung");
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", sheet)).not.toBeNull();
     expect(queryByRole("button", "Zu Lieblingssongs hinzufügen", sheet)).not.toBeNull();
   });
@@ -176,10 +186,10 @@ describe("media with the direct controls on a phone", () => {
     vi.mocked(call).mockRejectedValue(new Error("Keine Verbindung"));
     await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
     await click(getByRole("button", titleName));
-    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).toBeNull();
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Mediensteuerung"))).toBeNull();
     vi.mocked(call).mockImplementation(answer);
     await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
-    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Mediensteuerung"))).not.toBeNull();
     vi.useRealTimers();
   });
 
@@ -217,7 +227,7 @@ describe("media with the direct controls on a phone", () => {
   it("knows Spotify by the app's name when the player's id is only a handle on the device", async () => {
     await card({ role: "remote", media: track({ source: "h-3f9a", appName: "Spotify" }) });
     await click(getByRole("button", titleName));
-    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Mediensteuerung"))).not.toBeNull();
   });
 
   it("names the way to „Bedienen“ instead of sending while the device only views", async () => {
@@ -267,7 +277,7 @@ describe("media direct controls, review fix round 1", () => {
     setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
     await card({ role, tier, media: track({ source: "Spotify.exe" }) });
     await click(getByRole("button", titleName));
-    return getByRole("dialog", "Slow Ember");
+    return getByRole("dialog", "Mediensteuerung");
   };
 
   it("checks the right before the Spotify heart and library act, and names the way without it", async () => {
@@ -344,14 +354,14 @@ describe("media direct controls, the visible menu button (0.31.1)", () => {
     expect(more.getAttribute("aria-haspopup")).toBe("dialog");
     expect(more.closest(".media-device-buttons")).not.toBeNull();
     await click(more);
-    const sheet = getByRole("dialog", "Slow Ember");
+    const sheet = getByRole("dialog", "Mediensteuerung");
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", sheet)).not.toBeNull();
     expect(queryByRole("button", "Zu Lieblingssongs hinzufügen", sheet)).not.toBeNull();
     // Opening the sheet sends nothing by itself.
     expect(runs()).toEqual([]);
     await click(getByRole("button", "Schließen", sheet));
     await click(getByRole("button", titleName));
-    expect(queryByRole("dialog", "Slow Ember")).not.toBeNull();
+    expect(queryByRole("dialog", "Mediensteuerung")).not.toBeNull();
   });
 
   it("keeps every button as high as a finger, and as wide except on the smallest cards; long names end with an ellipsis", () => {
@@ -366,36 +376,59 @@ describe("media direct controls, the visible menu button (0.31.1)", () => {
     expect(values("overflow-wrap", ".media-device")).toEqual([]);
   });
 
-  it("makes the length and the title as large to hit as a finger, however small they are drawn", () => {
+  // (That the boxes have this size in the browser: showcase/discord.showcase.ts.)
+  // It never leaves the card: one that did would count as cut, and the phone would draw the whole card smaller (remote/fitLevel.ts controlCut).
+  it("gives the title a box of its own, 48 px high where the card's edge has room for it, and takes no room for it", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
+    const of = (selector: string) => Object.fromEntries(rules.filter((r) => r.selector.replaceAll("( > ", "(> ") === `.app .media-device ${selector}`).flatMap((r) => r.declarations.map((d) => [d.prop, d.value.replace(/\s+/g, " ")])));
+    expect(of(".media-direct-title")).toMatchObject({ "--high": "calc(1.2 * var(--title))", "--more": "min(var(--media-pad, 16px), max(4px, (48px - var(--high)) / 2))", "padding": "var(--more) 0", "margin-block": "calc(-1 * var(--more))" });
+    expect(of(".media-direct-title:has(> small:not(:empty))")).toEqual({ "--high": "calc(1.2 * var(--title) + 1px + 1.28 * max(12px, .76 * var(--title)))" });
+    // The hint stands right below the title: then the box grows upwards only, and not at all where the cover stands there, whose own tap plays.
+    const hinted = (form: string) => Object.fromEntries(rules.filter((r) => r.selector.replaceAll("( > ", "(> ") === `.app .media-device${form} .media-direct-text:has(> .hint-chip) > .media-direct-title`).flatMap((r) => r.declarations.map((d) => [d.prop, d.value])));
+    expect(hinted("")).toEqual({ "--high": "calc(1.2 * var(--title))", "--more": "0px", "position": "relative" });
+    expect(hinted(':not([data-form="tall"],[data-form="stack"])')).toEqual({ "--more": "clamp(0px, 48px - var(--high), var(--media-pad, 16px))", "padding-bottom": "0", "margin-bottom": "0" });
+  });
+
+  it("has its buttons on a tablet's narrower card, too, when there is height for them below the cover; a phone's cover stays the play key", async () => {
+    const play = () => !!document.querySelector(".play-button");
+    for (const [form, width, height, buttons] of [["tablet", 260, 200, true], ["tablet", 260, 120, false], ["tablet", 220, 200, false], ["tablet", 300, 100, true], ["phone", 260, 200, false], ["phone", 366, 300, false]] as const) {
+      await card({ role: "remote", form, width, height });
+      expect([play(), !!cover()], `${form} ${width}x${height}`).toEqual([buttons, !buttons]);
+      cleanup();
+    }
+  });
+
+  it("makes the length as large to hit as a finger, however small it is drawn", () => {
     const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
     const value = (selector: string, prop: string) => rules.find((r) => r.selector.endsWith(selector))!.declarations.find((d) => d.prop === prop)!.value.replace(/\s+/g, " ");
     expect(value(".time-toggle::before", "--edge")).toBe("calc(var(--media-pad, 16px) - 2px)");
     expect(value(".time-toggle::before", "inset")).toBe("-14px calc(-1 * var(--edge)) -14px min(-8px, 100% + var(--edge) - 44px)");
-    expect(value(".media-direct-title::before", "inset")).toBe("min(-4px, (100% - 44px) / 2) 0");
     // "3:58" is about 22 px wide, "1:02:47" 40; the card's edge is 6 to 16 px and stays clear of the area by 2 px.
     for (const width of [18, 22, 30, 40, 60]) for (const pad of [6, 10, 16]) {
       const right = pad - 2, left = -Math.min(-8, width + right - 44);
       expect(left + width + right, `${width} px, edge ${pad} px`).toBeGreaterThanOrEqual(44);
     }
-    // One line of the title and one of the artist: 34 px.
-    for (const height of [30, 34, 40, 60]) expect(height - 2 * Math.min(-4, (height - 44) / 2), `${height} px`).toBeGreaterThanOrEqual(44);
+    // Where it stands beside the line, its own box is that large.
+    const box = Object.fromEntries(rules.filter((r) => r.selector.endsWith(".time-toggle") && r.declarations.some((d) => d.prop === "height")).flatMap((r) => r.declarations.map((d) => [d.prop, d.value])));
+    expect(box).toMatchObject({ "min-width": "48px", "height": "48px" });
   });
 });
 
+type Sizes = [form: DeviceLayout["form"], width: number, height: number][];
 describe("the media card's parts on a device", () => {
   /** The buttons that show (previous on the smallest cards is out of sight), by row. */
   const rows = () => {
     const shown = (box: string) => [...document.querySelectorAll(`${box} button:not(.tucked)`)].length;
     return { main: shown(".media-device-main"), side: shown(".media-device-side"), split: !!document.querySelector("[data-split]") };
   };
-  const sizes: [form: DeviceLayout["form"], width: number, height: number][] = [["phone", 162, 212], ["phone", 220, 156], ["phone", 278, 324], ["phone", 336, 662],
+  const sizes: Sizes = [["phone", 162, 212], ["phone", 220, 156], ["phone", 278, 324], ["phone", 336, 662],
     ["phone", 220, 662], ["phone", 616, 102], ["tablet", 382, 277], ["tablet", 382, 565], ["tablet", 511, 218], ["tablet", 618, 430], ["tablet", 776, 1142]];
 
   it("tells the cover how many buttons share the row, so both have their room", async () => {
-    for (const spotify of [false, true]) for (const [form, width, height] of sizes) {
+    for (const mediaSkip of [false, true]) for (const spotify of [false, true]) for (const [form, width, height] of sizes) {
       cleanup();
       setSpotifyStatus({ connected: spotify, redirectUri: "", signingIn: false });
-      await card({ role: "remote", form, width, height, media: track(spotify ? { source: "Spotify.exe" } : {}) });
+      await card({ role: "remote", form, width, height, media: track(spotify ? { source: "Spotify.exe" } : {}), config: { mediaSkip } });
       const { main, side, split } = rows(), style = document.querySelector<HTMLElement>(".media-device")!.style;
       expect(`${width} × ${height}: ${style.getPropertyValue("--count")}`).toBe(`${width} × ${height}: ${split ? side : main + side}`);
       expect(Number(style.getPropertyValue("--word"))).toBeGreaterThan(1);
@@ -425,28 +458,166 @@ describe("the media card's parts on a device", () => {
     expect(rows()).toEqual({ main: 2, side: 1, split: false });
   });
 
-  it("seeks on the timeline without changing the title", async () => {
-    await card({ role: "remote", width: 336, height: 662 });
-    const slider = document.querySelector<HTMLElement>('.media-device-time input[type="range"]')!;
-    expect(slider.getAttribute("aria-label")).toBe("Wiedergabeposition");
-    await swipe(240, 150, slider);
-    expect(runs().filter((args) => (args as { action?: string }).action !== "seek")).toEqual([]);
+  it("seeks on the timeline without changing the title, on a small card and on a tall one; beside it a swipe still does", async () => {
+    const others = () => runs().filter((args) => (args as { action?: string }).action !== "seek");
+    for (const height of [200, 662]) {
+      await card({ role: "remote", width: 336, height });
+      // (The music around the cover is no timeline.)
+      expect(queryByRole("slider", "Position im Titel")).toBeNull();
+      const line = document.querySelector<HTMLElement>('.media-device-time input[type="range"]')!;
+      expect(line.getAttribute("aria-label")).toBe("Wiedergabeposition");
+      await swipe(240, 150, line);
+      expect(others()).toEqual([]);
+      await swipe(240, 150);
+      expect(others()).toEqual([{ action: "next" }]);
+      cleanup();
+    }
   });
 
-  it("leaves „⋯“ out only where the card shows everything the sheet has", async () => {
-    const more = async (width: number, height: number, spotify: boolean) => {
+  it("has „⋯“ on every card: only its sheet changes over to another player and opens a music app", async () => {
+    for (const spotify of [false, true]) for (const [form, width, height] of [...sizes, ["phone", 145, 102], ["tablet", 828, 530]] as typeof sizes) {
       cleanup();
       setSpotifyStatus({ connected: spotify, redirectUri: "", signingIn: false });
-      await card({ role: "remote", form: "tablet", width, height, media: track(spotify ? { source: "Spotify.exe" } : {}) });
-      const button = queryByRole("button", moreName);
-      if (!button) for (const name of ["Shuffle umschalten", "Wiederholung umschalten", ...(spotify ? ["Zu Lieblingssongs hinzufügen", "Spotify-Bibliothek öffnen"] : [])])
-        expect(queryByRole("button", name), `${width} × ${height} ${name}`).not.toBeNull();
-      return !!button;
-    };
-    expect(await more(511, 218, false)).toBe(true);
-    expect(await more(828, 530, false)).toBe(false);
-    expect(await more(511, 218, true)).toBe(true);
-    expect(await more(828, 530, true)).toBe(false);
+      await card({ role: "remote", form, width, height, media: track(spotify ? { source: "Spotify.exe" } : {}) });
+      expect(queryByRole("button", moreName), `${width} × ${height}`).not.toBeNull();
+    }
+  });
+});
+
+describe("other players and music apps in the sheet", () => {
+  const apps = [["spotify", "Spotify"], ["sample-radio", "Sample Radio"], ["podcast-box", "Podcast Box"]].map(([id, name]) => ({ id, name, icon: null, running: false }));
+  const two = track({ source: "Demo.Browser", sessions: ["Demo.Browser", "Spotify.exe"], sessionNames: ["", "Spotify"] });
+  const sheet = async (over: Partial<Parameters<typeof card>[0]> = {}) => { await card({ role: "remote", tier: "launch", media: two, apps, ...over }); await click(getByRole("button", moreName)); return getByRole("dialog", "Mediensteuerung"); };
+  const sources = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.source").map(([, args]) => args);
+  const launched = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.launch").map(([, args]) => args);
+  /** The apps stand in a sheet of their own, which „Apps“ in the head opens. */
+  const more = async (over: Partial<Parameters<typeof card>[0]> = {}) => { const first = await sheet(over), key = queryByRole("button", "Player und Apps", first); if (!key) return null; await click(key); return getByRole("dialog", "Player und Apps"); };
+  const opens = (scope: ParentNode) => allByRole("button", scope).map((b) => b.getAttribute("aria-label")).filter((name) => /öffnen$/.test(name ?? "") && !/^Spotify-Bibliothek/.test(name ?? ""));
+  beforeEach(() => { vi.mocked(call).mockClear(); });
+
+  it("changes over to another player, and back to Windows' choice", async () => {
+    const players = getByRole("group", "Wiedergabequelle", await sheet());
+    expect(allByRole("button", players).map((b) => `${b.textContent} ${b.getAttribute("aria-pressed")}`)).toEqual(["Browser true", "Spotify false"]);
+    await click(getByRole("button", "Spotify", players));
+    expect(sources()).toEqual([{ source: "Spotify.exe" }]);
+    cleanup();
+    await click(getByRole("button", "Automatisch", await sheet({ media: { ...two, chosen: true } })));
+    expect(sources()).toEqual([{ source: null }]);
+    cleanup();
+    // One player alone: nothing to choose, only its name.
+    expect(queryByRole("group", "Wiedergabequelle", await sheet({ media: track() }))).toBeNull();
+  });
+
+  it("keeps Spotify's library behind the right too where it stands among the apps", async () => {
+    setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
+    await click(getByRole("button", "Spotify-Bibliothek öffnen", (await more({ tier: "view" }))!));
+    expect([!!document.querySelector(".sp-now, .sp-tabs"), fakeDeck.actions.toast.mock.calls]).toEqual([false, [[way]]]);
+    cleanup();
+    // The preview shows it, and nothing in it sends.
+    const answer = fakeDeck.actions.run.getMockImplementation();
+    const shown = (await more({ role: "preview" }))!;
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "spotify.read" ? { connected: true, active: true, playing: true, track: { uri: "spotify:track:demo", name: "Slow Ember" }, liked: false } : undefined);
+    await click(getByRole("button", "Spotify-Bibliothek öffnen", shown));
+    await click(getByRole("button", "Zu Lieblingssongs hinzufügen", getByRole("dialog", "Spotify")));
+    expect([spotifyRuns(), fakeDeck.actions.toast.mock.calls]).toEqual([[], []]);
+    if (answer) fakeDeck.actions.run.mockImplementation(answer);
+  });
+
+  it("opens a music app on the PC: not one that plays already, nor one taken off the card", async () => {
+    const all = (await more())!;
+    expect(opens(all)).toEqual(["Sample Radio öffnen", "Podcast Box öffnen"]);
+    expect(all.textContent).toContain("Welche Apps hier stehen, wählst du am PC.");
+    await click(getByRole("button", "Podcast Box öffnen", all));
+    expect(launched()).toEqual([{ id: "podcast-box" }]);
+    cleanup();
+    expect(opens((await more({ config: { musicAppsHidden: ["sample-radio"] } }))!)).toEqual(["Podcast Box öffnen"]);
+    cleanup();
+    // Neither another app nor another player, nor an account with a library: no button that would open an empty sheet.
+    const answer = vi.mocked(call).getMockImplementation()!;
+    vi.mocked(call).mockImplementation(() => new Promise(() => undefined));
+    setSpotifyStatus(null);
+    expect(await more({ apps: [], media: track() })).toBeNull();
+    vi.mocked(call).mockImplementation(answer);
+  });
+
+  it("names the way to the right instead of sending: „Programme starten“ for an app, „Bedienen“ for the player", async () => {
+    await click(getByRole("button", "Sample Radio öffnen", (await more({ tier: "control" }))!));
+    expect([launched(), fakeDeck.actions.toast.mock.calls]).toEqual([[], [[way]]]);
+    cleanup();
+    await click(getByRole("button", "Spotify", getByRole("group", "Wiedergabequelle", await sheet({ tier: "view" }))));
+    expect([sources(), fakeDeck.actions.toast.mock.calls]).toEqual([[], [[way]]]);
+  });
+
+  it("never sends from the preview", async () => {
+    const shown = await sheet({ role: "preview" });
+    await click(getByRole("button", "Spotify", getByRole("group", "Wiedergabequelle", shown)));
+    await click(getByRole("button", "5 Sekunden vor", shown));
+    await click(getByRole("button", "Player und Apps", shown));
+    await click(getByRole("button", "Sample Radio öffnen", getByRole("dialog", "Player und Apps")));
+    expect([sources(), launched(), runs(), fakeDeck.actions.toast.mock.calls]).toEqual([[], [], [], []]);
+  });
+});
+
+describe("a title without an artist on a device", () => {
+  it.each([[{ source: "hAbCdEfGhIjKlMnOp" }, "Anderer Player"], [{ source: "hAbCdEfGhIjKlMnOp", appName: "iTunes" }, "iTunes"], [{ source: "Chrome" }, "Browser"]])("names the player instead of its id: %o", async (over, name) => {
+    for (const buttons of [false, true]) {
+      cleanup();
+      await card({ role: "remote", width: 336, height: 200, controlMode: buttons ? "buttons" : "direct", media: track({ artist: "", ...over }) });
+      // (The one-time hint stands in this line first.)
+      if (buttons) expect(document.querySelector(".media-device-text small")?.textContent).toBe(name);
+      expect(document.querySelector(".media-device")!.outerHTML).not.toContain("hAbCdEfGhIjKlMnOp");
+      if (!buttons) expect(queryByRole("button", `Slow Ember, ${name} – Warteschlange und mehr`)).not.toBeNull();
+    }
+  });
+});
+
+describe("the rows of buttons in the sheet", () => {
+  const rows = async (controls: Partial<Media["controls"]>) => {
+    cleanup();
+    await card({ role: "remote", media: track({ controls: { ...all, ...controls } }) });
+    await click(getByRole("button", moreName));
+    return [".mp-keys", ".mp-record"].map((row) => allByRole("button", document.querySelector(row)!).map((b) => b.getAttribute("aria-label")));
+  };
+  const [shuffle, repeat, back, on] = ["Shuffle umschalten", "Wiederholung umschalten", "5 Sekunden zurück", "5 Sekunden vor"];
+
+  it("keep play in the middle and what jumps around it; the sleep timer, shuffle and repeat stand in the corners of the record, only what the player offers", async () => {
+    expect(await rows({})).toEqual([["Vorheriger Titel", back, "Pause", on, "Nächster Titel"], ["Pause", "Sleep-Timer", shuffle, repeat]]);
+    expect(await rows({ shuffle: false, repeat: false })).toEqual([["Vorheriger Titel", back, "Pause", on, "Nächster Titel"], ["Pause", "Sleep-Timer"]]);
+    expect(await rows({ seek: false })).toEqual([["Vorheriger Titel", "Pause", "Nächster Titel"], ["Pause", "Sleep-Timer", shuffle, repeat]]);
+  });
+});
+
+describe("5 seconds back and forward on a device", () => {
+  const skips = (scope?: ParentNode) => allByRole("button", scope).map((b) => b.getAttribute("aria-label")).filter((name) => /5 Sekunden/.test(name ?? ""));
+  const positions = () => runs().map((args) => (args as { position?: number }).position).map((at) => Math.round(at ?? -1));
+
+  it("are on the card only where they are switched on and it has room, and always in the sheet", async () => {
+    for (const [config, width, shown] of [[{}, 336, 0], [{ mediaSkip: true }, 336, 2], [{ mediaSkip: true }, 170, 0]] as const) {
+      cleanup();
+      await card({ role: "remote", width, height: 160, config });
+      expect(skips(document.querySelector(".media-device")!).length, `${JSON.stringify(config)} ${width}`).toBe(shown);
+      await click(getByRole("button", moreName));
+      expect(skips(getByRole("dialog", "Mediensteuerung"))).toEqual(["5 Sekunden zurück", "5 Sekunden vor"]);
+    }
+    cleanup();
+    await card({ role: "remote", width: 336, height: 160, config: { mediaSkip: true }, media: track({ controls: { ...all, seek: false } }) });
+    await click(getByRole("button", moreName));
+    expect(skips()).toEqual([]);
+  });
+
+  it("add up on the card and go on in the sheet from there", async () => {
+    await card({ role: "remote", width: 336, height: 160, config: { mediaSkip: true }, media: track({ playing: false }) });
+    await click(getByRole("button", "5 Sekunden vor"));
+    await click(getByRole("button", "5 Sekunden vor"));
+    await click(getByRole("button", moreName));
+    await click(getByRole("button", "5 Sekunden zurück", getByRole("dialog", "Mediensteuerung")));
+    expect(positions()).toEqual([35, 40, 35]);
+  });
+
+  it("name the way to „Bedienen“ while the device only views", async () => {
+    await card({ role: "remote", tier: "view", width: 336, height: 160, config: { mediaSkip: true } });
+    await click(getByRole("button", "5 Sekunden vor"));
+    expect([runs(), fakeDeck.actions.toast.mock.calls]).toEqual([[], [[way]]]);
   });
 });
 

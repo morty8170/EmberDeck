@@ -1,7 +1,7 @@
 // Shown when the saved profile exists but cannot be read. Nothing is saved until the person picks a way out,
 // so the unreadable file is never silently replaced by defaults.
 import { useEffect, useState } from "react";
-import { FileUp, History, RefreshCw, UserRound, Wand2 } from "lucide-react";
+import { FileUp, History, RefreshCw, TriangleAlert, UserRound, Wand2 } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { loadRepairedProfile, profileErrorText } from "../profile";
@@ -55,7 +55,7 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
     ? t("Sicherung vom {day} wiederhergestellt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { day, count })
     : t("Sicherung vom {day} wiederhergestellt.", { day: day }));
   // A decision is needed: no X, Escape or tap beside it, and the default dashboard behind it stays dark.
-  return <Dialog title={t("Profil konnte nicht gelesen werden")} subtitle={t("Bis du dich entscheidest, speichert EmberDeck nichts.")} onClose={() => undefined}
+  return <Dialog icon={<TriangleAlert size={24} />} title={t("Profil konnte nicht gelesen werden")} subtitle={t("Bis du dich entscheidest, speichert EmberDeck nichts.")} onClose={() => undefined}
     closable={false} backdropClassName="blocking-backdrop" className="recovery-dialog">
     <p className="info-box">{t(reason)}</p>
     <h3>{t("Sicherung wiederherstellen")}</h3>
@@ -89,7 +89,7 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
 /** The interface could not finish its start ("init" failed). The saved profile is probably fine, so this offers no
  * backups and no "Start over" – only loading the interface again. Until then nothing is saved. */
 export function InitErrorDialog({ reason }: { reason: string }) {
-  return <Dialog title={t("EmberDeck konnte nicht vollständig starten")} subtitle={t("Bis zum Neuladen speichert EmberDeck nichts, damit dein Profil nicht überschrieben wird.")} onClose={() => undefined}
+  return <Dialog icon={<TriangleAlert size={24} />} title={t("EmberDeck konnte nicht vollständig starten")} subtitle={t("Bis zum Neuladen speichert EmberDeck nichts, damit dein Profil nicht überschrieben wird.")} onClose={() => undefined}
     closable={false} backdropClassName="blocking-backdrop" className="recovery-dialog">
     <p className="info-box">{t(reason)}</p>
     <div className="help-actions">

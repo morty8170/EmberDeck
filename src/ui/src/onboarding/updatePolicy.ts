@@ -1,6 +1,7 @@
 // When mode "auto" installs an update by itself, kept free of the interface so the rules can be tested on their own.
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 import type { Profile, UpdateMode, UpdateState } from "../types";
+import { dayAndTime } from "../calendarTime";
 
 export const updateAvailable = (u?: UpdateState): u is UpdateState & { latest: string } => u?.status === "available" && !!u.latest;
 /** The update mode of a profile (missing = "auto"). Updates can no longer be switched off (0.32): the old "off" and a
@@ -78,7 +79,7 @@ export function releaseNotesBlocks(markdown: string): NotesBlock[] {
   return blocks;
 }
 
-const time = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
+const time = (at: number) => dayAndTime(new Date(at).getTime());
 /** Extra line about the automatic installation: waiting for the release age, a failed attempt, a game. */
 export function autoUpdateNote(u: UpdateState | undefined, mode: UpdateMode, now: number, game: boolean): string | null {
   if (!updateAvailable(u)) return null;

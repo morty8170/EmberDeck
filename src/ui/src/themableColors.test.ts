@@ -109,7 +109,7 @@ describe("a part of the page with its own palette (the Standby previews on black
 describe("secondary text (--muted) per theme", () => {
   it("takes the lightness from the palette instead of the remap", () => {
     const base = themableCss(readStyle("base.css"));
-    expect(base).toMatch(/--muted: oklch\(from #b6c0d0 var\(--tc-ml, l\) var\(--tc-nc, c\) var\(--tc-nh, h\)\) \/\* keep-color \*\/;/);
+    expect(base).toMatch(/--muted: oklch\(from #b6c0d0 var\(--tc-ml, l\) var\(--tc-nc, c\) var\(--tc-nh, 290\)\) \/\* keep-color \*\/;/);
   });
   it("stays close to the ink: .08 above it in light themes, .11 below it in dark ones (Winterzauber .9, Weihnachtsabend .875)", () => {
     for (const pack of themePacks)

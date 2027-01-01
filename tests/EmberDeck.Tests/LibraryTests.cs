@@ -74,6 +74,24 @@ public sealed class LibraryTests
         Assert.Equal(["steam:1", "steam:2", "windows:c", "epic:x", "epic:y"], merged);
     }
 
+    /// <summary>An extra library can name a game of a launcher once more, under the same launcher and an id of its own: the same title in
+    /// the same folder is one game. Two titles in one folder (two programs added by hand) stay two.</summary>
+    [Fact]
+    public void TheSameTitleInTheSameFolderIsOneGame()
+    {
+        static GameEntry Game(string id, string title, string folder) => new(id, title, "steam", folder, "[]", "");
+        var merged = GameService.MergeTwins([
+            Game("steam:1", "Corner Shop", @"D:\Steam\common\Corner Shop"),
+            Game("extra:7", "Corner shop ", @"d:\steam\common\Corner Shop\"),
+            Game("manual:a", "Editor", @"D:\Tools"),
+            Game("manual:b", "Viewer", @"D:\Tools"),
+            Game("extra:8", "Corner Shop", @"E:\Other\Corner Shop"),
+            Game("extra:9", "Nowhere", ""),
+            Game("extra:10", "Nowhere", ""),
+        ]).Select(g => g.Id).ToArray();
+        Assert.Equal(["steam:1", "manual:a", "manual:b", "extra:8", "extra:9", "extra:10"], merged);
+    }
+
     [DllImport("winsqlite3.dll", EntryPoint = "sqlite3_open_v2", CallingConvention = CallingConvention.Cdecl)]
     private static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out IntPtr db, int flags, IntPtr vfs);
     [DllImport("winsqlite3.dll", EntryPoint = "sqlite3_exec", CallingConvention = CallingConvention.Cdecl)]

@@ -26,7 +26,7 @@ export const enRights: Record<string, string> = {
   "Skripte und Szenen aus den Smart-Home-Kacheln": "Scripts and scenes from the smart home tiles",
   "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam": "Every kind of shortcut, custom widgets, games, music apps, Steam",
   "Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren": "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck",
-  "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme": "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture",
+  "Helligkeit, „Nicht stören“, Energieplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme": "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture",
   "Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen": "Microphone, sound, browse servers and voice channels, join or leave",
   "Anfragen von Claude Code und Codex annehmen oder ablehnen": "Allow or deny requests from Claude Code and Codex",
   "Fotos und andere Dateien in einen eigenen Ordner": "Photos and other files into a folder of their own",

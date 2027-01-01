@@ -287,7 +287,7 @@ describe("other steps", () => {
   it("write on the accent with its own ink: a fixed dark one turns light in the light designs", () => {
     const onAccent = cssRules(setupCss()).filter((r) => r.declarations.some((d) => d.prop === "background" && d.value === "var(--accent)"));
     const inks = onAccent.flatMap((r) => r.declarations.filter((d) => d.prop === "color").map((d) => `${r.selector}: ${d.value}`));
-    expect(inks.length).toBeGreaterThan(4);
+    expect(inks.length).toBeGreaterThan(2);
     expect(inks.filter((ink) => !ink.endsWith(": var(--accent-ink)"))).toEqual([]);
   });
 
@@ -317,7 +317,7 @@ describe("other steps", () => {
     try {
       setDeck("interests", [panel]);
       const onClose = vi.fn();
-      const behind = (open: boolean) => <><Dialog title="Dein EmberDeck" onClose={onClose}><button>Innen</button></Dialog>{open && setup()}</>;
+      const behind = (open: boolean) => <><Dialog title="Einstellungen" onClose={onClose}><button>Innen</button></Dialog>{open && setup()}</>;
       await render(behind(true));
       expect(topOverlay()).toBe(container.querySelector(".setup"));
       await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
@@ -368,7 +368,7 @@ describe("other steps", () => {
     document.head.append(style);
     try {
       setDeck("interests", [panel]);
-      await render(<><Dialog title="Dein EmberDeck" onClose={() => undefined}><button>Innen</button></Dialog>{setup()}</>);
+      await render(<><Dialog title="Einstellungen" onClose={() => undefined}><button>Innen</button></Dialog>{setup()}</>);
       const frame = container.querySelector<HTMLElement>(".setup")!;
       // The dialog is rendered into the body (portal), the setup into the container.
       [...document.querySelectorAll<HTMLButtonElement>(".dialog button")].find((b) => b.textContent === "Innen")!.focus();

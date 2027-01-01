@@ -10,7 +10,7 @@
 }
 .trouble-dialog h3 { margin: 0 0 10px; }
 .trouble-dialog h3:focus { outline: none; }
-.trouble-dialog h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.trouble-dialog h3:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 6px; }
 .trouble-step button { min-height: 44px; }
 
 /* The question: device and connection as segments side by side, what the phone shows as compact radio rows. */

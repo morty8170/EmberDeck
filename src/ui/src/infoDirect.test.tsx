@@ -90,7 +90,7 @@ describe("news", () => {
   it("distinguishes an unreachable feed from an empty unread ticker", async () => {
     const feeds = [{ ...news.feeds[0], ok: false, error: "Zeitüberschreitung" }];
     await mount(widget("news", { ...w().config, newsUnreadOnly: true }), { role: "panel", height: 75, answers: { "feeds.read": { feeds, items: [] } } });
-    expect(card().querySelector(".news-none")?.textContent).toBe("Feeds gerade nicht erreichbar.");
+    expect(card().querySelector(".news-none")?.textContent).toBe("Feeds nicht erreichbar");
   });
   it("is unchanged on the PC's panel", async () => {
     await mount(w(), { role: "panel" });
@@ -131,20 +131,20 @@ describe("news", () => {
   it("says why there are no headlines: which feed did not answer, or that all are read", async () => {
     const down = { ...news.feeds[0], ok: false, error: "Zeitüberschreitung" };
     await mount(w(), { height: 200, answers: { "feeds.read": { feeds: [down], items: [] } } });
-    expect(card().textContent).toContain("Feeds gerade nicht erreichbar.");
+    expect(card().textContent).toContain("Feeds nicht erreichbar");
     expect(card().textContent).toContain("Demo-News: Zeitüberschreitung");
     // The note says it all: no second line of the list repeats it.
     expect(card().querySelector(".fit-status")).toBeNull();
     cleanup();
     await mount(widget("news", { ...w().config, newsUnreadOnly: true }), { height: 200, answers: { "feeds.read": { ...news, items: [] } } });
-    expect(card().textContent).toContain("Alles gelesen.");
+    expect(card().textContent).toContain("Alles gelesen");
     expect(card().querySelector(".device-empty button")).toBeNull();
   });
   it("asks the feeds again with a tap on a card without headlines", async () => {
     await mount(w(), { height: 200, answers: { "feeds.read": { feeds: [{ ...news.feeds[0], ok: false, error: "Zeitüberschreitung" }], items: [] } } });
     const asked = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "feeds.read").length;
     const before = asked();
-    await click(getByRole("button", "Feeds gerade nicht erreichbar. Aktualisieren"));
+    await click(getByRole("button", "Feeds nicht erreichbar. Aktualisieren"));
     expect(asked()).toBe(before + 1);
   });
   it("leads out of a category without headlines, whose card has no title line to change it", async () => {
@@ -330,7 +330,7 @@ describe("an agent's status", () => {
   });
   it("is unchanged on the PC's panel", async () => {
     await mount(widget("agents", { agent: "codex" }), { role: "panel", snapshot: agentSnapshot });
-    expect(document.querySelector(".development-card")).not.toBeNull();
+    expect(document.querySelector(".dev-card")).not.toBeNull();
     expect(document.querySelector(".info-open")).toBeNull();
   });
 });
@@ -343,7 +343,7 @@ describe("an agent's card with the right “KI-Freigaben” (the approvals card)
 
   it("opens the counts and limits with a tap on the card while nothing waits", async () => {
     await approvals([]);
-    expect(document.querySelector(".device-approvals")?.textContent).toContain("Keine offenen Freigaben");
+    expect(document.querySelector(".device-approvals .agent-state")?.textContent).toBe("Arbeitet");
     const open = getByRole("button", "Codex – Details");
     expect(open.parentElement?.classList.contains("device-approvals")).toBe(true);
     await click(open);
@@ -353,9 +353,9 @@ describe("an agent's card with the right “KI-Freigaben” (the approvals card)
   it("puts the details on the head while a request waits; the request keeps its own buttons and answers", async () => {
     await approvals([request]);
     const open = getByRole("button", "Codex – Details");
-    // Only the head line opens the details: the request with "Ablehnen" / "Zulassen" lies outside the button's place.
+    // Only the head line opens the details: the request with "Ablehnen" / "Erlauben" lies outside the button's place.
     expect(open.parentElement?.classList.contains("device-approvals-head")).toBe(true);
-    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Erlauben"]);
     await click(open);
     expect(sheet()?.querySelector("h2")?.textContent).toBe("Codex");
     await click(getByRole("button", "Schließen", sheet()!));
@@ -365,7 +365,7 @@ describe("an agent's card with the right “KI-Freigaben” (the approvals card)
   it("keeps the approvals card as it is on a tablet with room", async () => {
     await approvals([request], { form: "tablet", width: 400, height: 400 });
     expect(queryByRole("button", "Codex – Details")).toBeNull();
-    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Erlauben"]);
   });
   it("shows the plain status card with its details without the right", async () => {
     await mount(widget("agents", { agent: "codex" }), { tier: "control", approvals: false, snapshot: agentSnapshot });
@@ -394,9 +394,9 @@ describe("the clock", () => {
 });
 
 describe("games", () => {
-  it("are unchanged on the PC's panel", async () => {
+  it("are the same covers on the PC's panel", async () => {
     await mount(widget("game"), { role: "panel", width: 400, height: 300 });
-    expect(document.querySelectorAll(".game-tile").length).toBe(3);
+    expect(document.querySelectorAll(".gm-cover").length).toBe(3);
     expect(document.querySelector(".fit-box")).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
+using EmberDeck.Services.Remote;
 
 namespace EmberDeck.Services.Capture;
 
@@ -35,6 +36,9 @@ internal sealed record CaptureChoices
     /// <summary>How often the line that explains the area was shown.</summary>
     public int AreaHints { get; init; }
     public IReadOnlyDictionary<string, SavedScreen> Screens { get; init; } = ImmutableDictionary<string, SavedScreen>.Empty;
+    /// <summary>The paired phones and tablets (<see cref="RemoteDevice.Id"/>) that use the key "Letzte 30 s" of their Gaming page. That page
+    /// stands in no profile, so only this says that the PC has to keep 30 seconds for it, once they are switched on.</summary>
+    public IReadOnlyList<string> ClipDevices { get; init; } = [];
     public EncoderCheck? Encoder { get; init; }
 
     /// <summary>The person has chosen when seconds are kept. Anything but off counts as a yes to the question and as another
@@ -172,6 +176,7 @@ internal sealed class CaptureConfig
             AreaHints = Field("areaHints", usual.AreaHints, n => n is JsonValue v && v.TryGetValue<int>(out var value) ? (true, value) : (false, 0)),
             Screens = Field("screens", usual.Screens, n => (n is JsonObject, Saved(n as JsonObject))),
             Encoder = Field("encoder", usual.Encoder, n => (n is null or JsonObject, Check(n as JsonObject))),
+            ClipDevices = Field("clipDevices", usual.ClipDevices, n => n is JsonArray ids && ids.All(id => Text(id) != null) ? (true, [.. ids.Select(id => Text(id)!)]) : (false, usual.ClipDevices)),
         };
         var kept = Checked(read, out var repaired);
         return damaged || repaired ? kept with { Mode = CaptureMode.Off, Asked = false } : kept;
@@ -195,6 +200,8 @@ internal sealed class CaptureConfig
             ClipLength = c.ClipLength is { } length && CaptureNeeds.IsLength(length) ? length : null,
             AreaHints = Math.Clamp(c.AreaHints, 0, MostHints),
             Encoder = c.Encoder is { Card.Length: > 0 and <= LongestText, Size.Length: > 0 and <= LongestText } ? c.Encoder : null,
+            // (The same list while nothing is wrong with it: another one would count as a repair.)
+            ClipDevices = Known(c.ClipDevices) is var devices && devices.SequenceEqual(c.ClipDevices) ? c.ClipDevices : devices,
             Screens = screens,
         };
         repaired = good with { Screens = c.Screens } != c || screens.Count != c.Screens.Count;
@@ -211,6 +218,7 @@ internal sealed class CaptureConfig
             ["shotFolder"] = c.ShotFolder, ["clipFolder"] = c.ClipFolder, ["hotkeys"] = new JsonObject { ["shot"] = c.Hotkeys.Shot, ["clip"] = c.Hotkeys.Clip }, ["clipLength"] = c.ClipLength, ["areaHints"] = c.AreaHints,
             ["screens"] = new JsonObject(c.Screens.OrderBy(s => s.Value.Added).Select(s => KeyValuePair.Create<string, JsonNode?>(s.Key,
                 new JsonObject { ["monitor"] = s.Value.Monitor, ["added"] = s.Value.Added.ToString("O", CultureInfo.InvariantCulture) }))),
+            ["clipDevices"] = new JsonArray([.. c.ClipDevices.Select(id => (JsonNode?)id)]),
             ["encoder"] = c.Encoder is { } e ? new JsonObject { ["card"] = e.Card, ["size"] = e.Size, ["ok"] = e.Ok } : null,
         };
         try { AtomicFile.WriteAllText(_path, json.ToJsonString(JsonOptions.Pretty)); return true; }
@@ -223,6 +231,7 @@ internal sealed class CaptureConfig
         .ToImmutableDictionary(s => s.Key, s => new SavedScreen(s.Monitor ?? "", s.Added)); // an empty one is dropped, and noticed, by Checked
     private static EncoderCheck? Check(JsonObject? json) => json == null ? null
         : new(Text(json["card"]) ?? "", Text(json["size"]) ?? "", json["ok"] is JsonValue ok && ok.TryGetValue<bool>(out var value) && value);
+    private static IReadOnlyList<string> Known(IReadOnlyList<string> devices) => [.. devices.Where(RemoteDeviceStore.ValidId).Distinct(StringComparer.Ordinal).TakeLast(RemoteDeviceStore.MaxDevices)];
     internal static bool IsHex(string text) => text.Length == 16 && text.All(char.IsAsciiHexDigitLower);
     private static string? Combination(string? text) => text != null && HotkeyService.TryParse(text, out _, out _) ? text : null;
 }

@@ -103,7 +103,7 @@ test("full ui audit", async () => {
         const tiny = new Set<string>();
         for (const el of scope.querySelectorAll("*")) {
           if (!visible(el) || ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim())) continue;
-          const size = parseFloat(getComputedStyle(el).fontSize); if (size < 12) tiny.add(`${Math.round(size * 10) / 10}px "${(el as HTMLElement).innerText.trim().slice(0, 30)}"`);
+          const size = parseFloat(getComputedStyle(el).fontSize); if (size < 12) tiny.add(`${Math.round(size * 10) / 10}px "${((el as HTMLElement).innerText ?? el.textContent).trim().slice(0, 30)}"`);
         }
         const clipped: string[] = [];
         for (const card of document.querySelectorAll(".grid-stack-item .widget")) {
@@ -122,47 +122,47 @@ test("full ui audit", async () => {
     for (const [vw, vh] of [[800, 480], [1024, 600], [1280, 800]]) {
       const v = `${vw}x${vh}`;
       await page.setViewportSize({ width: vw, height: vh }); await page.reload(); await page.waitForSelector(".widget"); await page.waitForTimeout(600);
-      for (const view of ["Start", "Gaming", "Development", "Medien", "Discord Stream", "Standby"]) {
+      for (const view of ["Start", "Gaming", "Development", "Medien", "Discord", "Standby"]) {
         await click("Ansichten"); if (view === "Start") await audit(`${v}-00-ansichten-dialog`);
         await page.getByRole("dialog").getByRole("button", { name: view, exact: true }).click(); await page.waitForTimeout(500);
         await audit(`${v}-view-${view.replace(/\s/g, "")}`);
-        if (view === "Discord Stream") {
-          await expect(page.locator(".discord-mixer .mixer-board")).toBeVisible();
-          await expect(page.locator(".discord-side .discord-text")).toHaveCount(0);
+        if (view === "Discord") {
+          // Without the chat the mixer stands beside the call; on a low screen its most important programs lie below it.
+          await expect(page.locator(vw > 800 ? ".dp-mix .mixer-board" : ".dc-levels")).toBeVisible();
+          await expect(page.locator(".discord-page .discord-text")).toHaveCount(0);
         }
         if (view === "Gaming") {
-          await expect(page.locator(".gaming-art")).not.toHaveClass(/empty/);
-          if (vw === 1280) {
-            const images = page.locator(".gaming-library-list .game-cover img");
-            await expect(images.first()).toBeVisible();
-            // The six demo covers are posters. A fixed five-column row either crops them
-            // or leaves dark gutters. Check the actual image boxes after decoding.
-            await expect.poll(() => images.evaluateAll(nodes => nodes.every(node => {
-              const image = node as HTMLImageElement;
-              return Math.abs(image.naturalWidth / image.naturalHeight - image.clientWidth / image.clientHeight) < .06;
-            }))).toBe(true);
-            await expect.poll(() => images.evaluateAll(nodes => nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true);
-          }
+          // The game's picture, its line, the three parts of the PC and four keys; the number stands on the picture, above the line.
+          await expect(page.locator(".gm-picture")).toBeVisible();
+          await expect(page.locator(".gm-part")).toHaveCount(3);
+          await expect(page.locator(".gm-key")).toHaveCount(4);
+          const [number, land] = await Promise.all([page.locator(".gm-mega").boundingBox(), page.locator(".gm-land").boundingBox()]);
+          expect(number!.y + number!.height).toBeLessThanOrEqual(land!.y + land!.height * .5);
         }
         if (view === "Medien") {
-          const cover = page.locator(".np-cover img");
+          const cover = page.locator(".disc-cover img");
           await expect(cover).toBeVisible();
           const size = () => cover.evaluate(e => [e.clientWidth, e.clientHeight]);
           const playing = await size();
           expect(playing[0]).toBeGreaterThan(0);
-          await page.locator(".np-play").click();
-          await expect(page.locator(".np-play")).toHaveAccessibleName("Abspielen");
+          await page.locator(".mp-play").click();
+          await expect(page.locator(".mp-play")).toHaveAccessibleName("Abspielen");
           await page.waitForTimeout(500);
           expect(await size()).toEqual(playing);
           await audit(`${v}-view-Medien-Pause`);
-          await page.locator(".np-play").click();
-          await expect(page.locator(".np-play")).toHaveAccessibleName("Pause");
+          await page.locator(".mp-play").click();
+          await expect(page.locator(".mp-play")).toHaveAccessibleName("Pause");
         }
       }
       await click("Ansichten"); await page.getByRole("dialog").getByRole("button", { name: "Start", exact: true }).click(); await page.waitForTimeout(300);
       for (const [dock, name] of [["Mixer", "mixer"], ["KI-Center", "ki-codex"], ["Meldungen", "meldungen"]]) {
         await click(dock); await audit(`${v}-dlg-${name}`);
-        if (name === "ki-codex") { await page.getByRole("dialog").getByRole("button", { name: "Claude", exact: true }).click(); await audit(`${v}-dlg-ki-claude`); }
+        if (name === "ki-codex") {
+          // Claude Code's own page; on a narrow window the list with both agents is a page of its own.
+          const list = page.locator(".ki-to-list");
+          if (await list.isVisible()) { await list.click(); await audit(`${v}-dlg-ki-liste`); }
+          await page.locator(".ki-agent").nth(1).click(); await audit(`${v}-dlg-ki-claude`);
+        }
         await close();
       }
       for (const [opener, name] of [["Medien öffnen", "medien"], ["Discord-Fenster öffnen", "discord"]]) {
@@ -209,7 +209,7 @@ test("full ui audit", async () => {
       await audit(`${v}-edit-confirm`);
       await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
       await click("Widget hinzufügen"); await page.locator(".catalog-card").first().waitFor(); await audit(`${v}-edit-bibliothek`); await close();
-      const gear = page.getByRole("button", { name: /konfigurieren$/ }); if (await gear.count()) { await gear.first().click(); await audit(`${v}-edit-widgeteinstellung`); await close(); }
+      const gear = page.getByRole("button", { name: /einstellen$/ }); if (await gear.count()) { await gear.first().click(); await audit(`${v}-edit-widgeteinstellung`); await close(); }
       await click("Fertig");
     }
     await page.setViewportSize({width:1280, height:760});

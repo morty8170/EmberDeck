@@ -1,6 +1,8 @@
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudMoonRain, CloudRain, CloudSnow, CloudSun, CloudSunRain, Moon, Sun, type LucideIcon } from "lucide-react";
-import { locale, msg, t } from "./i18n";
+import { hostNow } from "./hostClock";
+import { msg, t } from "./i18n";
 import type { Weather } from "./types";
+import { timeOfDay } from "./calendarTime";
 
 export function forecastStart(times:string[],locationTime:string):number {
   return Math.max(0,times.findIndex(time=>time>=locationTime));
@@ -12,16 +14,16 @@ export function weatherStaleNote(updatedAt: string | undefined, failed: boolean)
   if (!failed) return null;
   const at = updatedAt ? new Date(updatedAt) : null;
   if (!at || Number.isNaN(at.getTime())) return t("Aktualisierung fehlgeschlagen");
-  return t("Stand {time} · Aktualisierung fehlgeschlagen", { time: at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
+  return t("Stand {time} · Aktualisierung fehlgeschlagen", { time: timeOfDay(at.getTime()) });
 }
 
 /** The same for a card of a phone or tablet, the most complete wording first; the shortest says at least how old it is.
- * The time as the clock setting writes it (`hour12`: "2:05 PM"). */
-export function weatherStaleNotes(updatedAt: string | undefined, failed: boolean, hour12 = false): string[] {
+ */
+export function weatherStaleNotes(updatedAt: string | undefined, failed: boolean): string[] {
   if (!failed) return [];
   const at = updatedAt ? new Date(updatedAt) : null;
   if (!at || Number.isNaN(at.getTime())) return [t("Aktualisierung fehlgeschlagen")];
-  const time = hour12 ? at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12 }) : at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const time = timeOfDay(at.getTime());
   return [t("Stand {time} · Aktualisierung fehlgeschlagen", { time }), t("Stand {time} · nicht aktualisiert", { time }), t("Stand {time}", { time }), time];
 }
 
@@ -80,7 +82,7 @@ export function weatherCondition(code: number, isDay = true): { label: string; i
 /** Kept weather (a failed refresh) is shown with its time for at most this long; older weather is replaced by
  * "Wetter nicht erreichbar", because a forecast from the morning says little about the evening. */
 export const WEATHER_KEPT_MS = 3 * 60 * 60_000;
-export function weatherExpired(updatedAt: string | undefined, now = Date.now()): boolean {
+export function weatherExpired(updatedAt: string | undefined, now = hostNow()): boolean {
   const at = updatedAt ? Date.parse(updatedAt) : NaN;
   return !Number.isFinite(at) || now - at > WEATHER_KEPT_MS;
 }
@@ -99,7 +101,7 @@ export function usableWeather(weather: Weather | undefined): weather is Weather 
 /** The clock time at the weather's place as Open-Meteo writes it ("2026-12-12T14:20"): the forecast then starts with
  * the coming hours even when the weather was kept from an earlier refresh. Without the place's offset: its "current"
  * time. */
-export function placeTime(data: Weather["data"], now = Date.now()): string {
+export function placeTime(data: Weather["data"], now = hostNow()): string {
   const offset = data.utc_offset_seconds;
   if (typeof offset !== "number" || !Number.isFinite(offset)) return data.current.time;
   const local = new Date(now + offset * 1000).toISOString().slice(0, 16);

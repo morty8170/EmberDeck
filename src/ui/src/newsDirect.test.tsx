@@ -131,7 +131,7 @@ describe("the news on a card", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
     await render(<div className="app"><div className="grid-stack-item-content"><div className="widget-body"><NewsDirect items={items} feedName={() => "Demo-News"} read={new Set(["Gelesen"])} when={() => "vor 5 Min."}
-      onRead={() => undefined} onOpenLink={() => undefined} failed={[]} empty={{ title: "Keine Schlagzeilen.", icon: Newspaper }} pictures /></div></div></div>);
+      onRead={() => undefined} onOpenLink={() => undefined} failed={[]} empty={{ title: "Keine Schlagzeilen", icon: Newspaper }} pictures /></div></div></div>);
     return [...document.querySelectorAll<HTMLElement>(".fit-cell")];
   };
   it("marks what is not read yet with a dot and in the button's name; time and source stand under the headline", async () => {

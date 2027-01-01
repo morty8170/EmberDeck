@@ -50,7 +50,10 @@ describe("widgets on a device", () => {
     cleanup();
     // Built widgets are live with "Programme und Shortcuts starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Handy & Tablet → dieses Gerät → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Handy & Tablet → dieses Gerät → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.Nicht freigegeben");
+    // On every size with its symbol: a name alone looked like a card that is broken.
+    const grants = readFileSync(join(__dirname, "grants.css"), "utf8");
+    expect([placeholder()?.querySelector("svg") !== null, /\.remote-placeholder[^{}]*svg[^{}]*\{[^}]*display:\s*none/.test(grants)]).toEqual([true, false]);
     cleanup();
     // The finding on the iPhone: "Meldungen" said neither why nor whether it could be changed. Since the Android app
     // plan (lane L8c) they are live with their data area, and without it the way names that area.
@@ -215,12 +218,12 @@ describe("widgets on a device", () => {
     for (const r of rules.filter((r) => r.selector.includes(":has(.remote-placeholder)"))) expect(r.selector).toContain('.app[data-role="device"]');
   });
 
-  it("shows the agents as status and counts", async () => {
+  it("shows how the agents are doing", async () => {
     fakeDeck.reset({ snapshot: { ...emptySnapshot, codex: { status: "Bereit", sessions: [], sessionCount: 3, activeCount: 2, waitingCount: 1 } } as unknown as Snapshot });
     await onPhone(widget("agents", { agent: "codex" }), ["agents"]);
     const card = document.querySelector<HTMLElement>(".remote-agent")!;
     expect(card.textContent).toContain("Codex");
-    expect(card.textContent).toContain("Bereit");
-    expect([...card.querySelectorAll(".agent-counts strong")].map((d) => d.textContent)).toEqual(["3", "2", "1"]);
+    // Two run, one of them waits: that comes first.
+    expect([...card.querySelectorAll(".agent-now > *")].map((d) => d.textContent)).toEqual(["Wartet auf dich", "+1 weitere"]);
   });
 });

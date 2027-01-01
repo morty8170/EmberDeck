@@ -363,10 +363,94 @@ public sealed class SetupFlowTests
     [Fact]
     public void An_update_is_not_asked_about_anything_it_has_already()
     {
-        // Place, scope, shortcuts, autostart and update mode stay as they are: the options of an update do not show them.
+        // Place, scope, shortcuts and update mode stay as they are: the options of an update do not show them.
         var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
         Assert.Contains("ScopeTiles.Visibility = FolderRow.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;", window, StringComparison.Ordinal);
-        Assert.Contains("UpdatesBox.Visibility = DesktopBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;\n        AutostartBox.Visibility = UpdatesBox.Visibility;", window, StringComparison.Ordinal);
+        Assert.Contains("UpdatesBox.Visibility = DesktopBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nothing_is_asked_twice()
+    {
+        // Starting and autostart belong to the last page of a new installation; only an update, which has no such page,
+        // is asked in its options whether EmberDeck starts afterwards.
+        var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
+        var xaml = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml").Replace("\r\n", "\n");
+        Assert.DoesNotContain("AutostartBox", window + xaml, StringComparison.Ordinal);
+        Assert.Contains("StartBox.Visibility = _existing != null ? Visibility.Visible : Visibility.Collapsed;", window, StringComparison.Ordinal);
+        var options = xaml[xaml.IndexOf("x:Name=\"OptionsPage\"", StringComparison.Ordinal)..xaml.IndexOf("x:Name=\"UsagePage\"", StringComparison.Ordinal)];
+        Assert.DoesNotContain("Mit Windows starten", options, StringComparison.Ordinal);
+    }
+
+    // ---- the last page of a new installation ----
+
+    [Fact]
+    public void A_new_installation_offers_three_boxes_all_ticked()
+    {
+        var plan = FinishPlan.For(keptData: false, ownAccount: true, autostartNow: false);
+        Assert.Equal((true, true, true, true), (plan.SetsUp, plan.OfferAutostart, plan.AutostartOn, plan.OfferUsage));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Over_kept_data_nothing_is_switched_on_and_no_decision_is_offered(bool autostartNow)
+    {
+        var plan = FinishPlan.For(keptData: true, ownAccount: true, autostartNow);
+        Assert.False(plan.OfferUsage);
+        // The box says how the autostart is; ticking it is the person's own act.
+        Assert.True(plan.OfferAutostart);
+        Assert.Equal(autostartNow, plan.AutostartOn);
+        // EmberDeck opens with the dashboards that are there, not with its setup.
+        Assert.False(plan.SetsUp);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Under_another_windows_account_only_the_start_is_offered(bool keptData)
+    {
+        // Setup started with somebody else's administrator account: autostart and the decision would be written for that
+        // account, not for the person at the screen. EmberDeck asks both itself.
+        var plan = FinishPlan.For(keptData, ownAccount: false, autostartNow: true);
+        Assert.Equal((false, false, false), (plan.OfferAutostart, plan.AutostartOn, plan.OfferUsage));
+        Assert.True(plan.SetsUp);
+    }
+
+    [Theory]
+    [InlineData(@"DESK\anna", "DESK", "anna", true)]
+    [InlineData(@"desk\Anna", "DESK", "anna", true)]
+    [InlineData(@"DESK\admin", "DESK", "anna", false)]
+    [InlineData(@"OFFICE\anna", "DESK", "anna", false)]
+    // Windows did not say who is signed in: as before, the setup's own account counts.
+    [InlineData(@"DESK\anna", "", "", true)]
+    public void The_person_at_the_screen_is_compared_with_the_setups_account(string account, string domain, string user, bool same) =>
+        Assert.Equal(same, Engine.SameAccount(account, domain, user));
+
+    [Fact]
+    public void Autostart_is_written_and_taken_back_for_the_signed_in_person()
+    {
+        var key = @"Software\EmberDeckSetupTest-" + Guid.NewGuid().ToString("N");
+        var root = Microsoft.Win32.Registry.CurrentUser;
+        try
+        {
+            Assert.False(Engine.AutostartOn(root, key));
+            // Off without an entry: nothing appears.
+            Engine.SetAutostart(@"C:\Program Files\EmberDeck", on: false, root, key);
+            using (var k = root.OpenSubKey(key)) Assert.Null(k?.GetValue("EmberDeck"));
+            Engine.SetAutostart(@"C:\Program Files\EmberDeck", on: true, root, key);
+            using (var k = root.OpenSubKey(key)) Assert.Equal("\"C:\\Program Files\\EmberDeck\\EmberDeck.exe\" --autostart", k!.GetValue("EmberDeck"));
+            Assert.True(Engine.AutostartOn(root, key));
+            // Other programs' entries stay.
+            using (var k = root.OpenSubKey(key, writable: true)) k!.SetValue("Other", "x");
+            Engine.SetAutostart(@"C:\Program Files\EmberDeck", on: false, root, key);
+            using (var k = root.OpenSubKey(key)) { Assert.Null(k!.GetValue("EmberDeck")); Assert.Equal("x", k.GetValue("Other")); }
+            Assert.False(Engine.AutostartOn(root, key));
+        }
+        finally { root.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        // The real one: HKCU of the setup's own process, which runs without admin rights (app.manifest), never the engine's.
+        Assert.Contains("SetAutostart(directory, on, Registry.CurrentUser, RunKey)", Repository.Read("src/EmberDeck.Setup/Engine.cs"), StringComparison.Ordinal);
+        Assert.Contains("level=\"asInvoker\"", Repository.Read("src/EmberDeck.Setup/app.manifest"), StringComparison.Ordinal);
     }
 
     [Fact]

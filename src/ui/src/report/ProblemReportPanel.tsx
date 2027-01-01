@@ -14,7 +14,7 @@ import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../Dec
 import { DiscordLogo } from "../DeckIcons";
 import { Toggle, ChoiceChips } from "../dialogs/controls";
 import { HostDiagnostics } from "../dialogs/HostDiagnostics";
-import { language, locale, msg, t } from "../i18n";
+import { language, msg, t } from "../i18n";
 import { snapshot as breadcrumbs } from "./breadcrumbs";
 import { SensorServiceButton } from "../sensorService";
 import { hostRole } from "../transport";
@@ -23,6 +23,7 @@ import { clearReportStart, pendingReportStart, reportStartEvent, type ReportStar
 import type { ReportCategory, ReportFinding, ReportFrequency, ReportPreview, ReportRequest, VerboseState } from "./types";
 // Its styles come with this panel (a part that loads when first opened, SettingsDialog.tsx), not with the start.
 import "../styles/report.css";
+import { dayAndTime } from "../calendarTime";
 
 /** The areas in the order shown (ReportCategory; the host runs that area's checks). */
 export const reportCategories: readonly (readonly [ReportCategory, LucideIcon, string])[] = [
@@ -275,7 +276,7 @@ function VerboseLog() {
     void run("report.verbose", {}, { quiet: true }).then((result) => { if (!active) return; if (result) setState(result); else setFailed(true); });
     return () => { active = false; };
   }, [run]);
-  const until = state?.on && state.until ? new Date(state.until).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "";
+  const until = state?.on && state.until ? dayAndTime(new Date(state.until).getTime()) : "";
   return <Toggle label={t("Ausführliches Protokoll für die nächste Sitzung")} checked={!!state?.on} disabled={!state}
     detail={failed ? t("Nicht verfügbar")
       : state?.on ? (until ? t("An bis {time}.", { time: until }) : t("An für die nächste Sitzung."))

@@ -6,8 +6,9 @@
 // itself still runs its own background services; see docs/development.md.)
 // Runs inside the page: the function must stay self-contained (no imports, no outer variables).
 import type { DemoBundle } from "./demo-data";
+import type { DiscordDesk } from "./demo-discord";
 
-export function installShim(demo: DemoBundle & { forward?: string[]; version?: string }) {
+export function installShim(demo: DemoBundle & { forward?: string[]; version?: string; agents?: Record<string, Record<string, unknown>>; /** Requests of the agents that wait. */ requests?: unknown[]; /** How many minutes ago EmberDeck started. */ activitySince?: number; discordDesk?: DiscordDesk; /** The installed music apps ("media.apps"); missing: the player alone. */ musicApps?: unknown[] }) {
   type Msg = { id?: string; event?: string; data?: unknown; result?: unknown; error?: string };
   const w = window as unknown as Record<string, any>;
   const real = w.chrome?.webview;
@@ -35,9 +36,13 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
   /** Captures change as the host tells it: the state as a patch. */
   const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
   const pendingInit = new Set<string>();
-  const state = { version: "", stopped: false, gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
+  const state = { version: "", stopped: false, gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: !!demo.snapshot.audio?.devices.find((d) => d.id === "demo-mic")?.mute, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
+    // The connection of Codex and Claude Code, by agent: the parts of `connection` a scene chose ("agents" in the bundle, or
+    // __showcase.agent(name, { setup, … }) later on) or a button changed, and with `state` other fields of the agent. So every
+    // state can be shown without a host; the code is invented.
+    agents: structuredClone(demo.agents ?? {}) as Record<string, Record<string, unknown>>,
     crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
     // The anonymous usage numbers: the demo copy never sends and never asks. Public pictures show no community numbers
     // (they would be invented): the statistic shows its calm "not reachable" line unless a scene sets `community`.
@@ -66,8 +71,9 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
     return { ...base, running: false, phase: "done", progress: 1, mbps: null, ...r };
   };
   // "hardware.history": the last hour drawn from each series' base value and swing, one point per 10 s, continuous
-  // (no gap) so the charts read as a calm, plausible hour.
+  // (no gap) so the charts read as a calm, plausible hour. The frame rate only while a demo game ran, with one drop each.
   const historyOf = (group: string) => {
+    const { played, drops } = demo.hardware;
     const spec = (demo.hardware.history as Record<string, Record<string, [string, number, number]>>)[group] ?? {};
     const now = Date.now(), from = now - 3_600_000;
     const keys = Object.keys(spec);
@@ -76,7 +82,10 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
     for (let i = 0; i < 360; i++) {
       const t = from + (i + 0.5) * 10_000;
       times.push(t);
+      const ago = (now - t) / 60_000, drop = drops.find(([at]) => at - ago >= 0 && at - ago < 1 / 6);
       keys.forEach((k, j) => {
+        if (group === "fps" && !played.some(([start, end]) => ago <= start && ago >= end)) { series[k].values.push(null); return; }
+        if (k === "fps.low" && drop) { series[k].values.push(drop[1]); return; }
         const [unit, base, swing] = spec[k];
         const v = base + swing * (0.55 * Math.sin(i / 23 + j) + 0.3 * Math.sin(i / 7.3 + j * 2) + 0.15 * Math.sin(i / 2.1 + j));
         series[k].values.push(Math.round(Math.min(unit === "%" ? 100 : Infinity, Math.max(0, v)) * 100) / 100);
@@ -89,15 +98,36 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
     }
     return { now, from, times, series };
   };
+  /** An agent in another state, with the status text and fields the host sends along with it. */
+  const agentAs = (agent: any, { state: more, ...connection }: Record<string, unknown>) => {
+    agentSetupAs(agent, connection);
+    Object.assign(agent, structuredClone(more ?? {}));
+  };
+  const agentSetupAs = (agent: any, connection: Record<string, unknown>) => {
+    const setup = String(connection.setup ?? "ready"), codex = agent.account?.type === "chatgpt";
+    agent.connection = { ...agent.connection, ...connection };
+    if (setup === "ready") return;
+    agent.status = ({ missing: "Nicht installiert", installing: "Wird installiert", signedOut: "Nicht angemeldet", otherAccount: "Ohne ChatGPT-Anmeldung", signingIn: "Anmeldung läuft", failed: "Startet nicht" } as Record<string, string>)[setup] ?? "Nicht verbunden";
+    agent.installed = !["missing", "installing"].includes(setup);
+    if (!agent.installed) agent.connection.version = null;
+    if (setup !== "failed") { agent.account = setup === "otherAccount" ? { type: "apiKey" } : null; agent.limits = null; agent.limitsAt = null; }
+    if (!codex) { agent.auth = ["checking", "off"].includes(setup) ? null : { loggedIn: setup === "failed", authMethod: "none" }; if (!agent.installed) agent.observationEnabled = false; }
+    agent.sessions = agent.sessions.filter((s: any) => !["running", "waiting", "starting"].includes(s.status));
+  };
+  /** What a button of the connection does here: the state changes as on a real PC, and nothing is installed or signed in. */
+  const agentNow = (name: string, connection: Record<string, unknown>) => { state.agents[name] = connection; const now = snapshot(); emit({ event: "patch", data: { codex: now.codex, claude: now.claude } }); return true; };
+  (state as any).agent = agentNow;
   const snapshot = () => {
     const base = structuredClone(state.gaming ? demo.gamingSnapshot : demo.snapshot) as any;
     const t = (Date.now() - t0) / 1000;
     base.time = new Date().toISOString();
     base.sensors = base.sensors.map((s: any, i: number) => {
       const a = demo.wobble[s.id] ?? 0;
-      return { ...s, value: Math.round((s.value + a * (Math.sin(t / 3.1 + i) * .6 + Math.sin(t / 1.3 + i * 2) * .4)) * 10) / 10 };
+      const value = Math.round((s.value + a * (Math.sin(t / 3.1 + i) * .6 + Math.sin(t / 1.3 + i * 2) * .4)) * 10) / 10;
+      return { ...s, value: s.unit === "%" ? Math.min(100, Math.max(0, value)) : value };
     });
     base.oledActive = state.oled;
+    for (const [name, connection] of Object.entries(state.agents)) agentAs(base[name], connection);
     // A fresh copy: neither Home Assistant nor Discord set up yet (shows the setup guides).
     if (state.fresh) { base.haStatus = "Nicht eingerichtet"; base.haControls = []; base.discord = { ready: false }; }
     else if (state.crowd && base.discord?.voice) {
@@ -112,7 +142,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
     const mic = base.audio.devices.find((d: any) => d.id === "demo-mic"); if (mic) mic.mute = state.mic;
     // What was set on the mixer: every session named in a command (state.apps by session id).
     for (const s of base.audio.sessions) Object.assign(s, state.apps[s.id]);
-    if (base.fps) base.fps.value = Math.round(144 + Math.sin(t) * 6);
+    if (base.fps?.value) base.fps.value = Math.round(base.fps.value * (1 + Math.sin(t) * .04));
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
     base.update = { status: "current", current: state.version, canInstall: true, checkedAt: new Date(t0 - 20 * 60_000).toISOString() };
@@ -171,7 +201,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
       if (demo.version) { r.version = demo.version; if (r.app) r.app.version = demo.version; }
       w.__showcaseRealInit = { snapshot: r.snapshot, app: r.app, notifications: r.notifications };
       state.version = r.version ?? r.app?.version ?? "";
-      emit({ ...m, result: { ...r, snapshot: snapshot(), notifications: structuredClone(demo.notifications), requests: [],
+      emit({ ...m, result: { ...r, snapshot: snapshot(), notifications: structuredClone(demo.notifications), requests: structuredClone(demo.requests ?? []),
         app: r.app && { ...r.app, isolated: false, portable: false, perUser: false, cpuSensorService: true, touch: true, dataDir: "%LOCALAPPDATA%\\EmberDeck" } } });
       return;
     }
@@ -206,17 +236,59 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
       case "games.hero": return demo.heroes[args?.id] ?? null;
       case "ha.events": return demo.calendar;
       case "windows.list": return demo.windows;
-      case "media.apps": return [{ id: "demo-player", name: "Demo-Player", icon: null, running: true }];
+      case "media.apps": return structuredClone(demo.musicApps) ?? [{ id: "demo-player", name: "Demo-Player", icon: null, running: true }];
+      case "media.players": {
+        const { media } = snapshot();
+        return { players: [...(media?.available ? [{ source: media.source, name: media.appName ?? "", title: media.title, artist: media.artist, cover: media.cover, playing: !!media.playing }] : []), ...structuredClone(demo.players)] };
+      }
       case "media.control": if (args?.action === "play" || args?.action === "pause" || args?.action === "toggle") state.playing = !state.playing; return true;
       case "audio.set":
         if (Array.isArray(args?.sessions)) for (const { sessionId, volume } of args.sessions) state.apps[sessionId] = { ...state.apps[sessionId], ...(typeof volume === "number" ? { volume } : {}), ...(typeof args.mute === "boolean" ? { mute: args.mute } : {}) };
         else if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
         else { if (typeof args?.volume === "number") state.volume = args.volume; if (typeof args?.mute === "boolean") state.mute = args.mute; }
         return true;
+      // The demo agents' last two hours; one that is not set up in this scene has none.
+      case "agents.activity": {
+        const now = snapshot(), at = (minutes: number) => new Date(t0 - minutes * 60_000).toISOString();
+        return { since: new Date(Date.now() - (demo.activitySince ?? 120) * 60_000).toISOString(), spans: demo.activity.filter((span) => now[span.agent].connection.setup === "ready").map((span) => ({ ...span, from: at(span.from), to: span.to === null ? null : at(span.to) })) };
+      }
+      case "agents.check": { const setup = state.agents[args?.agent]?.setup ?? "ready"; return { setup }; }
+      case "agents.install": agentNow(args?.agent, { setup: "installing" }); return { started: true };
+      case "codex.login": { const code = args?.way === "code" ? "7KQM-4XRT" : null; agentNow("codex", { setup: "signingIn", login: { way: code ? "code" : "browser", code, since: new Date().toISOString() } }); return { way: args?.way, code }; }
+      case "codex.login.open": return true;
+      case "codex.login.cancel": return agentNow("codex", { setup: "signedOut" });
+      case "claude.login": agentNow("claude", { setup: "signingIn", login: { way: "window", since: new Date().toISOString() } }); return { way: "window" };
+      case "claude.login.cancel": return agentNow("claude", { setup: "signedOut" });
+      case "claude.observe": case "claude.approvals": {
+        const more = (state.agents.claude?.state ?? {}) as Record<string, unknown>, on = !!args?.enabled;
+        agentNow("claude", { ...state.agents.claude, state: { ...more, ...(method === "claude.observe" ? { observationEnabled: on, ...(on ? {} : { approvalsEnabled: false }) } : { approvalsEnabled: on }) } });
+        return { observationEnabled: on, preservedStatusLine: false };
+      }
       case "oled.toggle": state.oled = !state.oled; return true;
       case "audio.spectrum": state.spectrum = args?.enabled ? Date.now() : 0; return true;
       case "settings.read": return { autostartEnabled: true, autostartAvailable: true, integrations: { games: { steamGridDb: false }, discord: { configured: !state.fresh, consoleFallback: false } } };
-      case "discord.action": return args?.action === "servers" ? { guilds: [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
+      case "discord.action": if (demo.discordDesk) {
+        // The Discord places' own demo (demo-discord.ts): servers, channels and messages, and what is switched shows at once.
+        const { guilds, channels, texts, messages } = demo.discordDesk, now = demo.snapshot.discord!, say = (discord: object) => { demo.snapshot.discord = { ...now, ...discord } as typeof now; emit({ event: "patch", data: { discord: structuredClone(demo.snapshot.discord) } }); return true; };
+        const person = (id: string, change: object) => say({ voice: { ...now.voice, voice_states: now.voice?.voice_states?.map((one) => one.user.id === id ? { ...one, ...change } : one) } });
+        switch (args?.action) {
+          case "servers": return { guilds };
+          case "channels": return { channels: (channels[args.id] ?? []).map(([id, name]) => ({ id, name, type: 2 })) };
+          case "textChannels": return { channels: texts.map(([id, name]) => ({ id, name, type: 0 })) };
+          case "messages": return { id: args.id, messages };
+          case "mute": return say({ audio: { ...now.audio, mute: !now.audio?.mute } });
+          case "deafen": return say({ audio: { ...now.audio, deaf: !now.audio?.deaf } });
+          case "leave": return say({ voice: undefined });
+          case "userMute": return person(args.id, { mute: args.mute });
+          default: return true;
+        }
+      }
+      return args?.action === "servers" ? { guilds: demo.snapshot.discord?.voice?.guild ? [demo.snapshot.discord.voice.guild] : [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
+      // Who sits in the demo's voice channels; the call's people come from the state, as on the PC.
+      case "discord.members": {
+        const call = snapshot().discord?.voice, inCall = (call?.voice_states ?? []).map((m: any) => ({ id: m.user.id, name: m.nick, mute: !!m.voice_state?.self_mute, deaf: !!m.voice_state?.self_deaf }));
+        return { channels: Object.fromEntries((args?.ids ?? []).map((id: string) => [id, id === call?.id ? { count: inCall.length, people: inCall.slice(0, 25) } : structuredClone(demo.discordRooms[id] ?? null)])) };
+      }
       case "discord.windows": return [];
       case "display.brightness": return 70;
       // HDR: only the demo's own state changes. A device asks for it with "hdr" (RemoteCommands.PcControl.cs).
@@ -256,8 +328,8 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
         const often: Record<string, [string, string]> = { always: ["immer", "always"], sometimes: ["manchmal", "sometimes"], once: ["einmal", "once"] };
         const freq = args?.frequency ? `${T(...often[args.frequency])} (${args.frequency})` : "-";
         const summary = [
-          T("== EmberDeck Fehlerbericht ==", "== EmberDeck problem report =="), "schema: 1", "ID: ED-261213-K7QF",
-          T("Erstellt: 2026-12-13, 14 Uhr (UTC+1)", "Created: 2026-12-13, 14:00 (UTC+1)"),
+          T("== EmberDeck Fehlerbericht ==", "== EmberDeck problem report =="), "schema: 1", "ID: ED-270104-K7QF",
+          T("Erstellt: 2027-01-04, 14 Uhr (UTC+1)", "Created: 2027-01-04, 14:00 (UTC+1)"),
           `Version: ${version} (Setup) | ${T("seit", "since")}: 2 d, ${T("vorher", "previously")} ${before}`,
           `${T("Bereich", "Area")}: ${areaName} (${area}) | ${T("Häufigkeit", "Frequency")}: ${freq} | ${T("Quelle", "Source")}: ${args?.source ?? "panel"}`,
           `${T("Was ist passiert", "What happened")}: ${args?.what || T("(keine Angabe)", "(not given)")}`,
@@ -282,7 +354,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
           "", T("== Letzte Aktionen ==", "== Recent actions =="),
           T("# Zeit | Quelle | Bereich | Schlüssel | Wert", "# Time | Source | Area | Key | Value"),
           "4 min | host | ha | status | auth", ...crumbs,
-          "", T("== Ende ED-261213-K7QF ==", "== End ED-261213-K7QF =="),
+          "", T("== Ende ED-270104-K7QF ==", "== End ED-270104-K7QF =="),
         ];
         const text = lines.join("\n");
         return { id: "demo-report-1", text, summary: summary.join("\n"), findings, removedLines: 0, warnings: [], bytes: text.length };
@@ -383,7 +455,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
       }
       case "github.repos": return demo.features.github;
       case "github.check": return { ok: true, fullName: args?.repo };
-      case "github.details": return { items: [] };
+      case "github.details": return { items: args?.part === "runs" ? demo.githubRuns : [] };
       case "github.stars": return { complete: false, reason: "Zu viele Sterne für den vollständigen Verlauf; EmberDeck sammelt ihn ab jetzt selbst." };
       case "github.issueUrl": return { url: "https://example.com/issue" };
       case "github.createIssue": return null;
@@ -416,6 +488,8 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
       case "sleep.cancel": state.sleep = null; return {};
       // The kitchen timers a phone reads while it shows one (the PC's clock and the demo timers; nothing runs on the host).
       case "timer.read": return { now: Date.now(), timers: structuredClone(state.timers) };
+      case "timer.set": state.timers[args.id] = { duration: args.minutes * 60, end: null, remaining: args.minutes * 60, dndSet: false }; return { now: Date.now(), timers: structuredClone(state.timers) };
+      case "timer.start": { const one = state.timers[args.id]; if (one) Object.assign(one, { end: Date.now() + one.remaining * 1000, dndSet: !!args.dnd }); return { now: Date.now(), timers: structuredClone(state.timers) }; }
       // A task or note from a phone, and a tick: taken, as the PC answers.
       case "lists.add": return { list: args?.list ?? crypto.randomUUID(), id: crypto.randomUUID() };
       case "lists.tick": return true;
@@ -511,7 +585,8 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
   setInterval(() => {
     if (!state.spectrum || !state.playing || Date.now() - state.spectrum > 9000) return;
     const t = (Date.now() - t0) / 1000;
-    emit({ event: "spectrum", data: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.min(1, (.75 - i * .022) * (.55 + .45 * Math.abs(Math.sin(t * (2.2 + i * .13) + i)))))) });
+    // (The same as phonePages.ts demoMusic; this function goes to the page as text and brings everything along.)
+    emit({ event: "spectrum", data: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.min(1, (.8 - i * .015) * (.6 + .27 * Math.sin(t * 3.1 + i * i * .37) + .13 * Math.sin(t * 5.3 - i * 1.3))))) });
   }, 50);
   /** Switches the demo between desktop use and a running game (Gaming view, FPS). */
   w.__showcaseSetGaming = (on: boolean) => { state.gaming = on; emit({ event: "snapshot", data: snapshot() }); };
@@ -520,6 +595,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
   /** Changes the demo's capture state (a running capture, one that is not saved, other screens …), as the host would tell it. */
   w.__showcaseSetCapture = (more: Record<string, unknown>) => captureNow(more);
   /** Removes or restores the media session (no session: no music island). */
+  w.__showcaseSetRequests = (requests: unknown[]) => { demo.requests = requests; emit({ event: "requests", data: structuredClone(requests) }); };
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */
   w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };

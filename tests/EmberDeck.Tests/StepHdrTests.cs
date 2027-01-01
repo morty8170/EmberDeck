@@ -47,7 +47,7 @@ public sealed class StepHdrTests
     };
     private static FakeScreens Desk(string states) => new([.. states.Split(' ', StringSplitOptions.RemoveEmptyEntries).Zip([Left, Twin, Deck], (state, id) => Screen(id, state))]);
     private static HdrService Service(FakeScreens screens) => new(screens, _ => Task.CompletedTask, Soon);
-    private static StepHdr Step(FakeScreens screens) => new(Service(screens));
+    private static StepHdr Step(FakeScreens screens) => new(Service(screens), Soon);
     private static Task Set(StepHdr step, string monitor, string value, Action? still = null, CancellationToken cancel = default) => step.SetAsync(monitor, value, still ?? (() => { }), cancel).WaitAsync(Soon, CancellationToken.None);
     /// <summary>What was switched: "left+" on, "twin-" off.</summary>
     private static string Did(FakeScreens screens) => string.Join(' ', screens.Sent.Select(s => (s.Id == Left ? "left" : s.Id == Twin ? "twin" : "deck") + (s.On ? "+" : "-")).Order(StringComparer.Ordinal));
@@ -181,7 +181,7 @@ public sealed class StepHdrTests
         screens.HoldSet = hold;
         using var cancel = new CancellationTokenSource();
         var service = Service(screens);
-        var run = Set(new StepHdr(service), "all", "on", cancel: cancel.Token);
+        var run = Set(new StepHdr(service, Soon), "all", "on", cancel: cancel.Token);
         Assert.True(screens.SetStarted.Wait(Soon));
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
@@ -199,7 +199,7 @@ public sealed class StepHdrTests
         using var hold = new ManualResetEventSlim();
         screens.HoldSet = hold;
         var service = Service(screens);
-        var run = Set(new StepHdr(service), "all", "on");
+        var run = Set(new StepHdr(service, Soon), "all", "on");
         Assert.True(screens.SetStarted.Wait(Soon));
         service.DropWaiting(); // as MainWindow does on suspend
         hold.Set();

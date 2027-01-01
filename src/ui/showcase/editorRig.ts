@@ -1,7 +1,7 @@
 // The built interface (dist) in Edge, the engine of WebView2, with a dashboard that has an own widget, for the pictures
 // (editors.showcase.ts) and the flows (e2e/editors.spec.ts) of its editor. Invented demo data; shim.ts answers every command,
 // nothing reaches a PC. What would be saved lies in window.savedProfile.
-import type { Browser, CDPSession, Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, CDPSession, Page } from "@playwright/test";
 import path from "node:path";
 import { demoBundle, demoPrograms } from "./demo-data";
 import { installShim } from "./shim";
@@ -57,12 +57,15 @@ async function pictures(browser: Browser): Promise<Record<string, string>> {
   await context.close();
   return made;
 }
-/** `shown`: what stands on the dashboard once it is there. */
-export async function open(browser: Browser, width: number, height: number, look: Look, profile = profileOf(look, height > width), shown = ':is([gs-id="demo-custom"] .cw-block, [gs-id="demo-shortcuts"] .shortcut-button)') {
+/** `shown`: what stands on the dashboard once it is there. `bundle`: the demo PC, when it is another than usual. `more`: the time zone
+ * and language of the window, and what has to be done before it opens (another time of day). */
+export async function open(browser: Browser, width: number, height: number, look: Look, profile = profileOf(look, height > width), shown = ':is([gs-id="demo-custom"] .cw-block, [gs-id="demo-shortcuts"] .shortcut-button)',
+  bundle: Parameters<typeof installShim>[0] = demoBundle(), more: { context?: BrowserContextOptions; before?: (page: Page) => Promise<unknown> } = {}) {
   if (profile.shortcuts.some(({ icon }) => icon?.startsWith("demo:"))) { const drawn = await pictures(browser); for (const one of profile.shortcuts) if (one.icon?.startsWith("demo:")) one.icon = drawn[one.icon.slice(5)]!; }
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: look.scale ?? 1, forcedColors: look.contrast ? "active" : "none", ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: look.scale ?? 1, forcedColors: look.contrast ? "active" : "none", ignoreHTTPSErrors: true, ...more.context });
   context.setDefaultTimeout(15_000);
   const page = await context.newPage(), dist = path.resolve("dist");
+  await more.before?.(page);
   await page.route("https://emberdeck.local/**", (route) => {
     const request = new URL(route.request().url()).pathname, file = path.resolve(dist, "." + (request === "/" ? "/index.html" : request));
     return file.startsWith(dist + path.sep) ? route.fulfill({ path: file }) : route.abort();
@@ -84,7 +87,7 @@ export async function open(browser: Browser, width: number, height: number, look
   }, profile);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(installShim, demoBundle());
+  await page.addInitScript(installShim, bundle);
   // What the interface catches itself (an error boundary) it tells the host: an error here as well.
   page.on("console", (message) => { if (message.text().startsWith("ui.error ")) errors.push(message.text()); });
   await page.addInitScript(() => {

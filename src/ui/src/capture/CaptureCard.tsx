@@ -10,57 +10,38 @@
 //   their eyes. While nothing is kept the key says why.
 // - After Windows was locked no picture lies open: the place then only leads to the last captures.
 // - What needs a word more opens a quiet layer (CaptureLayers.tsx, shell/QuietLayer.tsx), never a dialog: that would take a game
-//   out of the foreground.
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+//   out of the foreground. What a tap does is the same on the Gaming page (useCaptureTaps.tsx).
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Camera, Image, Images } from "lucide-react";
-import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
+import { useProfile, useSnapshot } from "../DeckContext";
 import { cardTextScale, useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
 import { t } from "../i18n";
-import { inCard, lazyPart } from "../lazyPart";
 import "../locales/en-capture-pc";
-import { notOnPhone } from "../notOnPhone";
 import { useHiddenDeletes } from "../pendingDeletes";
 import { emWidth } from "../textWidth";
 import type { Widget } from "../types";
-import { StillPreviewContext } from "../widgetContext";
 import { Nothing } from "../widgets/Nothing";
-import { AREA } from "./captureGrammar";
-import { captureFace, cardKeys, keyName, nextChange, SLOW } from "./captureKeys";
+import { SLOW } from "./captureKeys";
 import { CaptureActions, CapturePicture, captureSize, captureTitle, captureTitles, gridStyle, leavesGame, px, useCaptureList, useCaptureTime } from "./CaptureParts";
-import type { CaptureLayer } from "./CaptureLayers";
 import { capturePlan, type Box } from "./capturePlan";
-import { canKeep, said } from "./captureSaid";
-import { spokenKey } from "./captureSpoken";
-import { useCaptureStage } from "./captureStage";
+import { said } from "./captureSaid";
 import { pageFace, viewFace } from "./capturePlaces";
 import { captureState, type CaptureItem, type CaptureState } from "./captureTypes";
 import { captureWords } from "./captureWords";
-import { KeyTile, MoreTile, type ShownKey } from "./KeyTile";
-
-const CaptureLayers = lazyPart(notOnPhone("capture/CaptureLayers.tsx", () => import("./CaptureLayers").then((m) => m.CaptureLayers)), inCard);
+import { KeyTile, MoreTile } from "./KeyTile";
+import { useCaptureTaps } from "./useCaptureTaps";
 
 export function CaptureCard({ widget }: { widget: Widget }) {
   const state = captureState(useSnapshot((s) => s.capture));
   return state ? <Card chosen={widget.config.captureKeys} state={state} held={!!widget.config.longPress} /> : <Nothing icon={Camera} title={t("Wird gelesen …")} />;
 }
 
-/** The time as the card needs it: again when a word on it has had its time, and once a second while the level of a clip rises. */
-function useNow(state: CaptureState, longest: number): number {
-  const [, again] = useState(0), now = Date.now(), wait = nextChange(state, now, longest), until = wait === null ? 0 : now + wait;
-  useEffect(() => {
-    if (!until) return;
-    const timer = window.setTimeout(() => again((n) => n + 1), Math.max(0, until - Date.now()) + 5);
-    return () => window.clearTimeout(timer);
-  }, [until]);
-  return now;
-}
-
 const placed = ({ x, y, width, height }: Box): CSSProperties => ({ left: px(x), top: px(y), width: px(width), height: px(height) });
 
 /** `held`: the person has given the card something to do for a long press. */
 function Card({ chosen, state, held }: { chosen?: readonly string[]; state: CaptureState; held: boolean }) {
-  const { run } = useDeckActions(), { fontScale } = useProfile().settings, still = useContext(StillPreviewContext), hidden = useHiddenDeletes();
+  const { fontScale } = useProfile().settings, hidden = useHiddenDeletes();
   const room = useRef<HTMLDivElement>(null), { width, height } = useElementSize(room), [{ gap, scale }, setType] = useState({ gap: 12, scale: 1 });
   // The text size stops growing on small cards (design/cardText.css): read again with either.
   useLayoutEffect(() => {
@@ -68,43 +49,10 @@ function Card({ chosen, state, held }: { chosen?: readonly string[]; state: Capt
     setType((old) => old.gap === gap && old.scale === scale ? old : { gap, scale });
   }, [width, height, fontScale]);
 
-  const all = cardKeys(chosen, state), now = useNow(state, Math.max(0, ...all.map(({ seconds }) => seconds ?? 0))), answers = useCaptureStage(all.map(({ key }) => key), still);
-  const keys = all.map((one): ShownKey => {
-    const name = keyName(one, all), face = captureFace(one, state, now, answers(one.key));
-    return { at: one, name, face, spoken: (short, line) => spokenKey(one, short, line, face.words?.[0]) };
-  });
+  const { keys, now, answers, tap, still, open, openKeys, switches, layer } = useCaptureTaps(chosen, state, scale);
   const plan = capturePlan(keys.map(({ name }) => ({ names: name.names })), { width, height, gap, scale, em: emWidth(620, 14) }), g = plan.grid, view = plan.view;
 
-  // The layer closes when Windows is locked: what it shows must not lie open afterwards.
-  const [layer, setLayer] = useState<CaptureLayer | null>(null);
-  useEffect(() => setLayer(null), [state.since]);
-  // Saved meanwhile, or its time is over.
-  const waits = !!state.waiting;
-  useEffect(() => { if (!waits) setLayer((old) => old?.about === "unsaved" ? null : old); }, [waits]);
-  const open = (id?: string, ask?: boolean) => { if (!still) setLayer({ about: "view", id, ask }); };
-  const switches = canKeep(state), hold = switches && !still && !held ? () => open() : undefined;
-  // A picture of EmberDeck itself is taken before the layer lies on it.
-  const [soon, setSoon] = useState(false);
-  useEffect(() => { if (!waits) setSoon(false); }, [waits]);
-  useEffect(() => { if (!soon) return; const timer = window.setTimeout(() => { setSoon(false); setLayer((old) => old ?? { about: "unsaved" }); }, 600); return () => window.clearTimeout(timer); }, [soon]);
-  const tap = ({ at: { key, seconds, screen }, face }: ShownKey) => {
-    if (still) return;
-    switch (face.tap) {
-      case "why": return setLayer({ about: "why", topic: face.why! });
-      case "unsaved":
-        // The key still does what stands on it, or the next moment would be lost to the trouble with the one before. Not when as much waits as
-        // there is room for: a further one would push out the oldest.
-        if (key !== AREA && (state.waiting?.more ?? 0) < 2) void (seconds ? run("capture.clip", { seconds }) : run("capture.shot", { key }));
-        return screen?.deck ? setSoon(true) : setLayer({ about: "unsaved" });
-      case "screen": return setLayer({ about: "screen", key });
-      case "ask": return setLayer({ about: "ask" });
-      case "start": return void run("capture.replay", { mode: "last" });
-      case "save": return void run("capture.clip", { seconds: seconds! });
-      case "area": return void run("capture.area");
-      case "cancel": return void run("capture.cancel");
-      case "shoot": return void run("capture.shot", { key });
-    }
-  };
+  const hold = switches && !still && !held ? () => open() : undefined;
 
   // One word for a screen reader per capture, from the card that answers it.
   const mine = state.result && keys.some(({ at: { key } }) => answers(key)(state.result!.key)) ? state.result.at : 0, [first] = useState(mine);
@@ -117,13 +65,13 @@ function Card({ chosen, state, held }: { chosen?: readonly string[]; state: Capt
     <div ref={room} className="cap-room" data-shape={plan.shape}>
       <div className="cap-keys cap-tiles" style={{ ...placed(plan.keys), ...gridStyle(g) }} data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} data-slim={g.slim > 0 || undefined}>
         {keys.slice(0, g.shown).map((key, i) => <KeyTile key={key.at.key} shown={key} state={state} wording={g.wording[i]} inside={!view} onTap={() => tap(key)} onHold={key.at.seconds ? hold : undefined} />)}
-        {g.hidden > 0 && <MoreTile keys={keys} hidden={keys.slice(g.shown)} narrow={g.slim > 0} onTap={() => { if (!still) setLayer({ about: "keys" }); }} />}
+        {g.hidden > 0 && <MoreTile keys={keys} hidden={keys.slice(g.shown)} narrow={g.slim > 0} onTap={openKeys} />}
       </div>
       {view && (plan.shape === "page" ? <PagePlace box={view} state={state} items={items ?? []} {...place} /> : <LastPlace box={view} {...place} />)}
       {view && plan.older > 0 && <OlderPlaces from={view.x + view.width + gap} box={view} width={width} gap={gap} count={plan.older} state={state} items={items ?? []} last={last} open={open} />}
     </div>
     <span className="sr-only" role="status">{mine && mine !== first ? said(state) : ""}</span>
-    {layer && <CaptureLayers layer={layer} state={state} keys={keys} scale={scale} onTap={tap} onLayer={setLayer} onClose={() => setLayer(null)} />}
+    {layer}
   </div>;
 }
 

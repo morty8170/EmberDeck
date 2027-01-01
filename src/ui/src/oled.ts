@@ -5,7 +5,7 @@ import { activeModes, idleStandby, modeRules } from "./modes";
 
 /** Where OLED protection goes when started without a tile (hotkey, Standby): the first OLED tile's monitor, otherwise
  * the only monitor besides the dashboard. The tile also brings its emergency key. */
-export function oledTarget(profile: Profile, snapshot: Snapshot): { target?: Monitor; tile?: Widget } {
+export function oledTarget(profile: Profile, snapshot: Pick<Snapshot, "monitors" | "dashboardDeviceName">): { target?: Monitor; tile?: Widget } {
   const tile = allPages(profile).flatMap((pg) => pg.widgets).find((w) => w.kind === "oled");
   const eligible = snapshot.monitors.filter((m) => m.deviceName !== snapshot.dashboardDeviceName);
   const target = tile?.config.monitorId ? eligible.find((m) => m.id === tile.config.monitorId) : eligible.length === 1 ? eligible[0] : undefined;
@@ -20,8 +20,8 @@ export function hasOledControl(widgets: Widget[]): boolean {
 /**
  * The notice "OLED-Schutz aktiv … OLED-Schutz beenden" above the menu bar is only the way back when nothing else on the
  * screen offers one: not while editing or while a dialog or the settings are open (it must not cover them), and not
- * when the visible page already has an OLED tile. Gaming (quick tiles shown) and the classic Standby always show one; a
- * designed Standby page (0.34, `standbyDesigned`) only when its widgets include one.
+ * when the visible page already has an OLED tile. Gaming (quick tiles shown) and the Standby page "Klassisch" always show one; a
+ * Standby page of widgets (0.34, `standbyDesigned`) only when they include one, else its way back keeps the button (StandbyFoot).
  */
 export function oledNoticeVisible(o: { active: boolean; editing: boolean; overlayOpen: boolean; mode: Mode; widgets: Widget[]; gamingQuick: boolean; standbyDesigned?: boolean }): boolean {
   if (!o.active || o.editing || o.overlayOpen) return false;

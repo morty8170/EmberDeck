@@ -57,8 +57,11 @@ public sealed partial class RemoteCommandTable
         var answer = await AskDiscord(c, new() { ["action"] = "channels", ["id"] = server });
         var shown = _discordShown.GetOrCreateValue(c.Caller.Handles);
         var list = new JsonArray();
+        // The call's server is opened by the handle the state gives for it, without a look at the list of all: its name for a favourite.
+        var ofCall = Field(Field(_hooks.Snapshot()["discord"], "voice"), "guild");
         lock (shown)
         {
+            if (Text(Field(ofCall, "id")) == server) shown.Servers.TryAdd(server, DiscordName(Field(ofCall, "name")));
             foreach (var before in shown.Channels.Where(one => one.Value.Server == server).Select(one => one.Key).ToList()) shown.Channels.Remove(before);
             foreach (var channel in (Field(answer, "channels") as JsonArray ?? []).OfType<JsonObject>())
             {
@@ -113,13 +116,55 @@ public sealed partial class RemoteCommandTable
         return new JsonObject { ["channels"] = list };
     }
 
+    /// <summary>"discord.members": who sits in the voice channels the device names by the handles its session got for them (the PC's
+    /// call, its favourites, the channels it was shown), at most <see cref="DiscordConnection.MaxMemberChannels"/>. The same as the
+    /// state tells about the PC's call, so with the data area alone: a handle, the name, muted or deafened, the picture; and how
+    /// many there are, or null where Discord does not tell. It changes nothing on the PC: no line in the trail. All pictures of an
+    /// answer share the room of the servers' pictures (<see cref="RemoteServerIcons"/>).</summary>
+    private async Task<JsonNode?> DiscordMembers(Call c)
+    {
+        if (c.Args["ids"] is not JsonArray { Count: <= DiscordConnection.MaxMemberChannels } asked) throw Arg.Invalid("ids");
+        var channels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var one in asked)
+            channels[Text(one) ?? ""] = c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, Text(one) ?? "", out var real) ? real : throw Arg.Invalid("ids");
+        var answer = await Host("discord.members", new()
+        {
+            ["ids"] = new JsonArray([.. channels.Values.Select(id => (JsonNode)id)]), ["pictures"] = c.Args["pictures"] is null || Arg.Bool(c.Args, "pictures"),
+        });
+        var output = new JsonObject();
+        var pictures = new List<(JsonObject Person, string? Picture)>();
+        foreach (var (handle, id) in channels)
+        {
+            if (Field(Field(answer, "channels"), id) is not JsonObject channel || Number(channel["count"]) is not { } count) { output[handle] = null; continue; }
+            var people = new JsonArray();
+            foreach (var person in (channel["people"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                if (people.Count == DiscordConnection.MaxMembers) break;
+                if (DiscordId(person["id"]) is not { } user) continue;
+                var kept = new JsonObject
+                {
+                    ["id"] = c.Caller.Handles.Handle(RemoteHandles.DiscordUser, user), ["name"] = DiscordName(person["name"]),
+                    ["mute"] = Flag(person["mute"]) == true, ["deaf"] = Flag(person["deaf"]) == true,
+                };
+                people.Add(kept);
+                if (Text(person["avatarData"]) is { } picture) pictures.Add((kept, picture));
+            }
+            output[handle] = new JsonObject { ["count"] = (int)count, ["people"] = people };
+        }
+        // A device's commands run on the UI thread, the pictures are worked on beside it.
+        if (pictures.Count > 0)
+            foreach (var ((person, _), picture) in pictures.Zip(await Task.Run(() => RemoteServerIcons.ForDevice(pictures.Select(p => p.Picture)))))
+                if (picture != null) person["avatarData"] = picture;
+        return new JsonObject { ["channels"] = output };
+    }
+
     /// <summary>One of Discord's ids (digits), or null.</summary>
     private static string? DiscordId(JsonNode? node) => Text(node) is { Length: > 0 and <= 20 } id && id.All(char.IsAsciiDigit) ? id : null;
 
     /// <summary>A name as other people chose it: on one line, without control characters, never longer than Discord allows. One
     /// the answers' last line would take out (<see cref="RemoteProjection.KeptInAnswers"/>, "file: …") goes without that
     /// beginning, so a server or channel never comes without a name.</summary>
-    private static string DiscordName(JsonNode? node)
+    internal static string DiscordName(JsonNode? node)
     {
         var name = Cleaned(Text(node) ?? "");
         while (!RemoteProjection.KeptInAnswers(name)) name = name[(name.IndexOf(':') + 1)..].Trim();

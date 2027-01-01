@@ -208,13 +208,15 @@ public static class LauncherService
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
     /// <summary>Fixed Windows pages and apps: sound, the volume of each program, display, the network status (where the network profile is set to
-    /// "Private" for phones and tablets) and Discord.</summary>
+    /// "Private" for phones and tablets), the switch for Windows' animation effects (Einstellungen → Themes) and Discord.</summary>
     internal static string? SettingsTarget(string name) => name switch
     {
         "audio" => "ms-settings:sound",
         "volumes" => "ms-settings:apps-volume",
         "display" => "ms-settings:display",
         "network" => "ms-settings:network-status",
+        // Windows 11 has a page of its own for it; before, it stood under "Display" of the ease of access settings.
+        "effects" => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? "ms-settings:easeofaccess-visualeffects" : "ms-settings:easeofaccess-display",
         "discord" => "discord://-/",
         _ => null,
     };

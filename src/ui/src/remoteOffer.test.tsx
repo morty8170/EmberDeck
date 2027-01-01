@@ -380,7 +380,7 @@ describe("the answers", () => {
       expect(onboarding()?.path).toBeUndefined();
       expect(onboarding()?.remoteOffer).toBeUndefined();
       expect(pc).toEqual({ usage: "both", enabled: true });
-      // The setup never asks for or records the anonymous usage numbers (opt-in, own question; never in the profile).
+      // The setup never asks for or records the anonymous usage numbers (own question; never in the profile).
       expect(fakeDeck.profile.settings.usageStats).toBeUndefined();
       cleanup();
       await render(<Flow />);

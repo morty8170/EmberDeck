@@ -1,57 +1,6 @@
-/* The games card on a phone or tablet (GamesDirect.tsx; gamesPlan.ts says how large everything is). Covers are cut to their
-   place, never stretched; any other picture is shown whole. Text stands beside a picture, never on it; only "Startet …" and
-   a refusal lie on a cover, on a dark ground of their own in every scheme. */
-
-/* The library: covers, each with its name beside or below it or all without; a calm plate stands for a missing one. The rows
-   are as high as their pictures and stand together in the middle, covers without names side by side, too. */
-.games-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-.games-wall { display: contents; }
-.fit-games .fit-list { grid-auto-rows: auto; align-content: center; gap: var(--down) var(--across); }
-.games-wall[data-form="bare"] .fit-games .fit-list { grid-template-columns: repeat(var(--cols), auto); justify-content: center;
-  &[data-more="end"] { grid-template-columns: repeat(var(--cols), auto) auto; } }
-.fit-games .fit-cell { padding: 0; }
-.fit-games.fit-box .fit-cell { background: none; }
-.game-pick { flex: 1 1 0; min-width: 0; height: calc(var(--tall) * 1px * var(--card-text)); max-height: 100%; display: flex; align-items: center; justify-content: center;
-  font-size: calc(var(--type) * 1px * var(--card-text)); line-height: 1.25; }
-.game-pick strong { max-width: 100%; max-height: calc(var(--lines) * 1.25em); }
-.game-pick .fit-rest { flex: none; max-height: 2.5em; color: inherit; font-size: max(12px, calc(12px * var(--card-text))); font-weight: 600; line-height: 1.25; }
-/* When it was played; "+N" where the only game stands for all. */
-.game-note { flex: none; max-width: 100%; display: flex; gap: 10px; color: var(--u-dim); font-size: max(12px, calc(12px * var(--card-text))); line-height: 1.4; white-space: nowrap;
-  & > i { color: var(--u-ink); font-style: normal; font-weight: 650; } }
-.game-face { position: relative; flex: none; width: calc(var(--w) * 1px * var(--card-text)); height: calc(var(--h) * 1px * var(--card-text)); display: flex; flex-direction: column; overflow: hidden; border-radius: 10px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 85%), var(--u-well); }
-.fit-cell.starting .game-face { opacity: .55; }
-.game-face > .game-cover { flex: 1 1 0; min-height: 0; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: none; }
-.game-face > .game-cover img { position: absolute; inset: 0; }
-.game-face .game-initials { color: color-mix(in srgb, var(--accent) 62%, var(--u-ink)); font-size: clamp(14px, calc(var(--h) * .22px), 44px); line-height: 1; opacity: .8; }
-/* A program's icon, and a picture that is no cover (a banner, a square). */
-.game-face > .game-cover.is-icon img { inset: 50% auto auto 50%; translate: -50% -50%; width: auto; height: min(62%, 96px); max-width: 62%; }
-.game-face > .game-cover:not(.is-icon) img:not([data-format="poster"]) { inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
-.game-face:has(> .game-cover > img[data-format="poster"]) { background: none; & > .game-cover { position: absolute; inset: 0; height: 100%; } }
-/* The name on a plate, under its sign or, where that would leave it no room, in the middle. */
-.game-face > .fit-text { flex: none; max-height: calc(100% - 8px); padding: 0 4px; margin-bottom: 4px; align-items: center; text-align: center; }
-.game-face[data-plate="sign"] > .fit-text { margin-bottom: 7px; }
-.game-face[data-plate="name"] { justify-content: center; & > .game-cover { display: none; } & > .fit-text { margin: 0; } }
-.game-star { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 3px; border-radius: 99px; background: rgb(12 14 20 / .72) /* keep-color */; color: #fff /* keep-color */; }
-.game-said { position: absolute; inset: auto 0 0; padding: 1.4em 6px 5px; color: #fff /* keep-color */; background: linear-gradient(transparent, rgb(8 10 16 / .74) 1.3em, rgb(8 10 16 / .94)) /* keep-color */;
-  font-size: max(12px, calc(12px * var(--card-text))); font-weight: 600; & > span { max-height: 3.75em; } }
-/* "+N" on the cover itself, only where not even its name has room beside it. */
-.game-face > i { position: absolute; right: 4px; bottom: 4px; min-width: 1.9em; padding: 0 .35em; border-radius: 99px; background: rgb(12 14 20 / .86) /* keep-color */; color: #fff /* keep-color */;
-  font-size: max(12px, calc(12px * var(--card-text))); font-style: normal; font-weight: 650; line-height: 1.5; text-align: center; }
-.fit-games .fit-badge { display: none; }
-
-/* The name below the cover: the covers of a row stand at the same height, whatever their names need. Beside it; the only
-   game stands in the middle. */
-.game-pick[data-form="top"] { flex-direction: column; justify-content: flex-start;
-  & > .fit-text { flex: 1 1 0; width: 100%; padding-top: 6px; align-items: center; text-align: center; } }
-.game-pick[data-form="side"] { justify-content: flex-start; & > .fit-text { max-height: 100%; padding: 0 6px 0 10px; } }
-.fit-list[data-single] .game-pick { justify-content: center; & > .game-face { border-radius: 12px; }
-  &[data-form="top"] { justify-content: flex-start; }
-  &[data-form="side"] > .fit-text { flex: 0 1 auto; padding: 0 0 0 14px; }
-}
-.fit-games.fit-sheet .fit-cell { height: 72px; }
-.fit-games.fit-sheet .game-pick { height: 100%; }
-.fit-games.fit-sheet .game-face { border-radius: 12px 6px 6px 12px; height: 100%; width: auto; aspect-ratio: 2 / 3; }
+/* The games card on a phone or tablet (GamesDirect.tsx; gamesPlan.ts says how large everything of a game being played is, gaming/shelf.css
+   draws the covers). Covers are shown whole, never stretched; any other picture is cut to its place. */
+.games-direct { position: relative; flex: 1 1 0; height: 100%; min-height: 0; }
 
 /* The game being played: the whole card is its button. Its picture has a place of its own at the right or above; the wide
    one fades into the card, a cover stands there whole. */
@@ -61,7 +10,7 @@
 .game-now { position: absolute; inset: 0; width: 100%; overflow: hidden; display: flex; padding: 0; background: none; color: var(--u-ink); text-align: start; border-radius: inherit; }
 .game-now[data-place="top"] { flex-direction: column; align-items: stretch; }
 .game-now[data-place="right"] { flex-direction: row-reverse; align-items: stretch; }
-.game-now:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.game-now:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
 .game-now-picture { position: relative; flex: none; width: var(--w); height: var(--h); overflow: hidden;
   & > :is(.game-now-art, .game-cover) { position: absolute; inset: 0; width: 100%; height: 100%; }
   & > .game-now-art { object-fit: cover; object-position: 50% 30%; }
@@ -110,10 +59,12 @@
 /* The time of the last frames, on the card and in the sheet. */
 .game-frames { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 2px;
   & svg { width: 100%; height: var(--line, 72px); overflow: visible; }
-  & polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+  & polygon { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
   & polyline { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 }
 
+/* How it runs, in the card's own colours; the last ten minutes in the sheet (gaming/land.css). */
+.gm-strip { position: relative; height: 112px; --small: 14px; --side: 2px; --land: 112px; & > .gm-land { height: 100%; } & .gm-soil { fill: color-mix(in srgb, var(--accent) 14%, transparent); } & .gm-line { stroke-width: 2; } }
 /* What a sheet says about a game. */
 .game-facts { display: flex; flex-direction: column; gap: 14px;
   & > .game-cover { align-self: center; width: min(46%, 180px); aspect-ratio: 2 / 3; }
@@ -124,3 +75,12 @@
   & dd { margin: 0; color: var(--u-ink); font-size: max(16px, calc(24px * var(--font-scale))); font-weight: 650; font-variant-numeric: tabular-nums; }
 }
 .game-facts-art { width: 100%; max-height: 34vh; object-fit: cover; object-position: 50% 30%; border-radius: 14px; }
+/* A phone held across: the picture and how it runs at the left, all numbers beside them at once, the lines below. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .game-facts:has(> dl) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 10px 14px;
+    & > * { grid-column: 1 / -1; }
+    & > .game-facts-art { grid-area: 1 / 1; height: 96px; max-height: none; }
+    & > dl { grid-area: 1 / 2 / 3; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: start; }
+    & > dl:not(.game-facts-art ~ *) { grid-row: 1; }
+  }
+}

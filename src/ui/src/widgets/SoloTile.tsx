@@ -33,7 +33,7 @@ export function SoloTile({ icon: Icon, title, short = [], state, shortState = []
   const g = useDirectGesture({ onTap: onClick, onLongPress: onHold, label: name, disabled }), finger = useTapTarget(target);
   return <button ref={box} className={`solo-tile ${className}`} data-look={face.look} data-name-lines={face.name.lines} data-state-lines={face.state?.lines}
     aria-pressed={pressed} aria-busy={busy || undefined} aria-disabled={refused || undefined} data-refused={refused || undefined} title={`${title} · ${state}`}
-    {...g.surface} {...g.button} onPointerDown={(event) => { finger.down(); g.surface.onPointerDown(event); }} onClick={(event) => finger.tap(() => g.button.onClick(event))(event)} style={{ ...g.surface.style, ...style }}>
+    {...g.surface} {...g.button} onPointerDown={(event) => { finger.down(event); g.surface.onPointerDown(event); }} onClick={(event) => finger.tap(() => g.button.onClick(event))(event)} style={{ ...g.surface.style, ...style }}>
     <span className="solo-tile-icon" aria-hidden="true"><Icon strokeWidth={1.8} /></span>
     <strong>{face.name.text}</strong>
     {face.state && <small>{locked && <LockKeyhole aria-hidden="true" />}{face.state.text}</small>}

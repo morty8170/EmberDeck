@@ -12,7 +12,7 @@
 }
 .grid-stack-item-content.widget {
   border-radius: var(--card-radius);
-  border: 1px solid #51464e;
+  border: 1px solid var(--u-edge);
   overflow: hidden;
   display: flex;
   flex-direction: column;

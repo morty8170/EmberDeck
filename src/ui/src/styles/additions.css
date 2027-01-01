@@ -18,16 +18,10 @@
 /* OLED protection running and no OLED tile on screen: a small notice above the menu bar with the way back. Below dialogs
    (20), so settings and dialogs are never covered (oled.ts also hides it while one is open). */
 .oled-banner { position: fixed; z-index: var(--z-overlay); left: 50%; bottom: calc(var(--dock-height, 76px) + 14px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
-  max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 18px; background: #1d1a20f2; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22);
+  max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 18px; background: var(--u-base); border: 1px solid var(--u-edge);
   box-shadow: 0 10px 30px #0008; color: #f3eff1; font-size: max(12px, calc(14px * var(--font-scale))); }
 .oled-banner .secondary-button { min-height: 44px; white-space: nowrap; }.grid-portrait-note.invalid { border-color: #ff6b6b; background: #2a1517f2; }
 .grid-stack-item[data-invalid] > .widget { outline: 3px solid #ff6b6b; outline-offset: -3px; box-shadow: 0 0 0 6px #ff6b6b33, 0 0 28px #ff6b6b55 !important; }
-/* Mixer widget: whole strips only, "+N" for the rest. */
-.app .widget .mixer-board.fit { position: relative; }
-.app .widget .mixer-board.fit .mix-strips { overflow: hidden; scroll-snap-type: none; }
-.mix-more { flex: 0 0 auto; min-width: 72px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 18px; background: #ffffff09; border: 1px dashed #ffffff30; color: #e9e1e6; }
-.mix-more strong { font-size: calc(22px * var(--font-scale)); }
-.mix-more small { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 /* Widget settings: the actions stay visible at the bottom of the dialog, however long it is. */
 .dialog-actions.sticky { position: sticky; bottom: -1px; z-index: 2; margin: 12px -6px -6px; padding: 10px 6px 6px; background: #1a171d; border-top: 1px solid #ffffff1c; box-shadow: 0 -10px 18px #1a171dcc; }
 .tile-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -37,8 +31,7 @@
 .setup-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 16px; font-weight: 700;
   font-size: max(12px, calc(15px * var(--font-scale))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 .empty-state .setup-cta { margin-top: 4px; max-width: 100%; }
-.discord-connect .setup-cta { align-self: stretch; }
-@container deck-widget (max-height: 260px) { .discord-connect { gap: 8px; } .discord-connect p { display: none; } .empty-state > span { display: none; } }
+@container deck-widget (max-height: 260px) { .empty-state > span { display: none; } }
 @container deck-widget (max-width: 260px) { .setup-cta { padding: 0 10px; font-size: max(12px, calc(13px * var(--font-scale))); } }
 
 /* Guide pages (Discord, Home Assistant, SteamGridDB): a Dialog on its own layer above the settings. */
@@ -46,13 +39,13 @@
 .dialog.wide.guide-page { width: min(860px, 100%); }
 .guide-page .dialog-content { display: flex; flex-direction: column; gap: 14px; }
 .guide-status { display: flex; align-items: center; gap: 6px; margin: 0; color: #c9bfc6; font-size: max(12px, calc(14px * var(--font-scale))); }
-.guide-status.ok { color: #7bd88f; }
+.guide-status.ok { color: var(--state-ok); }
 .guide-intro { margin: 0; color: #d6cdd3; font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.5; }
 .guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .guide-step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; padding: 14px 16px; border-radius: 20px; background: #ffffff08; border: 1px solid #ffffff16; }
 .guide-step.done { border-color: #7bd88f55; }
 .guide-step-number { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 18px; }
-.guide-step.done .guide-step-number { background: #7bd88f; }
+.guide-step.done .guide-step-number { background: var(--state-ok); }
 .guide-step h3 { margin: 6px 0 6px; font-size: max(13px, calc(17px * var(--font-scale))); }
 .guide-step p { margin: 0 0 10px; color: #d0c7cd; font-size: max(12px, calc(15px * var(--font-scale))); line-height: 1.5; }
 .guide-step .field { margin-bottom: 8px; }
@@ -71,9 +64,11 @@
 .settings-search.in-header input { flex: 1 1 auto; width: auto; min-width: 0; min-height: 52px; }
 .settings-search-toggle.active { border-color: var(--accent); color: var(--accent); }
 .settings-search-results button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 12px; border-radius: 12px; text-align: left; }
+/* A narrow window: where it is stands below the name. */
+@media (max-width: 530px) { .settings-search-results button { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: 6px; & > strong { overflow-wrap: anywhere; } & > small { grid-area: 2 / 1; } & > svg { grid-area: 1 / 2 / 3 / 3; } } }
 .settings-search-results button:hover, .settings-search-results button:focus-visible { background: #ffffff10; }
 .settings-search-results small { color: #b4abb1; }
-.search-hit { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 14px; transition: outline-color .4s; }
+.search-hit { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 14px; transition: outline-color .4s; }
 /* Theme editor: own colours on top of the theme. Cards and windows keep their glass and transparency. */
 .app[data-card-color] .grid-stack-item-content.widget, .app[data-card-color] .mode-page .glass-surface:not(.dialog) {
   background: color-mix(in srgb, var(--user-card) calc(var(--glass-opacity, .8) * 100%), transparent) !important; }
@@ -97,8 +92,7 @@
 .dialog-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 18%, #ffffff0a); color: var(--accent); overflow: hidden; }
 .dialog-icon img { width: 100%; height: 100%; object-fit: cover; }
 .dialog-icon .app-logo { width: 70%; height: 70%; object-fit: contain; }
-.server-initials.stock { background: #5865f2; color: #fff; }.widget-heading .app-logo, .widget-heading .server-logo { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; flex: none; }
-.discord-avatar .server-initials { width: 100%; height: 100%; border-radius: inherit; }/* Confirmation: the confirm button waits a moment (see ConfirmActions). */
+.server-initials.stock { background: #5865f2; color: #fff; }.widget-heading .app-logo, .widget-heading .server-logo { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; flex: none; }/* Confirmation: the confirm button waits a moment (see ConfirmActions). */
 .power-confirm button[data-armed="false"] { opacity: .5; cursor: default; }
 .power-confirm button[data-armed="true"] { transition: opacity .1s ease; }
 
@@ -144,11 +138,6 @@
 /* Fixed views (0.21): secondary text (temperatures, FPS lows, reset times, status lines) as readable as the hardware
    widget's, sized by each card (cards are size containers). */
 .app .mode-page .mode-card .stat-label { font-size: max(12px, calc(clamp(14px, min(6cqw, 9cqh), 20px) * var(--font-scale))); }
-.app .mode-page .stat-detail { font-size: max(12px, calc(clamp(14px, min(6.5cqw, 9cqh), 22px) * var(--font-scale))); font-weight: 600; color: #e6dbe1; }
-.app .mode-page .limit-text > span { font-size: max(12px, calc(clamp(14px, 4cqw, 20px) * var(--font-scale))); }
-.app .mode-page .limit-text small { font-size: max(12px, calc(clamp(13px, 3.4cqw, 17px) * var(--font-scale))); color: #cfc4ca; }
-.app .mode-page .standby-line { font-size: max(12px, calc(clamp(14px, 4.4cqw, 19px) * var(--font-scale))); }
-.app .mode-page .standby-info .stat-label { font-size: max(12px, calc(clamp(15px, 4.8cqw, 20px) * var(--font-scale))); }
 
 /* Error boundaries (ErrorBoundary.tsx): one widget, card or dialog shows a calm notice instead of emptying the page. */
 .widget-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; padding: 10px; text-align: center; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }

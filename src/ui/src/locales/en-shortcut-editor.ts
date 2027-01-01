@@ -84,8 +84,6 @@ export const enShortcutEditor: Record<string, string> = {
   "Mehr als {n} Schritte gehen nicht.": "There cannot be more than {n} steps.",
   "Mehreres nacheinander": "Several in a row",
   "Mehreres": "Several",
-  "Mikro an": "Mic on",
-  "Mikro aus": "Mic off",
   "Musik stoppen": "Stop music",
   "Nach „{name}“ kann nichts mehr kommen.": "Nothing can come after “{name}”.",
   "Nach dieser Zeit": "After this time",

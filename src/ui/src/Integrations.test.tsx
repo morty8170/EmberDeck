@@ -174,16 +174,16 @@ describe("connection status in settings", () => {
 
   it.each([
     ["Nicht verbunden", "", "off", "Nicht verbunden", undefined],
-    ["Nicht verbunden", "previous", "warn", "Nicht verbunden", "chatgpt"],
+    ["Nicht verbunden", "previous", "bad", "Nicht verbunden", "chatgpt"],
     ["Verbunden", "active", "ok", "Verbunden", "chatgpt"],
     ["Bereit (pausiert)", "idle", "ok", "Bereit (pausiert)", "chatgpt"],
-    ["Verbunden", "active", "off", "Ohne ChatGPT-Anmeldung", undefined],
-    ["Verbunden", "active", "off", "Ohne ChatGPT-Anmeldung", "apiKey"],
-  ])("shows Codex %s with connection '%s' as %s (%s, account %s)", async (status, connectionId, state, text, type) => {
+    ["Verbunden", "active", "todo", "Ohne ChatGPT-Anmeldung", undefined],
+    ["Verbunden", "active", "todo", "Ohne ChatGPT-Anmeldung", "apiKey"],
+  ])("without the host's connection shows Codex %s with connection '%s' as %s (%s, account %s)", async (status, connectionId, state, text, type) => {
     deck.value = { profile: defaultProfile(), snapshot: { codex: { status, connectionId, account: type && { type } }, claude: { status: "Nicht verbunden" } } };
     await render(<AgentSettings />);
-    expect(container.querySelector(".agent-connection [role=status]")?.classList.contains("state-" + state)).toBe(true);
-    expect(container.querySelector(".agent-connection [role=status]")?.textContent).toBe(text);
+    const mark = container.querySelector(".agent-connect .agent-state")!;
+    expect([mark.getAttribute("data-tone"), mark.textContent]).toEqual([state, text]);
   });
 });
 

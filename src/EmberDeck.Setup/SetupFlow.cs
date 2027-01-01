@@ -42,6 +42,38 @@ public static class SetupFlow
 }
 
 /// <summary>
+/// What the last page of a new installation offers (pure; linked into the tests): three boxes, all ticked in advance –
+/// start and set EmberDeck up now, start it with Windows, send the anonymous usage numbers. Only its "Fertig" does what
+/// they show; closing the window does nothing of it. An update or a repair has no such page and changes none of this, and
+/// the engine alone (a silent installation, the updater) decides nothing of it either.
+/// </summary>
+public sealed class FinishPlan
+{
+    /// <summary>EmberDeck opens with its own setup; over kept data it opens with the dashboards that are there.</summary>
+    public bool SetsUp { get; private set; }
+    /// <summary>The box "Mit Windows starten" is shown.</summary>
+    public bool OfferAutostart { get; private set; }
+    /// <summary>It is ticked: for a new installation always, over kept data only when the autostart is on already.</summary>
+    public bool AutostartOn { get; private set; }
+    /// <summary>The box "Anonyme Nutzungszahlen senden" is shown (then always ticked in advance).</summary>
+    public bool OfferUsage { get; private set; }
+
+    /// <param name="keptData">The data folder holds an earlier EmberDeck's data (ConsentStep.HasData): its decision about
+    /// the usage numbers stays as it is – without one EmberDeck asks its question – and nothing is switched on.</param>
+    /// <param name="ownAccount">Setup runs as the person at the screen (Engine.OwnAccount). Started with somebody else's
+    /// administrator account it would write the autostart and the decision for that account: then it offers neither, and
+    /// EmberDeck asks both itself.</param>
+    /// <param name="autostartNow">This account has EmberDeck's autostart entry already.</param>
+    public static FinishPlan For(bool keptData, bool ownAccount, bool autostartNow) => new()
+    {
+        SetsUp = !(ownAccount && keptData),
+        OfferAutostart = ownAccount,
+        AutostartOn = ownAccount && (!keptData || autostartNow),
+        OfferUsage = ownAccount && !keptData,
+    };
+}
+
+/// <summary>
 /// "Was darf ein Handy oder Tablet?": the three answers of the rights page (the app's own simple choice, devices/
 /// RightsPart.tsx), the rows of the third one in the order of the rights model (the words of the app's rights), all on by
 /// default, and the token list the setup leaves for EmberDeck's first start (HKCU\Software\EmberDeck, "DeviceRights"; the
@@ -78,7 +110,7 @@ public static class DeviceRightsChoice
             "Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren",
             "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck"),
         new Item("pcControl", "PC-Steuerung", "PC controls",
-            "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
+            "Helligkeit, „Nicht stören“, Energieplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
             "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture"),
         new Item("discord", "Discord bedienen", "Control Discord",
             "Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave"),

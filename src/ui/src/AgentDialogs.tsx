@@ -1,383 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { approvalArmMs, approvalClickAllowed, isApproving } from "./approvalGuard";
+import { useShape } from "./armed";
 import {
   Bell,
-  Bot,
   SlidersVertical,
   Trash2,
   Check,
-  FolderOpen,
   LoaderCircle,
-  Play,
-  RefreshCw,
   ShieldAlert,
-  Square,
-  TerminalSquare,
 } from "lucide-react";
-import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
-import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
-import { lazyPart } from "./lazyPart";
-import { notOnPhone } from "./notOnPhone";
-import { stepLabel, AgentBadge, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
+import { useDeckActions, useInbox, useProfile } from "./DeckContext";
+import { Dialog } from "./dialogs";
+import { DiscordServerIcon } from "./widgets";
 import { LargeMixer } from "./widgets/Audio";
-import { monitorName } from "./screens/monitorName";
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { calmRow, useCalmRows } from "./calmRows";
 import { deleteLater, useHiddenDeletes } from "./pendingDeletes";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
-import { useDemand } from "./featureHooks";
-import { codexContextTokens, codexPlan, limitsFreshness, limitWindows } from "./agentLimits";
 import { changePreview, omittedFiles } from "./approvalPreview";
 import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
-import { ClaudeLimitsAutoToggle, ClaudeLimitsStatus, ClaudeObservation, ClaudeTurnNoticesToggle, ExternalApprovalsSetting } from "./AgentSettings";
 import { claudeQuestionsOf, isClaudeQuestion, selectionComplete } from "./claudeQuestions";
 import { ClaudeQuestionForm } from "./ClaudeQuestionForm";
+import { showsRequest } from "./agents/open";
+import { SeeInCenter } from "./agents/SeeInCenter";
+import { agentIcon } from "./development/icons";
 
-export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
-  const { run, toast } = useDeckActions();
-  const profile = useProfile();
-  const snapshot = useSnapshotOf("codex", "claude");
-  // While the KI-Center is open the host keeps checking the agents (otherwise only on start and "Aktualisieren").
-  useDemand("agents");
-  const [provider, setProvider] = useState<"codex" | "claude">(initialProvider);
-  const [sessionId, setSessionId] = useState("");
-  const [cwd, setCwd] = useState(snapshot[initialProvider].sessions[0]?.cwd ?? "");
-  const [model, setModel] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [terminal, setTerminal] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const state = snapshot[provider];
-  const session = state.sessions.find((s) => s.id === sessionId);
-  const { stale } = limitsFreshness(provider, state.limitsAt, now);
-  const start = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const result = await run(
-        provider === "codex" ? "codex.start" : "claude.launch",
-        {
-          cwd,
-          prompt,
-          sessionId: sessionId || undefined,
-          model: model || undefined,
-          terminal: provider === "claude" && terminal && !sessionId ? true : undefined,
-        },
-      );
-      if (result) {
-        setSessionId(result);
-        setPrompt("");
-        toast(
-          provider === "codex"
-            ? t("Codex-Aufgabe gestartet.")
-            : terminal && !sessionId ? t("Claude-Terminal geöffnet.") : t("Claude-Aufgabe gestartet."),
-        );
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog
-      icon={<Bot size={24} />}
-      title={t("KI-Center")}
-      onClose={onClose}
-      wide
-    >
-      <div className="agent-center">
-        <div className="agent-sidebar">
-          <div className="segmented">
-            <button
-              aria-pressed={provider === "codex"} className={provider === "codex" ? "active" : ""}
-              onClick={() => {
-                setProvider("codex");
-                setSessionId("");
-              }}
-            >
-              Codex
-            </button>
-            <button
-              aria-pressed={provider === "claude"} className={provider === "claude" ? "active" : ""}
-              onClick={() => {
-                setProvider("claude");
-                setSessionId("");
-              }}
-            >
-              Claude
-            </button>
-          </div>
-          <div className="agent-account">
-            <span className="status-dot" />
-            <span>{t(state.status)}</span>
-            <button
-              className="icon-button"
-              aria-label={t("Agent-Status aktualisieren")}
-              onClick={() =>
-                void run(
-                  provider === "codex"
-                    ? "codex.connect"
-                    : "agents.refresh",
-                )
-              }
-            >
-              <RefreshCw size={15} />
-            </button>
-          </div>
-          {provider === "claude" && state.account?.email && (
-            <p className="muted">{t("CLI:")}{" "}{state.account.email} · {state.account.planType ?? state.account.type}</p>
-          )}
-          <button
-            className={`new-session ${!sessionId ? "active" : ""}`}
-            onClick={() => {
-              setSessionId("");
-              setPrompt("");
-            }}
-          >
-            <TerminalSquare size={18} />
-            {t("Neue Aufgabe")}</button>
-          {state.sessions.length > 0 && <h4 className="session-label">{t("Sitzungen")}</h4>}
-          <div className="session-list">
-            {[...state.sessions]
-              .sort((a, b) => Number(b.owned) - Number(a.owned))
-              .map((item) => (
-                <button
-                  key={item.id} aria-pressed={sessionId === item.id}
-                  className={sessionId === item.id ? "active" : ""}
-                  onClick={() => {
-                    setSessionId(item.id);
-                    setCwd(item.cwd);
-                    setPrompt("");
-                  }}
-                >
-                  <strong>{item.title || t("Ohne Titel")}</strong>
-                  <span>{item.cwd}</span>
-                  <AgentBadge session={item} />
-                </button>
-              ))}
-          </div>
-        </div>
-        <div className="agent-main">
-          {session ? (
-            <>
-              <div className="agent-session-header">
-                <div>
-                  <h3>{session.title}</h3>
-                  <span className="muted">{session.cwd}</span>
-                </div>
-                <AgentBadge session={session} />
-              </div>
-              <dl className="diagnostic-list">
-                <dt>{t("Sitzung")}</dt>
-                <dd className="mono">{session.id}</dd>
-                <dt>{t("Modell")}</dt>
-                <dd>{session.model || t("Vom Agenten nicht gemeldet")}</dd>
-                {session.usage && (
-                  <>
-                    <dt>{t("Letzter Turn")}</dt>
-                    <dd>{t("{input} Eingabe · {output} Ausgabe (Tokens)", { input: session.usage.inputTokens.toLocaleString(locale()), output: session.usage.outputTokens.toLocaleString(locale()) })}</dd>
-                  </>
-                )}
-                {session.startedAt && (
-                  <>
-                    <dt>{t("Sitzungsdauer")}</dt>
-                    <dd>
-                      {Math.max(
-                        0,
-                        Math.floor(
-                          (now - Date.parse(session.startedAt)) / 60_000,
-                        ),
-                      )}{" "}
-                      {t("Min.")}</dd>
-                  </>
-                )}
-                <dt>{t("Arbeitsschritt")}</dt>
-                <dd>{stepLabel(session.step) || t("Kein aktiver Schritt")}</dd>
-              </dl>
-              {session.plan?.length ? (
-                <div className="task-plan">
-                  <strong>
-                    {
-                      session.plan.filter((step) => step.status === "completed")
-                        .length
-                    }{" "}
-                    / {session.plan.length} {" "}{t("Schritte abgeschlossen")}</strong>
-                  {session.plan.map((step, i) => (
-                    <div key={i}>
-                      <span
-                        className={`status-dot ${step.status === "completed" ? "" : "amber"}`}
-                      />
-                      {step.step}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              {session.tokenUsage?.modelContextWindow && (
-                <p className="info-box">
-                  {/* Context use comes from the latest call; the thread total adds up every call and is shown apart. */}
-                  {t("Kontextfenster:")}{" "}
-                  {codexContextTokens(session.tokenUsage)?.toLocaleString(locale()) ?? "—"}{" "}
-                  /{" "}
-                  {session.tokenUsage.modelContextWindow.toLocaleString(locale())}{" "}
-                  {t("Tokens")}
-                  {session.tokenUsage.total?.totalTokens != null && (
-                    <small className="muted">{" · "}{t("Thread gesamt: {value} Tokens", { value: session.tokenUsage.total.totalTokens.toLocaleString(locale()) })}</small>
-                  )}
-                </p>
-              )}
-              {session.output && (
-                <pre className="agent-output">{session.output}</pre>
-              )}
-              {session.error && <p className="error-box">{t(session.error)}</p>}
-              {session.owned &&
-                ["starting", "running", "waiting"].includes(session.status) &&
-                (provider === "codex" || session.headless) && (
-                  <button
-                    className="danger-button"
-                    onClick={() =>
-                      void run(provider === "codex" ? "codex.interrupt" : "claude.interrupt", { sessionId: session.id })
-                    }
-                  >
-                    <Square size={14} />
-                    {t("Aufgabe abbrechen")}</button>
-                )}
-              {provider === "claude" && session.context && (
-                <p className="info-box">
-                  {t("Kontext:")}{" "}{session.context.usedPercent == null ? t("Nicht verfügbar") : t("{percent} % genutzt", { percent: session.context.usedPercent.toLocaleString(locale(), {maximumFractionDigits: 1}) })}
-                  {session.context.size != null && t(" · {value} Tokens Fenstergröße", { value: session.context.size.toLocaleString(locale()) })}
-                  {now - Date.parse(session.context.updatedAt) > 180_000 && t(" · veraltet")}
-                </p>
-              )}
-              {provider === "claude" && session.updatedAt && (
-                <small className="muted">{t("Letztes Ereignis:")}{" "}{new Date(session.updatedAt).toLocaleString(locale())}</small>
-              )}
-              {!session.owned && provider === "codex" && (
-                <p className="info-box">
-                  {t("Gespeicherter Verlauf. Beim Fortsetzen erstellt EmberDeck eine eigene Kopie. Bestehende Desktop- und CLI-Sitzungen bleiben unabhängig.")}</p>
-              )}
-              {!session.owned && provider === "claude" && (
-                <p className="info-box">{t("Beobachtete lokale Sitzung. Freigaben, Rückfragen und Fortsetzung erfolgen direkt in Claude.")}</p>
-              )}
-            </>
-          ) : (
-            <>
-              <h3>{t("Neue Aufgabe")}</h3>
-              <p className="muted">
-                {provider === "codex"
-                  ? t("Verwendet deine bestehende ChatGPT-Anmeldung. Keine API-Abrechnung aktiviert.")
-                  : t("Nutzt deine angemeldete Claude-CLI direkt in EmberDeck. Antworten erscheinen hier, Datei- und Befehlsfreigaben kommen als Anfrage aufs Deck.")}
-              </p>
-            </>
-          )}
-          {/* The options that always apply are the same controls as in Einstellungen → KI-Agenten (AgentSettings.tsx). */}
-          {provider === "claude" && <ClaudeObservation />}
-          {provider === "claude" && state.observationEnabled && <ClaudeTurnNoticesToggle />}
-          {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting />}
-            <div className="account-limits">
-              <h4>
-                {t("Kontolimits")}{provider === "codex" && codexPlan(state) && ` · ${codexPlan(state)}`}{" "}
-                {state.limitsProbing ? (
-                  <span className="muted">{t("· wird abgefragt …")}</span>
-                ) : stale && (
-                  <span className="muted">
-                    {t("· Daten fehlen oder sind veraltet")}</span>
-                )}
-              </h4>
-              {limitWindows(provider, state).map(({ key, window, label }) => <RateLimit key={key} window={window} at={state.limitsAt} label={label} />)}
-              <small>
-                {t("Kontolimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && !state.limitsBlocked && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
-              </small>
-              {/* Claude with the automatic refresh off: "Stand 14:05 · automatische Aktualisierung aus" above its switch. */}
-              {provider === "claude" && <ClaudeLimitsStatus />}
-              {provider === "claude" && <ClaudeLimitsAutoToggle />}
-              {state.limitsAt && (provider === "codex" || profile.settings.claudeLimitsAuto === true) && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
-            </div>
-          {provider === "claude" && session?.owned && !session.headless && (
-            <p className="info-box">{t("Diese Aufgabe läuft im Claude-Terminal. Folgeaufgaben dort eingeben.")}</p>
-          )}
-          {!(provider === "claude" && session && (!session.owned || !session.headless)) && <div className="task-compose">
-            <label className="field">
-              {t("Projektordner")}<div className="input-action">
-                <input
-                  value={cwd}
-                  onChange={(e) => setCwd(e.target.value)}
-                  placeholder={t("C:\\Projekt")}
-                />
-                <button
-                  className="icon-button"
-                  aria-label={t("Projektordner auswählen")}
-                  onClick={async () => {
-                    const result = await run("project.pick");
-                    if (result) setCwd(result);
-                  }}
-                >
-                  <FolderOpen size={18} />
-                </button>
-              </div>
-            </label>
-            {provider === "claude" && (
-              <ChoiceChips label={t("Modell")} value={model} options={[["", t("Standard")], ["opus", t("Opus")], ["sonnet", t("Sonnet")], ["haiku", t("Haiku")]] as const} onChange={setModel} />
-            )}
-            {provider === "claude" && !sessionId && (
-              <Toggle checked={terminal} onChange={setTerminal} label={t("Stattdessen im Claude-Terminal starten")}
-                detail={t("Freie Rückfragen und Anmeldung erfolgen dann im Terminalfenster.")} />
-            )}
-            {provider === "codex" && (
-              <ChoiceChips label={t("Modell")} value={model} options={[["", t("Standard")], ...(state.models ?? []).map((m) => [m.model, m.displayName || m.model] as const)]} onChange={setModel} />
-            )}
-            <label className="field">
-              {sessionId ? t("Nächste Aufgabe") : t("Aufgabe")}
-              <textarea
-                value={prompt}
-                maxLength={100_000}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder={t("Beschreibe deine Aufgabe …")}
-                rows={3}
-              />
-            </label>
-            <div className="button-row">
-              <button
-                className="primary-button"
-                disabled={
-                  busy ||
-                  !cwd.trim() ||
-                  !prompt.trim() ||
-                  (session?.owned &&
-                    ["starting", "running", "waiting"].includes(session.status))
-                }
-                onClick={() => void start()}
-              >
-                {busy ? (
-                  <LoaderCircle className="spin" size={17} />
-                ) : (
-                  <Play size={16} />
-                )}{" "}
-                {provider === "claude" && terminal && !sessionId
-                  ? t("Im Claude-Terminal starten")
-                  : provider === "codex" && session && !session.owned
-                    ? t("Kopie fortsetzen")
-                    : session
-                      ? t("Aufgabe senden")
-                      : t("Aufgabe starten")}
-              </button>
-              <button
-                className="secondary-button"
-                onClick={() => void run("system.keyboard")}
-              >
-                {t("Tastatur öffnen")}</button>
-            </div>
-          </div>}
-        </div>
-      </div>
-    </Dialog>
-  );
-}
 type Question = {
   id: string;
   header?: string;
@@ -425,16 +76,22 @@ export function RequestDialog({
   const { run } = useDeckActions();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  // Approving buttons are armed after a moment and only count a press that began on them after the dialog opened; the
-  // focus starts on "Ablehnen" (or the first neutral choice).
-  const [armed, setArmed] = useState(false);
+  // Approving buttons are armed after a moment and only count a press that began on them after the dialog opened; a panel
+  // that is turned moves them, so they are armed anew (armed.ts). The focus starts on "Ablehnen" (or the first neutral choice).
+  const [armed, setArmed] = useState(false), shape = useShape();
   const pressed = useRef<string | null>(null);
   const neutral = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    const arm = window.setTimeout(() => setArmed(true), approvalArmMs);
     const focus = window.setTimeout(() => neutral.current?.focus(), 0);
-    return () => { window.clearTimeout(arm); window.clearTimeout(focus); };
+    return () => window.clearTimeout(focus);
   }, []);
+  useEffect(() => {
+    setArmed(false);
+    setConfirming(false);
+    pressed.current = null;
+    const arm = window.setTimeout(() => setArmed(true), approvalArmMs);
+    return () => window.clearTimeout(arm);
+  }, [shape]);
   // External Claude sessions (opt-in): "Erlauben" for tools that change something needs a second tap.
   const external = isExternalRequest(request);
   const [confirming, setConfirming] = useState(false);
@@ -481,8 +138,10 @@ export function RequestDialog({
   const reason = summary?.reason ? revealHidden(summary.reason) : null;
   const preview = changePreview(request);
   const omitted = omittedFiles(request);
+  const Sign = agentIcon[request.agent === "Codex" ? "codex" : "claude"];
   return (
     <Dialog
+      icon={questions.length || claudeAsk ? <Sign size={24} /> : <ShieldAlert size={24} />}
       title={
         request.stale ? t("Ausgang unklar") : questions.length || claudeAsk
           ? t("Der Agent braucht deine Antwort")
@@ -493,17 +152,21 @@ export function RequestDialog({
       className="approval-dialog"
       backdropClassName="approval-backdrop"
     >
+      {/* (Two parts for its layout alone, styles/agents.css: on a low wide screen the answers stand beside what is asked.) */}
+      <div className="approval-asks">
       <div className="approval-heading">
-        <ShieldAlert size={27} />
+        <span className="approval-sign" aria-hidden="true"><Sign size={24} /></span>
         <div>
           <strong>{request.agent}</strong>
           <span className="mono">{t("Sitzung")}{" "}{request.sessionId}</span>
           <span>{request.method}</span>
+          {/* (An extra: whatever happens to it, the dialog stays.) */}
+          <ErrorBoundary fallback={() => null}><SeeInCenter request={request} disabled={busy} onLeave={onClose} /></ErrorBoundary>
         </div>
       </div>
       {external && <ExternalApprovalNote request={request} />}
       {summary && <div className="approval-summary">
-        <span className="approval-action">{summary.title}</span>
+        <span className="approval-action"><ShieldAlert aria-hidden="true" />{summary.title}</span>
         {detail && <code>{detail.text}</code>}
         {reason && <p>{reason.text}</p>}
         {(detail?.hidden || reason?.hidden) && <p className="error-box">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
@@ -579,6 +242,8 @@ export function RequestDialog({
           {JSON.stringify(request.payload, null, 2)}
         </pre>
       </details>
+      </div>
+      <div className="approval-answers">
       {/* Nobody waits for an answer to an unclear request any more: no buttons that lead nowhere. */}
       {request.stale ? <div className="dialog-actions"><button className="secondary-button" autoFocus onClick={onClose}>{t("Schließen")}</button></div> : <>
       <div className="dialog-actions even-row" style={evenRow(request.choices.map((choice) => choiceLabels[choice] ?? choice))}>
@@ -622,6 +287,7 @@ export function RequestDialog({
         {t("Später entscheiden")}</button>
       <p className="muted">
         {t("Bei Verbindungsverlust oder fehlender Antwort erfolgt keine automatische Zustimmung.")}</p></>}
+      </div>
     </Dialog>
   );
 }
@@ -672,6 +338,7 @@ export function NotificationCenterDialog({
             <div className={calmRow(going)} key={request.key}>
             <button
               className="notification-item"
+              {...showsRequest(request.key)}
               onClick={() => onRequest(request.key)}
             >
               <ShieldAlert size={20} />
@@ -735,7 +402,7 @@ export function AudioDialog({ onClose, selection }: { onClose: () => void; selec
   return (
     <Dialog
       icon={<SlidersVertical size={24} />}
-      title={t("Dein Audiomixer")}
+      title={t("Audiomixer")}
       onClose={onClose}
       wide
     >
@@ -746,86 +413,6 @@ export function AudioDialog({ onClose, selection }: { onClose: () => void; selec
 /** Window event: a Discord window was laid over the dashboard (true) or put back (false); the app shows "Stream
  * zurücklegen" in the free menu bar area meanwhile. */
 export const streamMovedEvent = "emberdeck:discord-stream";
-/** Physical pixels at the bottom of the dashboard that a stream window laid over it leaves free (the menu bar). */
-function menuBarReserve() {
-  const dock = document.querySelector<HTMLElement>(".deck-dock");
-  if (!dock) return 0;
-  return Math.ceil((window.innerHeight - dock.getBoundingClientRect().top + 8) * window.devicePixelRatio);
-}
-const DiscordTextCard = lazyPart(notOnPhone("DiscordText.tsx", () => import("./DiscordText").then(m => m.DiscordTextCard)));
-
-export function DiscordDialog({ onClose, stream = false }: { onClose: () => void; stream?: boolean }) {
-  const { run, toast } = useDeckActions();
-  const profile = useProfile();
-  const monitors = useSnapshot((s) => s.monitors);
-  const [windows, setWindows] = useState<
-    { id: string; title: string; process: string; minimized?: boolean; moved?: boolean }[]
-  >([]);
-  const [monitorId, setMonitorId] = useState(
-    profile.settings.displayId || monitors[0]?.id || "",
-  );
-  const [busy, setBusy] = useState("");
-  const load = () =>
-    void run("discord.windows").then((result) =>
-      setWindows(result ?? []),
-    );
-  useEffect(load, []);
-  // While the list is open, new pop-out windows appear without pressing "Fenster aktualisieren".
-  useEffect(() => { const timer = window.setInterval(load, 3000); return () => window.clearInterval(timer); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const move = async (id: string) => {
-    setBusy(id);
-    try {
-      const result = await run("discord.move", { id, monitorId, reserveBottom: menuBarReserve() });
-      if (!result) return;
-      if (result.onDashboard) { window.dispatchEvent(new CustomEvent(streamMovedEvent, { detail: true })); onClose(); }
-      else toast(t("Fenster liegt jetzt auf dem gewählten Monitor."));
-    } finally { setBusy(""); load(); }
-  };
-  const restore = async () => { await run("discord.restore"); window.dispatchEvent(new CustomEvent(streamMovedEvent, { detail: false })); load(); };
-  return (
-    <Dialog
-      icon={<DiscordServerIcon />}
-      title={stream ? t("Stream aufs Panel holen") : t("Discord auf deinem Deck")}
-      subtitle={stream ? t("Pop-out-Fenster von Discord auf einen Monitor legen") : t("Native Fensterübernahme · experimentell")}
-      onClose={onClose}
-    >
-      {!stream && <DiscordWidget expanded/>}
-      {!stream && profile.settings.discordText && <DiscordTextCard />}
-      <details className="discord-window-tools" open={stream}><summary>{t("Streamfenster auf einen Monitor legen")}</summary>
-      <ol className="discord-stream-steps">
-        <li>{t("In Discord den Stream öffnen und oben rechts „Pop-out“ wählen.")}</li>
-        <li>{t("Hier das neue Fenster antippen. Auf dem Dashboard-Monitor liegt es über EmberDeck, die Menüleiste bleibt frei.")}</li>
-        <li>{t("„Stream zurücklegen“ bringt es an seinen alten Platz.")}</li>
-      </ol>
-      <ChoiceList label={t("Zielmonitor")} value={monitorId}
-        options={monitors.map((m) => ({ value: m.id, label: monitorName(m.number), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
-        onChange={setMonitorId} />
-      <div className="discord-windows">
-        {windows.map((window) => (
-          <button
-            className="notification-item"
-            key={window.id}
-            disabled={!!busy}
-            onClick={() => void move(window.id)}
-          >
-            {busy === window.id ? <LoaderCircle className="spin" size={20} /> : <MonitorIcon />}
-            <span>
-              <strong>{window.title}</strong>
-              <small>{window.moved ? t("Verschoben") : window.minimized ? t("Minimiert · wird wiederhergestellt") : t("Auf Zielmonitor anzeigen")}</small>
-            </span>
-          </button>
-        ))}
-        {windows.length === 0 && (
-          <p className="muted">{t("Kein Discord-Fenster offen. In Discord einen Stream öffnen und „Pop-out“ wählen; das Fenster erscheint dann hier.")}</p>
-        )}
-      </div>
-      <button className="secondary-button" onClick={() => void restore()}>
-        <RefreshCw size={16} />{t("Stream zurücklegen")}</button>
-      <p className="muted">
-        {t("EmberDeck verschiebt nur Fenster und liest keine Discord-Nutzertokens. Die Fensterübernahme kann den Fokus eines Spiels verändern.")}</p></details>
-    </Dialog>
-  );
-}
 /** "Stream zurücklegen" in the free menu bar area while a Discord window lies over the dashboard. */
 export function StreamReturnButton() {
   const { run } = useDeckActions();
@@ -838,9 +425,6 @@ export function StreamReturnButton() {
   if (!moved) return null;
   return <button className="stream-return" onClick={() => void run("discord.restore").finally(() => setMoved(false))}>
     <DiscordServerIcon size={18} />{t("Stream zurücklegen")}</button>;
-}
-function MonitorIcon() {
-  return <TerminalSquare size={20} />;
 }
 
 /** What an approval of an external Claude session (terminal, IDE) is about: session, project, and what happens without

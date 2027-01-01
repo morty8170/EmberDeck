@@ -1,0 +1,496 @@
+/* The KI-Center (Center.tsx). A quiet list on the window's ground, one lit sheet with the conversation, and the dock at its
+   lower end, always the next step at the same place. Loads with its window and stays loaded, so every rule is bound to .ki,
+   .ki-dialog or .ki-pop. Colours come from the theme's own surface and ink: every theme, light and dark, both interface
+   designs. The accent is filled for the one main action only; what is chosen is a step of ink. Sizes follow the window
+   (container "ki"), letters the person's size, which grows only a little with the window. */
+:is(.ki-dialog, .ki-pop) {
+  --ki-panel: var(--u-base); --ki-ground: color-mix(in srgb, var(--u-base) 52%, #000 /* keep-color */);
+  --ki-well: var(--well); --ki-field: color-mix(in srgb, var(--u-ink) 6%, var(--u-base));
+  --ki-soft: color-mix(in srgb, var(--accent) 15%, var(--u-base)); --ki-on: var(--pick);
+  --ki-edge: color-mix(in srgb, var(--u-ink) 13%, transparent); --ki-line: color-mix(in srgb, var(--u-ink) var(--ki-line-ink, 48%), var(--u-base));
+  --ki-stop: var(--stop); --ki-stop-ink: var(--stop-ink);
+  /* Words in the accent (light surfaces need a deeper one), and a button on the list's ground. */
+  --ki-word: var(--accent); --ki-key: var(--ki-well);
+  --ki-mono: "Cascadia Code", Consolas, monospace; --ki-ease: cubic-bezier(.23, 1, .32, 1);
+  /* 1 at the usual text size (theme.ts: 1.06). */
+  --ki-letters: calc(min(var(--font-scale), 1.12 * var(--text-user, 1)) / 1.06);
+}
+.app[data-scheme="light"] :is(.ki-dialog, .ki-pop) { --ki-ground: color-mix(in srgb, var(--u-base) 91%, var(--u-ink)); --ki-line-ink: 58%; --ki-word: color-mix(in srgb, var(--accent) 52%, var(--u-ink)); --ki-key: color-mix(in srgb, var(--u-ink) 9%, var(--ki-ground)); }
+:is(.ki-dialog, .ki-pop) > * { --font-scale: var(--ki-letters); }
+
+/* ---------- the window ---------- */
+.dialog-backdrop:has(> .ki-dialog) { padding: 0; align-items: flex-start; }
+.app .ki-dialog.window-dialog { container: ki / size; border: 0; border-radius: 0; background: var(--ki-ground); color: var(--u-ink); }
+/* Its title is read, the close button stands in the sheet's head. */
+:root[data-ultra] .app .ki-dialog > .dialog-header { position: absolute; z-index: 2; top: 26px; right: 24px; min-height: 0; padding: 0; border: 0; background: none; }
+.ki-dialog > .dialog-header > :is(.dialog-icon, .dialog-title) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-ultra] .app .ki-dialog > .dialog-header > .icon-button, .ki-round { flex: none; display: grid; place-items: center; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--ki-well); color: var(--u-ink); }
+:root[data-ultra] .app .ki-dialog > .dialog-content { flex: 1; min-height: 0; padding: 0; overflow: hidden; background: none; }
+.ki { height: 100%; display: grid; grid-template: minmax(0, 1fr) / 304px minmax(0, 1fr); font-size: max(14px, calc(16px * var(--font-scale))); line-height: 1.5; }
+.ki :is(h2, h3, h4, h5, p, ul, ol, dl, dd, figure, pre, blockquote) { margin: 0; }
+.ki :is(ul, ol) { padding: 0; list-style: none; }
+.ki svg { flex: none; }
+
+/* ---------- buttons ---------- */
+.ki-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 18px; border: 0; border-radius: 16px; background: var(--ki-well); color: var(--u-ink);
+  font-size: max(14px, calc(16px * var(--font-scale))); font-weight: 600; line-height: 1.22; text-align: center; }
+.app .ki-btn.ki-main { min-height: 56px; padding: 8px 24px; border-radius: 16px; background: var(--accent); color: var(--accent-ink); font-size: max(14px, calc(16px * var(--font-scale))); font-weight: 600; }
+.ki-btn.ki-stop { background: var(--ki-stop); color: var(--ki-stop-ink); box-shadow: inset 0 0 0 1px var(--stop-line); }
+.ki-btn.ki-quiet { padding-inline: 14px; background: none; font-weight: 560; }
+.app .ki-btn.ki-icon { width: 56px; min-width: 56px; height: 56px; padding: 0; background: color-mix(in srgb, var(--u-ink) 8%, var(--ki-well)); }
+:is(.ki, .ki-pop) button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.ki-chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 18px; background: var(--ki-well); font-size: max(14px, calc(15px * var(--font-scale))); }
+.ki-chips > button { display: grid; place-items: center; min-width: 0; min-height: 48px; padding: 4px 6px; border-radius: 14px; color: var(--u-dim); font-weight: 550; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.ki-chips > button[aria-checked="true"] { background: var(--ki-on); color: var(--u-ink); font-weight: 640; }
+.ki-pick { min-width: 0; font-size: max(14px, calc(15px * var(--font-scale))); }
+.ki-select { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 56px; padding: 6px 14px 6px 16px; border: 1px solid var(--ki-line); border-radius: 16px; background: var(--ki-well); color: var(--u-ink); font-weight: 600; line-height: 1.2; text-align: start; overflow-wrap: anywhere; }
+.ki-select > svg { color: var(--u-dim); }
+.app :is(.ki-dialog, .ki-pop) :is(.ki-find > input, .ki-write textarea, .ki-compose textarea, .ki-path-row > input) { border: 1px solid var(--ki-line); background: var(--ki-field); color: var(--u-ink); font-family: inherit; line-height: 1.5; }
+:is(.ki, .ki-pop) :is(input, textarea)::placeholder { color: var(--u-dim); opacity: 1; }
+
+/* ---------- the list ---------- */
+.ki-rail { min-width: 0; min-height: 0; display: grid; grid-template: "name" auto "new" auto "find" auto "tasks" minmax(0, 1fr) "agents" auto / minmax(0, 1fr); gap: 8px; padding: 12px 4px 12px 16px; }
+.ki-name { grid-area: name; display: flex; align-items: center; gap: 12px; min-height: 56px; padding-inline-start: 12px; font-size: max(17px, calc(20px * var(--font-scale))); font-weight: 680; letter-spacing: -.03em; }
+.ki-name > svg, .ki-new > svg { color: var(--accent); }
+:is(.ki-back, .ki-list-title, .ki-to-list) { display: none; }
+.ki-new { grid-area: new; justify-content: flex-start; padding-inline: 14px; background: var(--ki-key); }
+.ki-new[aria-current] { background: var(--ki-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.ki-find { grid-area: find; position: relative; }
+.ki-find > svg { position: absolute; left: 14px; top: 15px; color: var(--u-dim); pointer-events: none; }
+.app .ki-dialog .ki-find > input { width: 100%; height: 50px; min-height: 50px; padding: 0 48px 0 44px; border-radius: 14px; font-size: max(14px, calc(15px * var(--font-scale))); text-overflow: ellipsis; }
+.ki-find > input::-webkit-search-cancel-button { display: none; }
+.ki-find > button { position: absolute; right: 1px; top: 1px; display: grid; place-items: center; width: 48px; height: 48px; color: var(--u-dim); }
+.ki-tasks { grid-area: tasks; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-bottom: 24px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+.ki .ki-tasks h3 { padding: 12px 12px 4px; font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; letter-spacing: 0; line-height: 1.5; color: var(--u-dim); }
+.ki .ki-group:first-child h3 { padding-top: 4px; }
+.ki-task { display: grid; grid-template: "sign title time" auto ". line line" auto / 18px minmax(0, 1fr) auto; gap: 1px 10px; align-content: center; width: 100%; min-height: 60px; padding: 9px 12px; border-radius: 14px; color: var(--u-ink); text-align: start; }
+.ki-task-sign { grid-area: sign; margin-top: 1px; color: var(--u-dim); }
+.ki-task-sign > svg { display: block; }
+.ki-task:is([data-state="asks"], [data-state="works"]) > .ki-task-sign { color: var(--accent); }
+.ki-task[data-state="done"] > .ki-task-sign { color: var(--state-ok); }
+.ki-task[data-state="failed"] > .ki-task-sign { color: var(--danger); }
+.ki-task > strong { grid-area: title; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: max(13px, calc(15px * var(--font-scale))); font-weight: 580; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+.ki-task > time { grid-area: time; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.5; white-space: nowrap; }
+.ki-task > small { grid-area: line; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ki-task[aria-current] { background: color-mix(in srgb, var(--u-ink) 9%, var(--ki-ground)); }
+.ki-task[aria-current] > strong { font-weight: 650; }
+.ki-task[data-state="asks"] > small { color: var(--ki-word); }
+.ki-task mark { background: none; color: var(--ki-word); font-weight: inherit; }
+.ki-undo { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 4px 6px 12px; border-radius: 14px; background: color-mix(in srgb, var(--u-ink) 9%, var(--ki-ground)); }
+.ki-undo > span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.35; overflow-wrap: anywhere; }
+.ki-undo-button { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 10px; border-radius: 12px; color: var(--ki-word); font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 600; }
+.ki-none { padding: 14px 12px; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.45; }
+.ki-none > strong { display: block; margin-bottom: 2px; color: var(--u-ink); font-size: max(13px, calc(15px * var(--font-scale))); font-weight: 620; }
+.ki-agents { grid-area: agents; display: grid; gap: 2px; padding-top: 8px; border-top: 1px solid var(--ki-edge); }
+.ki-agent { display: grid; grid-template-columns: 20px auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; border-radius: 14px; color: var(--u-ink); font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 580; text-align: start; }
+.ki-agent > svg { color: var(--u-dim); }
+.ki-agent > .agent-state { justify-self: end; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 400; }
+.ki-agent[aria-current] { background: color-mix(in srgb, var(--u-ink) 9%, var(--ki-ground)); }
+
+/* ---------- the sheet ---------- */
+.ki-sheet { --side: max(28px, calc((100% - 720px) / 2)); --ac-side: 28px; position: relative; display: grid; grid-template: "head" auto "body" minmax(0, 1fr) "dock" auto / minmax(0, 1fr); min-width: 0; min-height: 0; margin: 12px; border-radius: 22px; background: var(--ki-panel); overflow: hidden; }
+.ki-head { grid-area: head; display: flex; align-items: center; gap: 8px; min-height: 76px; padding: 14px 68px 12px var(--side); }
+.ki-head > :is(.ki-round, .ki-remove, .ki-who) { align-self: flex-start; }
+.ki-head-text { flex: 1; min-width: 0; }
+.ki .ki-head h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; outline: none; font-size: max(17px, calc(21px * var(--font-scale))); font-weight: 650; line-height: 1.22; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.ki-head p { margin-top: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.35; overflow-wrap: anywhere; }
+.ki-head .ki-who { flex: none; margin-block: -4px; width: calc(210px + 26px * var(--font-scale)); }
+.ki-to-list { position: relative; }
+.ki-to-list > i { position: absolute; right: 1px; top: 1px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--ki-panel); background: var(--accent); }
+
+/* ---------- the conversation ---------- */
+.ki-talk-room { grid-area: body; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+.ki-talk { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 4px var(--side) 20px; }
+.ki-talk[data-above] { mask-image: linear-gradient(transparent, #000 26px); }
+.ki-turns { display: flex; flex-direction: column; gap: 16px; width: 100%; margin-top: auto; }
+.ki-you { align-self: flex-end; max-width: min(84%, 560px); padding: 11px 17px; border-radius: 18px 18px 6px 18px; background: var(--ki-soft); white-space: pre-line; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.ki-it { min-width: 0; }
+.ki-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; }
+.ki-answer > * { min-width: 0; }
+.ki-answer :is(p, li, h3, h4, h5, td, th) { unicode-bidi: plaintext; }
+.ki-answer p { max-width: 76ch; white-space: pre-line; }
+.ki-answer .ki-plain { white-space: pre-wrap; }
+.ki .ki-answer h3 { margin-top: 6px; font-size: max(16px, calc(19px * var(--font-scale))); font-weight: 650; line-height: 1.3; letter-spacing: -.01em; }
+.ki .ki-answer h4 { margin-top: 4px; font-size: max(15px, calc(17px * var(--font-scale))); font-weight: 650; line-height: 1.35; }
+.ki .ki-answer h5 { font-size: inherit; font-weight: 650; }
+.ki-answer :is(ul, ol) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.ki-answer li { position: relative; max-width: 78ch; padding-inline-start: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.ki-answer ul > li:not([data-done])::before { content: ""; position: absolute; inset-inline-start: 4px; top: .66em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.ki-answer ol > li { display: list-item; list-style: decimal; margin-inline-start: 24px; padding-inline-start: 4px; }
+.ki-answer ol > li > * + * { margin-top: 6px; }
+.ki-answer ol > li::marker { color: var(--u-dim); font-variant-numeric: tabular-nums; }
+.ki-answer li[data-done] { padding-inline-start: 28px; }
+.ki-tick { position: absolute; inset-inline-start: 0; top: .2em; color: var(--u-dim); }
+.ki-answer li[data-done="true"] > .ki-tick { color: var(--state-ok); }
+.ki-answer strong { font-weight: 650; }
+.ki-answer :not(pre) > code { padding: 2px 6px; border-radius: 7px; background: var(--ki-well); font: 350 .88em/1.5 var(--ki-mono); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ki-answer hr { width: 100%; height: 0; margin: 4px 0; border: 0; border-top: 1px solid var(--ki-edge); }
+.ki-answer blockquote { display: grid; gap: 8px; padding-inline-start: 14px; border-inline-start: 3px solid var(--ki-line); color: var(--u-dim); }
+.ki-link { unicode-bidi: isolate; color: var(--ki-word); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent); text-underline-offset: 3px; cursor: pointer; border-radius: 4px; }
+.ki-link > small { font-size: .85em; color: var(--u-dim); }
+.ki-code { border-radius: 14px; background: var(--ki-ground); overflow: hidden; }
+.ki-code > figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding-inline-start: 16px; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); }
+.ki-copy { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 12px; color: var(--u-ink); font-size: max(13px, calc(14px * var(--font-scale))); font-weight: 560; }
+.ki-code > pre { padding: 0 16px 14px; font: 350 max(13px, calc(14px * var(--font-scale)))/1.5 var(--ki-mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.ki-code code { font: inherit; }
+.ki-warn { padding: 0 16px 14px; color: var(--ki-word); font-size: max(13px, calc(13px * var(--font-scale))); line-height: 1.45; }
+.ki-table { overflow: auto hidden; border-radius: 14px; background: var(--ki-field); }
+.ki-table table { min-width: 100%; border-collapse: collapse; font-size: max(13px, calc(15px * var(--font-scale))); line-height: 1.4; }
+.ki-table :is(th, td) { min-width: 5em; padding: 9px 14px; vertical-align: top; text-align: start; }
+.ki-table th { font-weight: 640; }
+.ki-table tbody tr { border-top: 1px solid var(--ki-edge); }
+/* Where the answer goes on. It stands still: the text itself moves. */
+.ki-answer[data-live] > :is(p, h3, h4, h5):last-child::after, .ki-answer[data-live] > :is(ul, ol):last-child > li:last-child > p:last-child::after { content: ""; display: inline-block; width: 9px; height: 18px; margin-inline-start: 3px; border-radius: 2px; background: var(--accent); vertical-align: -3px; }
+.ki-hint { display: flex; align-items: center; gap: 10px; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.45; }
+.ki-trouble { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 10px 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--danger) 11%, var(--ki-panel)); font-size: max(14px, calc(15px * var(--font-scale))); line-height: 1.45; overflow-wrap: anywhere; }
+.ki-trouble > svg, .ki-problem > svg { color: var(--danger); }
+.ki-to-end { position: absolute; bottom: 10px; left: 50%; translate: -50% 0; min-height: 48px; border-radius: 24px; background: var(--ki-on); box-shadow: 0 6px 22px #0006 /* keep-color */; }
+
+/* ---------- the dock ---------- */
+.ki-dock { grid-area: dock; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding: 0 var(--side) 6px; }
+/* With the keyboard's place (Center.tsx, useKeptFocus) the ring stands around the step itself, not across the sheet. */
+.app .ki-dock:focus { outline: none; }
+.app .ki-dock:focus-visible > :is(.ki-box, .agent-connect-dock) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ki-dock:not(:has(> .ki-limits), .ki-start) { padding-bottom: 14px; }
+.ki-box { min-width: 0; padding: 14px; border-radius: 18px; background: var(--ki-well); }
+.ki-problem { display: flex; align-items: flex-start; gap: 9px; padding: 6px 4px; font-size: max(14px, calc(15px * var(--font-scale))); line-height: 1.4; overflow-wrap: anywhere; }
+.ki-problem > svg { margin-top: 2px; }
+.ki-limits { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 22px; justify-self: start; min-width: 0; max-width: 100%; min-height: 44px; padding: 4px; border-radius: 12px; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.4; text-align: start; }
+/* (With large text the bar gives way, never the words.) */
+.ki-limits > span { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; }
+.ki-limits b { font-weight: 560; color: var(--u-ink); }
+.ki-limits small { font-size: 1em; }
+.ki-start > .ki-limits small { display: none; }
+.ki-limits i { flex: 0 1 52px; width: 52px; min-width: 0; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--u-ink) 18%, var(--ki-panel)); overflow: hidden; }
+.ki-limits i::after { content: ""; display: block; width: var(--v); height: 100%; border-radius: 4px; background: var(--u-dim); }
+.ki-limits > span:is([data-level="high"], [data-level="critical"]) i::after { background: var(--accent); }
+.ki-limits > span[data-level="critical"] b { color: var(--danger); }
+
+/* what the agent is doing */
+.ki-work { display: grid; grid-template: "now stop" auto / minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
+.ki-now { grid-area: now; min-width: 0; padding-inline-start: 4px; }
+.ki-now > strong { display: flex; align-items: center; gap: 9px; font-size: max(14px, calc(16px * var(--font-scale))); font-weight: 620; line-height: 1.35; }
+.ki-now > strong > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ki-now > small { display: block; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.4; }
+.ki-now-step { display: none !important; }
+.ki-stop { grid-area: stop; }
+.ki-work .ki-plan { display: none; grid-area: plan; background: color-mix(in srgb, var(--u-ink) 7%, var(--ki-well)); }
+.ki-plan > svg { transition: rotate 160ms var(--ki-ease); }
+.ki-plan[aria-expanded="true"] > svg { rotate: 180deg; }
+.ki-steps { grid-area: steps; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; min-width: 0; max-height: min(26cqh, 210px); overflow: hidden auto; overscroll-behavior: contain; padding: 3px 0 3px 4px; align-self: center; }
+.ki-steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 11px; align-items: start; color: var(--u-dim); font-size: max(14px, calc(15px * var(--font-scale))); line-height: 1.42; overflow-wrap: anywhere; }
+.ki-steps svg { justify-self: center; margin-top: 1px; }
+.ki-steps > [data-step="open"] > svg { margin-top: 3px; opacity: .75; }
+.ki-steps > [data-step="done"] > svg { color: var(--state-ok); }
+.ki-steps > [data-step="now"] { color: var(--u-ink); font-weight: 620; }
+.ki-steps > [data-step="now"] > svg { color: var(--accent); }
+.ki-work[data-plan] { grid-template: "steps now" auto "steps stop" auto / minmax(0, 1fr) auto; gap: 12px 22px; align-items: end; }
+.ki-work[data-plan] > .ki-now { align-self: start; padding-inline-start: 0; }
+.ki-work[data-plan] > .ki-now > strong > svg { display: none; }
+.ki-work[data-plan] > :is(.ki-now, .ki-stop) { position: relative; }
+.ki-work[data-plan] > .ki-steps { border-inline-end: 1px solid var(--ki-edge); padding-inline-end: 14px; align-self: stretch; }
+
+/* a request that waits */
+.ki-ask { display: grid; grid-template: "head head" auto "code code" auto "stop main" auto / auto minmax(0, 1fr); gap: 12px; background: var(--ki-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.ki-ask-head { grid-area: head; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 12px; }
+.ki-ask-head > svg { grid-row: 1 / 3; color: var(--accent); }
+.ki-ask-head > strong { font-size: max(16px, calc(18px * var(--font-scale))); font-weight: 650; line-height: 1.35; }
+.ki-ask-head > span { color: var(--u-dim); font-size: max(14px, calc(15px * var(--font-scale))); line-height: 1.45; overflow-wrap: anywhere; }
+.ki-ask > code { grid-area: code; max-height: 7.4em; overflow: hidden auto; padding: 11px 14px; border-radius: 12px; background: var(--ki-ground); font: 350 max(13px, calc(15px * var(--font-scale)))/1.5 var(--ki-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ki-ask > .ki-quiet { grid-area: stop; }
+.ki-ask > .ki-main { grid-area: main; justify-self: end; }
+
+/* going on writing, or why not */
+.ki-compose { display: grid; grid-template: "label label label label" auto "field options keys send" auto / minmax(0, 1fr) auto auto auto; gap: 8px; align-items: end; }
+/* Each in its place, also when the label has none. */
+.ki-compose > button:nth-of-type(1) { grid-area: options; }
+.ki-compose > button:nth-of-type(2) { grid-area: keys; }
+.ki-compose > button:nth-of-type(3) { grid-area: send; }
+.ki-compose > label { grid-area: label; padding-inline-start: 4px; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); font-weight: 560; line-height: 1.4; }
+.ki-compose > textarea { grid-area: field; display: block; width: 100%; min-height: 56px; max-height: min(34cqh, 230px); padding: 15px; border-radius: 14px; background: var(--ki-panel); font-size: max(14px, calc(16px * var(--font-scale))); field-sizing: content; resize: none; }
+.ki-note { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 14px; align-items: center; }
+.ki-note > svg { grid-row: 1 / 3; color: var(--u-dim); }
+.ki-note[data-asks] { background: var(--ki-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.ki-note[data-asks] > svg { color: var(--accent); }
+.ki-note > strong { font-size: max(15px, calc(16px * var(--font-scale))); font-weight: 620; line-height: 1.35; }
+.ki-note > span { grid-column: 2; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.45; }
+.app .ki-dock > .agent-connect-dock { background: var(--ki-well); }
+
+/* ---------- a new task ---------- */
+.ki-write { grid-area: body; display: grid; grid-template: minmax(96px, 1fr) auto / minmax(0, 1fr); gap: 14px; min-height: 0; overflow: hidden auto; padding: 0 var(--side) 14px; }
+.ki-head h2 > label { cursor: inherit; }
+.ki-write-box { position: relative; min-height: 0; container: ki-write / size; }
+.ki-write textarea { display: block; width: 100%; height: 100%; min-height: 0; padding: 16px 18px 70px; border-radius: 18px; font-size: max(15px, calc(18px * var(--font-scale))); line-height: 1.55; resize: none; }
+.ki-write .ki-keys { position: absolute; right: 10px; bottom: 10px; min-height: 48px; padding-inline: 15px; font-size: max(14px, calc(15px * var(--font-scale))); }
+.ki-starters { position: absolute; left: 10px; right: calc(90px + 48px * var(--font-scale)); bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.ki-starters > .ki-btn { min-height: 48px; padding-inline: 15px; border: 1px solid var(--ki-line); font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 560; pointer-events: auto; }
+.ki-setup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ki-setup[data-groups="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ki-setup[data-groups="1"] { grid-template-columns: minmax(0, 1fr); }
+.ki-group-box { min-width: 0; }
+.ki-setup > .ki-folders { grid-column: 1 / -1; }
+.ki-legend { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 4px 7px; font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 620; line-height: 1.3; }
+.ki-legend > small { min-width: 0; overflow: hidden; color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; }
+/* --cap: with large text a name of one word fits its button instead of breaking inside the word. */
+.ki-folders { container-type: inline-size; }
+.ki-folder-row { --cap: 2.45cqi; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ki-folder-row[data-count="3"] { --cap: 3.3cqi; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ki-folder-row:is([data-count="2"], [data-count="1"]) { --cap: 5cqi; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ki-folder-choices { display: contents; }
+.ki-folder { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 7px 13px; border: 1px solid var(--ki-line); border-radius: 14px; background: var(--ki-well); color: var(--u-ink); font-size: max(14px, min(calc(15px * var(--font-scale)), var(--cap))); font-weight: 560; line-height: 1.2; text-align: start; }
+.ki-folder > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ki-folder > svg { color: var(--u-dim); }
+.ki-folder[aria-checked="true"] { border-color: var(--accent); background: var(--ki-soft); }
+.ki-folder[aria-checked="true"] > svg { color: var(--accent); }
+:is(.ki-folders[data-wrong="chosen"] .ki-folder[aria-checked="true"], .ki-folders[data-wrong="none"] .ki-folder) { border-color: var(--danger); }
+.ki-start { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding-block: 2px 14px; }
+.ki-start > .ki-main { min-width: 214px; }
+.ki-start > .agent-connect { grid-column: 1 / -1; }
+
+/* ---------- pages that fill the sheet ---------- */
+.ki-page { grid-area: body / body / dock / dock; min-height: 0; }
+.ki-about { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; overflow: hidden auto; overscroll-behavior: contain; padding: 8px var(--side) 24px; }
+.ki-about-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 18px; align-items: center; }
+.ki-tile { grid-row: 1 / 3; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--ki-soft); color: var(--accent); }
+.ki .ki-about-head h3 { align-self: end; font-size: max(18px, calc(24px * var(--font-scale))); font-weight: 650; line-height: 1.2; letter-spacing: -.03em; }
+.ki-about-head p { align-self: start; color: var(--u-dim); overflow-wrap: anywhere; }
+.ki-about-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ki .ki-about h4 { margin-bottom: 8px; font-size: max(15px, calc(17px * var(--font-scale))); font-weight: 640; }
+.ki-about section { padding: 16px 18px; border-radius: 18px; background: var(--ki-field); }
+
+/* ---------- panels at a button ---------- */
+.app .ki-pop { z-index: calc(var(--z-dialog) + 1); width: max-content; min-width: 280px; max-width: min(calc(150px + 275px * var(--ki-letters)), calc(100vw - 16px)); max-height: calc(var(--free-height, 100dvh) - 16px); padding: 0; background: var(--ki-panel); color: var(--u-ink); }
+.ki-pop-in { font-size: max(14px, calc(15px * var(--font-scale))); line-height: 1.45; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; }
+.ki-pop :is(h3, p, dl, dd) { margin: 0; }
+/* Where a link leads: whose page it is, large; the end of a long host stays in sight, it only wraps. */
+.ki-link-host { font-size: max(17px, calc(20px * var(--font-scale))); font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.ki-link-whole { max-height: 7.2em; overflow: hidden auto; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); overflow-wrap: anywhere; user-select: text; }
+.ki-answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+.ki-pop h3 { font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 640; line-height: 1.35; letter-spacing: 0; }
+.ki-options { display: grid; gap: 2px; margin: 0 -8px; }
+.ki-options > button { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; padding: 8px 12px; border-radius: 12px; color: var(--u-ink); text-align: start; }
+.ki-options > button > span { min-width: 0; display: grid; }
+.ki-options strong { font-weight: 580; overflow-wrap: anywhere; }
+.ki-options small { color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.4; overflow-wrap: anywhere; }
+.ki-options > button[aria-checked="true"] { background: var(--ki-well); }
+.ki-options > button > svg { flex: none; color: var(--accent); }
+.ki-wide { width: 100%; }
+.ki-path-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.app .ki-pop .ki-path-row > input { height: 52px; min-height: 52px; padding: 0 14px; border-radius: 14px; font-size: max(14px, calc(15px * var(--font-scale))); }
+.app .ki-pop .ki-path-row > input[aria-invalid] { border-color: var(--danger); }
+.ki-facts { display: grid; gap: 9px; }
+.ki-facts > div { display: grid; grid-template-columns: minmax(6.6em, auto) minmax(0, 1fr); gap: 2px 14px; }
+.ki-facts dt { color: var(--u-dim); }
+.ki-facts dd { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.ki-id { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.ki-id > code { font: 350 max(12px, calc(13px * var(--font-scale)))/1.4 var(--ki-mono); }
+.ki-id > .ki-copy { margin-inline: -8px; padding-inline: 8px; }
+.ki-limits-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ki-limit-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 26px; }
+.app .ki-limit-blocks .limit-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 8px; }
+.app .ki-limit-blocks .limit-block > .limit-name { color: var(--u-dim); }
+.app .ki-limit-blocks .limit-block > .limit-value { font-size: max(18px, calc(20px * var(--font-scale))); line-height: 1.1; color: var(--u-ink); }
+.app .ki-limit-blocks .limit-block > .limit-value > small { font-size: .7em; color: var(--u-dim); }
+.app .ki-limit-blocks .limit-block > :is(.meter, small) { grid-column: 1 / -1; }
+.app .ki-limit-blocks .limit-block > .meter { height: 7px; margin: 2px 0; background: var(--ki-edge); }
+.app .ki-limit-blocks .limit-block > small:not(.limit-forecast) { color: var(--u-dim); }
+.ki-limits-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.ki-limits-panel .claude-limits-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.ki-limits-panel .claude-limits-line > .muted { margin: 0; color: var(--u-dim); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.45; }
+:root[data-ultra] .app .ki-limits-panel .claude-limits-line > button { flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 8px 14px; border-radius: 16px; background: var(--ki-well); color: var(--u-ink); font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 600; }
+.ki-limits-panel .toggle-row { padding: 10px 0 0; border-top: 1px solid var(--ki-edge); color: var(--u-ink); }
+.ki-limits-panel .toggle-row strong { color: var(--u-ink); font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 600; line-height: 1.35; }
+.app .ki-limits-panel .toggle-row small { color: var(--u-dim); font-size: max(13px, calc(13px * var(--font-scale))); line-height: 1.42; }
+.ki-limits-foot > .ki-btn { flex: none; min-height: 48px; font-size: max(14px, calc(15px * var(--font-scale))); }
+
+/* ================= low windows (7 to 10 inch): the plan folds into one line ================= */
+@container ki (height < 660px) {
+  .ki { grid-template-columns: 268px minmax(0, 1fr); }
+  :root[data-ultra] .app .ki-dialog > .dialog-header { top: 16px; right: 20px; }
+  .ki-rail { grid-template: "name name" auto "new find" auto "tasks tasks" minmax(0, 1fr) "agents agents" auto / minmax(0, 1fr) 52px; padding: 8px 0 8px 10px; }
+  .ki-rail:has(> .ki-find[data-open]) { grid-template-columns: 52px minmax(0, 1fr); }
+  .ki-name { min-height: 48px; font-size: max(16px, calc(18px * var(--font-scale))); }
+  .ki-new { padding-inline: 12px; font-size: max(14px, min(calc(16px * var(--font-scale)), 20px)); }
+  .ki-new[data-open] { justify-content: center; padding: 0; }
+  .ki-new[data-open] > span { display: none; }
+  .app .ki-dialog .ki-find:not([data-open]) > input { height: 52px; border-color: transparent; border-radius: 16px; background: color-mix(in srgb, var(--u-ink) 9%, var(--ki-ground)); color: transparent; padding: 0; cursor: pointer; }
+  .ki-find:not([data-open]) > input::placeholder { color: transparent; }
+  .ki-find:not([data-open]) > svg { left: 16px; top: 16px; z-index: 1; color: var(--u-ink); }
+  .ki-agents { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .ki-agent { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 10px; }
+  .ki-agent > svg { display: none; }
+  .ki-agent > .agent-state { justify-self: start; }
+  .ki-sheet { --side: max(20px, calc((100% - 720px) / 2)); --ac-side: 20px; margin: 8px; }
+  .ki-head { min-height: 64px; padding-block: 8px; padding-inline-end: 68px; }
+  .ki .ki-head h2 { font-size: max(16px, calc(19px * var(--font-scale))); }
+  .ki-talk { padding-bottom: 12px; }
+  .ki-turns { gap: 12px; }
+  .ki-dock { padding-bottom: 0; }
+  .ki-dock:not(:has(> .ki-limits), .ki-start) { padding-bottom: 10px; }
+  .ki-box { padding: 10px 10px 10px 14px; }
+  .ki-work[data-plan] { grid-template: "now plan stop" auto / minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+  .ki-work[data-plan] > .ki-now { align-self: center; }
+  .ki-work[data-plan] > .ki-now > strong > svg { display: block; }
+  .ki-work[data-plan] > .ki-plan { display: inline-flex; }
+  .ki-work[data-plan] > .ki-steps { display: none; border: 0; }
+  .ki-work[data-plan]:not([data-open]) .ki-now-step { display: -webkit-box !important; }
+  .ki-work[data-plan]:not([data-open]) .ki-now-doing { display: none; }
+  .ki-work[data-open] { grid-template: "steps steps steps" auto "now plan stop" auto / minmax(0, 1fr) auto auto; }
+  .ki-work[data-open] > .ki-steps { display: grid; max-height: 40cqh; }
+  /* The request in two rows: what it wants beside the way out, the command beside the decision. */
+  .ki-ask { grid-template: "head stop" auto "code main" auto / minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+  .ki-ask:not(:has(> code)) { grid-template: "head main" auto "head stop" auto / minmax(0, 1fr) auto; }
+  .ki-ask:not(:has(> code), :has(> .ki-quiet)) { grid-template: "head main" auto / minmax(0, 1fr) auto; }
+  .ki-ask > code { min-height: 56px; max-height: 5.6em; padding-block: 16px; }
+  .ki-ask-head > strong { font-size: max(15px, calc(17px * var(--font-scale))); }
+  .ki-ask-head > span { font-size: max(13px, calc(14px * var(--font-scale))); }
+  .ki-write { grid-template-rows: minmax(84px, 1fr) auto; gap: 10px; padding-bottom: 8px; }
+  .ki-write textarea { padding: 12px 15px 62px; font-size: max(15px, calc(17px * var(--font-scale))); }
+  .ki-setup { gap: 10px 14px; }
+  .ki-legend { padding-bottom: 5px; font-size: max(13px, calc(14px * var(--font-scale))); }
+  .ki-folder { min-height: 48px; }
+  .ki-start { padding-bottom: 10px; }
+  .ki-about { gap: 14px; }
+}
+/* ================= narrow windows: the list is a page, the sheet fills the window ================= */
+@container ki (width < 900px) {
+  .ki { grid-template-columns: minmax(0, 1fr); }
+  :root[data-ultra] .app .ki-dialog > .dialog-header { top: 14px; right: 12px; }
+  .ki-rail { display: none; }
+  .ki-sheet { --side: max(20px, calc((100% - 720px) / 2)); margin: 0; border-radius: 0; }
+  .ki-to-list { display: grid; }
+  .ki-head { gap: 12px; padding-inline: 12px 72px; }
+  .ki[data-listing] > .ki-sheet { display: none; }
+  .ki[data-listing] > .ki-rail { display: grid; grid-template: "back title new" 76px "find find find" auto "tasks tasks tasks" minmax(0, 1fr) "agents agents agents" auto / auto minmax(0, 1fr) auto; gap: 0 12px; padding: 0 12px; background: var(--ki-panel); }
+  .ki-name { display: none; }
+  .ki-back { grid-area: back; display: grid; align-self: center; }
+  .ki .ki-list-title { grid-area: title; display: block; align-self: center; font-size: max(16px, calc(19px * var(--font-scale))); font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+  .ki-new { align-self: center; margin-inline-end: 60px; padding-inline: 16px; }
+  .ki-new[data-open] { padding-inline: 16px; }
+  .ki-new[data-open] > span { display: inline; }
+  .ki-find { margin-bottom: 4px; }
+  .app .ki-dialog .ki-find:not([data-open]) > input { height: 50px; padding: 0 48px 0 44px; border-color: var(--ki-line); border-radius: 14px; background: var(--ki-field); color: var(--u-ink); cursor: text; }
+  .ki-find:not([data-open]) > input::placeholder { color: var(--u-dim); }
+  .ki-find:not([data-open]) > svg { left: 14px; top: 15px; color: var(--u-dim); }
+  .ki-tasks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; align-content: start; }
+  .ki-tasks > :is(.ki-group, .ki-none) { grid-column: 1 / -1; }
+  .ki-task[aria-current], .ki-agent[aria-current], .ki-undo { background: var(--ki-well); }
+  .ki-agents { grid-template-columns: 1fr 1fr; padding-bottom: 6px; }
+  .ki-remove > span { display: none; }
+  .ki-remove { width: 48px; min-height: 48px; padding: 0; }
+}
+@container ki (width < 900px) and (height < 660px) {
+  :root[data-ultra] .app .ki-dialog > .dialog-header { top: 8px; }
+  .ki[data-listing] > .ki-rail { grid-template-rows: 64px auto minmax(0, 1fr) auto; }
+}
+@container ki (560px <= width < 900px) {
+  .ki-remove > span { display: inline; }
+  .ki-remove { width: auto; padding-inline: 12px; }
+}
+/* Upright there is height for a second row of choices: their names stay in sight instead of behind lists. */
+@container ki (width < 900px) and (height >= 900px) {
+  .ki-setup[data-groups="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ki-setup[data-groups="3"] > :last-child { grid-column: 1 / -1; }
+}
+@container ki (width < 640px) {
+  .ki-tasks { grid-template-columns: minmax(0, 1fr); }
+  .ki-folder-row, .ki-folder-row[data-count="3"] { --cap: 5cqi; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ki-setup, .ki-setup[data-groups="3"] { grid-template-columns: minmax(0, 1fr); }
+}
+/* ================= narrow and upright: there is height, so what stood side by side has a row of its own ================= */
+@container ki (width < 640px) and (height >= 560px) {
+  .ki-compose { grid-template: "label label label" auto "field field field" auto "options keys send" auto / auto auto minmax(0, 1fr); }
+  .ki-compose > button:nth-of-type(3) { justify-self: end; }
+}
+@container ki (width < 560px) and (height >= 560px) {
+  .ki-head:has(> .ki-who) { flex-wrap: wrap; row-gap: 10px; }
+  .ki-head:has(> .ki-who) > .ki-head-text { align-self: center; }
+  /* (Under the close button as well, which has the head's end for itself.) */
+  .ki-head > .ki-who { order: 1; flex: 1 1 calc(100% + 52px); margin: 0 -52px 0 8px; }
+  .ki .ki-head h2, .ki-head p { -webkit-line-clamp: 3; }
+  .ki .ki-list-title { font-size: min(max(16px, calc(19px * var(--font-scale))), 4.5cqi); }
+  .ki-trouble { grid-template-columns: 20px minmax(0, 1fr); padding: 12px 14px; }
+  .ki-trouble > .ki-btn { grid-column: 1 / -1; justify-self: end; }
+  .ki-work[data-plan] { grid-template: "steps steps" auto "now stop" auto / minmax(0, 1fr) auto; gap: 12px 14px; align-items: center; }
+  .ki-work[data-plan] > .ki-now { align-self: center; padding-inline-start: 4px; }
+  .ki-work[data-plan] > .ki-steps { padding: 0 0 12px 4px; border-inline-end: 0; border-bottom: 1px solid var(--ki-edge); }
+  .ki-ask { grid-template: "head" auto "code" auto "main" auto "stop" auto / minmax(0, 1fr); gap: 12px; }
+  .ki-ask > .ki-main { justify-self: stretch; }
+  .ki-ask > .ki-quiet { margin-top: -6px; }
+  .ki-start { gap: 8px; }
+  .ki-start > .ki-limits { padding-inline-end: 0; }
+  .ki-start > .ki-limits > span { gap: 6px; }
+}
+/* (Not that high: what is chosen stands beside its name, so the field for the task keeps its room.) */
+@container ki (width < 560px) and (560px <= height < 900px) {
+  .ki-setup > .ki-group-box:not(.ki-folders) { display: grid; grid-template-columns: calc(26px + 74px * var(--ki-letters)) minmax(0, 1fr); align-items: center; gap: 8px; }
+  .ki-setup > .ki-group-box:not(.ki-folders) > .ki-legend { padding-bottom: 0; }
+}
+/* ================= bar displays (wide and flat): the dock turns to the side ================= */
+@container ki (width >= 1400px) and (height < 660px) {
+  .ki { grid-template-columns: 300px minmax(0, 1fr); }
+  .ki-sheet { --side: 28px; --ac-side: 28px; grid-template: "head head" auto "body dock" minmax(0, 1fr) / minmax(0, 1fr) minmax(460px, 39%); }
+  .ki-page { grid-area: body / body / dock / dock; }
+  .ki-talk { padding: 0 26px 14px 28px; }
+  .ki-dock { align-content: end; padding: 0 14px 4px 0; }
+  .ki-dock:has(> .ki-work[data-plan]) { grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; }
+  /* No box: a line, the plan above, the button below. */
+  .ki-work[data-plan], .ki-work[data-open] { grid-template: "steps steps" minmax(0, 1fr) "now stop" auto / minmax(0, 1fr) auto; gap: 14px; padding: 4px 0 6px 26px; border-radius: 0; border-inline-start: 1px solid var(--ki-edge); background: none; min-height: 0; }
+  .ki-work[data-plan] > .ki-steps { display: grid; align-self: start; max-height: 100%; gap: 11px; padding-inline-start: 0; }
+  .ki-work[data-plan] > .ki-plan { display: none; }
+  .ki-work[data-plan] > .ki-now > strong > svg { display: none; }
+  .ki-work[data-plan]:not([data-open]) .ki-now-step { display: none !important; }
+  .ki-work[data-plan]:not([data-open]) .ki-now-doing { display: -webkit-box; }
+  .ki-dock:has(> .ki-work[data-plan]) > .ki-limits { margin-inline-start: 23px; }
+  .ki-ask, .ki-ask:not(:has(> code)) { grid-template: "head head" auto "code code" auto "stop main" auto / auto minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .ki-ask > code { min-height: 0; padding-block: 11px; }
+  .ki-write { grid-area: body / body / dock / dock; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(460px, 39%); gap: 26px; padding: 0 14px 74px 28px; }
+  .ki-write-box { margin-bottom: -64px; }
+  .ki-setup { align-content: start; min-height: 0; overflow: hidden auto; }
+  .ki-folder-row, .ki-folder-row[data-count="3"] { --cap: 5cqi; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ki-start { align-self: end; }
+}
+/* ================= hardly any height left (an on-screen keyboard): the field and its button ================= */
+@container ki (height < 380px) {
+  .ki-head { min-height: 56px; padding-block: 4px; }
+  :root[data-ultra] .app .ki-dialog > .dialog-header { top: 12px; }
+  .ki-head p, .ki-write > .ki-setup, .ki-starters, .ki-limits, .ki-agents { display: none; }
+  .ki-compose { grid-template: "field options keys send" auto / minmax(0, 1fr) auto auto auto; }
+  .ki-compose > label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .ki-write { grid-template-rows: minmax(0, 1fr); padding-bottom: 6px; }
+  .ki-start { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; }
+  .ki-start > .ki-main { justify-self: end; }
+  .ki-dock { padding-bottom: 6px; }
+}
+@container ki (width < 900px) and (height < 380px) { :root[data-ultra] .app .ki-dialog > .dialog-header { top: 4px; } }
+@container ki-write (height < 128px) { .ki-starters { display: none; } }
+/* (em: with large text they stand below each other and need three rows.) */
+@container ki-write (width < 23em) and (height < 11em) { .ki-starters { display: none; } }
+@container ki-write (height < 110px) { .ki-write .ki-keys { bottom: 6px; } .ki-write textarea { padding-block: 8px; padding-inline-end: 80px; } .ki-write .ki-keys > span { display: none; } }
+
+/* ---------- what lies over the window ---------- */
+/* Messages stand above the dock (Center.tsx measures it), never on its buttons. */
+:root[data-ki] .toast-stack:not(.timer-alarm-banner) { bottom: calc(var(--ki-dock, 10px) + 14px); }
+
+/* ---------- light and motion ---------- */
+@media (hover: hover) {
+  .ki-task:not([aria-current]):hover, .ki-agent:not([aria-current]):hover { background: color-mix(in srgb, var(--u-ink) 5%, var(--ki-ground)); }
+  .ki-chips > button:not([aria-checked="true"]):hover, .ki-limits:hover { color: var(--u-ink); }
+  .ki-options > button:hover { background: var(--ki-field); }
+  :is(.ki-btn:not(.ki-main, .ki-stop, .ki-quiet), .ki-round, .ki-folder, .ki-select):hover { background: color-mix(in srgb, var(--u-ink) 6%, var(--ki-well)); }
+  .ki-quiet:hover, .ki-copy:hover { background: var(--ki-edge); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .ki-to-end { animation: ki-in 160ms var(--ki-ease); }
+  .app:not(.reduce-motion) .ki-dock > .ki-ask { animation: ki-in 220ms var(--ki-ease); }
+}
+@keyframes ki-in { from { opacity: 0; translate: var(--ki-x, 0) 6px; } }
+.ki-to-end { --ki-x: -50%; }
+.app.reduce-motion .ki-plan > svg { transition: none; }
+
+@media (forced-colors: active) {
+  .ki-sheet, .ki-box, .ki-code, .ki-you, .ki-about section, .ki-ask > code { border: 1px solid CanvasText; }
+  .app :is(.ki, .ki-pop) :is(.ki-btn, .ki-round), :root[data-ultra] .app .ki-dialog > .dialog-header > .icon-button { border: 1px solid ButtonText; }
+  :is(.ki, .ki-pop) :is([aria-checked="true"], [aria-current]) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ki-answer li::before, .ki-limits i::after { forced-color-adjust: none; background: CanvasText !important; }
+}

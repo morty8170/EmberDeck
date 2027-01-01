@@ -25,6 +25,17 @@ describe("messages of the notifications card on the PC", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("keeps them whole with small letters too, which never go below 12 px", () => {
+    // 80 %: 12 px are 15 of the card's own.
+    const wrong: string[] = [];
+    for (const width of widths) for (const height of heights) for (const titles of lists) {
+      const plan = noticePlan({ width, height }, titles, 15), at = `${width}x${height} ${titles.join()}`;
+      if (plan.text < 15 || (plan.source && plan.source < 15)) wrong.push(`${at}: letters`);
+      if (used(plan, titles, width) > height + .5) wrong.push(`${at}: ${Math.round(used(plan, titles, width))} px high`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("never shows fewer messages on a larger card, nor much smaller letters", () => {
     const worse: string[] = [];
     for (const width of widths) for (const height of heights) for (const titles of lists) {

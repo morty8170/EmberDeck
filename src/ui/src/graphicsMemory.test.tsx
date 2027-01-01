@@ -15,7 +15,7 @@ import { findThings, thingsOf } from "./editor/custom/things";
 import { memoryInUse, sameCardSensors } from "./hardware";
 import { gpuSensorLabels } from "./hardwareNames";
 import { setLanguage, t } from "./i18n";
-import { ModePage } from "./ModePages";
+import { GamingPage } from "./gaming/GamingPage";
 import { defaultProfile, newWidget, validateProfile } from "./profile";
 import { emptySnapshot } from "./snapshotStore";
 import { cleanup, queryByRole, render } from "./test/dom";
@@ -252,10 +252,9 @@ describe("the graphics memory elsewhere", () => {
   it("in the gaming view it is how full the memory is, not how busy", async () => {
     reset(pc);
     fakeDeck.profile.settings.pages = { ...fakeDeck.profile.settings.pages, gamingStats: ["vram"] };
-    await render(<ModePage mode="gaming" onOpen={() => undefined} />);
-    const text = document.querySelector(".gaming-stats")!.textContent!.replace(/\s/g, " ");
-    expect(text).toContain("51");
-    expect(text).toContain("8,2 / 16 GB");
+    fakeDeck.actions.patchSnapshot({ game: { id: "steam:1", title: "Testspiel", source: "Steam", process: "testspiel" } });
+    await render(<GamingPage onOpen={() => undefined} />);
+    expect(document.querySelector(".gm-part")!.getAttribute("aria-label")!.replace(/\s/g, " ")).toContain("Speicher 8,2 von 16 GB");
   });
   it("the detail view says both, and has its hour", async () => {
     reset(pc);

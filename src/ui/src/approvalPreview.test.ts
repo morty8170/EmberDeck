@@ -58,7 +58,8 @@ describe("approval change preview", () => {
     expect(dialogs).toContain("changePreview(request)");
     expect(dialogs).toContain("JSON.stringify(request.payload, null, 2)");
     // Codex context use no longer comes from the thread total.
-    expect(dialogs).toContain("codexContextTokens(session.tokenUsage)");
-    expect(dialogs).not.toMatch(/total\?\.totalTokens\?\.toLocaleString/);
+    const details = readFileSync(join(__dirname, "agents", "Details.tsx"), "utf8");
+    expect(details).toContain("used = codexContextTokens(session.tokenUsage)");
+    expect(details).toMatch(/add\(t\("Kontext"\), used /);
   });
 });

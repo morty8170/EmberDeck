@@ -116,6 +116,8 @@ public sealed class RemoteProjectionDataTests
         {
             ["notifications.list"] = (RemoteTier.View, RemoteScopes.Notifications, Grant.None),
             ["steam.friends"] = (RemoteTier.View, RemoteScopes.Friends, Grant.None),
+            // States and times only, like the status and the counts of the state (AgentActivityTests).
+            ["agents.activity"] = (RemoteTier.View, RemoteScopes.Agents, Grant.None),
             ["agents.requests"] = (RemoteTier.Control, RemoteScopes.Agents, Grant.AgentApprovals),
             ["agents.decide"] = (RemoteTier.Control, RemoteScopes.Agents, Grant.AgentApprovals),
         };

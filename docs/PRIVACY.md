@@ -3,21 +3,23 @@
 German version: [PRIVACY.de.md](PRIVACY.de.md).
 
 This page describes what EmberDeck stores and which connections it makes. Most of it is a technical description. The
-[anonymous usage numbers](#anonymous-usage-numbers) are the only data EmberDeck sends to the project, and only with
-your consent, so their section also says who is responsible, the legal basis, how long data is kept, who receives it
-and what your rights are.
+[anonymous usage numbers](#anonymous-usage-numbers) are the only data EmberDeck sends to the project, and only while they
+are switched on. On the last page of a new installation their box is ticked in advance; take the tick out if you do not
+want them. Their section also says who is responsible, on what basis, how long data is kept, who receives it and what
+your rights are.
 
 ## Principles
 
 - EmberDeck runs locally on Windows. There is no account, no cloud service for your data, no crash reports to third
   parties and no advertising. The only thing EmberDeck can send to the project are
-  [anonymous usage numbers](#anonymous-usage-numbers), and only if you agree: a random installation ID and the
-  version, nothing else. Until you say yes, nothing is sent and no ID exists. The only server EmberDeck runs is an
+  [anonymous usage numbers](#anonymous-usage-numbers): a random installation ID and the version, nothing else, and only
+  while they are switched on. In the installer their box is ticked in advance, but nothing is sent before you press
+  **Done** (**Fertig**) there; without a decision nothing is sent and no ID exists. The only server EmberDeck runs is an
   optional local one on your own network for the
   [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
-  Code, Codex, Steam covers), for the network latency check, for a speed test you start, for the anonymous usage numbers (only with your consent;
-  the community totals shown with the question are fetched without any ID) and for the update check and the download
+  Code, Codex, Steam covers), for the network latency check, for a speed test you start, for the anonymous usage numbers (only
+  while they are switched on; the community totals shown in EmberDeck are fetched without any ID) and for the update check and the download
   of new versions (table below).
 - Credentials are never stored in your profile or in exports, and never appear in logs, diagnostic reports or problem
   reports.
@@ -39,7 +41,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
-| `capture.json`, `captures.json`, `captures\` | Only with the **Capture** card (**Aufnahme**) or its keyboard shortcut: your choices (folders, copying, shortcuts, when the last seconds are kept, quality and sound) and random keys for the screens you chose with Windows' id of each; the last 24 captures with path, time and size; previews of them, up to 1920 pixels wide. With **Keep the last seconds ready** (**Letzte Sekunden bereithalten**, off until you switch it on) EmberDeck holds the picture of one whole screen and the sound of the PC in memory, including private windows and messages on that screen and voices from calls; the microphone is not recorded. A sign in the menu bar and the icon in the notification area show whenever seconds are being kept. Nothing of it is written until you tap; Windows may move memory to its page file. Locking, sleep and switching users throw it away; only a clip you tapped for that could not be saved waits for up to ten minutes. The screenshots and clips themselves are ordinary PNG and MP4 files in the folders you chose (by default `Pictures\EmberDeck` and `Videos\EmberDeck`) and stay there when EmberDeck is uninstalled. Each screenshot carries the note "EmberDeck screenshot" in the file, nothing else about you or your PC. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. A paired device gets no picture, sound, name or folder; with the right **PC controls** and the card on its dashboard it can take a capture at the PC, switch the last seconds off and, once somebody at the PC has allowed them, on again; it learns only how the keys stand and whether it worked | Your Windows user profile |
+| `capture.json`, `captures.json`, `captures\` | Only with the **Capture** card (**Aufnahme**), the capture keys of the Gaming and Discord views or a keyboard shortcut for them: your choices (folders, copying, shortcuts, when the last seconds are kept, quality and sound), random keys for the screens you chose with Windows' id of each, and the random ids of the paired devices that use **Last 30 s** of their Gaming or Discord view, so the PC keeps seconds for them once you have allowed clips; the last 24 captures with path, time and size; previews of them, up to 1920 pixels wide. With **Keep the last seconds ready** (**Letzte Sekunden bereithalten**, off until you switch it on) EmberDeck holds the picture of one whole screen and the sound of the PC in memory, including private windows and messages on that screen and voices from calls; the microphone is not recorded. A sign in the menu bar and the icon in the notification area show whenever seconds are being kept. Nothing of it is written until you tap; Windows may move memory to its page file. Locking, sleep and switching users throw it away; only a clip you tapped for that could not be saved waits for up to ten minutes. The screenshots and clips themselves are ordinary PNG and MP4 files in the folders you chose (by default `Pictures\EmberDeck` and `Videos\EmberDeck`) and stay there when EmberDeck is uninstalled. Each screenshot carries the note "EmberDeck screenshot" in the file, nothing else about you or your PC. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. A paired device gets no picture, sound, name or folder; with the right **PC controls** it can take a capture at the PC, switch the last seconds off and, once somebody at the PC has allowed them, on again, from the card on its dashboard and also without one with the keys **Last 30 s** and **Screenshot** of its Gaming and Discord views; it learns only how the keys stand and whether it worked | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
 | `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider (Cloudflare or LibreSpeed). No IP address, no adapter or network name, nothing the provider answers about your location | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
@@ -48,9 +50,9 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. When a paired phone or tablet connects, starts something, runs a PC action, changes a PC control, switches a microphone on, controls Discord or answers an AI request: one line with the first 8 characters of the random id EmberDeck gave that device and the kind of action (for example `device AbCd1234: shortcut.start script`), never the device's name, a title, a label, a path, a window or a channel. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
 | `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
-| `usage-consent` | Your decision about the [anonymous usage numbers](#anonymous-usage-numbers): agreed, declined or not decided yet; for a decision also the version of the consent text, when it was made (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that asked. Never part of `profile.json`, exports or backups | Your Windows user profile |
-| `usage-id` | Only after you agreed to the anonymous usage numbers: the random installation ID (32 hexadecimal characters, not derived from anything). Deleted when you withdraw; agreeing again makes a new one | Your Windows user profile |
-| `usage-off` | Only left over from 0.32.0 (the word "off": switched off there). The first start of a newer version records it as "declined" in `usage-consent` and deletes it | Your Windows user profile |
+| `usage-consent` | Your decision about the [anonymous usage numbers](#anonymous-usage-numbers): on, off or not decided yet; for a decision also the version of the text you saw, when it was made (UTC), where (installer, question, settings, or switched off in 0.32.0; a box that was ticked in advance has a name of its own) and the EmberDeck version that showed it. Never part of `profile.json`, exports or backups | Your Windows user profile |
+| `usage-id` | Only while the anonymous usage numbers are switched on: the random installation ID (32 hexadecimal characters, not derived from anything). Deleted when you switch them off; switching on again makes a new one | Your Windows user profile |
+| `usage-off` | Only left over from 0.32.0 (the word "off": switched off there). The first start of a newer version records it as "off" in `usage-consent` and deletes it | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of a newer version (downloaded in the background or when you started the update) and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
@@ -68,9 +70,15 @@ library and artwork cache (read-only) and can reuse the Discord application it s
 as long as you have not entered your own.
 
 The hardware detail views keep about the last hour of a fixed set of hardware values (processor, graphics card,
-memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
-programs (program names with their processor share, memory and graphics load) are read only while such a view is open
-and only kept for the next reading; never paths, command lines or window titles.
+memory, network rates and ping) and the frame rate of a running game in memory only, never on disk; they start over with
+every start of EmberDeck. The top programs (program names with their processor share, memory and graphics load) are read
+only while such a view is open and only kept for the next reading; never paths, command lines or window titles.
+
+When Codex and Claude Code worked, waited for you, finished or stopped, EmberDeck remembers for two hours, as times only
+and never with a text of the task; in memory only, never on disk, in the log or in a problem report. Who sits in a Discord
+voice channel you are not in (name, picture, muted or deafened) it asks the Discord app on your PC only while something
+shows it, and forgets it after a minute or two; only the pictures stay in the picture cache (`discord-icons\`, table
+above), like those of the people in your calls.
 
 For the **Audio mixer** EmberDeck looks at how loud each program with a running audio stream is, four times a second. It
 is one number per program that Windows provides, never the sound itself; EmberDeck only notes whether something could be
@@ -87,7 +95,7 @@ wireless receivers for battery levels** (**Akkustand von Funkempfängern abfrage
 off. Nothing about this leaves the PC.
 
 **The last seconds as a clip.** Only if you switch on **Keep the last seconds ready** (**Letzte Sekunden bereithalten**) for the
-**Capture** card (**Aufnahme**) does EmberDeck keep the picture of one whole screen and the sound of the PC in memory, including
+**Capture** card (**Aufnahme**) or the key **Last 30 s** (**Letzte 30 s**) of the Gaming or Discord view does EmberDeck keep the picture of one whole screen and the sound of the PC in memory, including
 private windows and messages on that screen and voices from calls. The microphone is not recorded. With **Only in games** (**Nur in
 Spielen**) that is for as long as the game runs, also while it is minimised, and up to two seconds longer. While seconds are being
 kept, a sign stands in the menu bar on every page and leads to the switch; with the usage **Phone & tablet** (**Handy & Tablet**) alone
@@ -96,11 +104,14 @@ sleep and switching users throw it away; only a clip you tapped for that could n
 for up to ten minutes, also over a lock, until you switch clips off on the PC. A saved clip is an ordinary video file in the folder you chose and stays there when
 EmberDeck is uninstalled. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. The choice belongs
 to this PC and is never part of a profile, so nobody else's file can switch it on. The first yes is always given at the PC; after
-that a paired device with the right **PC controls** (**PC-Steuerung**) can switch it off and on again. If a file brings a clip key while you use none of your
+that a paired device with the right **PC controls** (**PC-Steuerung**) can switch it off and on again, with a Capture card on its
+dashboard or, also without one, with the key of its Gaming or Discord view. Your profile only notes that you have used the key of the Gaming view on the PC; the note never travels
+with a file, neither when you share a profile nor when you import one. If a file brings a clip key while you use none of your
 own, a choice left on from earlier goes off, and the next tap asks you again.
 
-Claude Code sessions (task title, project folder, shortened output) are only kept in memory; Codex tasks started from
-EmberDeck are kept in `codex-managed.json` (see above). Discord messages, news entries, prices, Steam friends and
+Claude Code sessions (task title, project folder, shortened output, and of tasks started from EmberDeck what you and
+Claude wrote, at most the last 60,000 characters) are only kept in memory; Codex tasks started from EmberDeck are kept in
+`codex-managed.json` (see above). When you open a Codex conversation, EmberDeck reads it from Codex and stores nothing of it. Discord messages, news entries, prices, Steam friends and
 Spotify lists are only kept in memory as well. The text of **Notes** and **Checklist** widgets, feed addresses,
 watched symbols, GitHub repository names and games you added by hand are widget settings: they are part of
 `profile.json`, its backups and a profile export. Pictures in a picture frame stay where they are; EmberDeck shows them
@@ -110,16 +121,24 @@ The setup writes a log of its own only when an optional step or a clean-up fails
 in the Windows temp folder (`%TEMP%`), one line per failure with the time, the step, the error type and its code, no
 messages, paths or names. Inno Setup's own log (`Setup Log <date>.txt`, same folder) names the installation folder.
 
-Only with your consent does EmberDeck write outside its folder:
+Codex and Claude Code sign in themselves. EmberDeck only starts that when you click: it opens the OpenAI page Codex names,
+or a window with Claude Code's own sign-in, and never sees or stores a password, key or token. The one-time code Codex
+can use instead is only shown on the panel; it is in no file, log, report, phone or tablet.
 
-- `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
+Outside its folder EmberDeck writes in these cases:
+
+- `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (only if you switch it on: **Settings →
+  AI agents → Show conversations here**).
   A backup is made first (`settings.json.emberdeck-<time>.bak`; only the three newest are kept, because the file can
-  hold credentials); removing the connection removes only EmberDeck's entries. Only if you switch on **Answer
-  approvals of external Claude sessions on the panel** (off by default) is one more hook added: it sends the session
+  hold credentials); switching it off removes only EmberDeck's entries. Only if you switch on **Answer
+  approvals here** (off by default) is one more hook added: it sends the session
   ID, project folder, tool name and the tool's input (for example the command) of a permission request to EmberDeck on
   this PC, through a pipe only your Windows account can open. Such a request is kept in `pending-requests.json` like
   any other approval; nothing else from Claude (no transcript, no prompt) is passed on.
-- Windows autostart (`HKCU\…\Run`), if you turn it on.
+- Windows autostart (`HKCU\…\Run`), while **Start with Windows** (**Mit Windows starten**) is on. On the last page of a new
+  installation its box is ticked in advance and takes effect with **Done** (**Fertig**), for the signed-in person only;
+  take the tick out, or switch it off later in the settings. An update, a repair, a silent installation and a new
+  installation over data you kept never switch it on.
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
   numbers and frame counts to signed-in users over a local connection; nothing leaves the PC.
@@ -132,7 +151,7 @@ Only with your consent does EmberDeck write outside its folder:
 
 | Destination | When | What is sent |
 | --- | --- | --- |
-| `1.1.1.1` (Cloudflare, ICMP ping; changeable under Settings → Appearance → Formats → **Ping target** to `8.8.8.8`, `9.9.9.9` or an IP address of your own) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping tile of the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
+| `1.1.1.1` (Cloudflare, ICMP ping; changeable under Settings → Appearance → Formats → **Ping target** to `8.8.8.8`, `9.9.9.9` or an IP address of your own) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping on the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
 | `speed.cloudflare.com` (Cloudflare's speed test endpoints) | Only when you start a speed test with the test provider **Cloudflare** (the default) in the network detail view (**Start speed test**, **Speedtest starten**) on the PC or from a phone or tablet that may control; never by itself or on a schedule. On a connection Windows counts as metered EmberDeck asks first | Small requests for the latency, then downloads and uploads of filler data (the limit follows the measured speed: about 50 MB down and 25 MB up on slower lines, up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB; often less, as the test stops once the speed is steady). Cloudflare sees your IP address and the measurement, and its answers name your approximate location; EmberDeck does not read or keep that, and keeps only the result ([stored](#what-is-stored-on-your-pc)). Public addresses only, no cookies, no compression |
 | `fra.speedtest.clouvider.net` (a public LibreSpeed server in Frankfurt, run by the hosting company Clouvider) | Only when you chose **LibreSpeed** under **Test provider** (**Messdienst**) yourself and then start a test, on the PC or from a phone or tablet that may control. The choice lasts until EmberDeck is closed; EmberDeck never switches to this server by itself, also not when Cloudflare refuses a test | The same small requests and filler data as above, with the same limit (at most about 350 MB). Clouvider sees the PC's IP address, the time and the amount of data. EmberDeck asks the server for nothing else (no look-up of your address or provider, no list of servers, no telemetry) and does not send it the result. HTTPS, public addresses only, no redirects, no cookies, no compression |
 | Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address on your local network (the app warns about it); public `http://` addresses are refused. With `https://` and Home Assistant's own certificate, the token is sent only after you confirmed that certificate's fingerprint; **Check certificate** only reads the certificate and sends nothing |
@@ -140,18 +159,21 @@ Only with your consent does EmberDeck write outside its folder:
 | `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC. EmberDeck also asks the Discord app for your server list, only to see on your PC whether you are already on the EmberDeck community server; the profile keeps just that the invitation is done |
 | `cdn.discordapp.com` | Discord icons and avatars | Requests for public images |
 | `cdn.cloudflare.steamstatic.com` | Game library with Steam games | Steam app IDs, to fetch public cover images |
+| `cdn1.epicgames.com`, `cdn2.unrealengine.com` (Epic's picture servers) | Game library and running game with games from the Epic Games launcher, once per game for which no picture is stored yet | Requests for the public cover and wide picture whose addresses the launcher keeps in its own files on this PC; no account, no key, no cookies. Epic's servers see your IP address and which pictures are asked for. The pictures stay on this PC |
 | `www.steamgriddb.com` and its image servers | Game library and running game, only with your own key, for games without a stored picture | Your SteamGridDB key with the titles of games from other launchers (search), their SteamGridDB IDs, and the app IDs of Steam games for which neither Steam's local cache nor Steam's image server has a picture. Pictures that were found stay on this PC |
-| Anthropic, through the installed Claude Code CLI | Claude Code signed in: when you tap **Refresh** in the AI Center, and only with **Refresh Claude limits automatically** switched on (off by default) every 15 minutes while a limits or agent widget or the AI Center is open | A minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
-| Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget or the AI Center is on screen or an own task runs | The same as normal Codex use |
+| Anthropic, through the installed Claude Code CLI | Claude Code signed in: when you refresh the limits, and only with **Refresh the limits automatically** switched on (off by default) every 15 minutes while a limits or agent widget, the **Development** view or the AI Center is open | A minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
+| Microsoft's package source for winget and the addresses it names (OpenAI's releases on GitHub, `downloads.claude.ai`) | Only when you let EmberDeck install Codex or Claude Code: Windows' package manager then runs in a window of its own | What winget sends for every installation; EmberDeck adds nothing |
+| `auth.openai.com`, `chatgpt.com` in your browser, or Claude Code's sign-in page | Only when you click to sign in to Codex or Claude Code; the sign-in belongs to that program, not to EmberDeck | What you enter on that page; EmberDeck sees none of it |
+| Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget, the **Development** view or the AI Center is on screen or an own task runs | The same as normal Codex use |
 | `api.github.com` | Every 30 minutes while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | As soon as the update check finds a newer version: by itself in the background, in both update modes (**Automatic** and **Manual**); again on **Update now** if the background download failed. Never in copies with their own data folder | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
-| `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project): `/v1/ping`, `/v1/forget` | Only after you agreed to the anonymous usage numbers (**Send anonymous usage numbers**, **Anonyme Nutzungszahlen senden**): about 1 minute after start or after agreeing, then every 30 minutes while EmberDeck runs; once more when you withdraw ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; on withdrawal only the ID with the request to delete its entry. Like every connection it shows your IP address to Cloudflare in transit |
-| `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | Also before you decide: during a new installation that asks about the usage numbers, and while the question or **Settings → Help & info** is on screen; at most every 5 minutes (after a failure every minute) | Nothing about you: a plain request for the [community totals](#the-community-numbers), without ID, cookies or version (user agent `EmberDeck`, in the installer `EmberDeck-Setup`); like every connection it shows your IP address to Cloudflare in transit |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project): `/v1/ping`, `/v1/forget` | Only while the anonymous usage numbers are switched on (**Send anonymous usage numbers**, **Anonyme Nutzungszahlen senden**): about 1 minute after start or after switching on, then every 30 minutes while EmberDeck runs; once more when you switch them off ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; when you switch them off only the ID with the request to delete its entry. Like every connection it shows your IP address to Cloudflare in transit |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | Whether the usage numbers are on or off: while EmberDeck's question about them or **Settings → Help & info** is on screen; at most every 5 minutes (after a failure every minute) | Nothing about you: a plain request for the [community totals](#the-community-numbers), without ID, cookies or version (user agent `EmberDeck`); like every connection it shows your IP address to Cloudflare in transit |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | A **GitHub** widget is shown, or you use **Report a bug or request a feature** | Requests for the repositories you entered (with your token, if you stored one). An issue is only created after your preview and confirmation; without a token GitHub's form opens in your browser |
 | The feed addresses you entered, and the picture addresses in their entries | A **News** widget is shown (pictures only with **Preview pictures**) | Plain requests for the feeds and pictures. Addresses that come from a feed are never allowed to reach your local network |
 | `api.coingecko.com`, `api.twelvedata.com` | A **Markets** widget is shown, and once when you save a key with **Save and check** | The watched symbols and the currency; your keys, if you stored them. Saving a key sends one test request with only that key |
 | `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
-| `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
+| `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected, and while a media view on the PC, a phone or a tablet shows Spotify or the Spotify library is open; a phone or tablet that opens a media view also asks once whether the account answers | Sign-in (PKCE), your access token and the requests for what is playing, its large cover, whether it is among your liked songs and what comes next, and for the library, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
 | `dl.google.com` (Google's Android SDK repository) | Only when you tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**) under **Settings → Phone & tablet → Over USB (Android)** (**Einstellungen → Handy & Tablet → Per USB (Android)**) or **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or allow the USB connection in either place yourself while no `adb` is found; never by itself (that the switch is on from the start loads nothing), never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
 | **Incoming:** paired phones and tablets on your own network, to TCP port `47823` (or the one in use instead) on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [below](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
@@ -181,17 +203,25 @@ for connections from your own home network. It is described in [Phone and tablet
   copy of EmberDeck's state), cut by the **data areas** you allow for that device (system, media, weather, games, smart
   home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows). Settings,
   credentials, tokens, file paths and the profile itself are never sent. AI agents appear as their state, the number of
-  their sessions and their 5-hour and weekly limits (never plan, credits or account); the open requests of an agent
-  (command, file or address, reason, project folder) only go to a device with the right **AI approvals**. Your Discord
+  their sessions, the times they worked or waited in the last two hours with how each ended (never which task it was) and
+  their 5-hour and weekly limits (never plan, credits or account); the open requests of an agent
+  (command, file or address, reason, project folder) only go to a device with the right **AI approvals**. **Discord voice
+  channel** sends the people in the PC's call, the name and logo of the server the call is on (also when it is none of your
+  favourites) and, for another voice channel this device was given, who sits in it: name,
+  picture, muted or deafened; together with **Media** also which of the PC's microphones Discord uses, as a stand-in and
+  without its name. Your other Discord
   servers (name and picture) and the voice channels and stages of a server you open (name) only go to a device with the
   right **Control Discord** and the data area **Discord voice channel**, when you look for a channel there; Discord's
   own ids, text channels, topics and messages never do. **Notifications** sends title, text and source of EmberDeck's
   notifications only together with the source's own data area; notices from Windows and EmberDeck itself, texts with a
-  path, an address or a token, and every picture stay on the PC. **Steam friends** sends who is online and what they
+  path, an address or a token, and every picture stay on the PC. With it the device's Standby view also learns when the
+  kitchen timers that run on the PC end and how long they are, never their name (timers on the device's own pages come
+  without this area, as before). **Steam friends** sends who is online and what they
   play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
   dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
   the most processor, memory and graphics load (program names tell what someone does, like window titles). **Media**
-  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, and the names of
+  includes the players that are open in Windows, known music apps by name, so that you can choose one on the device,
+  and the programs in the audio mixer: name, icon, volume and whether they were heard just now, and the names of
   those you chose to keep in a mixer or away from it, but never that a program uses the microphone, and which one is your
   game only together with **Games**. Monitors,
   windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
@@ -203,8 +233,8 @@ for connections from your own home network. It is described in [Phone and tablet
   the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
   numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
   apart; a device path or drive letter in a sensor id is replaced by a random stand-in. The hardware detail views also
-  send the last hour of the hardware values, the speed test's progress and its stored results (time, rates, ping,
-  cable, Wi-Fi or mobile). Names you gave your drives, the
+  send the last hour of the hardware values (that of a game's frame rate only together with **Games**), the speed test's
+  progress and its stored results (time, rates, ping, cable, Wi-Fi or mobile). Names you gave your drives, the
   name of your network connection (Wi-Fi name) and the names of battery devices (often Bluetooth names) are never sent;
   the batteries card on a device names them by their kind (mouse, keyboard, headset, controller …).
 - **What a device may do:** by default everything, unless you choose less in the installer, the setup or the pairing
@@ -215,8 +245,7 @@ for connections from your own home network. It is described in [Phone and tablet
   Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts** (every kind of saved shortcut
   tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off, sleep, hibernate, sign out,
   restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer,
-  bringing windows to the front, HDR, capture), **Control Discord** (microphone, sound, muting a person in the call for the PC only,
-  looking through your servers and their voice channels, joining or leaving one, saving and removing favourite voice
+  bringing windows to the front, HDR, capture), **Control Discord** (microphone, sound, muting a person in the call for the PC only, looking through your servers and their voice channels, joining or leaving one, saving and removing favourite voice
   channels), **AI approvals** (allowing or declining requests of Claude Code and Codex) and **Send files to the PC** (photos
   and other files, only into a folder of their own). Whether the PC shows a phone's notifications is none of these: a
   switch of its own per device, off until you turn it on, in no default and never switched on by an update. Without **Control** a device
@@ -339,24 +368,30 @@ its checksum list and a small note of which version an update was meant to insta
 
 ## Anonymous usage numbers
 
-The project would like to know how many installations are in use and which versions still run. EmberDeck helps with
-that only if you agree (opt-in): **until you say yes, nothing is sent and no installation ID exists.** The exact words
-you agree to are kept in [Consent text for the usage numbers](usage-consent-text.md).
+The project would like to know how many installations are in use and which versions still run. While the usage numbers
+are switched on, EmberDeck sends a random installation ID and its version for that. **On the last page of a new
+installation their box is ticked in advance. If you do not want them, take the tick out: nothing is sent before you press
+Done (Fertig).** You switch them off later under **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe &
+Info → Nutzungszahlen**). Without a decision nothing is sent and no installation ID exists. The exact words EmberDeck
+shows are kept in [Texts about the usage numbers](usage-consent-text.md).
 
 "Anonymous" describes what the project gets to see: totals, never a single installation. The installation ID itself
 is pseudonymous rather than anonymous, because it lets the counting service recognise the same installation; this page
 therefore treats it as personal data.
 
-### When EmberDeck asks
+### Where it is decided
 
-- **In the installer:** the last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**),
-  unless the data folder already holds a decision. **No, thanks** (**Nein, danke**) and **Yes, happy to support**
-  (**Ja, gerne unterstützen**) are equal buttons and nothing is preselected; both finish the installation and start
-  EmberDeck as you chose. Closing the window decides nothing.
-- **Once in EmberDeck,** in the same design, when there is no decision yet: after the update from 0.32.0, or when the
-  installer's page was closed without an answer. It comes after the first-run setup and its tour, before **New in
-  EmberDeck**, and ends only with an answer (closing EmberDeck keeps it for the next start). It never holds back an
-  update.
+- **In the installer:** the last page of a new installation shows three boxes, all ticked in advance: start and set
+  EmberDeck up now, start it with Windows, and **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) with
+  **Details** beside it. **Done** (**Fertig**) records what the box shows: ticked is on, not ticked is off. Closing the
+  window records nothing. The box is not there for an update or a repair, and not for a new installation over data you
+  kept: a decision that exists is never changed. A silent installation decides nothing. Installers up to 0.36.1 asked
+  **Support EmberDeck** (**Unterstütze EmberDeck**) with two equal buttons and nothing preselected; those answers stay.
+- **Once in EmberDeck,** as the question **Support EmberDeck** with the two equal buttons **No, thanks** (**Nein, danke**)
+  and **Yes, happy to support** (**Ja, gerne unterstützen**), nothing preselected, when there is no decision yet: after the
+  update from 0.32.0, after a silent installation, or when the installer's page was closed. It comes after the first-run
+  setup and its tour, before **New in EmberDeck**, and ends only with an answer (closing EmberDeck keeps it for the next
+  start). It never holds back an update.
 - **0.32.0 counted automatically** unless it was switched off. That is not taken as consent: those installations are
   asked too, and the question says that nothing is sent until you decide. If you had switched the usage numbers off in
   0.32.0, that counts as **No** and you are not asked again.
@@ -366,54 +401,51 @@ therefore treats it as personal data.
 - **Never** in the first-run setup, on phones and tablets, or in copies that never send: portable copies, `--data-dir`
   test and showcase copies, Debug builds.
 - **Any time later** under **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info →
-  Nutzungszahlen**): the switch **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) on is consent,
-  off is withdrawal. The section also shows where things stand, the community numbers and **More about privacy**
-  (**Mehr zum Datenschutz**).
+  Nutzungszahlen**): the switch **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**). The
+  section also shows where things stand, the community numbers and **More about privacy** (**Mehr zum Datenschutz**).
 
-### What is sent after you agree
+### What is sent while they are on
 
-- **Two fields, nothing else:** about 1 minute after start (or after you agreed) and then every 30 minutes while
+- **Two fields, nothing else:** about 1 minute after start (or after switching on) and then every 30 minutes while
   EmberDeck runs, one `POST` to `https://emberdeck-stats.emsoc-afcd4d.workers.dev/v1/ping` with a random installation
   ID and the EmberDeck version. No names, paths, hardware, widgets, games, settings or other usage data, no cookies.
   Like every EmberDeck request it carries the user agent `EmberDeck/<version> (+https://github.com/morty8170/EmberDeck)`.
 - **The installation ID:** 16 random bytes (32 hexadecimal characters) in the file `usage-id` in the data folder,
-  created at the first message after you agreed. It is not derived from your hardware, your Windows account, the
-  network or anything else.
+  created at the first message. It is not derived from your hardware, your Windows account, the network or anything else.
 - **Offline or blocked:** no error is shown; EmberDeck tries again 2 minutes later (after a refusal by the service only
   at the regular 30 minutes).
 - Phones, tablets and the EmberDeck app for Android send nothing.
 
 ### The community numbers
 
-The installer's page, the question and the settings show how many installations take part: active in the last 30
-days, and online right now (active in the last 40 minutes) or, if nobody is, active in the last 7 days. Only
-installations that send usage numbers are counted. EmberDeck fetches these totals with a plain `GET` to
-`…/v1/community`, also before you decide: no ID, no cookies, a user agent of just `EmberDeck` (installer:
-`EmberDeck-Setup`) without the version, and looking at them counts nothing. The service refreshes the totals every 5
-minutes, and EmberDeck keeps them for 5 minutes. Without a connection a calm line says they cannot be reached.
+The question in EmberDeck and the settings show how many installations take part: active in the last 30 days, and online
+right now (active in the last 40 minutes) or, if nobody is, active in the last 7 days. Only installations that send usage
+numbers are counted. EmberDeck fetches these totals with a plain `GET` to `…/v1/community`, whether the usage numbers are
+on or off: no ID, no cookies, a user agent of just `EmberDeck` without the version, and looking at them counts nothing. The
+service refreshes the totals every 5 minutes, and EmberDeck keeps them for 5 minutes. Without a connection a calm line says
+they cannot be reached. The installer does not fetch them.
 
 ### Changing your mind
 
 Switch **Send anonymous usage numbers** off at any time. EmberDeck then stops at once (a message on its way is
 cancelled), deletes `usage-id` and asks the counting service once to delete this installation's entry (a `POST` to
 `…/v1/forget` with the ID). If that request does not arrive (offline, or an older service), the entry expires 31 days
-after its last message. Switching on again later starts with a new ID. Withdrawing does not make the messages sent
-before it unlawful.
+after its last message. Switching on again later starts with a new ID. Messages sent before that are not taken back.
 
 ### Where your decision is kept
 
-In the file `usage-consent` in the data folder, never in your profile: your choice, the version of the consent text,
-when you decided (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that
-showed the question. This is the record of your consent. Because it is not part of the profile, switching or importing
-a profile or restoring a backup can never switch the usage numbers on; the old profile field `usageStats` of 0.32.0 is
-removed from profiles. If the decision file is damaged, nothing is sent and EmberDeck does not ask by itself; the
+In the file `usage-consent` in the data folder, never in your profile: on or off, the version of the text you saw, when it
+was decided (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that showed
+it. This is the record of how the decision came about: a yes from the installer's box, which is ticked in advance, says so
+(`source=setup-preselected`), so it can always be told from a yes somebody gave. Because it is not part of the profile,
+switching or importing a profile or restoring a backup can never switch the usage numbers on; the old profile field
+`usageStats` of 0.32.0 is removed from profiles. If the decision file is damaged, nothing is sent and EmberDeck does not ask by itself; the
 switch in the settings records a new decision.
 
-After **Yes, happy to support** a thank-you page offers **Go to the Discord server** (**Zum Discord-Server**). It only
-opens the invite link in your browser or Discord app (Discord's own privacy policy applies there); EmberDeck sends
-nothing about it. If you open it from the installer, the installer leaves the value `Community` = `joined` under
-`HKCU\Software\EmberDeck` so that EmberDeck does not invite you again; EmberDeck's first start takes it over and removes
-it.
+After **Yes, happy to support** in EmberDeck's question a thank-you page offers **Go to the Discord server** (**Zum
+Discord-Server**). It only opens the invite link in your browser or Discord app (Discord's own privacy policy applies
+there); EmberDeck sends nothing about it. Installers up to 0.36.1 offered the same and left the value `Community` =
+`joined` under `HKCU\Software\EmberDeck`; EmberDeck's first start still takes such a value over and removes it.
 
 ### Counting service and Cloudflare
 
@@ -432,20 +464,22 @@ it.
 
 - **Responsible:** the maintainer of EmberDeck, a private, non-commercial open-source project (GitHub account
   `morty8170`). Questions about privacy: [open an issue](../../../issues/new/choose).
-- **Legal basis:** your consent (Art. 6(1)(a) GDPR, and §25(1) TDDDG for storing and reading the ID on your PC) for
-  the installation ID and the messages. Fetching the community numbers does not access your device; the IP address
-  that every connection carries is processed only in transit, based on the legitimate interest in showing the totals
-  (Art. 6(1)(f) GDPR).
-- **Your rights:** you can withdraw at any time (see above), and you have the rights of access, erasure, restriction
-  and, where it applies, objection, and may complain to a data protection supervisory authority. The project only holds
+- **Legal basis:** where you switch the usage numbers on yourself, with **Yes, happy to support** or with the switch in the
+  settings, your consent (Art. 6(1)(a) GDPR, and §25(1) TDDDG for storing and reading the ID on your PC) for the
+  installation ID and the messages. On the installer's last page the box is ticked in advance: whoever leaves it so and
+  presses **Done** did not tick it, and this page does not call that consent. Fetching the community numbers does not
+  access your device; the IP address that every connection carries is processed only in transit, based on the legitimate
+  interest in showing the totals (Art. 6(1)(f) GDPR).
+- **Your rights:** you can switch the usage numbers off at any time (see above), and you have the rights of access, erasure,
+  restriction and, where it applies, objection, and may complain to a data protection supervisory authority. The project only holds
   a hash and cannot find your entry without your ID; switching the usage numbers off sends the ID with the deletion
   request, which is the quickest way to have it deleted.
 
 | What | Where | How long |
 | --- | --- | --- |
-| `usage-id` | Your PC | From your consent until you withdraw it or delete the data folder |
+| `usage-id` | Your PC | From the first message until you switch the usage numbers off or delete the data folder |
 | `usage-consent` | Your PC | Until you delete the data folder; a new decision replaces it |
-| Hash of the ID, version, time of the last message | Counting service | 31 days after the last message (a daily clean-up), or until a withdrawal reaches the service |
+| Hash of the ID, version, time of the last message | Counting service | 31 days after the last message (a daily clean-up), or until your request to delete it, sent when you switch them off, reaches the service |
 | IP address | Cloudflare | In transit; as rate-limit key for 60 seconds in memory; Cloudflare's own security processing under its policy |
 | Community totals | Counting service, EmberDeck | No personal data; refreshed every 5 minutes |
 
@@ -461,10 +495,14 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
   Standby), an own ping address, news feed addresses, GitHub
   repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
   chosen for a widget, the apps chosen for an audio mixer, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
-  library settings and an own background; web addresses in built widgets, templates and long-press actions keep only
+  library settings, an own background, and what the profile knows of you rather than of its look: how far the setup and the tours
+  came, hints you put away, whether you have used the clip key of the Gaming view, whether Discord text channels are shown, whether the Claude limits
+  refresh by themselves and how updates are installed; web addresses in built widgets, templates and long-press actions keep only
   scheme, host and path. A name EmberDeck gave a button after a folder, a file, a script, an audio device or a Home Assistant device becomes
   a general one ("Open a folder"). Names you gave yourself (pages, shortcuts, audio profiles) and the app names in audio profiles
   stay; while Home Assistant does not answer, all names of buttons for its devices become general ones. Switched off, the export is a complete copy of the profile with all of these.
+  An import never takes the ones about you from a file: this PC keeps what you chose here. Only where this PC's own profile cannot be read does a file
+  still say how far the setup came and how updates are installed; everything else of it starts switched off.
 - **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
   ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
   The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types

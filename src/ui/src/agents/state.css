@@ -1,0 +1,12 @@
+/* fixed-colors */
+/* The small state mark of an agent (AgentState.tsx). The word is always there; the tone only supports it. */
+.agent-state {display:inline-flex;align-items:center;gap:7px;min-width:0;line-height:1.3;color:var(--u-dim,var(--muted))}
+.agent-state > svg {flex:none}
+.agent-state > span {min-width:0;overflow-wrap:anywhere}
+.agent-state[data-tone=ok] {color:var(--state-ok)}
+/* The accent alone is too light for small text on a tinted card in light themes. */
+.agent-state:is([data-tone=busy],[data-tone=ask],[data-tone=todo]) {color:color-mix(in srgb,var(--accent) 74%,var(--u-ink))}
+.agent-state[data-tone=bad] {color:var(--danger)}
+.agent-state-dot {flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.agent-state:has(> .agent-state-dot) > span {color:var(--u-dim,var(--muted))}
+.agent-state:is([data-tone=todo],[data-tone=off]) > .agent-state-dot {background:none;box-shadow:inset 0 0 0 2px var(--u-dim,var(--muted))}

@@ -11,7 +11,7 @@
   @container deck-widget (width < 226px) {
     & .widget-title-bar {padding-inline:9px}
     & .widget-heading {font-size:max(13px,calc(15px * var(--card-text)));gap:5px}
-    & .widget-body:has(>.net-view,>.game-library,>.cw,>.photo-frame.empty,>.limits-widget,>.notes-widget,>.checklist-widget,>.media-player,>.audio-devices-widget,>.discord-deck,>.calendar-widget,>.windows-widget,>.news-widget,>.markets-widget,>.github-widget,>.batteries-widget) {padding:0 7px 7px}
+    & .widget-body:has(>.net-view,>.game-library,>.cw,>.photo-frame.empty,>.notes-widget,>.checklist-widget,>.media-player,>.audio-devices-widget,>.discord-deck,>.calendar-widget,>.windows-widget,>.news-widget,>.markets-widget,>.github-widget,>.batteries-widget) {padding:0 7px 7px}
   }
   @container deck-widget (width < 151px) {
     & .widget-heading {font-size:max(13px,calc(14px * var(--card-text)))}
@@ -20,7 +20,7 @@
   }
   @container deck-widget (height < 141px) {
     & .widget-title-bar:not(:has(>.widget-open)) {height:29px;min-height:0}
-    & .widget-body:has(.notes-empty,.empty-state,.photo-frame.empty,.net-view,.limits-widget,.cw) {padding-inline:6px}
+    & .widget-body:has(.notes-empty,.empty-state,.photo-frame.empty,.net-view,.cw) {padding-inline:6px}
   }
   /* A next appointment belongs only once on the card. */
   & .agenda {gap:clamp(5px,2.4cqh,16px)}
@@ -99,6 +99,7 @@
   & :is(.empty-state,.photo-frame.empty,.notes-empty) > svg {width:clamp(21px,10cqh,54px);height:auto;color:var(--muted)}
   /* The plus for the first list or note, as on a phone. */
   & .notes-empty.notes-empty > svg {box-sizing:border-box;flex:none;width:clamp(28px,15cqh,64px);padding:clamp(5px,3cqh,14px);border-radius:50%;background:color-mix(in srgb,var(--accent) 19%,transparent);color:var(--accent)}
+  & .photo-frame.empty .photo-picker {width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr));gap:5px;& > button {justify-content:center}}
   & .empty-state .setup-cta svg {color:inherit;margin:0;flex:none}
   /* A card's one sentence (no output device, nobody online, feeds not reachable). */
   & .widget-body p.muted {margin:0;font-size:max(12px,calc(clamp(13px,3.6cqw,17px) * var(--card-text)));line-height:1.3}
@@ -149,7 +150,7 @@
   & .audio-devices-widget .audio-devices>button {border-color:transparent;background:var(--u-well);border-radius:11px}
   & .audio-devices-widget .audio-devices>button.active {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent)}
   & .audio-devices-widget:not([data-compact]) .audio-device-name {font-size:max(13px,calc(clamp(15px,min(5cqw,6cqh),24px) * var(--card-text)));font-weight:550}
-  & .audio-devices-widget:not([data-compact]) .audio-devices>button small {font-size:max(12px,calc(clamp(13px,3.8cqw,18px) * var(--card-text)))}
+  & .audio-devices-widget:not([data-compact]) .audio-devices>button small {font-size:max(12px,calc(clamp(13px,min(3.8cqw,4.6cqh),18px) * var(--card-text)))}
   & .window-focus {background:var(--u-well);border:none;border-radius:11px}
   & .window-text strong {font-size:max(13px,calc(clamp(15px,min(4.5cqw / var(--across,1),5.4cqh),24px) * var(--card-text)))}
   & .window-text small {font-size:max(12px,calc(clamp(13px,3.6cqw / var(--across,1),17px) * var(--card-text)))}
@@ -198,7 +199,6 @@
     & .timer-presets button {font-size:max(13px,calc(clamp(15px,min(4cqw,5cqh),22px) * var(--card-text)))}
     & .timer-actions {justify-content:center;gap:8px;--timer-button:clamp(44px,10cqw,72px)}
   }
-  & .game-library-head {font-size:max(13px,calc(clamp(14px,4.6cqw,17px) * var(--card-text)))}
   @container deck-widget (height < 146px) {
     & .tile-grid {padding:4px;gap:5px}
     & .tile-grid.power-grid {padding:4px;gap:4px}
@@ -207,14 +207,9 @@
     & .tile-grid .deck-tile-icon svg {width:clamp(18px,55cqh,25px);height:auto}
     & .audio-devices-widget {gap:3px}
     & .audio-devices-widget[data-compact] .audio-devices button.active small {display:none}
-    & .widget-body:has(.game-library,.audio-devices-widget) {padding:0 6px 3px}
-    & .game-library {gap:2px}
-    & .game-library-head {justify-content:space-between;min-height:44px}
-    & .game-library-head small {display:none}
-    & .game-library {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr)}
+    & .widget-body:has(.audio-devices-widget) {padding:0 6px 3px}
+    & .widget-body:has(.game-library) {padding:6px}
     [data-widget-kind=game] > & .widget-title-bar {display:none}
-    & .game-library-head > span:first-child {display:block;font-size:max(13px,calc(14px * var(--card-text)));white-space:nowrap}
-    & .game-library-head span {display:none}
     & .widget-body:has(.media-player) {padding:0 7px 5px}
   }
   @container deck-widget (width < 226px) {
@@ -299,8 +294,6 @@
     & .net-rate strong {font-size:max(13px,calc(clamp(15px,6.6cqw,20px) * var(--card-text)))}
     & .net-rate-label svg {width:16px}
   }
-  /* The heading of the games in full; how many there are and the button's symbol show on wider cards. */
-  @container deck-widget (width < 226px) {& .game-library-head :is(small,svg) {display:none}}
   @container deck-widget (width < 159px) {
     & .power-grid.tile-grid {gap:3px;padding:2px}
   }

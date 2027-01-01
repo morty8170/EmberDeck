@@ -2,9 +2,9 @@
 // external Claude sessions. Part of the
 // catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enAgents: Record<string, string> = {
-  // ---- Usage limits without data ----
-  "Nicht installiert": "Not installed",
-  "Nicht angemeldet": "Not signed in",
+  // ---- How far an agent is set up (agentStatus.ts; the other words are the host's, en-host.ts) ----
+  "Ausgeschaltet": "Switched off",
+  "Wird geprüft": "Checking",
   // ---- Pace forecast of the usage limits ----
   "~{m} Min.": "~{m} min",
   "~{h} Std.": "~{h} h",
@@ -21,7 +21,6 @@ export const enAgents: Record<string, string> = {
   "Automatische Aktualisierung aus": "Automatic refresh off",
   "Automatik aus": "Auto refresh off",
   "{note}. In den Einstellungen einschalten": "{note}. Switch it on in the settings",
-  "Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo (etwa 1.600 Tokens), solange ein Limits- oder Agent-Widget, Development, KI-Agenten oder das KI-Center offen ist. Aus: „Aktualisieren“ im KI-Center liest die Limits einmal.": "A small request on your Claude plan every 15 minutes (about 1,600 tokens) while a limits or agent widget, Development, AI agents or the AI Center is open. With this off, choose “Refresh” in the AI Center to check once.",
   "Keine Limitabfragen in der Testkopie.": "Limit checks are disabled in this test copy.",
   "KI-Agenten sind deaktiviert.": "AI agents are disabled.",
   "In Claude Code anmelden.": "Sign in to Claude Code.",
@@ -40,8 +39,6 @@ export const enAgents: Record<string, string> = {
   "Claude-Limits aktualisieren sich wieder automatisch, alle 15 Minuten, solange sie zu sehen sind.": "Claude limits refresh automatically again, every 15 minutes while they are shown.",
   "KI-Agenten": "AI agents",
   "Claude Code: Anbindung, Freigaben, Limits": "Claude Code: connection, approvals, limits",
-  "Braucht zuerst „Lokales Claude anbinden“.": "Needs “Connect local Claude” first.",
-  "Bereit (pausiert): verbindet sich bei der nächsten Aufgabe selbst.": "Ready (paused): connects again by itself for the next task.",
   // ---- Claude's multiple-choice questions (AskUserQuestion) ----
   "Claude stellt eine Rückfrage": "Claude is asking a question",
   "Im Terminal beantworten": "Answer in the terminal",
@@ -57,11 +54,5 @@ export const enAgents: Record<string, string> = {
   "Sitzung: {title}": "Session: {title}",
   "Projekt: {path}": "Project: {path}",
   "Nur einmalig. Ohne Entscheidung innerhalb von 2 Minuten, nach einer Entscheidung im Terminal oder wenn EmberDeck schließt, fragt Claude selbst.": "One time only. Without a decision within 2 minutes, after a decision in the terminal or when EmberDeck closes, Claude asks itself.",
-  "Freigaben externer Claude-Sitzungen eingeschaltet. Gilt für neu gestartete Claude-Sitzungen.": "Approvals of external Claude sessions switched on. Applies to Claude sessions started from now on.",
-  "Freigaben externer Claude-Sitzungen ausgeschaltet.": "Approvals of external Claude sessions switched off.",
-  "Freigaben externer Claude-Sitzungen am Panel beantworten": "Answer approvals of external Claude sessions on the panel",
-  "Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.": "Off by default. Claude in the terminal or IDE then asks here: allow once or decline. Without a decision, Claude asks itself after 2 minutes.",
-  "Freigaben externer Claude-Sitzungen einschalten?": "Switch on approvals of external Claude sessions?",
-  "Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.": "Anyone at the panel can then allow commands and file changes of your Claude sessions. EmberDeck adds a hook to your Claude settings for this; “Remove connection” takes it out again.",
   "Einschalten": "Switch on",
 };

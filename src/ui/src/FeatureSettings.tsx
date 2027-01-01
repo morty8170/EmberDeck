@@ -9,10 +9,11 @@ import { PhotoPicker } from "./PhotoFrame";
 import { defaultStorageDetails } from "./SystemWidgets";
 import { IntegrationStatusLine } from "./Integrations";
 import type { Widget } from "./types";
-import { feedAddress, githubParts, limits, newId, repoFromInput, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
+import { defaultGithubParts, feedAddress, githubParts, limits, newId, repoFromInput, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
 import { useDemand } from "./featureHooks";
 import { evenRow } from "./evenRow";
 import { labels, locale, msg, t } from "./i18n";
+import "./locales/en-pc-windows";
 import { percentChange } from "./numberFormat";
 import { appRepository } from "./appRepository";
 import { lazyPart, type PartState } from "./lazyPart";
@@ -33,7 +34,6 @@ type Props = { widget: Widget; draft: Config; setDraft: (config: Config) => void
 
 const detailLabels: Record<StorageDetail, string> = labels({ type: msg("Typ (NVMe, SSD, HDD)"), speed: msg("Lesen und Schreiben"), temp: msg("Temperatur"), health: msg("Zustand und Lebensdauer") });
 export const githubPartLabels: Record<GithubPart, string> = labels({ stars: msg("Sterne"), downloads: msg("Downloads"), release: msg("Neueste Version"), issues: msg("Offene Issues"), pulls: msg("Pull Requests"), actions: msg("Builds (Actions)"), commits: msg("Letzte Commits") });
-export const defaultGithubParts: GithubPart[] = ["stars", "downloads", "release", "issues", "pulls", "actions"];
 
 function MultiChips<T extends string>({ label, value, options, onChange }: { label: string; value: T[]; options: readonly (readonly [T, string])[]; onChange: (value: T[]) => void }) {
   return <div className="field">

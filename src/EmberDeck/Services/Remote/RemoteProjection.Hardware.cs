@@ -11,9 +11,9 @@ public static partial class RemoteProjection
     private static readonly FrozenSet<string> SpeedPhases = new[] { "latency", "download", "upload", "done", "error", "cancelled" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> ConnectionKinds = new[] { "lan", "wlan", "mobile" }.ToFrozenSet(StringComparer.Ordinal);
     /// <summary>The fixed keys of the history (HistoryMetrics); a graphics adapter's keys are "&lt;adapter&gt;|&lt;metric&gt;".</summary>
-    private static readonly FrozenSet<string> HistoryKeys = new[] { "cpu.load", "cpu.temp", "cpu.clock", "cpu.power", "ram.load", "ram.used", "net.down", "net.up", "net.ping" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> HistoryKeys = new[] { "cpu.load", "cpu.temp", "cpu.clock", "cpu.power", "ram.load", "ram.used", "net.down", "net.up", "net.ping", HistoryMetrics.FpsAverage, HistoryMetrics.FpsLow }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> AdapterMetrics = new[] { "load", "temp", "clock", "power", "fan", "vram" }.ToFrozenSet(StringComparer.Ordinal);
-    private static readonly FrozenSet<string> HistoryUnits = new[] { "%", "°C", "MHz", "W", "GB", "MB", "B/s", "ms", "RPM" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> HistoryUnits = new[] { "%", "°C", "MHz", "W", "GB", "MB", "B/s", "ms", "RPM", "FPS" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The speed test's state ("speedtest"): numbers and fixed words only; an error as a host text.</summary>
     private static JsonObject? SpeedTest(JsonNode node)
@@ -51,12 +51,13 @@ public static partial class RemoteProjection
     private static string? ProviderName(string? name) => name is { Length: > 0 and <= 40 } && RemoteFieldPolicy.SafeText(name) is { } safe && !safe.Contains('/') ? safe : null;
 
     /// <summary>"hardware.history" for a device: the known keys (a graphics adapter as in its sensor ids), each series'
-    /// unit from a fixed list, the values as numbers or null (a gap), lowest, average and highest value.</summary>
-    public static JsonNode? HardwareHistory(JsonNode? answer, RemoteHandles handles)
+    /// unit from a fixed list, the values as numbers or null (a gap), lowest, average and highest value. The frame rate only
+    /// with the data area it has in the state too (Spiele): it also tells when somebody played.</summary>
+    public static JsonNode? HardwareHistory(JsonNode? answer, RemoteHandles handles, RemoteScopes scopes)
     {
         if (answer is not JsonObject o) return null;
         ArgumentNullException.ThrowIfNull(handles);
-        var ctx = new Ctx(RemoteScopes.System, handles, "", null);
+        var ctx = new Ctx(scopes, handles, "", null);
         var output = new JsonObject();
         Put(output, o, "now", Scalar);
         Put(output, o, "from", Scalar);
@@ -77,7 +78,7 @@ public static partial class RemoteProjection
 
     private static string? HistoryKey(string key, Ctx ctx)
     {
-        if (HistoryKeys.Contains(key)) return key;
+        if (HistoryKeys.Contains(key)) return HistoryMetrics.GroupOf(key) == "fps" && !ctx.Has(RemoteScopes.Games) ? null : key;
         var bar = key.LastIndexOf('|');
         if (bar <= 0 || !key.StartsWith("/gpu-", StringComparison.Ordinal) || !AdapterMetrics.Contains(key[(bar + 1)..])) return null;
         return SensorId(key[..bar], ctx) + "|" + key[(bar + 1)..];

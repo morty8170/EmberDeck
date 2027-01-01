@@ -32,7 +32,7 @@
     &.on {background:color-mix(in srgb,var(--u-base),var(--accent) 24%);& > small {color:var(--u-ink)}}
     /* Not to be switched now: it steps back, its word stays readable. */
     &:is([data-waits],[data-off]) {cursor:default;& > strong {color:var(--u-dim)} & > .hdr-icon {opacity:.55}}
-    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
+    &:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-3px}
   }
 
   /* The switch itself: a drawing, the whole place is pressed. */
@@ -46,7 +46,7 @@
     &::after {translate:calc(var(--hdr-toggle) - var(--knob)) 0}
   }
   & .on > .hdr-toggle {background:var(--accent);&::after {background:var(--accent-ink)}}
-  &.reduce-motion :is(.hdr-screen,.hdr-toggle,.hdr-toggle::after) {transition:none}
+  &.reduce-motion :is(.hdr-screen,.hdr-toggle),&.reduce-motion .hdr-toggle::after {transition:none}
 
   & .hdr-quiet {display:block;flex:none;padding:5px 6px 0;line-height:1.35;color:var(--u-dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -80,7 +80,7 @@
     & > [data-off] {min-height:48px;background:none}
   }
 }
-@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.hdr-screen,.hdr-toggle,.hdr-toggle::after) {transition:none}}
+@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.hdr-screen,.hdr-toggle),:root[data-ultra] .app .hdr-toggle::after {transition:none}}
 /* A Windows contrast theme takes the colours: edges and system colours say what is on. */
 @media (forced-colors:active) {
   :root[data-ultra] .app {

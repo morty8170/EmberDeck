@@ -2,7 +2,8 @@
 /* Theme decoration: particles, mascots, logos, touch feedback, control feedback and card decoration.
    This file sets its own colours per style, so the stylesheet colour transform skips it (marker above).
    Motion: compositor only (transform, opacity); durations scale with --motion-slow (Ruhig/Sanft/Lebendig).
-   Everything stops with reduced motion; particles disappear while gaming and in standby. */
+   Everything stops with reduced motion (of the touch feedback a light without movement stays while only Windows asks for
+   it); particles disappear while gaming and in standby. */
 .app { --motion-slow: 1; }
 .app[data-motion="1"] { --motion-slow: 1.7; }
 .app[data-motion="3"] { --motion-slow: .62; }
@@ -164,6 +165,11 @@
 .fx-glyph:nth-child(2n) { width: 17px; height: 17px; left: -8.5px; top: -8.5px; }
 @keyframes fx-ring { 0% { transform: scale(.2); opacity: 1; } 45% { opacity: .75; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes fx-glyph { 0% { transform: translate(0, 0) scale(.3) rotate(0deg); opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--r)); opacity: 0; } }
+/* Windows' animation effects are off, motion is on here: the same picture lights up in its place, nothing moves. !important,
+   because compact.css stops every animation under reduced motion that way. */
+.fx-calm :is(.fx-ring, .fx-glyph) { animation: fx-calm .5s ease-out forwards !important; }
+.fx-calm .fx-glyph { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); }
+@keyframes fx-calm { 0% { opacity: 0; } 25% { opacity: .9; } 100% { opacity: 0; } }
 .fx-layer[data-style=cyber] .fx-ring { border-radius: 4px; rotate: 45deg; box-shadow: 0 0 14px var(--accent); }
 .fx-layer[data-style=winter] .fx-ring { border-style: dotted; }
 .fx-layer[data-style=bear] .fx-ring, .fx-layer[data-style=cats] .fx-ring { border-width: 3px; }
@@ -271,7 +277,7 @@
 /* ---------------- theme settings pickers ---------------- */
 .accent-own { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff40; background: conic-gradient(#ff6b6b, #ffd93d, #6bff95, #6bd5ff, #b06bff, #ff6b6b); }
 .accent-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
-.scene-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.scene-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(136px * max(1, var(--font-scale)))), 1fr)); gap: 10px; }
 .scene-picker > button { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 14px; border: 2px solid transparent; text-align: left; font-size: max(12px, calc(13px * var(--font-scale))); }
 .scene-picker > button.active { border-color: var(--accent); }
 .scene-thumb { display: block; height: 70px; border-radius: 10px; overflow: hidden; }
@@ -298,12 +304,12 @@
 /* Light themes: the dark text shadows meant for photos look smudged on light surfaces. */
 .app[data-scheme=light] *, .app[data-scheme=light] *::before, .app[data-scheme=light] *::after { text-shadow: none !important; }
 /* ---------- theme gallery (0.12): bigger cards, light/dark buttons on every card ---------- */
-.style-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; }
+.style-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(235px * max(1, var(--font-scale)))), 1fr)); gap: 14px; }
 .style-card { padding: 8px; gap: 8px; background: color-mix(in srgb, var(--muted) 8%, transparent); border: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
 .style-main { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; text-align: left; border-radius: 12px; }
 .style-schemes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .style-schemes button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 32%, transparent); font-weight: 600; }
-.style-schemes button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.style-schemes button.active { border-color: transparent; background: var(--pick); font-weight: 640; }
 .app .feedback-test { display: grid; place-items: center; gap: 4px; width: 100%; min-height: 110px; margin: 4px 0 14px; border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: max(12px, calc(17px * var(--font-scale))); font-weight: 600; }
 .feedback-test small { font-weight: 400; color: var(--muted); }
 /* Particle preview: after a change in the settings the chosen particles fly over everything for 3 s
@@ -339,7 +345,7 @@
 .dashboard[data-swipe=prev] > .grid-stack { animation-name: page-in-prev; }
 @keyframes page-in-next { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes page-in-prev { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
-.touch-action.danger-action { background: color-mix(in srgb, #ff5a4f 32%, transparent); color: #fff; }
+.touch-action.danger-action { background: var(--stop); color: var(--stop-ink); }
 .empty-dashboard .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
 .library-full { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 14px 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .library-full p { margin: 0; flex: 1 1 320px; }

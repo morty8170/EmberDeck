@@ -62,13 +62,13 @@ import { WeatherWidget } from "./widgets/Weather";
 import type { Widget, WidgetKind } from "./types";
 
 // Everything that moved to widgets/ stays reachable from here, so existing imports keep working.
-export { AgentBadge, AgentWidget, LimitGauge, LimitsWidget, RateLimit, stepLabel } from "./widgets/Agents";
+export { AgentWidget, LimitsWidget } from "./widgets/Agents";
 export { AudioDevices, MixerWidget } from "./widgets/Audio";
 export { Empty, Slider } from "./widgets/Basics";
 export { ClockWidget } from "./widgets/Clock";
 export { DeckTile, DndTile, MicTile, OledWidget, VolumeTile } from "./widgets/Controls";
-export { DiscordServerIcon, DiscordWidget, GuildBadge, readRecent, rememberRecent, VoiceGrid, type RecentChannel } from "./widgets/Discord";
-export { GameCover, GameLibrary, type LibraryGame } from "./widgets/Games";
+export { DiscordServerIcon, DiscordWidget, GuildBadge } from "./widgets/Discord";
+export { GameCover, type LibraryGame } from "./widgets/Games";
 export { formatTime, MediaWidget } from "./widgets/Media";
 export { NotificationsWidget } from "./widgets/Notifications";
 export { ShortcutsWidget } from "./widgets/Shortcuts";
@@ -129,13 +129,13 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "sensors":
       return <SensorWidget widget={widget} />;
     case "media":
-      return <MediaCard widget={widget} />;
+      return <MediaCard widget={widget} onOpen={onOpen} />;
     case "mixer":
       return <MixerWidget widget={widget} onOpen={onOpen} />;
     case "controls":
       return <ControlsWidget widget={widget} onOpen={onOpen} />;
     case "volume":
-      return <VolumeTile solo onOpen={onOpen} />;
+      return <VolumeTile solo onOpen={onOpen} held={!!widget.config.longPress} />;
     case "micmute":
       return <MicTile solo />;
     case "dnd":
@@ -145,7 +145,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "custom":
       return <CustomCard custom={widget.config.custom} title={widget.config.title} />;
     case "agents":
-      return <AgentWidget widget={widget} onOpen={onOpen} />;
+      return <AgentWidget widget={widget} />;
     case "shortcuts":
       return <ShortcutsWidget onOpen={onOpen} config={widget.config} />;
     case "oled":

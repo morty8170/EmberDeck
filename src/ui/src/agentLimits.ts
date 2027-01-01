@@ -1,4 +1,7 @@
 // How current the account limits of an agent are, with one rule for the KI-Center and the limit widgets.
+import { agentMark, agentReady } from "./agentStatus";
+import { saidAt } from "./clock/clockTime";
+import { hostNow } from "./hostClock";
 import { locale, t } from "./i18n";
 import type { AgentSession, AgentState, RateWindow, TokenBreakdown } from "./types";
 
@@ -30,17 +33,16 @@ export function limitWindows(provider: "codex" | "claude", state: AgentState) {
 }
 
 /** Why an agent has no limits to show, in a word or two for its row, and Claude's longer reason where the PC knows one.
- * Null as soon as one window is known, even without a value. */
-export function limitsMissing(provider: "codex" | "claude", state: AgentState): { text: string; detail: string | null } | null {
+ * `setup`: it is not set up yet, and the settings have the next step. Null as soon as one window is known, even without
+ * a value. */
+export function limitsMissing(provider: "codex" | "claude", state: AgentState): { text: string; detail: string | null; setup: boolean } | null {
   if (limitWindows(provider, state).some((row) => row.window)) return null;
-  const text = state.installed === false ? t("Nicht installiert")
-    : state.auth?.loggedIn === false ? t("Nicht angemeldet")
-      : state.status === "Nicht verbunden" ? t("Nicht verbunden") : t("Keine Daten");
-  return { text, detail: provider === "claude" ? claudeProbeStatus(state) : null };
+  const ready = agentReady(state);
+  return { text: (!ready && agentMark(state).word) || t("Keine Daten"), detail: provider === "claude" ? claudeProbeStatus(state) : null, setup: !ready };
 }
 
 /** The columns several agents' limits share, so the same window stands in the same place, and whether every agent names
- * them alike (then a flat card names each once above the rings). */
+ * them alike (then a small card names each once above the values). */
 export function limitColumns(agents: { kind?: "short" | "week"; label: string }[][]) {
   const rows = agents.flat();
   const columns = (["short", "week"] as const).filter((kind) => rows.some((row) => row.kind === kind));
@@ -69,19 +71,18 @@ export function limitsStaleAfterMs(provider: "codex" | "claude"): number {
 }
 
 /** Whether limits are missing or older than their provider's threshold, and the time to show ("Stand 14:05"). */
-export function limitsFreshness(provider: "codex" | "claude", limitsAt: string | undefined, now = Date.now()): { stale: boolean; at?: string } {
+export function limitsFreshness(provider: "codex" | "claude", limitsAt: string | undefined, hour12: boolean, now = hostNow()): { stale: boolean; at?: string } {
   const time = limitsAt ? Date.parse(limitsAt) : NaN;
   if (!Number.isFinite(time)) return { stale: true };
-  const at = new Date(time).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-  return { stale: now - time > limitsStaleAfterMs(provider), at };
+  return { stale: now - time > limitsStaleAfterMs(provider), at: saidAt(time, hour12) };
 }
 
-/** Claude limits while "Claude-Limits automatisch aktualisieren" is off (the default since 0.26.0: every automatic probe
+/** Claude limits while "Limits von selbst aktualisieren" is off (the default since 0.26.0: every automatic probe
  * spends about 1.6k tokens of the person's Claude plan): the time of the last values and that nothing refreshes them by
  * itself, for the KI-Center, the settings and the limit widget. Null while the automatic refresh is on. */
-export function claudeLimitsNote(limitsAt: string | undefined, auto: boolean, now = Date.now()): string | null {
+export function claudeLimitsNote(limitsAt: string | undefined, auto: boolean, hour12: boolean, now = hostNow()): string | null {
   if (auto) return null;
-  const { at } = limitsFreshness("claude", limitsAt, now);
+  const { at } = limitsFreshness("claude", limitsAt, hour12, now);
   return at ? t("Stand {time} · automatische Aktualisierung aus", { time: at }) : t("Automatische Aktualisierung aus");
 }
 
@@ -91,7 +92,7 @@ export function claudeLimitsNote(limitsAt: string | undefined, auto: boolean, no
  * - No forecast (`null`) without data, without window length or reset, after the reset or in the quiet zone at the start
  *   of the window, where a few percent would extrapolate wildly.
  * - `uncertain`: the values are older than 30 minutes, so the pace may have changed since.
- * `projected` is the use expected at the reset in percent (for the mark on the ring). Linear: an estimate, not a promise. */
+ * `projected` is the use expected at the reset in percent. Linear: an estimate, not a promise. */
 export interface LimitForecast {
   kind: "ok" | "tight" | "full";
   projected: number;
@@ -103,7 +104,7 @@ export interface LimitForecast {
 export const FORECAST_QUIET = 0.05;
 export const FORECAST_TOLERANCE = 5;
 export const FORECAST_UNCERTAIN_MS = 30 * 60_000;
-export function limitForecast(window: RateWindow | undefined, limitsAt: string | undefined, now = Date.now()): LimitForecast | null {
+export function limitForecast(window: RateWindow | undefined, limitsAt: string | undefined, now = hostNow()): LimitForecast | null {
   if (!window || !Number.isFinite(window.usedPercent) || !window.windowDurationMins || !window.resetsAt) return null;
   const length = window.windowDurationMins * 60_000;
   const reset = window.resetsAt * 1000;
@@ -139,7 +140,7 @@ export function forecastDuration(ms: number): string {
   return restHours ? t("~{d} T. {h} Std.", { d: days, h: restHours }) : t("~{d} T.", { d: days });
 }
 
-/** One short line for the forecast, for the ring, the KI-Center and screen readers. */
+/** One short line for the forecast, for the cards, the KI-Center and screen readers. */
 export function forecastText(forecast: LimitForecast | null): string | null {
   if (!forecast) return null;
   if (forecast.exhausted) return t("Limit erreicht");
@@ -151,14 +152,14 @@ export function forecastText(forecast: LimitForecast | null): string | null {
 
 /** The window's reset time has passed: its old use no longer applies (Codex keeps its last numbers until it reports
  * again, so "95 % · Reset 14:00" stayed after 14:00). Shown as reset instead of the old percentage. */
-export const resetPassed = (window: RateWindow | undefined) => !!window?.resetsAt && window.resetsAt * 1000 <= Date.now();
+export const resetPassed = (window: RateWindow | undefined) => !!window?.resetsAt && window.resetsAt * 1000 <= hostNow();
 /** A window the service names without saying how much of it is used. */
 export const valueKnown = (window: RateWindow | undefined) => !!window && Number.isFinite(window.usedPercent);
 
-/** What a window's gauge shows and says (the panel's rings and a device's own card): the use in percent (null: none is
- * known), how high that is, when it starts again in short ("Fr 14:00"), the pace and where the use lands at the reset. */
-export interface GaugeWords { used: number | null; level: "" | "empty" | "high" | "critical"; when: string | null; expired: boolean; forecast: LimitForecast | null; pace: string | null; mark: number | null; name: string }
-export function gaugeWords(reported: RateWindow | undefined, label: string, at?: string): GaugeWords {
+/** What a window's gauge on the limits' card shows and says: the use in percent (null: none is known), how high that is, when
+ * it starts again in short ("Fr 14:00") and the pace. */
+export interface GaugeWords { used: number | null; level: "" | "empty" | "high" | "critical"; when: string | null; expired: boolean; forecast: LimitForecast | null; pace: string | null; name: string }
+export function gaugeWords(reported: RateWindow | undefined, label: string, at: string | undefined, hour12: boolean): GaugeWords {
   // A window whose reset has passed counts as no data ("Zurückgesetzt"), for both agents.
   const expired = resetPassed(reported);
   const window = expired || !valueKnown(reported) ? undefined : reported;
@@ -166,14 +167,12 @@ export function gaugeWords(reported: RateWindow | undefined, label: string, at?:
   const level = used === null ? "empty" : used >= 90 ? "critical" : used >= 70 ? "high" : "";
   const reset = window?.resetsAt ? new Date(window.resetsAt * 1000) : null;
   const today = reset && reset.toDateString() === new Date().toDateString();
-  const when = reset ? `${today ? "" : reset.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "}${reset.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}` : null;
-  // Pace forecast: a mark on the ring where the use lands at the reset; a short line only as a warning (tight or full),
-  // the full sentence is in the accessible name.
+  const when = reset ? `${today ? "" : reset.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "}${saidAt(reset.getTime(), hour12)}` : null;
+  // Pace forecast: a short line only as a warning (tight or full), the full sentence is in the accessible name.
   const forecast = limitForecast(window, at);
   const pace = forecastText(forecast);
-  const mark = forecast && forecast.kind !== "full" && used !== null ? Math.max(used, Math.min(99, forecast.projected)) : null;
   const name = `${label}: ${used === null ? (expired ? t("zurückgesetzt") : t("keine Daten")) : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}${pace ? " · " + pace : ""}`;
-  return { used, level, when, expired, forecast, pace, mark, name };
+  return { used, level, when, expired, forecast, pace, name };
 }
 
 /** Context use of a Codex thread: the latest model call without its reasoning output (what stays in the window), never

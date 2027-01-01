@@ -25,6 +25,9 @@ public sealed partial class TimerService : IDisposable
     public const int MaxRecent = 5;
     /// <summary>A repeating alarm ends by itself after this long (safety cutoff: nobody is there, or a device was lost).</summary>
     public const int AlarmMaxSeconds = 30 * 60;
+    /// <summary>So long after a timer gave "Nicht stören" back, who starts it again may still say that it is on: the panel hears of it by an event,
+    /// and the saved profile a device's start goes by follows with the autosave.</summary>
+    private static readonly TimeSpan DndLag = TimeSpan.FromSeconds(3);
 
     /// <summary>One timer: its length, its end while it runs, the time left while it stands, whether it switched "Nicht
     /// stören" on, and when it last rang (for a device that shows it later).</summary>
@@ -36,6 +39,10 @@ public sealed partial class TimerService : IDisposable
         /// <summary>Since when the alarm repeats (the widget's "Alarm wiederholen, bis ich ihn beende"), until somebody ends
         /// it or <see cref="AlarmMaxSeconds"/> have passed.</summary>
         public DateTimeOffset? Alarm { get; init; }
+        /// <summary>When it last gave "Nicht stören" back (<see cref="DndLag"/>).</summary>
+        public DateTimeOffset? DndBack { get; init; }
+        /// <summary>It stands again and holds "Nicht stören" no more.</summary>
+        public Kitchen Quiet(DateTimeOffset now) => this with { Ends = null, DndSet = false, Alarm = null, DndBack = DndSet ? now : DndBack };
         public bool Running => Ends != null;
         /// <summary>Whole seconds left, rounded up as the widget shows them.</summary>
         public int Left(DateTimeOffset now) => Ends is { } end ? (int)Math.Max(0, Math.Ceiling((end - now).TotalMilliseconds / 1000)) : Remaining;
@@ -96,7 +103,8 @@ public sealed partial class TimerService : IDisposable
             var timer = Get(id);
             if (!timer.Running)
             {
-                askDnd = wantsDnd && !dndOn;
+                var since = _now() - timer.DndBack;
+                askDnd = wantsDnd && (!dndOn || since >= TimeSpan.Zero && since < DndLag);
                 var left = Math.Max(1, timer.Left(_now()));
                 _timers[id] = timer with { Ends = _now().AddSeconds(left), Remaining = left, DndSet = askDnd || timer.DndSet, Alarm = null };
             }
@@ -105,14 +113,15 @@ public sealed partial class TimerService : IDisposable
         return Done(id);
     }
 
-    /// <summary>Stops a running timer where it is.</summary>
+    /// <summary>Stops a running timer where it is. The seconds are rounded up; in the first one it has a second less all the same, or it would
+    /// look as if it had never begun.</summary>
     public JsonObject Pause(string id)
     {
         ValidId(id);
         lock (_gate)
         {
             var timer = Get(id);
-            if (timer.Running) _timers[id] = timer with { Ends = null, Remaining = timer.Left(_now()) };
+            if (timer.Running) _timers[id] = timer with { Ends = null, Remaining = Math.Min(timer.Left(_now()), Math.Max(1, timer.Duration - 1)) };
         }
         return Done(id);
     }
@@ -144,7 +153,7 @@ public sealed partial class TimerService : IDisposable
         {
             var timer = Get(id);
             dndSet = timer.DndSet;
-            _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false, Alarm = null };
+            _timers[id] = timer.Quiet(_now()) with { Remaining = timer.Duration };
         }
         if (dndSet) DndWanted?.Invoke(false);
         return Done(id);
@@ -175,7 +184,7 @@ public sealed partial class TimerService : IDisposable
             var timer = Get(id);
             dndSet = timer.DndSet;
             var recent = remember ? Remember(timer.Recent, seconds) : timer.Recent;
-            _timers[id] = timer with { Duration = seconds, Ends = null, Remaining = seconds, DndSet = false, Alarm = null, Recent = recent };
+            _timers[id] = timer.Quiet(_now()) with { Duration = seconds, Remaining = seconds, Recent = recent };
         }
         if (dndSet) DndWanted?.Invoke(false);
         return Done(id);
@@ -269,7 +278,7 @@ public sealed partial class TimerService : IDisposable
                 if (timer.Alarm is { } since && since.AddSeconds(AlarmMaxSeconds) <= now) { _timers[id] = timer with { Alarm = null }; silenced = true; continue; }
                 if (timer.Ends is not { } end || end > now) continue;
                 finished.Add(new Finish(id, timer.Duration, timer.DndSet));
-                _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false, Rang = now, Alarm = null };
+                _timers[id] = timer.Quiet(now) with { Remaining = timer.Duration, Rang = now };
             }
         }
         if (silenced && finished.Count == 0) Changed?.Invoke();
@@ -318,6 +327,13 @@ public sealed partial class TimerService : IDisposable
             if (wanted(widget) && Text(widget["id"]) is { } id) ids.Add(id);
         return ids;
     }
+
+    /// <summary>The focus timer of the Development page (src/ui/src/development/FocusCard.tsx). It stands on no saved page: the
+    /// page draws it itself, and on a phone or tablet it is one of the fixed pages' cards (RemoteDashboard.Views.cs).</summary>
+    public const string FocusId = "view-focus";
+
+    /// <summary>Whether somebody still has this timer: a widget of the profile, or the Development page.</summary>
+    public static bool IsKept(JsonNode? profile, string id) => id == FocusId || KitchenIds(profile).Contains(id);
 
     /// <summary>A timer widget that is not a sleep timer.</summary>
     public static bool IsKitchen(JsonObject widget) =>

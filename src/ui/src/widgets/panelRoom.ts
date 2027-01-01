@@ -6,13 +6,13 @@ import { t } from "../i18n";
 import { hostRole } from "../transport";
 
 /** Size of the element at the normal text size: a card with larger letters is arranged like a smaller one, its px sizes
- * are multiplied with --card-text in the stylesheet. `finger`: 44 px; `target`: the least side of a
+ * are multiplied with --card-text in the stylesheet. `scale`: how much larger they are; `finger`: 44 px; `target`: the least side of a
  * button, as large on a PC with a touch screen, else 32 px. No size until it is measured (before the first paint). */
 export function usePanelRoom(ref: RefObject<HTMLElement | null>) {
   const { width, height } = useElementSize(ref), { fontScale } = useProfile().settings, [scale, setScale] = useState(1);
   // The text size stops growing on small cards (design/cardText.css): read again with either.
   useLayoutEffect(() => { if (ref.current) setScale(cardTextScale(ref.current)); }, [ref, width, height, fontScale]);
-  return { width: width / scale, height: height / scale, finger: 44 / scale, target: (window.matchMedia?.("(any-pointer: coarse)").matches ? 44 : 32) / scale };
+  return { scale, width: width / scale, height: height / scale, finger: 44 / scale, target: (window.matchMedia?.("(any-pointer: coarse)").matches ? 44 : 32) / scale };
 }
 /** A sign that ends the title line of the card around `card` (a portal into `bar`): whether it fits beside the whole title,
  *  read again when what it says (`text`) changes. The same whether it shows or not: without room it is only measured

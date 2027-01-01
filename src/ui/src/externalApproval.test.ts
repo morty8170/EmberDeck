@@ -34,14 +34,15 @@ describe("approvals of external Claude sessions", () => {
     expect(isExternalRequest(request("s", { external: true, tool_name: "Bash" }))).toBe(false);
     expect(needsSecondTap(request("s", { tool_name: "Bash" }))).toBe(false);
   });
-  it("are wired into the approval dialog, the AI Center and the settings", () => {
+  it("are wired into the approval dialog and the settings, where the KI-Center leads", () => {
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
-    const setting = readFileSync(join(__dirname, "AgentSettings.tsx"), "utf8");
+    const setting = readFileSync(join(__dirname, "agents", "ClaudeOptions.tsx"), "utf8");
     expect(dialogs).toContain("revealHidden(summary.detail)");
     expect(dialogs).toContain("needsSecondTap(request) && !confirming");
     expect(dialogs).toContain("<ExternalApprovalNote request={request} />");
-    // One switch for the AI Center and Einstellungen → KI-Agenten (AgentSettings.tsx).
-    expect(dialogs).toContain("<ExternalApprovalsSetting />");
+    // One switch, in Einstellungen → KI-Agenten; Claude's page in the KI-Center opens them there.
+    expect(readFileSync(join(__dirname, "AgentSettings.tsx"), "utf8")).toContain("<ExternalApprovalsSetting />");
+    expect(readFileSync(join(__dirname, "agents", "AgentPage.tsx"), "utf8")).toContain('openSettingsTab("agents")');
     expect(setting).toContain('run("claude.approvals", { enabled: on })');
     // Switching on asks first; switching off works at once.
     expect(setting).toMatch(/if \(on\) setAsking\(true\); else void apply\(false\)/);

@@ -20,7 +20,7 @@
 .phone-studio :is(ol, ul) { padding: 0; list-style: none; }
 .phone-studio button { font-family: inherit; }
 .phone-studio :is(.st-icon, .st-device, .st-halves button, .st-side-switch button, .st-itself, .st-page, .st-sizes button) { border: 0; background: none; color: inherit; cursor: pointer; }
-.phone-studio button:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 2px; }
+.phone-studio button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .st-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 13px; transition: background-color 140ms ease; }
 .st-icon:disabled { opacity: .34; cursor: default; }
 @media (hover: hover) { .st-icon:not(:disabled):hover { background: var(--st-well); } }
@@ -43,7 +43,7 @@
 .st-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; padding: 8px 6px 8px 14px; border-radius: 14px; background: var(--st-well); font-size: max(13px, calc(13.5px * var(--font-scale))); line-height: 1.4; }
 .st-note p { flex: 1 1 200px; padding: 4px 0; }
 .st-note > span { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-.phone-studio .st-note .text-button { min-height: 44px; padding: 0 10px; font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 640; white-space: nowrap; }
+.phone-studio .st-note .text-button { min-height: 44px; padding: 0 10px; font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 640; text-align: end; }
 .app[data-scheme="light"] .phone-studio .text-button { color: color-mix(in srgb, var(--accent) 54%, var(--st-ink)); }
 /* Why the devices do not reach the PC (CenterHints.tsx): its state as a dot before the first line. */
 .phone-studio .st-sign-text { display: flex; gap: 10px; }
@@ -85,7 +85,7 @@
 :root[data-studio] .app .phone-studio-dialog { padding: 0; border: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--u-ink) 13%, transparent); }
 :root[data-studio] .app .phone-studio-dialog > .dialog-header { position: absolute; z-index: 3; top: 0; right: 0; width: auto; min-height: 0; padding: 0; margin: 0; border: 0; background: none; }
 .phone-studio-dialog > .dialog-header > :is(.dialog-icon, .dialog-title) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:root[data-studio] .app .phone-studio-dialog > .dialog-header > .icon-button { margin: calc((var(--st-top) - 44px) / 2) 12px 0 0; }
+:root[data-studio] .app .phone-studio-dialog > .dialog-header > .icon-button { margin: calc((var(--st-row) - 44px) / 2) 12px 0 0; }
 :root[data-studio] .app .phone-studio-dialog > .dialog-content { position: relative; flex: 1; min-height: 0; padding: 0; overflow: hidden; border-radius: inherit; background: none; }
 .phone-studio-dialog .st-top { padding-right: 66px; }
 

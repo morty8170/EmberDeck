@@ -84,7 +84,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .app:not(.reduce-motion) :is(.send-bar::after, .send-sign circle) { transition: transform 200ms linear, stroke-dashoffset 200ms linear; }
+  .app:not(.reduce-motion) .send-bar::after, .app:not(.reduce-motion) .send-sign circle { transition: transform 200ms linear, stroke-dashoffset 200ms linear; }
 }
 
 /* The sign while the sheet is closed: at the bottom right, as the menu's button at the left, on the band of the page dots. */

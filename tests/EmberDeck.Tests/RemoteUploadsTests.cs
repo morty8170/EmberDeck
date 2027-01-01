@@ -415,7 +415,7 @@ public sealed class RemoteUploadsTests : IDisposable
     public async Task An_ai_step_made_on_the_folder_that_receives_stops_it(string kind)
     {
         var data = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
-        var sources = new RemoteFolderSources(data, data, () => "");
+        var sources = new RemoteFolderSources(data, data, () => new EmberDeck.Agents.SearchPlaces("", "", "", ""));
         using var uploads = Make(() => sources.Read() is { } rules ? rules with { Below = [] } : null);
         var phone = new Phone(uploads, Device());
         var content = Content(9);

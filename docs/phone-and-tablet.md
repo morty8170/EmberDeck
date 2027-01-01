@@ -18,7 +18,7 @@ the road**), with the same pairing.
 > EmberDeck app) in an Android emulator; a real Android device has not been tried yet, and everything else is checked
 > with automated tests only.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: clock, weather, the volume tile with its bar, the audio device, system values, mute mic and shortcut tiles, from invented demo data"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: clock, weather, the volume tile filled up to its level, the audio device, system values, mute mic and shortcut tiles, from invented demo data"></p>
 
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
@@ -59,7 +59,7 @@ dashboard and reconnects by itself.
 - **Every widget fits its card.** On a phone or tablet nothing is cut off and nothing scrolls inside a card. A card
   shows as many whole entries, or tiles of equal size, as it has room for; a larger one shows more of them, or shows
   them larger, and **+N** leads to the rest. A flat card leaves out its title row, and what still does not fit becomes a
-  little more compact. The Discord card in a call shows one head line and as many avatars as fit, with **+N** for the
+  little more compact. The Discord card in a call shows one head line and as many people as fit, with **+N** for the
   rest; a placeholder shows as much as fits, and a tap shows its whole text. Each widget has a smallest size on a phone
   or tablet, the same in portrait and in landscape. A page of the PC stays one page on the device as long as its cards
   fit at these sizes; the rest moves to a further page, so a phone may have more pages than the PC.
@@ -295,7 +295,7 @@ cable)**, **EmberDeck-App (USB-Kabel)**) and the same code.
 3. Choose the layout: **Same as the PC** (**Wie am PC**; with phones and tablets only, **Default pages**,
    **Standardseiten**) or an existing one, which is then shared, see [the PC's pages or its
    own](#the-pcs-pages-or-its-own).
-4. Choose **Allow** (**Zulassen**). Only then the device is saved.
+4. Choose **Allow** (**Erlauben**). Only then the device is saved.
 
 The dialog has the colours of your theme and fits the screen it opens on. On a small one its content scrolls with a
 finger, the wheel or the keyboard; the two buttons always stay in sight.
@@ -357,7 +357,7 @@ You do all of this in **Design** (**Gestalten**). Your PC dashboard never change
 - **Change its size:** tap the card and choose **Small**, **Medium** or **Large** below, or drag one of its edges or
   corners. The cards beside it make room and get smaller if they have to. No card gets smaller than its content needs,
   and that smallest size is the same in portrait and in landscape.
-- **Change its settings:** double-click the card, or tap it and choose **Set up** (**Einstellen**). The settings open at
+- **Change its settings:** double-click the card, or tap it and choose **Configure** (**Einstellen**). The settings open at
   the left, in place of the widgets, and the device shows every change at once. A checklist also has **Edit tasks**
   (**Aufgaben bearbeiten**) there, a notes card **Edit notes** (**Notizen bearbeiten**): the card opens as the PC shows
   it, to rename, sort and delete. The Capture card has its screens and lengths there, Steam friends **Choose favourites**
@@ -433,7 +433,7 @@ shows every change:
 
 | Group | What you set there |
 | --- | --- |
-| **Look** (**Aussehen**) | The **Style** (**Design**) of this device (**Same as the PC**, **Classic** or **Glass**), with **Glass** also the **Glass strength** (**Glasstärke**, the same for the PC and all devices), the **Text size** (**Textgröße**), and **Rotation** (**Beim Drehen**): **Automatic** (**Dreht mit**), **Portrait** (**Immer hoch**) or **Landscape** (**Immer quer**). Under **Show more** (**Mehr anzeigen**): **Show first on this PC** (**Hier am PC zuerst zeigen**), how the cards are [controlled](#direct-controls), the **Audio island** (**Audio-Insel**) of a tablet, **Automatic views** (**Automatische Ansichten**), **Hardware in Gaming view** (**Hardware in der Gaming-Ansicht**) and the **Start page** (**Startseite**). |
+| **Look** (**Aussehen**) | The **Style** (**Design**) of this device (**Same as the PC**, **Classic** or **Glass**), with **Glass** also the **Glass strength** (**Glasstärke**, the same for the PC and all devices), the **Text size** (**Textgröße**), and **Rotation** (**Beim Drehen**): **Automatic** (**Automatisch**), **Portrait** (**Hochformat**) or **Landscape** (**Querformat**). Under **Show more** (**Mehr anzeigen**): **Show first on this PC** (**Hier am PC zuerst zeigen**), how the cards are [controlled](#direct-controls), the **Audio island** (**Audio-Insel**) of a tablet, **Automatic views** (**Automatische Ansichten**), **Hardware in Gaming view** (**Hardware in der Gaming-Ansicht**) and the **Start page** (**Startseite**). |
 | **Standby** | What the device shows **When nobody is using it** (**Wenn es gerade niemand benutzt**): the dashboard, a clock or black, and after how many minutes. Also the [clock's design and lines](#the-clock-screensaver), **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00, off unless you switch it on) and **Pixel shift** (**Pixelverschiebung**). |
 | **Rights** (**Rechte**) | **Allow everything** (**Alles erlauben**), **View only** (**Nur ansehen**) or **Let me choose** (**Selbst wählen**), see [Rights and privacy](#rights-and-privacy). |
 | **Layout** | The PC's pages or its own, see above. |
@@ -492,23 +492,23 @@ the setting shows a change at once.
   the direct controls but never sends anything. Over Wi-Fi these commands travel unencrypted like everything else
   (see the warning under [Rights and privacy](#rights-and-privacy)).
 - **One-time hints.** The first time, a short hint in the card's head line or in a line of its own explains a gesture,
-  for example **Tap a person: muted for you** (**Person antippen: für dich stumm**). It never covers the content and
+  for example **Tap: muted for you** (**Tippen: für dich stumm**). It never covers the content and
   goes away once you tap it or use the gesture, once per device.
 
 What each widget does with direct controls:
 
 | Widget | Direct controls |
 | --- | --- |
-| **Discord** (optional, right **Control Discord**) | The channel, the people in the call and three buttons that never move: the PC's microphone, its sound and **Leave** (**Verlassen**). Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). **+N** opens everyone, with the same taps. The notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the call you left comes first among the favourites. Outside a call: your favourite voice channels as tiles to join. The name at the top opens the Discord menu, on every size and during a call; so do **All servers** (**Alle Server**) beside the favourites and the third button, **Join** (**Beitreten**). The menu shows the call, your favourites and all your servers (**Search servers**, **Server suchen**, from 13 on). A server leads to its voice channels: **Join** or **Switch** (**Wechseln**), and the star keeps a channel as a favourite (**No favourites yet. Open a server and tap the star next to a voice channel.**, **Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favourites not loaded** (**Favoriten nicht geladen**) means the PC did not answer, a tap tries again. Without the right, the people stay visible without the buttons and the menu, and a tap on one says where to allow it. |
-| **Media** (right **Control**) | Tap the cover: play or pause. Swipe across the card: next or previous track. Tap the title or the **⋯** button (**Mehr**, "More"): a sheet with album and app, the timeline, shuffle and repeat where the player offers them and, with the optional Spotify connection, the heart, **Up next** (**Als Nächstes**) and the **Spotify library** (**Spotify-Bibliothek**). Volume and the Windows output device stay with the **Volume**, **Audio mixer** and **Audio device** widgets. |
-| **Volume** (right **Control**) | The whole card is the slider: drag on it for the volume (up and down, on a wide card sideways), tap it to mute, hold it for the mixer. Where there is room, the mixer has a button of its own. With **Buttons** (**Knöpfe**) the card has −, mute, + and the mixer as buttons instead of the tap. |
-| **Audio mixer** (right **Control**) | Every channel is a slider: drag on it for the volume, tap it to mute, hold it for all channels in a sheet. It shows the same as on the PC: the output, your game (with the data area **Games**, **Spiele**), what you hear and the microphone. As many as fit stand there whole, **+N** opens them all. With **Buttons** (**Knöpfe**) every channel has a mute button of its own. Which apps it shows is chosen on the PC, in the card's settings under **Phone & tablet** (**Handy & Tablet**). The views **Media** (**Medien**) and **Discord Stream** have this mixer too. |
+| **Discord** (optional, right **Control Discord**) | The channel, the people in the call and three keys that never move: the large one is the PC's microphone, with your picture, and says whether the others hear you, then **Deafen** (**Ton aus**) and **Leave** (**Verlassen**). Everybody else is a round face, as large as the card lets it be, with a green ring while they speak. Tap a face to mute that person for you (Discord's local mute, the others still hear them), tap again to hear them. **+N** opens everyone. The notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the call you left comes first among the favourites. Outside a call: your favourite voice channels to join, with who is in them. The name at the top opens the Discord menu, on every size and during a call; so do **All servers** (**Alle Server**) beside the favourites and the third key, **Join** (**Beitreten**). The menu shows the call, your favourites and all your servers (**Search servers**, **Server suchen**, from 13 on). A server leads to its voice channels: a tap joins or changes to one, and the star keeps a channel as a favourite or, also beside the favourite itself, takes it away (**No favourites yet. Open a server and tap the star next to a voice channel.**, **Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favourites not loaded** (**Favoriten nicht geladen**) means the PC did not answer, a tap tries again. The view **Discord** has all of this on one page: on a phone behind the tabs **Call** (**Gespräch**) and **Channels** (**Kanäle**), with the volumes of the most important programs below the faces; on a tablet all at once, with the mixer, what plays, and the keys **Do not disturb** (**Nicht stören**) and **Last 30 s** or **Screenshot** (right **PC controls**). Without the right, the people stay visible without the keys and the menu, and a tap on one says where to allow it. |
+| **Media** (right **Control**) | Tap the cover: play or pause. Swipe across the card: next or previous track. The cover is round, and the music moves around it, in the look you choose in the card's options on the PC (**Visualizer**). A card with room has a timeline: pull it to another place in the track. Tap the title or the **⋯** button (**Mehr**, "More"): a sheet with the player of the view **Media** (**Medien**): one button per player when several are open on the PC (for example a video in the browser and Spotify; **Automatic**, **Automatisch**, lets Windows choose again), the record with its ring, 5 seconds back and forward, shuffle and repeat where the player offers them, the sleep timer, the volume of the program that plays, the output device with its own volume and, with the optional Spotify connection, the heart, **Up next** (**Als Nächstes**) and the **Spotify library** (**Spotify-Bibliothek**). **Apps** opens your other music apps on the PC (right **Start programs and shortcuts**, **Programme und Shortcuts starten**; without it a tap says where to allow it). With **Buttons for 5 seconds back and forward** (**Tasten für 5 Sekunden zurück und vor**) in the card's options on the PC those two stand on the card as well, where it has room. The automatic view **Media** is this player on the whole screen, over the soft cover. |
+| **Volume** (right **Control**) | The whole card is the [fader](user-guide.md#setting-a-volume), the same one as on the PC: drag on it for the volume (up and down, on a wide card sideways), tap it to mute, hold it for the mixer. The number shows in a bubble above your finger while you drag. Where there is room, the mixer has a button of its own. With **Buttons** (**Knöpfe**) the card has −, mute, + and the mixer as buttons instead of the tap. |
+| **Audio mixer** (right **Control**) | Every channel is the same fader: drag on it for the volume, tap it to mute, hold it for all channels in a sheet. It shows the same as on the PC: the output, your game (with the data area **Games**, **Spiele**), what you hear and, always last, the microphone. As many as fit stand there whole, **+N** opens them all. With **Buttons** (**Knöpfe**) every channel has a mute button of its own. Which apps it shows is chosen on the PC, in the card's settings under **Phone & tablet** (**Handy & Tablet**). The view **Discord** has this mixer too; **Media** (**Medien**) has the output's volume below its buttons. |
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
-| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the last seconds as a clip, at the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). The file stays there and the PC's clipboard as it is: no picture, name or folder goes to the device. The key says whether seconds are being kept (**Keeping 30 s**, **Hebt 30 s auf**). Once somebody at the PC has allowed clips, the device can switch them on again with a tap on the key and off by holding it; it asks before each. Before that, the tap explains how to do it, and **Ask on the PC** (**Am PC fragen**) brings up the question there, one at a time and for two minutes; without a yes, that device can ask again ten minutes later. Choosing an area, looking at captures and every setting stay on the PC, and nothing works while Windows is locked. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. |
+| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the last seconds as a clip, at the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). The file stays there and the PC's clipboard as it is: no picture, name or folder goes to the device. The key says whether seconds are being kept (**Keeping 30 s**, **Hebt 30 s auf**). Once somebody at the PC has allowed clips, the device can switch them on again with a tap on the key and off by holding it; it asks before each. Before that, the tap explains how to do it, and **Ask on the PC** (**Am PC fragen**) brings up the question there, one at a time and for two minutes; without a yes, that device can ask again ten minutes later. Choosing an area, looking at captures and every setting stay on the PC, and nothing works while Windows is locked. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. The keys **Last 30 s** and **Screenshot** of the [Gaming view](#the-gaming-view-on-a-device) do the same for the main screen, also on a device without this card; on a tablet one of them also stands on the **Discord** view. |
 | **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, called **Monitor 1**, **Monitor 2** as in Windows' settings. One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
-| **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
+| **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it; tap brightness for every monitor, tap volume to mute it and hold it for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
 | **Timer** and the music sleep timer | Tap the ring: start, pause or go on. Turn it before the start: the minutes (one turn is an hour, like a kitchen timer; the sleep timer goes in steps of 5 minutes). A card with room has buttons beside or below the ring: **Start** (**Starten**) and **Own time** (**Eigene Zeit**), while the timer runs **Pause** and **Reset** (**Zurücksetzen**; the sleep timer: **Stop**, **Beenden**), on larger cards also lengths to choose from and more minutes. On a small card the whole card is the button; hold it for all buttons in a sheet. **Own time** opens a sheet for a length down to the second (the sleep timer: hours and minutes) with your last five own times to start again with one tap. With **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) set on the PC, a kitchen timer that has run out repeats its tone until you tap the card (**End alarm**, **Alarm beenden**) or 30 minutes have passed (ending it needs **PC controls**; without it the tap silences only this device). The kitchen timer needs **PC controls**, the sleep timer **Control**. |
 | **Notes** (adding: right **Control**) | Tap the note to read it in full in a sheet; further notes behind **+N**. The **+** on the card adds a note: a heading if you like, the text, then **Save** (**Speichern**). |
@@ -519,7 +519,7 @@ What each widget does with direct controls:
 | **Weather** | Tap the card: the weather now and what it feels like, the next 24 hours as one row to swipe sideways, with the chance of rain, sunrise and sunset, and a line for each day whose bar runs from its lowest to its highest temperature. |
 | **News**, **Markets**, **GitHub** | Whole headlines, prices and repositories, **+N** for the rest. Tap one for its details: the whole headline and summary with **Open in browser** (**Im Browser öffnen**, opens the article in the device's browser), a price with its course and source, the repository's detail view. |
 | **Games** | The library as pictures: tap a game to start it on the PC (with **Start programs and shortcuts**; without it a tap shows its details and where to allow it); **+N** opens all games. Tap the game being played for its details. |
-| **Clock & date**, **AI Center**, **Usage limits** | The clock in the design chosen on the PC ([clock designs](user-guide.md#clock-designs); the day arc needs the data area **Weather**, without it the device shows the time only). The time is as large as the card allows; place, date and seconds join it as soon as there is room. Tap for details: the clock with seconds, date and calendar week (the world clock with its places); an agent's sessions and limits; both limit windows with their reset time and forecast. With **AI approvals** an open request comes first on the agents card (see [Rights and privacy](#rights-and-privacy)). |
+| **Clock & date**, **AI Center**, **Usage limits** | The clock in the design chosen on the PC ([clock designs](user-guide.md#clock-designs); the day arc needs the data area **Weather**, without it the device shows the time only). The time is as large as the card allows; place, date and seconds join it as soon as there is room. Tap for details: the clock with seconds, date and calendar week (the world clock with its places); an agent's sessions and limits; both limit windows with their reset time and forecast. The view **Development** shows the agents you use large, the last hour below them (with **System** also the load of the processor, with a GitHub card on this device its builds) and, with **PC controls** (**PC-Steuerung**), the focus timer while there is no agent. With **AI approvals** an open request comes first on the agents card (see [Rights and privacy](#rights-and-privacy)). |
 | **Picture frame** | The picture fills the whole card. Tap: the picture large. Swipe sideways: next or previous picture; cards with room also have arrows. |
 | **Windows** (right **PC controls**, data area **Windows**) | Tap a window: it comes to the front on the PC. **+N** opens all windows. |
 | **Calendar** | The next appointment comes first and largest: when, what and where. Further ones join it as long as they fit whole. Tap one for its details; **+N** opens all of them, day by day. |
@@ -527,6 +527,30 @@ What each widget does with direct controls:
 
 Lists and notes are kept on the PC. A device sends only the text or the tick; your PC writes it into the card and saves
 it, and if that does not work, the device says so. Changing, renaming, sorting and deleting stay on the PC.
+
+### The Gaming view on a device
+
+A device shows the same [Gaming view](user-guide.md#the-gaming-view) as the PC, with the game's cover as the picture: the frame
+rate with its 1% low and its line, graphics card, processor and RAM, the people of a Discord call and a row of large keys. The line below
+the keys says in words what matters most, for example that the microphone is muted. A tap on a value or on the people
+opens a sheet. The view and its sheets have an arrangement for both ways of holding the device, and a sheet stays open when you
+turn it. A tablet also has **Do not disturb** and OLED protection (right **PC controls**) and **Library**
+(**Bibliothek**) at the top. **Hardware in Gaming view** (**Hardware in der Gaming-Ansicht**) in the settings of the device
+adds a bar or the last ten minutes to each load.
+
+| Part | Needs |
+| --- | --- |
+| The game, covers and the frame rate | data area **Games** (**Spiele**) |
+| Graphics card, processor, RAM and the line | data area **System**, the line of the frame rate also **Games** |
+| The microphone | right **Control**; what Windows says about the microphone also the data area **Media** |
+| **Last 30 s** and **Screenshot** (of the PC's main screen; the file stays on the PC) | right **PC controls**; no Capture card is needed on the device. Once you switch clips on with **Last 30 s**, ask for them or save one, the PC keeps 30 seconds for this key, also when nothing else there saves clips. That ends when the device loses the right or its automatic views, or is removed |
+| The people of the call | data area **Discord voice channel** (**Discord-Sprachkanal**) |
+| **Deafen** (**Ton aus**), **Leave** (**Verlassen**) and joining a channel | right **Control Discord** |
+| **Keep playing** and the covers | right **Start programs and shortcuts** |
+| A friend's picture on a cover | data area **Steam friends** (**Steam-Freunde**) |
+
+What a device may not see is not there, and one line says where to allow it. A key without its right stays in its place with a
+lock; a tap says where to allow it. How long you have played a game and the picture of a capture never go to a device.
 
 ## Rights and privacy
 
@@ -552,8 +576,8 @@ These are the rights, in the order in which every list of them shows them:
 | **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
 | **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below; and [installing an EmberDeck update](#installing-an-emberdeck-update-from-the-device) the PC has ready. |
-| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer, bringing PC windows to the front, HDR and capture. |
-| **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
+| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and the focus timer of the Development view, bringing PC windows to the front, HDR and capture (with the Capture card and, also without it, the keys **Last 30 s** and **Screenshot** of the Gaming view and, on a tablet, of the Discord view). |
+| **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call (for the PC only), looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
 | **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
 | **Send files to the PC** (**Dateien an den PC senden**) | Sending photos and other files to the PC, only into a folder of their own. |
 
@@ -603,21 +627,21 @@ update switches it on. It needs **Control**, and **View only** switches it off.
   your servers you look up on the device. While you look, the PC sends the device the names and pictures of your servers
   and the names of the voice channels and stages of the server you open; text channels, their topics and messages never
   leave the PC. Joining one of these channels also takes the PC out of another call. A channel you looked up can be
-  saved as a favourite or removed again: it is the same list as on the PC, with at most 12 channels (on the PC: press
-  and hold a voice channel in the Discord widget). The device can also join the call it just left again, once and
+  saved as a favourite or removed again: it is the same list as on the PC, with at most 12 channels (on the PC: the star
+  beside a voice channel in **All servers**, **Alle Server**). The device can also join the call it just left again, once and
   within 60 seconds (**Rejoin**, **Wieder beitreten**); if that channel is neither a favourite nor one you looked up,
   not while the PC is in another call by then (**The PC is already in a call.**, **Der PC ist schon in einem
-  Gespräch.**). It can also mute a person in the PC's call for the PC only: Discord's local mute, which changes nothing
-  for the others. This can switch the PC's microphone on. Outside a call the card shows who is signed in on the PC,
-  whether the microphone and the sound are on, and that the people in a call appear once you join a voice channel. How
+  Gespräch.**). It can also mute a person in the PC's call, for the PC only: Discord's
+  local mute, which changes nothing for the others. This right can switch the PC's microphone on. Outside a call the card shows who is
+  signed in on the PC, whether the microphone and the sound are on, and that the people in a call appear once you join a voice channel. How
   the card is operated on a phone: [Direct controls](#direct-controls).
 - **AI approvals** (**KI-Freigaben**, optional Codex or Claude Code integration; needs **Control** and the data area
   **AI agents**): the agents card on the device shows the open requests of its agent with the same summary as the PC
-  (what, the command, file or address, why, where) and offers **Decline** (**Ablehnen**) and **Allow** (**Zulassen**).
+  (what, the command, file or address, why, where) and offers **Decline** (**Ablehnen**) and **Allow** (**Erlauben**).
   **Allow** works only for commands, web pages and searches the device shows completely: a text that does not fit opens
   in a sheet first (**Show the whole text**, **Ganzen Text zeigen**). It counts only after a moment, asks a second time
-  (**Really allow?**, **Wirklich zulassen?**) for a Claude session started outside EmberDeck and needs an unlocked PC.
-  File changes and other tools are checked and allowed on the PC (**Check and allow on the PC.**, **Prüfen und zulassen
+  (**Really allow?**, **Wirklich erlauben?**) for a Claude session started outside EmberDeck and needs an unlocked PC.
+  File changes and other tools are checked and allowed on the PC (**Check and allow on the PC.**, **Prüfen und erlauben
   am PC.**), and so are requests with settings the device does not show; the device can decline them. Questions, the
   change preview and "allow for this session" stay on the PC. If the PC answered first, the device's answer is refused
   (**This request is no longer open: it has already been answered or has expired.**). It is built to work the same in
@@ -626,9 +650,11 @@ update switches it on. It needs **Control**, and **View only** switches it off.
   scenes only with **Home Assistant scripts and scenes** for that device. Thermostats are shown but not operated; no
   locks, alarms or cameras.
 - **Data areas** (**Datenbereiche**), per device, under **What it may show** (**Das darf es zeigen**): **System**,
-  **Media**, **Weather**, **Games**, **Smart home**, **AI agents** (with the usage limits of Codex and
-  Claude Code), **Calendar**, **Notes**, **Photos**, **Notifications**, **Discord voice channel**, **Steam friends**
-  (**Steam-Freunde**) and **Windows** (**Fenster**, window titles for the window switcher and, together with **System**,
+  **Media**, **Weather**, **Games** (with **System** also the last hour of a game's frame rate), **Smart home**, **AI
+  agents** (with the usage limits of Codex and Claude Code and the times they worked or waited in the last two hours, never
+  which task), **Calendar**, **Notes**, **Photos**, **Notifications**, **Discord voice channel** (the people in the PC's
+  call, the name and logo of its server, and who sits in another voice channel this device was given), **Steam
+  friends** (**Steam-Freunde**) and **Windows** (**Fenster**, window titles for the window switcher and, together with **System**,
   the names of the top programs in the hardware details: program names tell what someone does on the PC, like window
   titles). By default a new device gets all of them (**All data areas**, **Alle Datenbereiche**, in the installer and
   the pairing dialog; in the setup and the settings each one has its own switch); without that choice it gets the first
@@ -664,9 +690,22 @@ update switches it on. It needs **Control**, and **View only** switches it off.
   the cards.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
-  areas, read only, with where to change them), switch **Message when something starts** (**Meldung beim Starten**) on or off,
+  areas, read only, with where to change them), switch the
+  [**Confirmation after a tap**](#confirmation-after-a-tap) (**Bestätigung nach dem Tippen**) on or off,
   get help with keeping the screen awake, or **Forget device** (**Gerät
   vergessen**). Its last line names the way to a card's settings on the PC.
+
+### Confirmation after a tap
+
+After a tap that worked, the device briefly says so: **Starting …** (**… wird gestartet**), a window brought to the front on
+the PC, the OLED protection on or off, a sleep timer started, a PC action carried out, a song liked or queued on Spotify,
+clips off, or an update put off until tomorrow. If that bothers you, switch off **Confirmation after a tap** (**Bestätigung nach dem
+Tippen**) in the device's menu at the bottom left; a screen reader still hears it. The switch is there for every device with
+**Control** (**Bedienen**) or more. It applies to this device only, and once for each way it connects (cable, home, on the road).
+
+What you need to read is always shown: errors, a missing right and the way to it, limits, messages with a button such as
+**Undo** (**Rückgängig**) or **Rejoin** (**Wieder beitreten**), the end of a timer, and results nothing else shows, such as **… saved on the
+PC** (**… am PC gespeichert**), what became of the files you sent, and how clips are switched off again.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
 settings in `remote.json`, the default rights in `remote-grants.json` and the pairing data in `remote-devices.bin`
@@ -687,9 +726,9 @@ once. More in the [threat model](security/THREAT_MODEL.md) (German).
 ### Starting programs from the phone
 
 With **Start programs and shortcuts** (**Programme und Shortcuts starten**) – over Wi-Fi as well as over the cable –
-the shortcut tiles, built widgets, the game library, an idle media card (**Keep listening**, **Weiterhören**, and the
-PC's music apps; which ones, you choose in the card's options under **Music apps**, **Musik-Apps**) and the Steam friends card
-start things on the PC:
+the shortcut tiles, built widgets, the game library, the media card (**Keep listening**, **Weiterhören**, while nothing plays, and
+the PC's music apps, then on the card and at any time behind **⋯**; which ones, you choose in the card's options under
+**Music apps**, **Musik-Apps**) and the Steam friends card start things on the PC:
 
 - **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
   key combinations, scripts, several steps in a row, Windows settings and imported entries, and the blocks of built widgets
@@ -707,9 +746,8 @@ start things on the PC:
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
 - **A screenshot or a clip** that a shortcut or a button takes stays on the PC, as with the **Capture** card; no picture comes to the
   device. It says so once the file is there (**… saved on the PC**, **… am PC gespeichert**).
-- **After a tap that started something** the device briefly says **Starting …** (**… wird gestartet**). If that bothers you,
-  switch off **Message when something starts** (**Meldung beim Starten**) in the device's menu at the bottom left. It applies to
-  this device only, and once for each way it connects (cable, home, on the road); errors are always shown.
+- **After a tap that started something** the device briefly says so. If that bothers you, switch off the
+  [**Confirmation after a tap**](#confirmation-after-a-tap) (**Bestätigung nach dem Tippen**).
 - **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
   the USB cable or the VPN access. It ends before its next step, within a second during a pause. A connection that is only
   lost does not stop it, because a phone that goes to sleep closes its connection, too.
@@ -825,17 +863,31 @@ again** includes the choice.
 
 ## Keeping the screen awake
 
-A phone that goes dark is no dashboard. Over Wi-Fi a web page **cannot** keep the screen awake (the browser's wake lock
-needs a secure connection or a loopback address such as `127.0.0.1`). EmberDeck does not pretend otherwise: on iPhone
-and iPad use the device's own settings, on Android the EmberDeck app does it. The setup step **Keep awake** and the
-device sheet show the tips for the device.
+A phone that goes dark is no dashboard, and one that stays lit after the PC is off runs its battery down. In the EmberDeck
+app for Android there is one rule for both, and nothing to set: **the screen stays on while the device is connected to the
+PC. Once the PC has been gone for about three minutes, the device may lock by itself again**, after its own screen timeout.
+A restart of the PC or a short drop-out does not count. When the PC is back and the device has not locked yet, the screen
+stays on again; a locked one you wake yourself. Turning it, the screensaver and **Dim at night** change nothing. A browser on
+Android follows the same rule on the cable.
+
+Over Wi-Fi a web page **cannot** keep the screen awake (the browser's wake lock needs a secure connection or a loopback
+address such as `127.0.0.1`). EmberDeck does not pretend otherwise: on iPhone and iPad use the device's own settings. The
+setup step **Keep awake** and the device sheet show the tips for the device.
 
 | Device | What to do |
 | --- | --- |
 | **iPhone / iPad** | **Settings → Display & Brightness → Auto-Lock → Never**. **Guided Access** (**Settings → Accessibility → Guided Access**; triple-click the side button in EmberDeck) only keeps EmberDeck in front: set auto-lock to **Never** in the Guided Access options as well, or the screen still turns off. |
-| **Android** | Nothing to set: the [EmberDeck app](#the-emberdeck-app-android) keeps the screen on while it shows the dashboard, on the cable and over Wi-Fi. (A device still paired in the browser: turn on **Stay awake** (while charging) in the developer options, or set the longest screen timeout.) **App pinning** (**Settings → Security → App pinning**; names vary by maker) only keeps EmberDeck in front; it does not keep the screen on. |
+| **Android** | Nothing to set: the [EmberDeck app](#the-emberdeck-app-android) keeps the screen on while it is connected to the PC, on the cable and over Wi-Fi. (A device still paired in the browser: turn on **Stay awake** (while charging) in the developer options, or set the longest screen timeout.) **App pinning** (**Settings → Security → App pinning**; names vary by maker) only keeps EmberDeck in front; it does not keep the screen on. |
 
-The app's own screens let the display go off (**PC not reachable** after 3 minutes).
+**An iPhone or iPad that should still lock once the PC is off:** with auto-lock on **Never** it stays lit, also when a charger
+that hangs on the PC no longer gives power. Low Power Mode is stronger than that setting: in it iOS locks after about 30
+seconds. Apple's **Shortcuts** app can switch it by itself. Create two personal automations with the trigger **Charger**, both
+without asking first: **Is Disconnected** turns Low Power Mode on, **Is Connected** turns it off again. They act on every
+charger, so also when you unplug the phone and take it with you. (That Low Power Mode wins over **Never** was checked on a
+virtual iPhone with iOS 27; the automations were not tried.)
+
+The app's own screens follow the same rule: **PC not reachable** lets the display go off after three minutes, the set-up
+screen at once.
 
 ## Kiosk mode
 
@@ -857,6 +909,26 @@ Android the EmberDeck app shows the dashboard full screen; the system bars come 
   80 %) in their battery settings; use it. Keep the phone cool and out of direct sun.
 - A bright screen on an OLED phone can burn in. Use the dimming, a black screensaver and a low brightness.
 
+### The Standby view
+
+The **Standby** view of a phone or tablet is the PC's page [one thing at a time](user-guide.md#one-thing-at-a-time): on
+black the time, the next appointment, **Claude is waiting** or the end of a timer, very large, everything else small. It
+counts on the PC's clock. What the device may not see is simply not there:
+
+| Line | Needs |
+| --- | --- |
+| Weather | **Weather** |
+| Appointments | **Smart home** and **Calendar** |
+| An agent waits (that it waits, nothing about the task) | **AI agents**; the button **See the request** leads to the agent's card and needs **AI approvals** |
+| Notifications (the headline, never the text); a new one is highlighted for a moment, an urgent one from Home Assistant until it is read, and none covers the clock | **Notifications** and the data area of their source |
+| Timers | those of the device's own pages always; the others that run on the PC with **Notifications**, without their name |
+| Music, call | **Media**, **Discord voice channel** |
+| OLED protection | **PC controls**, and a second monitor at the PC |
+
+**Claude is waiting** stays huge for ten minutes after the newest request, as on the PC; then the clock has the place again
+and the line below keeps saying it. A tap on a line leads to its thing, a tap beside everything back to the view shown before. From 10 pm to 7 am the page is in dark, warm colours. The
+screensaver after some minutes without a touch is something of its own:
+
 ### The clock screensaver
 
 With **When nobody is using it** set to **Clock** (**Uhr**), **Phone & tablet → device → Settings → Standby** offers
@@ -864,9 +936,9 @@ more for it:
 
 - **Clock** (**Uhr**): **Time only** (**Nur Uhrzeit**, the plain dim time as before, the default) or one of the [clock
   designs](user-guide.md#clock-designs), shown as the same small previews as for the clock widget (every design except
-  the world clock). The clock stays dimmed on black.
+  the world clock). The clock stays dimmed on black, from 10 pm to 7 am in the warm colours of Standby.
 - **Below the clock** (**Unter der Uhr**, behind **Show more**, **Mehr anzeigen**), each off by default: **Date**
-  (**Datum**), **Weather** (**Wetter**: temperature and sky at the PC's weather location) and **Next event** (**Nächster
+  (**Datum**), **Weather** (**Wetter**: temperature and sky at the PC's weather location, and what comes next) and **Next event** (**Nächster
   Termin**: the next appointment from the calendars in [Home Assistant](integrations.md#home-assistant), optional).
 - A preview shows the screensaver in the shape of the device's screen, with the PC's data.
 
@@ -903,9 +975,9 @@ under **Phone & tablet → device → Settings → Device → Remove device** (*
   einmal drücken**); a second press within 2 seconds leaves the app. A page cannot keep you in the app: after three
   presses that only closed something, without a touch in between, back goes straight to that question. In a browser,
   back closes an open sheet first, then the browser's own back applies.
-- **The screen stays on** over the cable and over Wi-Fi while the app shows the dashboard, the orientation chosen for
-  the device's layout is held by the app itself (no note to turn the phone), and **Dim at night** lowers the real
-  brightness. The app's own screens give the brightness back to the system and let the display go off: **PC not
+- **The screen stays on** over the cable and over Wi-Fi while the app is connected to the PC ([the rule](#keeping-the-screen-awake)),
+  the orientation chosen for the device's layout is held by the app itself (no note to turn the phone), and **Dim at
+  night** lowers the real brightness. The app's own screens give the brightness back to the system and let the display go off: **PC not
   reachable** keeps it on for 3 minutes, then the phone's normal screen timeout applies (tap the phone to wake it; the
   app connects again), and the set-up screen and **Android System WebView is too old** never keep it on.
 - **One device for the cable and the Wi-Fi.** The app keeps its pairing in its own storage, not per page address. On the
@@ -1087,7 +1159,7 @@ tablet](#on-an-android-phone-or-tablet).
    debugging** on the phone (the hints for Samsung, Google Pixel, Xiaomi/Redmi and others open below) and connect a
    **data cable** (a charge-only cable is not enough). If no phone is found after 20 seconds, the step names the usual
    causes and links to the makers' USB driver pages (for example Samsung's); EmberDeck installs no driver.
-3. **Allow on the phone** (**Am Handy zulassen**): the phone asks whether to allow USB debugging from this PC; tap
+3. **Allow on the phone** (**Am Handy erlauben**): the phone asks whether to allow USB debugging from this PC; tap
    **Allow** (best with **Always allow from this computer**).
 4. **EmberDeck app** (**EmberDeck-App**): **Install app** (**App installieren**) puts a missing app on the phone, and
    **Open and pair** (**Öffnen und koppeln**) starts it with a one-time pairing code (valid for 2 minutes, once, only
@@ -1300,6 +1372,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - **The EmberDeck app** is installed and updated only over the USB cable (never over the Wi-Fi), knows one PC at a
   time, does not start by itself when the phone is switched on, and needs Android 10 and Android System WebView 122.
   Its back button was checked with automated tests, not yet in the emulator or on a real phone.
+- **The views, the fader for every volume and turning a device** while something is open were checked with automatic tests, also
+  against the real program, and the Home Screen app on iOS 27 in a virtual iPhone before the last changes of the views. Not yet
+  tried on a real phone or tablet.
 - **Direct controls** were checked with automated tests (their shared gesture part also with simulated touch in the
   Safari engine, WebKit, and in Edge on the PC), not yet with a finger on a real iPhone, iPad or Android device. The
   card sizes at which a widget switches between its buttons and the direct controls are first values; not all of them
@@ -1323,7 +1398,7 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   sign out, restart or shut down the PC and were there before 0.36 go on asking until you choose **Don't ask again** (**Nicht mehr
   fragen**) on the PC.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
-  this session" and Discord's text channels, messages and volumes stay on the PC.
+  this session" and Discord's text channels, messages and streams and how loud Discord itself is stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started
   from a phone decides **Do not disturb** by the last saved profile. A running kitchen timer survives a restart of
   EmberDeck only once the panel's interface has loaded again; a timer started on a phone keeps running and ringing as

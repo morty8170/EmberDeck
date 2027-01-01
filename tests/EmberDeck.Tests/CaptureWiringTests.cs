@@ -113,6 +113,19 @@ public sealed class CaptureWiringTests
         Assert.Contains("CaptureForDevices.Switch(_capture, mode == \"last\", TellClipsOff)", Window, StringComparison.Ordinal);
     }
 
+    /// <summary>The key of a phone's Gaming page: that it was used comes in, and that the device has it no more, whichever way that happened.</summary>
+    [Fact]
+    public void The_window_tells_captures_of_the_key_of_a_phones_gaming_page()
+    {
+        Assert.Contains("ClipKeyUsed = device => TellPhoneKey(device.Id, used: true),", Window, StringComparison.Ordinal);
+        Assert.Contains("hasKey: HasClipKey);", Between("private void InitCapture()", "\n    }"), StringComparison.Ordinal);
+        Assert.Contains("if (_clipQuestion.NotNow() is { } device) TellPhoneKey(device, used: false);", Between("\"capture.notNow\"", "\n"), StringComparison.Ordinal);
+        Assert.Contains("ClipKeysChanged();", Between("private void RemoteChanged()", "\n    }"), StringComparison.Ordinal);
+        var has = Between("private bool? HasClipKey(", "\n    }");
+        Assert.Contains("RemoteCommandTable.HasGamingClip(device, profile)", has, StringComparison.Ordinal);
+        Assert.Contains("catch (InvalidOperationException) { return null; }", has, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Only_screens_that_no_saved_profile_uses_are_forgotten() =>
         Assert.Contains("_captureConfig.Prune(key => saved.Uses(\"screen:\" + key), DateTimeOffset.UtcNow);", Between("private void PruneUnused(string json)", "\n    }"), StringComparison.Ordinal);

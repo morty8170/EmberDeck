@@ -191,21 +191,21 @@ describe("the PC controls on a device", () => {
     const tile = (tier: LinkState["tier"]) => <RemoteLinkContext.Provider value={link({ tier })}><RefusalTextContext.Provider value={refusalText}>
       <MicTile /></RefusalTextContext.Provider></RemoteLinkContext.Provider>;
     await render(tile("view"));
-    await click(getByRole("button", "Mikrofon, Offen"));
-    expect(getByRole("button", "Mikrofon, Offen").getAttribute("aria-pressed")).toBe("false");
+    await click(getByRole("button", "Mikrofon, An"));
+    expect(getByRole("button", "Mikrofon, An").getAttribute("aria-pressed")).toBe("false");
     expect(sent("audio.set")).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusalText("audio.set"));
     cleanup();
     role("preview");
     await render(tile("control"));
-    await click(getByRole("button", "Mikrofon, Offen"));
-    expect(getByRole("button", "Mikrofon, Offen").getAttribute("aria-pressed")).toBe("false");
+    await click(getByRole("button", "Mikrofon, An"));
+    expect(getByRole("button", "Mikrofon, An").getAttribute("aria-pressed")).toBe("false");
     expect(sent("audio.set")).toEqual([]);
     cleanup();
     role("remote");
     fakeDeck.actions.run.mockImplementation(async () => true);
     await render(tile("control"));
-    await click(getByRole("button", "Mikrofon, Offen"));
+    await click(getByRole("button", "Mikrofon, An"));
     expect(getByRole("button", "Mikrofon, Stumm").getAttribute("aria-pressed")).toBe("true");
     expect(sent("audio.set")).toEqual([{ deviceId: "mic-1", mute: true }]);
   });
@@ -220,7 +220,7 @@ describe("the PC controls on a device", () => {
     expect(document.body.textContent).not.toContain("Notfalltaste");
     await click(getByRole("button", /OLED-Schutz/));
     expect(sent("oled.toggle")).toEqual([{ widget: "w-oled" }]);
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("OLED-Schutz am PC eingeschaltet.");
+    expect(fakeDeck.actions.worked).toHaveBeenCalledWith("OLED-Schutz am PC eingeschaltet.");
   });
 
   it("sets each monitor's brightness by its handle", async () => {
@@ -298,7 +298,7 @@ describe("the window switcher on a device", () => {
       await settle();
       await click(getByRole("button", "Bericht nach vorne holen. Editor"));
       expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW1" }]);
-      expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Bericht“ am PC nach vorne geholt.");
+      expect(fakeDeck.actions.worked).toHaveBeenCalledWith("„Bericht“ am PC nach vorne geholt.");
       expect(queryByRole("button", /maximieren/)).toBeNull();
     } finally { for (const size of sizes) size.mockRestore(); }
   });

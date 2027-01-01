@@ -296,7 +296,7 @@ test.describe("setup by device type", () => {
     await expect(help.getByRole("heading", { name: /EmberDeck prüft|Was du tun kannst/ })).toBeVisible({ timeout: 10_000 });
     await expect(help.getByRole("heading", { name: "Was du tun kannst" })).toBeVisible({ timeout: 65_000 });
     const list = help.getByRole("list", { name: "Schritte" });
-    await expect(list.getByText("Netz prüfen")).toBeVisible();
+    await expect(list.getByText("Netzwerk prüfen")).toBeVisible();
     await expect(list.getByText("Adresse von Hand eintippen")).toBeVisible();
     // No cable for an iPhone; the firewall or the listener are named (this copy has no LAN listener).
     await expect(list.getByText("Auf das USB-Kabel wechseln")).toHaveCount(0);
@@ -738,13 +738,15 @@ test.describe("tasks and notes from a phone", () => {
     const task = list.getByRole("checkbox", { name: first, exact: true });
     await expect(task).toBeVisible({ timeout: 10_000 });
     await expect(phone.getByRole("button", { name: /^Neue (Aufgabe|Notiz)$/ })).toHaveCount(0);
-    const before = await profileText();
+    // Without what the PC notes for itself meanwhile (its Discord says that the person is a member already: no invitation).
+    const saved = async () => { const { settings: { onboarding: _own, ...settings }, ...rest } = JSON.parse(await profileText()) as { settings: Record<string, unknown> }; return { ...rest, settings }; };
+    const before = await saved();
     await task.tap();
     // The phone says which right is missing, and for longer than a save takes nothing is written.
     await expect(phone.locator(".toast")).toContainText("Bedienen");
     await phone.waitForTimeout(1_500);
     await expect(task).toHaveAttribute("aria-checked", "false");
-    expect(await profileText()).toBe(before);
+    expect(await saved()).toEqual(before);
   });
 
   test("a new task stands at the end of the list: on the phone, on the PC's card and on the disk", async () => {

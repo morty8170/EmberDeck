@@ -22,7 +22,6 @@ import {
 import { shareableProfile } from "./profileShare";
 import { hostJsonBytes, maxProfileBytes, profileTooLarge } from "./sizeLimits";
 import { detectMode, nextMode, type ModeState } from "./modes";
-import { fitVoiceGrid } from "./voice";
 import type { Profile, Shortcut, ShortcutStep, Snapshot } from "./types";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -519,21 +518,3 @@ describe("display scaling", () => {
   });
 });
 
-describe("voice channel grid", () => {
-  it("shows everybody with names when there is room and picks the largest avatar that fits", () => {
-    const wide = fitVoiceGrid(450, 200, 4);
-    expect(wide.fits).toBe(true);
-    expect(wide.names).toBe(true);
-    expect(wide.cols).toBe(4);
-    expect(wide.avatar).toBeGreaterThanOrEqual(60);
-    const crowded = fitVoiceGrid(450, 200, 12);
-    expect(crowded.fits).toBe(true);
-    expect(crowded.avatar).toBeLessThan(wide.avatar);
-  });
-  it("drops the names before giving up, and only scrolls when even small avatars do not fit", () => {
-    const flat = fitVoiceGrid(230, 60, 4);
-    expect(flat.fits).toBe(true);
-    expect(flat.names).toBe(false);
-    expect(fitVoiceGrid(120, 40, 30).fits).toBe(false);
-  });
-});

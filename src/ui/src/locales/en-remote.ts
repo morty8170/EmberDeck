@@ -19,8 +19,8 @@ export const enRemote: Record<string, string> = {
   "dieses Handy": "this phone",
   "dieses Tablet": "this tablet",
   // The names of the choice (“Immer quer”, “Immer hoch”) and of its group are those of the device's settings (en-devices35.ts).
-  "Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Landscape”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
-  "Dieses Gerät steht auf „Immer hoch“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Portrait”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
+  "Dieses Gerät steht auf „Querformat“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Landscape”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
+  "Dieses Gerät steht auf „Hochformat“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Portrait”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
   "Dreht sich nichts? Im Kontrollzentrum die Hochformatsperre ausschalten.": "Nothing turns? Turn off Portrait Orientation Lock in Control Center.",
   "Dreht sich nichts? Im Kontrollzentrum die Ausrichtungssperre ausschalten.": "Nothing turns? Turn off Rotation Lock in Control Center.",
   "Dreht sich nichts? In den Schnelleinstellungen „Automatisch drehen“ einschalten.": "Nothing turns? Turn on Auto-rotate in Quick Settings.",
@@ -140,10 +140,13 @@ export const enRemote: Record<string, string> = {
   "Ansicht": "View",
   "Gerät vergessen": "Forget device",
   "Die Kopplung wird auf diesem Gerät gelöscht. Am PC bleibt es in der Geräteliste, bis du es dort entfernst.": "The pairing is deleted on this device. On the PC it stays in the device list until you remove it there.",
+  "Der Bildschirm bleibt an, solange der PC verbunden ist. Ist der PC länger als drei Minuten weg, darf sich das Gerät sperren.": "The screen stays on while the PC is connected. Once the PC has been gone for more than three minutes, the device may lock.",
   "Bildschirm wach halten": "Keep the screen on",
   "Wach halten beenden": "Stop keeping it on",
   "Über das WLAN ohne HTTPS kann die Seite den Bildschirm nicht selbst wach halten. So geht es am Gerät:": "Over Wi-Fi without HTTPS the page cannot keep the screen on by itself. This is how it works on the device:",
   "Einstellungen → Anzeige & Helligkeit → Automatische Sperre: Nie.": "Settings → Display & Brightness → Auto-Lock: Never.",
+  "Soll es sich sperren, wenn der PC aus ist und nicht mehr lädt: Lege in Apples App „Kurzbefehle“ zwei Automationen für das Ladegerät an: „Getrennt wird“ schaltet den Stromsparmodus ein, „Verbunden wird“ schaltet ihn aus. Im Stromsparmodus sperrt iOS nach 30 Sekunden, auch bei „Nie“.":
+    "If it should lock once the PC is off and no longer charges it: create two automations for the charger in Apple's Shortcuts app: “Is Disconnected” turns Low Power Mode on, “Is Connected” turns it off. In Low Power Mode iOS locks after 30 seconds, even with “Never”.",
   "Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt beim Laden an.": "Developer options → “Stay awake”: the screen stays on while charging.",
   "In den Einstellungen des Geräts die automatische Bildschirmsperre ausschalten.": "Turn off the automatic screen lock in the device's settings.",
   "„Geführter Zugriff“: Einstellungen → Bedienungshilfen → Geführter Zugriff, dann in EmberDeck dreimal die Seitentaste drücken. Der Bildschirm geht damit trotzdem aus.": "“Guided Access”: Settings → Accessibility → Guided Access, then press the side button three times in EmberDeck. The screen still turns off with it.",
@@ -177,7 +180,7 @@ export const enRemote: Record<string, string> = {
     "New: iPhone, iPad or Android show your dashboard. Off by default; you switch it on here. You pair iPhone and iPad with a QR code over Wi-Fi, Android first with a USB cable. The card “New: EmberDeck on a phone or tablet” leads you through the setup if you like. The Wi-Fi connection is not encrypted.",
   "„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.": "“Windows & monitor” is now called “Display & devices”. Under “Show EmberDeck on” you choose second screen, phone & tablet, or both.",
   "Lautstärke auf der Kachel": "Volume on the tile",
-  "Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.": "The Volume tile now sets the volume itself: tap or drag its bar, on wider tiles also − and +. Its name still opens the mixer.",
+  "Die ganze Lautstärke-Kachel ist jetzt der Regler: Ziehen stellt ein, antippen schaltet stumm. Der Knopf mit den drei Reglern öffnet den Mixer.": "The whole Volume tile is the fader now: drag to set it, tap to mute. The button with the three sliders opens the mixer.",
   // ---- Setup texts that also show outside the setup (the device kinds; the phone's "Es klappt nicht?") ----
   "Welches Gerät?": "Which device?",
   "iPhone": "iPhone",

@@ -17,7 +17,12 @@ internal static partial class ReportStatus
         new("Bereit (pausiert)", "Ready (paused)"),
         new("Lokale Hooks eingerichtet", "Local hooks set up"),
         new("CLI angemeldet", "CLI signed in"),
-        new("CLI nicht angemeldet", "CLI not signed in"),
+        new("Nicht installiert", "Not installed"),
+        new("Wird installiert", "Being installed"),
+        new("Nicht angemeldet", "Not signed in"),
+        new("Ohne ChatGPT-Anmeldung", "Not signed in to ChatGPT"),
+        new("Anmeldung läuft", "Signing in"),
+        new("Startet nicht", "Does not start"),
         // Why Home Assistant is not connected (HomeAssistantService, ServiceErrors)
         new("Token ungültig – bitte in den Einstellungen neu eintragen.", "Token invalid – please enter it again in the settings."),
         new("Einstellungen beschädigt – bitte in den Einstellungen neu einrichten.", "Settings damaged – please set it up again in the settings."),

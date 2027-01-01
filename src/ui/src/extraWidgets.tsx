@@ -2,8 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 import { createPortal } from "react-dom";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, Mic, MonitorUp,
-  Pause, Play, Plus, RotateCcw, Router, Speaker, Square, Thermometer, Timer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
-} from "lucide-react";
+  Pause, Play, Plus, RotateCcw, Router, Speaker, Square, Thermometer, Timer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon, VolumeX } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { AudioDevices, Empty } from "./widgets";
 import type { Widget } from "./types";
@@ -16,7 +15,8 @@ import { eventTime, timeOfDay } from "./calendarTime";
 import { FitLabel } from "./FitLabel";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
-import { hostNow, secondsLeft, takeTimers, useKitchenTimer } from "./kitchenTimer";
+import { hostNow } from "./hostClock";
+import { secondsLeft, takeTimers, useKitchenTimer } from "./kitchenTimer";
 import "./widgets/pcControl.css";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
@@ -25,6 +25,7 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { monitorName } from "./screens/monitorName";
 import { hostRole } from "./transport";
+import { useCalendar } from "./useCalendar";
 import { useWidgetArgs } from "./widgetContext";
 import { OWN_MAX_SECONDS, ownWords } from "./ownLength";
 import { OwnTimeButton } from "./OwnTimeButton";
@@ -62,7 +63,8 @@ function AudioDevicesList({ onOpen }: { onOpen?: () => void }) {
   const card = useCardSize(root);
   // Whole entries only: compact rows first, then pages ("+N weitere", remote/audioPages.ts). The card never scrolls, so
   // no row is cut off at its edge.
-  const pages = useAudioPages(root, list);
+  const pages = useAudioPages(root, list), none = useSnapshot((s) => !s.audio?.devices.some((d) => d.flow === "Render"));
+  if (none) return <Nothing icon={VolumeX} title={t("Kein Gerät")} detail={t("Kein Ausgabegerät gefunden.")} />;
   return <div ref={root} className="audio-devices-widget" data-paged={pages.paged || undefined}>
     <div ref={list} className="audio-devices-list" style={pages.page ? { height: pages.page.height } : undefined}>
       <AudioDevices flow="Render" />
@@ -122,9 +124,8 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
 export const homeNormalSize = { width: 229, height: 161 } as const;
 /** The card on the PC. */
 const HomePanel = lazyPart(notOnPhone("widgets/HomePanel.tsx", () => import("./widgets/HomePanel").then((m) => m.HomePanel)), inCard);
+/** Its tiles on a phone or tablet, whichever controls they have (loaded only there). */
 const HomeDirect = lazyPart(() => import("./widgets/HomeDirect").then((m) => m.HomeDirect), inCard);
-/** The tiles of a card on a phone or tablet, whichever controls they have (loaded only there). */
-const EvenTiles = lazyPart(() => import("./widgets/direct/EvenTiles").then((m) => m.EvenTiles), inCard);
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
   const snapshot = useSnapshotOf("haControls", "haStatus");
@@ -135,13 +136,12 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const direct = useControlStyle("homecontrols", root, homeNormalSize) === "direct";
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
-  // A phone or tablet sets nothing up, it only says what is missing.
-  if (hostRole() !== "panel" && (snapshot.haStatus !== "Verbunden" || !selected.length)) return snapshot.haStatus === "Verbunden"
-    ? <Nothing icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Am PC einrichten.")} />
-    : <Nothing icon={Lightbulb} title={t("Nicht verbunden")} detail={t("Home Assistant ist nicht verbunden.")} />;
-  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")}
-    action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
-  if (!selected.length) return <Empty icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Im Bearbeiten-Modus über „Konfigurieren“ Lichter, Schalter oder Szenen wählen.")} />;
+  // Never set up and gone for a moment are two things. A phone or tablet sets nothing up, it only says what is missing.
+  const panel = hostRole() === "panel";
+  if (snapshot.haStatus === "Nicht eingerichtet") return <Nothing icon={Lightbulb} title={t("Home Assistant nicht eingerichtet")} action={() => openGuidePage("ha")}
+    detail={panel ? t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.") : t("Am PC einrichten.")} />;
+  if (snapshot.haStatus !== "Verbunden") return <Nothing icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("EmberDeck versucht es von selbst wieder.")} action={() => openGuidePage("ha")} />;
+  if (!selected.length) return <Nothing icon={Lightbulb} title={t("Noch keine Schalter")} detail={panel ? t("Unter „Layout anpassen“ mit „Einstellen“ Lichter, Schalter oder Szenen wählen.") : t("Am PC einrichten.")} />;
   const toggle = async (id: string) => {
     setPending((p) => ({ ...p, [id]: Date.now() }));
     const done = () => setPending((p) => { const next = { ...p }; delete next[id]; return next; });
@@ -154,13 +154,9 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
     if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
     return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
   };
-  const fine = sheet && <HaFineControlSheet control={sheet} onClose={() => setOpen(null)} />;
   const tiles = selected.map((id) => ({ names: [controls.find((c) => c.id === id)?.name ?? id], node: tile(id) }));
-  if (hostRole() === "panel") return <><HomePanel tiles={tiles} />{fine}</>;
-  return <div ref={root} className="home-direct">
-    {direct ? <HomeDirect controls={controls} selected={selected} /> : <EvenTiles title={t("Home-Schalter")} icon={<Lightbulb size={20} />} live tiles={tiles} />}
-    {fine}
-  </div>;
+  if (panel) return <><HomePanel tiles={tiles} />{sheet && <HaFineControlSheet control={sheet} onClose={() => setOpen(null)} />}</>;
+  return <div ref={root} className="home-direct"><HomeDirect controls={controls} selected={selected} buttons={direct ? undefined : tiles} details={open} onDetails={setOpen} /></div>;
 }
 
 /* ---------- Network ---------- */
@@ -393,7 +389,7 @@ export function TimerWidget({ widget }: { widget: Widget }) {
 export type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
 export type CalendarResult = { events: CalendarEvent[]; failed: string[] };
 export const dayLabel = (date: Date) => {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = new Date(hostNow()); today.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
   return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
 };
@@ -406,45 +402,22 @@ const CalendarDirect = lazyPart(() => import("./widgets/CalendarDirect").then((m
 const WindowsDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.WindowsDirect));
 export function CalendarWidget() {
   const agenda = hostRole() === "panel";
-  const { run } = useDeckActions();
-  // On a phone the host fixes the days itself and only for a calendar on the device's dashboard.
-  const deviceArgs = useWidgetArgs();
-  const snapshot = useSnapshotOf("haControls", "haStatus");
-  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
-  const [failed, setFailed] = useState<string[]>([]);
-  // A refresh that failed keeps the last list (or, before any list, says the dates could not be fetched): a failure
-  // must never read as "Keine Termine". `loadedAt` is when the shown list came through.
-  const [stale, setStale] = useState(false);
-  const [loadedAt, setLoadedAt] = useState(0);
-  const [now, setNow] = useState(Date.now());
-  const connected = snapshot.haStatus === "Verbunden";
-  const calendars = (snapshot.haControls ?? []).filter((c) => c.domain === "calendar").length;
+  const haStatus = useSnapshot((s) => s.haStatus);
+  const { connected, calendars, events, failed, stale, loadedAt } = useCalendar();
+  const [now, setNow] = useState(hostNow);
   useEffect(() => {
     if (!connected) return;
-    let live = true;
-    // Quiet: the card shows the failure itself instead of a message every five minutes.
-    const load = () => void run("ha.events", deviceArgs({ days: 7 }), { quiet: true }).then((result) => {
-      if (!live) return;
-      const list = Array.isArray(result) ? result : result?.events;
-      const names = !Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : [];
-      setFailed(names);
-      // No answer, or no dates while calendars failed (all of them, or the only ones with dates): not "nothing on".
-      if (!Array.isArray(list) || (!list.length && names.length)) { setStale(true); return; }
-      setEvents(list);
-      setStale(false);
-      setLoadedAt(Date.now());
-    });
-    const stop = startPolling(() => { load(); setNow(Date.now()); }, 300_000);
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => { live = false; stop(); clearInterval(tick); };
-  }, [connected, calendars, run, deviceArgs]);
+    setNow(hostNow());
+    const tick = setInterval(() => setNow(hostNow()), 30_000);
+    return () => clearInterval(tick);
+  }, [connected, loadedAt]);
   // On a phone or tablet: every appointment a button with its details.
   const root = useRef<HTMLDivElement>(null);
   const direct = useControlStyle("calendar", root, calendarNormalSize) === "direct";
   // On the PC the list ends below a whole appointment, never below the heading of a day alone.
   const rows = useFitEntries(undefined, ".calendar-item");
   // A device can set nothing up: it says that this is still to do on the PC, not that a connection is missing.
-  if (!agenda && snapshot.haStatus === "Nicht eingerichtet") return <Nothing icon={CalendarDays} title={t("Home Assistant nicht eingerichtet")} detail={t("Am PC einrichten.")} />;
+  if (!agenda && haStatus === "Nicht eingerichtet") return <Nothing icon={CalendarDays} title={t("Home Assistant nicht eingerichtet")} detail={t("Am PC einrichten.")} />;
   if (!connected) return <Nothing icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")}
     action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!calendars) return <Nothing icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
@@ -473,14 +446,14 @@ export function CalendarWidget() {
   return <div ref={root} className={agenda ? "calendar-widget agenda" : "calendar-widget"}>
     {next && minutes !== null && <div className={`calendar-next ${minutes <= 15 ? "soon" : ""}`}>
       {(!agenda || minutes < 1440) && <small>{minutes <= 0 ? tIn("calendar", "Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(eventTime(next.start, false)))}</small>}
-      {agenda && <time dateTime={next.start}>{dayLabel(new Date(eventTime(next.start, false)))} · {new Date(eventTime(next.start, false)).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>}
+      {agenda && <time dateTime={next.start}>{dayLabel(new Date(eventTime(next.start, false)))} · {timeOfDay(eventTime(next.start, false))}</time>}
       <strong title={next.title}>{next.title || t("Termin")}</strong>
       {agenda && (next.location || next.calendar) && <span title={[next.location, next.calendar].filter(Boolean).join(" · ")}>{[next.location, next.calendar].filter(Boolean).join(" · ")}</span>}
     </div>}
     <div ref={rows} className="calendar-list">
       {[...groups].map(([day, list]) => <section key={day}><h4>{day}</h4>
         {list.map((e, i) => <div key={i} className="calendar-item">
-          <span className="calendar-time">{e.allDay ? t("Ganztägig") : new Date(eventTime(e.start, false)).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="calendar-time">{e.allDay ? t("Ganztägig") : timeOfDay(eventTime(e.start, false))}</span>
           <span className="calendar-title" title={e.title}><strong>{e.title || t("Termin")}</strong><small>{[e.location, e.calendar].filter(Boolean).join(" · ")}</small></span>
         </div>)}
       </section>)}
@@ -498,7 +471,7 @@ export const windowsNormalSize = { width: 74, height: 157, asked: true } as cons
  * "Fenster") the windows come as handles of its session; moving a window to
  * another monitor stays on the PC. */
 export function WindowsWidget() {
-  const { run, toast } = useDeckActions();
+  const { run, worked } = useDeckActions();
   const args = useWidgetArgs();
   const [panel] = useState(() => hostRole() === "panel");
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
@@ -520,7 +493,7 @@ export function WindowsWidget() {
   const other = monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
   // True when the PC brought it forward (the direct controls' "+N" sheet closes only then).
   const focus = (w: WindowEntry) => Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
-    if (done === true && !panel) toast(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
+    if (done === true && !panel) worked(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
     return done === true;
   });
   // A phone or tablet shows the windows that fit and the rest behind "+N" (its cards never scroll inside); the panel's
@@ -544,7 +517,7 @@ export function WindowsWidget() {
       <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.app ?? w.process }) : w.app ?? w.process}</small></span>
     </button>
     {panel && other && <button className="icon-button window-move" aria-label={t("{title} auf {monitor} maximieren", { title: w.title, monitor: monitorName(other.number) })}
-      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(t("{process} auf {monitor} verschoben.", { process: w.app ?? w.process, monitor: monitorName(other.number) })); }}><MonitorUp size={20} /></button>}
+      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) worked(t("{process} auf {monitor} verschoben.", { process: w.app ?? w.process, monitor: monitorName(other.number) })); }}><MonitorUp size={20} /></button>}
   </div>;
   const { shown, more } = panel ? { shown: windows, more: 0 } : overflowSplit(windows, capacity);
   return <div ref={setList} className="windows-widget" data-paged={more > 0 || undefined}>

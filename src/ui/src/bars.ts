@@ -4,7 +4,28 @@ import { labels, msg } from "./i18n";
 /** The styles a visualizer can have: bars (the classic), a line, LED blocks and a mirrored wave. */
 export const visualizerStyles = ["bars", "line", "blocks", "wave"] as const;
 export type VisualizerStyle = (typeof visualizerStyles)[number];
+/** Without a choice: on the media page and on a media card alike. */
+export const defaultLook: VisualizerStyle = "wave";
 export const visualizerLabels = labels({ bars: msg("Säulen"), line: msg("Linie"), blocks: msg("Blöcke"), wave: msg("Welle") });
+
+/** A band's top falls by this much a second, never below LOW; what lies SPAN below it is the bottom. A band far quieter than the loudest one
+ * (by more than APART) keeps being the quieter one. In the host's measure: 1 is 58 dB. */
+const FALL = .05, LOW = .2, SPAN = .4, APART = .45;
+/** The same picture for a quiet player as for a loud one: the host listens behind the program's own volume, so at 20 % every band is 14 dB
+ * lower. Each band is measured against the loudest it was lately, which also makes the ring even, as treble is always weaker than bass.
+ * Silence stays silence. `now`: ms. */
+export function leveller(): (bands: readonly number[], now: number) => number[] {
+  const tops: number[] = [];
+  let last = 0;
+  return (bands, now) => {
+    const fall = last ? Math.min(1, Math.max(0, now - last) / 1000) * FALL : 0;
+    last = now;
+    if (!bands.some((band) => band > .01)) return bands.map(() => 0);
+    bands.forEach((band, i) => { tops[i] = Math.max(LOW, band, (tops[i] ?? 0) - fall); });
+    const most = Math.max(...tops);
+    return bands.map((band, i) => { const top = Math.max(tops[i]!, most - APART), low = Math.max(0, top - SPAN); return Math.min(1, Math.max(0, (band - low) / (top - low))); });
+  };
+}
 
 /** Levels 0..1 for `count` places from the host's 24 bands: the loudest band of each group, at least `floor`. */
 export function bandLevels(bands: number[], count: number, floor: number): number[] {
@@ -39,11 +60,20 @@ function smooth(points: [number, number][], move = true): string {
   return d;
 }
 
+/** What stands out from its neighbours stands out more (`more`), and the whole lies a little lower (`low`): a curve swings instead of being a
+ * band that hardly moves. */
+function swinging(levels: readonly number[], more: number, low = 1): number[] {
+  return levels.map((level, i) => {
+    const near = levels.slice(Math.max(0, i - 2), i + 3), calm = near.reduce((sum, one) => sum + one, 0) / near.length;
+    return Math.min(1, Math.max(.03, low * calm + more * (level - calm)));
+  });
+}
+
 /** The SVG path of the line or the wave for these bands (silence: a flat line at the bottom, a thin wave in the
  *  middle). The line runs along the bottom like the bars; the wave is mirrored around the middle and closed. */
 export function spectrumPath(bands: number[], kind: "line" | "wave", count = 24): string {
   const { width, height } = curveBox;
-  const levels = bandLevels(bands, count, .03);
+  const levels = swinging(bandLevels(bands, count, .03), kind === "line" ? 1.6 : 2, kind === "line" ? 1 : .72);
   const x = (i: number) => (i / (count - 1)) * width;
   if (kind === "line") return smooth(levels.map((level, i) => [x(i), height - 4 - level * (height - 8)]));
   const middle = height / 2;

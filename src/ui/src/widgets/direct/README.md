@@ -107,6 +107,7 @@ tablets with the buttons; the measured card is the safety net in every mode.
      <button onClick={() => skip(1)} aria-label={t("Nächster Titel")}>…</button>
    </div>
 
+   // (How a button inside a dragged surface works. A real volume always uses the one fader, ../fader/Fader.tsx.)
    // An app icon inside a volume tile: drag up/down on the tile (also on the icon) = volume, tap the icon = mute the app.
    const tile = useDirectGesture({ drag: { axis: "y", value, min: 0, max: 100, label: t("{app} Lautstärke", { app }),
      onChange: preview, onCommit: send } });
@@ -166,38 +167,39 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 ## The reference: the own Discord avatar mutes the microphone
 
-`Person` in `../DiscordCallDirect.tsx` (loaded with the device's card, `../../remote/DiscordCard.tsx`):
+`Person` with `own` in `../../discord/Stage.tsx` (the same part on the page, in the window and the sheet, and on a card while nobody
+else is in the call; else a card has the own picture on the large key), on the PC and on a device:
 
-- A real toggle button over the avatar and the name (at least 44 px, `aria-pressed`, name „Mikro stumm – Demo (du)“) built
-  with `useDirectGesture({ onTap, label })`.
-- `useDiscordSelfMute(pushed)` (`../discordSelfMute.ts`; `pushed`: the PC's own switch) keeps the flip in a tiny store,
-  `{ value, basis }`, that every place reads: the avatar's badge, the person's accessible name and every switch's
-  `aria-pressed` (the card's button, the avatar and the row in the sheet of "+N" alike) follow the tap at once from one
-  source. A flip is spent as soon as the pushed state moves on; mounting or unmounting a switch never resets it.
-- It sends the existing `discord.action { action: "mute" }` only with the right „Discord bedienen“ (and „Bedienen“);
-  without it a tap shows the way from `RefusalTextContext`. The preview never sends.
-- Tests: `../discordSelfMute.test.tsx` (panel unchanged, only the own avatar, refusal shows the way, preview never sends, two
-  places at once).
+- A real toggle button over the face and the name (at least 44 px, `aria-pressed`, name „Mikro stumm – Demo (du)“).
+- `useOwnVoice(discord)` (`../../discord/ownVoice.ts`) keeps the flips in a tiny store, `{ value, basis }`, that every place
+  reads: the face's badge, the large key, the face in the sheet follow the tap at once from one source. A flip is spent as soon
+  as the pushed state moves on; mounting or unmounting a switch never resets it. What the key says and what a tap lifts –
+  Discord's mute, its sound, the microphone of Windows – comes from `../../discord/micTruth.ts`.
+- It sends `discord.action { action: "mute" | "deafen" }` only with the right „Discord bedienen“ (and „Bedienen“), and
+  `audio.set` for the microphone of Windows only with „Bedienen“; without it a tap shows the way from `RefusalTextContext`, and a
+  tap that would solve only half of it does nothing. The preview never sends.
+- Tests: `../../discord/ownVoice.test.tsx`.
 
 A device has a Discord card of its own, `remote/DiscordCard.tsx`, with one arrangement for every size
 (`remote/discordPlan.ts` reckons it from the measured card, pure and tested in every size): the head line, the people, and
-three buttons of one size that never move – the microphone (the same `useDiscordSelfMute` as the own avatar, read from the
-PC's own switch, so button and avatar never take back each other's flip), the sound, and leaving the call or, outside one,
-joining a voice channel. The people are buttons in every size (`asked: true`, places of at least 44 px); they just show only with
-the setting „Knöpfe wie am PC“. They are `../DiscordCallDirect.tsx`: a tap on another person mutes that person for you (Discord's
-local mute on the PC, host `discord.action { action: "userMute", id, mute }` with the right „Discord bedienen“, only for
-someone in the PC's call), "+N" (`PlusChip`) opens the menu with everyone and the same taps, leaving shows „Wieder beitreten“
-in the toast and, for the rest of the minute the host allows it, as the first favourite. The favourites are `EvenTiles`. A
-one-time hint for the other people stands below the channel's name, in the place of how many are there.
+three keys that never move – the microphone, the widest, the sound, and leaving the call or, outside one, joining a voice
+channel. The people are `Stage`: round faces as large as the room lets them be (`../../discord/facesPlan.ts`), each a button of at
+least 44 px whose tap mutes that person for you (`discord.action { action: "userMute", id, mute }`) and a second one takes it back;
+nobody has a volume of their own. Your own picture is on the microphone's key, so your face is among the others only while nobody
+else is there. "+N" opens the menu with everyone. Leaving shows „Wieder beitreten“ in the
+toast and, for the rest of the minute the host allows it, as the first favourite. The favourites are `Near`
+(`../../discord/Channels.tsx`) with who sits in them. All of it looks the same with the setting „Knöpfe wie am PC“. A one-time
+hint for the other people stands below the channel's name, in the place of how many are there.
 
 The head line opens the Discord menu (`../../remote/DiscordSheet.tsx`) on every size and in a call too: its button is an
-`InfoCover` under everything else that can be tapped. Outside a call the green button and „Alle Server“ (the `last` tile) lead
+`InfoCover` under everything else that can be tapped. Outside a call the third key and „Alle Server“ (the last place) lead
 there as well. First level: the people, the PC's favourites, the servers (from 13 on with a search field); a server leads to
 its voice channels (`onBack`), each to join or switch to, with a star that keeps it as a favourite of the PC. The host's
 actions are `servers`, `channels`, `join`, `favorite` and `favorites`; every id is a handle of one session (`sessionAt`), so a
-new one reads again and nothing is ever asked with an old handle. A device without the right gets no menu, at most the list of
-people; the preview shows the menu without servers and asks for nothing. Tests: `../discordCallDirect.test.tsx`,
-`../../remote/deviceDiscord.test.tsx`, `../../remote/deviceDiscordSheet.test.tsx`, `../../remote/discordPlan.test.ts`.
+new one reads again and nothing is ever asked with an old handle (`../../remote/deviceDiscord.ts`). A device without the right
+gets no menu, at most the list of people; the preview shows the menu without servers and asks for nothing. Tests:
+`../../remote/deviceDiscordCall.test.tsx`, `../../remote/deviceDiscord.test.tsx`, `../../remote/deviceDiscordSheet.test.tsx`,
+`../../remote/discordPlan.test.ts`.
 
 ## For the widget lanes
 

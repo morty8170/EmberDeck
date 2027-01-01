@@ -125,8 +125,14 @@ test("Safari: the guide names buttons this iOS really has, and they lead to the 
   const shown = words.find((steps) => steps.flat().filter((w) => w !== "…").every((word) => guide.text.includes(word)));
   expect(shown, `the guide names every button: ${words.map((steps) => steps.flat().join(", ")).join(" / ")}\nThe page says: ${guide.text}`).toBeTruthy();
   const [[, share], [more, toHome], [webApp, add]] = shown!;
-  await iphone.press(/^MoreMenuButton$/);
-  await sleep(1200);
+  // In the first minutes after a start iOS sometimes names nothing at all while a menu is open: then Safari is opened anew.
+  for (let tries = 1; ; tries++) {
+    await iphone.press(/^MoreMenuButton$/);
+    await sleep(1200);
+    if (tries === 3 || await iphone.see(new RegExp(`^${share}`), 20_000).catch(() => null)) break;
+    await iphone.home();
+    await iphone.open(address);
+  }
   await iphone.press(new RegExp(`^${share}`));
   await iphone.see(new RegExp(`^${more}$`));
   await sleep(1200);

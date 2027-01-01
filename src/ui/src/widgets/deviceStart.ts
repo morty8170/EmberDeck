@@ -9,9 +9,8 @@
 // preview shows the tiles but never sends a start (only a phone does).
 import { useCallback, useContext, useRef, useState } from "react";
 import type { DeviceAsk, DeviceSaved } from "../commands";
-import { useDeckActions } from "../DeckContext";
+import { useDeckActions, type DeckActions } from "../DeckContext";
 import { t } from "../i18n";
-import { saysStart } from "../remote/startNotice";
 import { hostRole } from "../transport";
 import { RefusalTextContext, refusalOf } from "../widgetContext";
 
@@ -23,17 +22,19 @@ export const isQuestion = (value: unknown): value is DeviceAsk => {
 
 /** "… wird gestartet …" with the ellipsis bound to the word before it (no line that holds only "…"). */
 const startedText = (title: string) => t("{title} wird gestartet …", { title });
-/** What a start that worked says; null: nothing. A capture lies on the PC when the answer comes, and only these words say so
- * here: also where a switch keeps silent (`start` false), and where the person wants to read nothing of a start (startNotice.ts). */
-export const workedText = (result: unknown, title: string, start: boolean) =>
-  (result as Partial<DeviceSaved> | null)?.saved === true ? t("{title}: am PC gespeichert", { title }) : start && saysStart() ? startedText(title) : null;
+/** Says what became of a tap that worked. A capture lies on the PC when the answer comes, and only these words say so here: always,
+ * also where a switch keeps silent (`start` false). */
+export function sayWorked({ toast, worked }: Pick<DeckActions, "toast" | "worked">, result: unknown, title: string, start: boolean): void {
+  if ((result as Partial<DeviceSaved> | null)?.saved === true) toast(t("{title}: am PC gespeichert", { title }));
+  else if (start) worked(startedText(title));
+}
 
 /** Sends the start; `token` is the question's, only after the person said yes on the device. */
 export type StartSend = (token: string | null) => Promise<unknown>;
 type Pending = { ask: DeviceAsk["ask"]; id: string; label: string; send: StartSend; method: string; quiet: boolean };
 
 export function useDeviceStart() {
-  const { toast } = useDeckActions();
+  const { toast, worked } = useDeckActions();
   const refusalText = useContext(RefusalTextContext);
   /** Refused tiles: id → the reason shown on the tile (translated). */
   const [refused, setRefusedState] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -52,8 +53,7 @@ export function useDeviceStart() {
       if (isQuestion(result)) { if (!token) setPending({ ask: result.ask, id, label, send, method, quiet }); return; }
       if (current.current.has(id)) { const next = new Map(current.current); next.delete(id); setRefused(next); }
       setNotice("");
-      const worked = workedText(result, label, !quiet);
-      if (worked) toast(worked);
+      sayWorked({ toast, worked }, result, label, !quiet);
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       const refusal = refusalOf(text);
@@ -72,7 +72,7 @@ export function useDeviceStart() {
     } finally {
       running.current.delete(id);
     }
-  }, [toast, refusalText, setRefused]);
+  }, [toast, worked, refusalText, setRefused]);
   /** `method`: the host command `send` runs, for the way to its right. `quiet`: a switch (Home Assistant, a PC action)
    * that says nothing when it worked. */
   const start = useCallback(async (id: string, label: string, send: StartSend, method = "shortcut.start", quiet = false) => {

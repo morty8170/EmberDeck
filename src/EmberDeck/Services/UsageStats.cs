@@ -5,17 +5,19 @@ using System.Text;
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Anonymous usage numbers ("Anonyme Nutzungszahlen", docs/PRIVACY.md), opt-in: nothing is sent, and no installation ID
-/// exists, until the person agreed. The decision lives in the file "usage-consent" of the data folder
-/// (<see cref="UsageConsentFile"/>: agreed, declined or not decided), never in the profile, so switching profiles,
+/// Anonymous usage numbers ("Anonyme Nutzungszahlen", docs/PRIVACY.md): nothing is sent, and no installation ID exists,
+/// without a decision for it. A new installation makes it on the setup's last page, where the box is ticked in advance
+/// and "Fertig" writes it; an existing one without a decision is asked by the interface, where nothing is preselected.
+/// The decision lives in the file "usage-consent" of the data folder
+/// (<see cref="UsageConsentFile"/>: on, off or not decided), never in the profile, so switching profiles,
 /// importing one or restoring a backup can never switch it on. This host is the only place that acts on it; the
 /// interface only shows the question and the switch and asks the host to record an answer ("usage.consent.set").
 /// <para>With a valid "granted" a small message with a random ID and the version goes to EmberDeck's counting service
-/// about a minute after start (or after agreeing) and then every 30 minutes, so the number of people using it (now, in
+/// about a minute after start (or after switching on) and then every 30 minutes, so the number of people using it (now, in
 /// the last 24 hours, 7 and 30 days) can be counted without counting anyone twice. The ID is 16 random bytes in the file
-/// "usage-id", made at the first message after agreeing; it is not derived from the PC, the Windows account or anything
+/// "usage-id", made at the first message; it is not derived from the PC, the Windows account or anything
 /// else. Withdrawing stops at once (a message on its way is cancelled), deletes the ID file and asks the service once to
-/// delete this installation's entry; agreeing again makes a new ID. The service stores only a salted hash of the ID, the
+/// delete this installation's entry; switching on again makes a new ID. The service stores only a salted hash of the ID, the
 /// version and when it was last seen, deletes entries 31 days after the last message, and stores no IP addresses.</para>
 /// <para>The community numbers ("usage.community") come from the service's public read-only address: aggregates only,
 /// fetched without any ID, cookie or other detail, through a client of their own, and counting nothing.</para>
@@ -84,7 +86,7 @@ public sealed class UsageStats : IDisposable
     /// the community numbers never share a connection or a cookie with the messages.</summary>
     private static HttpClient Client(bool publicOnly) => SafeHttp.Create(publicOnly, TimeSpan.FromSeconds(15), redirects: false, cookies: false);
 
-    /// <summary>The community numbers are fetched before anyone agreed: the request carries nothing from this PC, not even
+    /// <summary>The community numbers are also fetched while nothing is decided: the request carries nothing from this PC, not even
     /// the version in the usual User-Agent (only the plain name "EmberDeck").</summary>
     private static HttpClient CommunityClient(bool publicOnly)
     {

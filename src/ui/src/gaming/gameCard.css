@@ -1,0 +1,27 @@
+/* fixed-colors */
+/* The game card of the PC while a game runs (PanelGames.tsx); its sizes come from cardPlan.ts. The picture ends at the horizon, the name stands
+   on the theme's own ground below it. Without a frame rate, or on a flat card, everything stands in the picture. */
+.app .widget[data-material]:has(.gm-card) .widget-body { padding: 0; }
+.gm-card {
+  position: relative; display: grid; grid-template: minmax(0, 1fr) var(--land) var(--ground) / minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; overflow: hidden; isolation: isolate;
+  color: var(--u-ink); background: var(--gm-ground); font-variant-numeric: tabular-nums; --head: 0px;
+  & :is(h2, p) { margin: 0; }
+  & .fit-label { display: block; }
+  & .gm-number { grid-area: 1 / 1; align-self: end; gap: calc(var(--mega) * .1); padding-bottom: calc(var(--mega) * .1 + 3px); color: var(--gm-light); }
+  & .gm-land { grid-area: 2 / 1; }
+  & :is(.gm-line, .gm-quiet) { stroke-width: 2.5; }
+  & .gm-name { grid-area: 3 / 1; align-self: center; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding: 0 var(--side) calc(var(--side) * .35); }
+  & h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); font-size: var(--title); font-weight: 650; letter-spacing: -.015em; line-height: 1.2; overflow-wrap: anywhere; }
+  & p, & .gm-said { font-size: var(--small); line-height: 1.32; color: var(--u-dim); white-space: nowrap; }
+  & .gm-said { display: flex; align-items: center; gap: .5em; & svg { flex: none; width: 1.25em; height: 1.25em; color: var(--accent); } }
+}
+.gm-card[data-form=line] {
+  display: flex; align-items: flex-end; gap: calc(var(--side) * 1.4); padding: var(--side); color: var(--gm-light);
+  & .gm-number { flex: none; padding: 0 0 .1em; }
+  & .gm-name { flex: 1; align-self: flex-end; padding: 0; }
+  & :is(p, .gm-said) { color: var(--gm-soft); }
+  &[data-measured] { align-items: center; & .gm-name { align-self: center; } }
+}
+/* A name alone stands at the lower edge: the veil comes from there. */
+.gm-card:not([data-measured]) .gm-shade { background: linear-gradient(0deg, rgb(var(--gm-night) / .95) 0%, rgb(var(--gm-night) / .84) 46%, rgb(var(--gm-night) / .72) 66%, rgb(var(--gm-night) / .2) 100%); }
+@media (forced-colors: active) { .gm-card { background: Canvas; } }

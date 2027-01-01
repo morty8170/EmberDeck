@@ -1,6 +1,5 @@
 /* fixed-colors */
-/* Media page and audio island (NowPlaying.tsx). Text sits on the blurred album cover, so it stays light
-   in every theme (like the full-screen players this follows); the strips below are themed glass. */
+/* The live bars and the audio island (NowPlaying.tsx), a black capsule in every theme. The media page: media/mediaStage.css. */
 
 /* ---------- live bars ---------- */
 .eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 1em; }
@@ -8,7 +7,7 @@
 .eq-bars.mini { height: 14px; color: var(--accent); }
 /* The live bars, blocks, line and wave keep their short glide with "Bewegung reduzieren" (user decision, 0.30.0): they
    show the music, so they run there too, and without the glide they would jump about 20 times a second. */
-.app.reduce-motion :is(.eq-bars > i, .eq-curve path) { transition: transform 90ms linear, clip-path 90ms linear, d 90ms linear !important; }
+.app.reduce-motion:not(.game-running) :is(.eq-bars > i, .eq-curve path) { transition: transform 90ms linear, clip-path 90ms linear, d 90ms linear !important; }
 /* Visualizer styles (0.30.0): LED blocks light whole segments (the level is rounded up to tenths), the line and the wave
    are one SVG path that Chromium morphs between two sets of bands. */
 .eq-blocks i { transform: none; border-radius: 2px; transition: clip-path 90ms linear;
@@ -19,37 +18,19 @@
 .eq-curve path { transition: d 90ms linear; }
 .eq-line path { fill: none; stroke: currentColor; stroke-width: 3px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .eq-wave path { fill: currentColor; fill-opacity: .5; stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-/* Media widget: the visualizer as a quiet strip behind title and buttons, never in the way of a tap. */
+/* Media card with a video: the visualizer as a quiet strip behind title and buttons, never in the way of a tap. (Every other cover is round
+   and has the music around it: media/RoundCover.tsx.) */
 /* z-index -1 inside the player's own stacking context: under every part of the player (also the cover and title of
    short cards, whose record row is display: contents), above the card's surface. */
 .media-player.with-visualizer { position: relative; isolation: isolate; }
 .media-visualizer { position: absolute; left: -16px; right: -16px; bottom: -16px; height: 34%; z-index: -1; pointer-events: none; opacity: .42;
   gap: 3px; padding: 0 12px; color: oklch(from var(--np-tint, var(--accent)) .78 clamp(.04, c, .16) h);
-  -webkit-mask-image: linear-gradient(to top, #000 10%, #0000 95%); mask-image: linear-gradient(to top, #000 10%, #0000 95%); }
+  /* (It fades upwards and at both ends, where the wave's shape is closed by a straight edge.) */
+  mask-image: linear-gradient(to top, #000 10%, #0000 95%), linear-gradient(90deg, #0000, #000 12% 88%, #0000); mask-composite: intersect; }
 .media-visualizer.eq-bars { display: flex; }
 .media-visualizer.eq-bars i { flex: 1; width: auto; border-radius: 3px; }
 
-/* ---------- media page ---------- */
-.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); container: np-page / size; }
-.np-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: #120f14; pointer-events: none; }
-.np-backdrop img { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(48px) saturate(1.5) brightness(.7); transform: scale(1.05); animation: np-drift 38s ease-in-out infinite alternate; }
-.np-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 40%, transparent, #0008 70%), linear-gradient(180deg, #0003, #000a); }
-@keyframes np-drift { from { transform: scale(1.05) translate(-2%, -1%) rotate(-1deg); } to { transform: scale(1.18) translate(2%, 2%) rotate(1.5deg); } }
-.np-page > * { position: relative; z-index: 1; }
-/* The player is its own card (rounded, clipped, thin edge); the spectrum stands on its bottom edge. */
-.np-hero { position: relative; isolation: isolate; border-radius: var(--card-radius); box-shadow: 0 0 0 1px #ffffff17, 0 12px 34px #0006; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3.4vw, 52px); padding: clamp(14px, 2.4vw, 34px) clamp(18px, 3vw, 44px); min-height: 0; color: #fff; overflow: hidden; container: np-hero / size; grid-template-rows: minmax(0, 1fr); }
-.np-cover { position: relative; z-index: 1; height: min(100%, 46vh, 360px); aspect-ratio: 1; border-radius: clamp(16px, 2vw, 26px); overflow: hidden; display: grid; place-items: center; background: #ffffff14; color: #ffffffb0; box-shadow: 0 24px 60px #000000a0, 0 0 0 1px #ffffff1a; }
-.np-cover img { width: 100%; height: 100%; object-fit: cover; }
-.np-info { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; max-height: 100%; }
-.np-source { display: inline-flex; align-items: center; gap: 8px; font-size: max(12px, calc(15px * var(--font-scale))); font-weight: 600; color: #ffffffc0; letter-spacing: .2px; }
-/* The title also follows the card's height (cqh): a long, two-line title must never push the controls below the card's
-   edge (the card clips). Low cards keep the title on one line. */
-.np-title { margin: 0; font-size: max(13px, calc(min(clamp(28px, 3.9vw, 58px), 9cqh) * var(--font-scale))); font-weight: 800; line-height: 1.12; letter-spacing: -1px; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; flex: 0 1 auto; min-height: 1.12em; }
-@container np-hero (max-height: 400px) { .np-title { display: block; white-space: nowrap; text-overflow: ellipsis; } }
-/* Last line of defence: the controls always stay; if anything has to give, it is the title. */
-.np-info > :is(.np-timeline, .np-controls, .np-spotify-row, .np-source, .np-artist) { flex: none; }
-.np-artist { margin: 0; font-size: max(12px, calc(clamp(17px, 1.9vw, 26px) * var(--font-scale))); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-artist span { font-weight: 400; color: #ffffff99; }
+/* ---------- timeline of the islands ---------- */
 .np-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 0; margin-top: 8px; font-size: max(12px, calc(13px * var(--font-scale))); color: #ffffffb0; font-variant-numeric: tabular-nums; }
 .np-timeline > span:last-child, .np-timeline > .time-toggle { text-align: right; justify-self: end; }
 /* Length or time left (playbackTime.tsx): reads as plain text; the tap area reaches beyond it without moving anything. */
@@ -59,68 +40,6 @@
 .np-track::before { content: ""; position: absolute; inset: -18px 0; }
 .np-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #fff; }
 .np-track.seekable i::after { content: ""; position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px #0006; }
-.np-controls { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 22px); margin-top: 10px; }
-.np-controls button { display: grid; place-items: center; color: #fff; border-radius: 50%; }
-.np-controls button:disabled { opacity: .35; }
-.np-small { width: 52px; height: 52px; color: #ffffffa8 !important; }
-/* The player is dark in light themes too, whose accent is dark: lighter here, so "on" shows. */
-.np-small.on { color: oklch(from var(--accent) max(l, .74) c h) !important; }
-.np-skip { width: 64px; height: 64px; }
-.np-play { width: 88px; height: 88px; background: #fff; color: #111 !important; box-shadow: 0 10px 30px #0006; }
-.np-resume { min-height: 64px; padding: 0 30px; font-size: calc(19px * var(--font-scale)); border-radius: 22px; }
-/* Spectrum in the colours of the cover: its hue from dark to light, only a slight drift across the bars (no rainbow). */
-.np-spectrum { position: absolute; left: 0; right: 0; bottom: 16px; height: 28%; gap: 6px; padding: 0 clamp(18px, 3vw, 44px); opacity: .72; z-index: 0;
-  -webkit-mask-image: linear-gradient(to top, #000 45%, #0000); mask-image: linear-gradient(to top, #000 45%, #0000); }
-.np-spectrum i { flex: 1; width: auto; border-radius: 6px;
-  background: linear-gradient(to top, oklch(from var(--np-tint) .5 clamp(.04, c, .16) calc(h + var(--i, 0) * 1.2)), oklch(from var(--np-tint) .84 clamp(.03, calc(c * .75), .12) calc(h + var(--i, 0) * 1.2)));
-  box-shadow: 0 0 22px oklch(from var(--np-tint) .7 clamp(.04, c, .16) h / .4); }
-/* The line and the wave on the media page: one colour of the cover, light enough on the dark backdrop. */
-.np-spectrum.eq-curve { color: oklch(from var(--np-tint) .8 clamp(.04, c, .16) h); padding: 0; }
-.np-spectrum.eq-blocks i { box-shadow: none; }
-.np-strips { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--page-gap, 12px); min-height: 0; }
-.np-strip { display: flex; align-items: center; gap: 12px; min-width: 0; height: clamp(76px, 13vh, 96px); padding: 8px 12px; border-radius: var(--card-radius); }
-.np-strip-label { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 600; color: var(--muted); }
-.np-strip-label svg { color: var(--accent); }
-/* Lists scroll sideways and fade out at the right edge instead of running under the next element. */
-.np-strip-list { flex: 1; min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 8px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000); padding-right: 22px; }
-.np-strip-list::-webkit-scrollbar { display: none; }
-.np-strip-list > button { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border-radius: 16px; background: #ffffff0f; border: 1px solid #ffffff1a; text-align: left; scroll-snap-align: start; max-width: 240px; }
-.np-strip-list > button.running { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.np-strip-list > button > span:last-child { min-width: 0; display: flex; flex-direction: column; }
-.np-strip-list strong { font-size: max(13px, calc(15px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-strip-list small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); }
-.np-strip-list > .muted { align-self: center; }
-.np-output .np-strip-list .audio-devices { display: flex; flex-direction: row; align-items: stretch; gap: 8px; height: 100%; }
-.np-output .np-strip-list .audio-devices > button { flex: 0 0 auto; max-width: 220px; min-height: 0; height: 100%; scroll-snap-align: start; }
-.np-output .np-strip-list .audio-devices > button :is(strong, span, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-mixer { flex: none; display: flex; align-items: center; gap: 2px; align-self: stretch; min-height: 52px; padding: 0 6px 0 14px; border-left: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); color: var(--accent); font-weight: 600; }
-.reduce-motion .np-backdrop img { animation: none; }
-@media (prefers-reduced-motion: reduce) { .np-backdrop img { animation: none; } }
-@media (max-width: 900px) { .np-strips { grid-template-columns: minmax(0, 1fr); } .np-output { display: none; } .np-play { width: 68px; height: 68px; } .np-skip { width: 52px; height: 52px; } }
-/* Portrait (the page taller than wide): the cover on top, title, timeline and controls below it, centred. Until 0.26
-   the side-by-side player pushed the controls past the right edge on 600 × 1024 and 480 × 800 panels. */
-@container np-page (orientation: portrait) {
-  .np-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-content: center;
-    gap: clamp(12px, 2.6cqh, 28px); padding: clamp(18px, 5cqw, 34px) clamp(14px, 4cqw, 34px) calc(clamp(10px, 2cqh, 20px) + 6cqh); }
-  .np-cover { height: min(100%, 88cqw, 440px); }
-  .np-info { width: 100%; align-items: center; text-align: center; }
-  .np-info > :is(.np-timeline, .np-sources) { align-self: stretch; }
-  .np-timeline { text-align: start; }
-  .np-sources, .np-controls, .np-spotify-row { justify-content: center; }
-  .np-artist { max-width: 100%; }
-  /* The live bars as a low strip below the controls instead of behind them. */
-  .np-spectrum { height: 7%; bottom: 8px; }
-}
-/* Flat player (bar screens, high scaling): the controls move beside the title and the timeline. */
-@container np-hero (max-height: 260px) {
-  .np-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: clamp(14px, 2.4cqw, 32px); row-gap: 4px; align-content: center; }
-  .np-info > * { grid-column: 1; }
-  .np-info > .np-controls { grid-column: 2; grid-row: 1 / span 6; margin-top: 0; }
-  .np-timeline { margin-top: 2px; }
-  .np-title { font-size: max(13px, calc(clamp(18px, 13cqh, 30px) * var(--font-scale))); }
-  .np-artist { font-size: max(12px, calc(clamp(14px, 8.5cqh, 20px) * var(--font-scale))); }
-}
 
 /* ---------- audio island ---------- */
 .media-island { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: var(--z-overlay); color: #fff; font-family: inherit; }
@@ -143,12 +62,11 @@
 .mi-controls button { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; color: #fff; }
 .mi-controls button:disabled { opacity: .35; }
 .mi-controls .mi-play { width: 72px; height: 72px; background: #fff; color: #111; }
+/* What plays gives the island its colour, as on the media page (media/coverTones.ts, for black in every theme). */
+.media-island[data-tone] { & .np-track i { background: var(--accent); } & .mi-play { background: var(--accent); color: var(--accent-ink); } }
 @keyframes island-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes island-open { from { clip-path: inset(0 36% 0 36% round 34px); opacity: .7; } to { clip-path: inset(0 0 0 0 round 40px); opacity: 1; } }
 @keyframes island-spin { to { rotate: 360deg; } }
 .app.is-editing ~ .media-island, .reduce-motion .media-island * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .media-island * { animation: none !important; } }
 
-/* ---- Choice of the playback source (several players at once, MediaSources.tsx) ---- */
-.np-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
-.np-sources .sleep-tiny { flex: 0 1 auto; min-height: 44px; padding: 4px 14px; }

@@ -2,4 +2,4 @@
 // own: the volume card, the mixer with its sheet, and the audio devices.
 export { AudioDevicesDirect } from "./AudioDevicesDirect";
 export { MixerCard, MixerSheet } from "./MixerDirect";
-export { VolumeCard } from "./VolumeDirect";
+export { VolumeCard, VolumeDeviceTile } from "./VolumeDirect";

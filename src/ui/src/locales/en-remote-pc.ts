@@ -259,7 +259,6 @@ export const enRemotePc: Record<string, string> = {
   "Handy wird nicht erkannt? Datenkabel prüfen, USB-Debugging an? Manche Hersteller brauchen einen USB-Treiber (z. B. Samsung).": "Phone not detected? Check the data cable, is USB debugging on? Some makers need a USB driver (for example Samsung).",
   "USB-Treiber von Samsung": "Samsung USB driver",
   "USB-Treiber anderer Hersteller": "USB drivers of other makers",
-  "Am Handy zulassen": "Allow on the phone",
   "Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).": "On the phone tap “Allow USB debugging” (best with “Always allow from this computer”).",
   "Nicht gekoppelt. Soll es doch sein, wähle noch einmal „Öffnen und koppeln“.": "Not paired. If you want to after all, choose “Open and pair” again.",
   "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann.":

@@ -1,17 +1,17 @@
 // The rule of the mixer (mixer.ts) with whole PCs (test/mixerScenarios.ts, all invented): which programs a mixer shows, who
-// sits where when places are short, that nobody moves because somebody else came or went, what a tap in the list of programs
+// sits where when places are short, that the row has no gaps and nobody changes the order, what a tap in the list of programs
 // saves, and one level for a program with several sessions.
 import { describe, expect, it } from "vitest";
-import { byImportance, card, channelOrder, closedApps, helper, level, mixer, outputLine, outputName, outputsOf, programs, reopen, seat, spread, tap, validMixerList, why, type MixerChoice, type Program, type Seats } from "./mixer";
+import { byImportance, card, channelOrder, closedApps, helper, level, mixer, outputLine, outputName, outputsOf, programs, seat, spread, tap, validMixerList, why, type MixerChoice, type Program, type Seats } from "./mixer";
 import { call, game, just, microphone, now, output, plain, scenarios, session, systemSounds, virtual, type MixerScenario } from "./test/mixerScenarios";
 import type { AudioSession } from "./types";
 
 const names = (list: Program[]) => list.map((p) => p.title);
 const shown = ({ sessions, choice }: MixerScenario, levels = true) => names(mixer(sessions, choice, levels));
-/** What a card with `places` shows: programs by name, "_" for an empty place, the microphone, "+N". */
-function text({ sessions, choice = {}, devices }: MixerScenario, places: number, { titled = true, before = [] as Seats } = {}) {
-  const apps = mixer(sessions, choice, true), k = card(apps, choice, places, devices.some((d) => d.flow === "Capture" && d.active), titled, before);
-  return [...k.seats.map((key) => apps.find((p) => p.key === key)?.title ?? "_"), ...(k.mic ? ["Mikro"] : []), ...(k.more ? [`+${k.more}`] : [])].join(", ");
+/** What a card with `places` shows: programs by name, the microphone, "+N". */
+function text({ sessions, choice = {}, devices }: MixerScenario, places: number, { titled = true } = {}) {
+  const apps = mixer(sessions, choice, true), k = card(apps, choice, places, devices.some((d) => d.flow === "Capture" && d.active), titled);
+  return [...k.seats.map((key) => apps.find((p) => p.key === key)!.title), ...(k.mic ? ["Mikro"] : []), ...(k.more ? [`+${k.more}`] : [])].join(", ");
 }
 
 describe("which programs a mixer shows", () => {
@@ -91,10 +91,10 @@ describe("one entry per program", () => {
 });
 
 describe("when places are short", () => {
-  const headset = ["Skyline Drift, +2", "Skyline Drift, Discord, +1", "Skyline Drift, Discord, Mikro, +1", "Skyline Drift, Discord, Spotify, Mikro", "Skyline Drift, Discord, Spotify, Mikro"];
-  const oldPin = ["Skyline Drift, +3", "Skyline Drift, Discord, +2", "Skyline Drift, Discord, Mikro, +2", "Skyline Drift, Discord, Spotify, Mikro, +1", "Steam, Skyline Drift, Discord, Spotify, Mikro"];
-  const twoGames = ["Discord, +2", "Discord, Harvest Kingdom, +1", "Discord, Harvest Kingdom, Mikro, +1", "Skyline Drift, Discord, Harvest Kingdom, Mikro", "Skyline Drift, Discord, Harvest Kingdom, Mikro"];
-  it.each<[keyof typeof scenarios, string[]]>([["headsetGame", headset], ["headsetOldPin", oldPin], ["twoGames", twoGames]])("%s: what you hear wins, from 2 to 6 places", (id, wanted) => {
+  const headset = ["Skyline Drift, +2", "Skyline Drift, Mikro, +2", "Skyline Drift, Discord, Mikro, +1", "Skyline Drift, Discord, Spotify, Mikro", "Skyline Drift, Discord, Spotify, Mikro"];
+  const oldPin = ["Skyline Drift, +3", "Skyline Drift, Mikro, +3", "Skyline Drift, Discord, Mikro, +2", "Skyline Drift, Discord, Spotify, Mikro, +1", "Steam, Skyline Drift, Discord, Spotify, Mikro"];
+  const twoGames = ["Discord, +2", "Discord, Mikro, +2", "Discord, Harvest Kingdom, Mikro, +1", "Skyline Drift, Discord, Harvest Kingdom, Mikro", "Skyline Drift, Discord, Harvest Kingdom, Mikro"];
+  it.each<[keyof typeof scenarios, string[]]>([["headsetGame", headset], ["headsetOldPin", oldPin], ["twoGames", twoGames]])("%s: what you hear wins, from 2 to 6 places, and the microphone is there from 3 on", (id, wanted) => {
     expect([2, 3, 4, 5, 6].map((places) => text(scenarios[id], places))).toEqual(wanted);
   });
 
@@ -106,7 +106,7 @@ describe("when places are short", () => {
     // Only what is silent and not pinned counts less.
     expect(names(byImportance(mixer([session("Spotify"), steam, edge], { ...choice, mode: "all" }), choice, []))).toEqual(["Edge", "Steam", "Spotify"]);
   });
-  it("without a title line “+N” is a strip and takes the last program's place when it is needed", () => {
+  it("without a title line a place is kept for “+N”, so the microphone comes one place later", () => {
     expect([2, 3, 4, 5].map((places) => text(scenarios.headsetGame, places, { titled: false }))).toEqual(["+3", "Skyline Drift, +2", "Skyline Drift, Mikro, +2", "Skyline Drift, Discord, Spotify, Mikro"]);
   });
 
@@ -117,14 +117,14 @@ describe("when places are short", () => {
     }
   });
 
-  it("output and microphone stand at the same places with 0, 1, 2 and 3 programs", () => {
+  it("the columns are as wide with 0, 1, 2 and 3 programs, and narrower only from the sixth channel on", () => {
     const all = [session("a", "out", now), session("b", "out", now), session("c", "out", now)];
     expect([0, 1, 2, 3].map((n) => { const k = card(mixer(all.slice(0, n), {}), {}, 9, true); return [k.slots, k.mic]; })).toEqual(Array(4).fill([5, true]));
     expect(card(mixer([...all, session("d", "out", now)], {}), {}, 9, true).slots).toBe(6);
   });
 
-  it("a phone's or tablet's channels take their places in the same order: the microphone from four on", () => {
-    expect([1, 2, 3, 4, 5].map((n) => channelOrder("out", ["a", "b", "c"], "mic").slice(0, n).join())).toEqual(["out", "out,a", "out,a,b", "out,a,b,mic", "out,a,b,mic,c"]);
+  it("a phone's or tablet's channels take their places in the same order: the microphone from three on", () => {
+    expect([1, 2, 3, 4, 5].map((n) => channelOrder("out", ["a", "b", "c"], "mic").slice(0, n).join())).toEqual(["out", "out,a", "out,a,mic", "out,a,mic,b", "out,a,mic,b,c"]);
     expect(channelOrder("out", ["a"], "mic")).toEqual(["out", "a", "mic"]);
     expect(channelOrder("out", [], undefined)).toEqual(["out"]);
     const apps = mixer(scenarios.headsetOldPin.sessions, scenarios.headsetOldPin.choice!), choice = scenarios.headsetOldPin.choice!;
@@ -134,25 +134,30 @@ describe("when places are short", () => {
   });
 });
 
-describe("a program keeps its place", () => {
+describe("the row of programs", () => {
   const spot = (o = now) => session("Spotify", "out", o), edge = (o = now) => session("msedge", "out", o), dis = (o: Partial<AudioSession> = call) => session("Discord", "out", o), play = () => session("Skyline-Win64", "out", { ...now, ...game });
-  /** One evening after the other on a card with `places`; gives who sat where, and how often somebody moved. */
+  /** One evening after the other on a card with `places`; gives who sat where, and how often two of them changed their order. */
   function evening(steps: AudioSession[][], places: number, choice: MixerChoice = {}) {
     let seats: Seats = [], moved = 0;
     const seen: Seats[] = [];
     for (const list of steps) {
       const next = card(mixer(list, choice), choice, places, true, true, seats).seats;
-      for (const key of next) if (key !== null && seats.includes(key) && seats.indexOf(key) !== next.indexOf(key)) moved++;
+      const stay = seats.filter((key) => next.includes(key));
+      if (stay.join() !== next.filter((key) => stay.includes(key)).join()) moved++;
       seen.push(seats = next);
     }
     return { seen, moved };
   }
-  it.each([9, 5, 4, 3])("through a whole evening with %i places: music, video, call, game, the call ends, another browser", (places) => {
+  it.each([9, 5, 4, 3])("keeps its order through a whole evening with %i places: music, video, call, game, the call ends, another browser", (places) => {
     const steps = [[spot()], [spot(), edge()], [spot(), edge(), dis()], [spot(), edge(), dis(), play()], [spot(), edge(), dis(just), play()], [spot(), edge(), dis({}), play()], [spot(), edge(), session("firefox", "out", now), play()]];
     expect(evening(steps, places).moved).toBe(0);
   });
-  it("leaves an empty place where a program left, until a new one takes it", () => {
-    expect(evening([[spot(), edge(), dis()], [spot(), dis()], [spot(), dis(), play()]], 9).seen).toEqual([["discord", "msedge", "spotify"], ["discord", null, "spotify"], ["discord", "skyline-win64", "spotify"]]);
+  it("closes where a program left, and a new one comes after the last one, never into the row", () => {
+    expect(evening([[spot(), edge(), dis()], [spot(), dis()], [spot(), dis(), play()]], 9).seen).toEqual([["discord", "msedge", "spotify"], ["discord", "spotify"], ["discord", "spotify", "skyline-win64"]]);
+  });
+  it("keeps the first ones when a card gets fewer places", () => {
+    const apps = mixer([spot(), edge(), dis()], {});
+    expect(seat(["discord", "msedge", "spotify"], apps, {}, 2)).toEqual(["discord", "msedge"]);
   });
   it("a ping changes nothing, and a name that comes later moves nothing", () => {
     expect(evening([[spot(), session("Telegram")], [spot(), session("Telegram", "out", { playing: true })], [spot(), session("Telegram")]], 3).seen).toEqual(Array(3).fill(["spotify"]));
@@ -162,9 +167,6 @@ describe("a program keeps its place", () => {
   it("an equally important program never takes an occupied seat", () => {
     expect(seat(["spotify"], mixer([spot(), edge()], {}), {}, 1)).toEqual(["spotify"]);
     expect(seat(["spotify"], mixer([spot(), dis()], {}), {}, 1)).toEqual(["discord"]);
-  });
-  it("closes the gaps when the card is opened anew, in the same order", () => {
-    expect(reopen(["discord", null, "spotify"])).toEqual(["discord", "spotify"]);
   });
   it("gives the same seats when it is asked twice", () => {
     for (const { sessions, choice } of Object.values(scenarios) as MixerScenario[]) for (const room of [1, 2, 3, 7]) {

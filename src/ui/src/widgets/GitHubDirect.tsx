@@ -12,7 +12,8 @@ import { nameWidth } from "../evenRow";
 import type { GithubPart } from "../featureConfig";
 import { count, day, HistoryLine, repoLabel, repoMetric, RunIcon, runLabel, runState, type RepoSummary, type ReposResult } from "../GitHubWidget";
 import { t } from "../i18n";
-import { ago, clockTime } from "../InfoWidgets";
+import { timeOfDay } from "../calendarTime";
+import { ago } from "../InfoWidgets";
 import { useLetters } from "./cardLetters";
 import type { CardSize } from "./direct/controlStyle";
 import { FitList, type FitCell, type FitEntry, type FitSpec } from "./direct/FitList";
@@ -164,7 +165,7 @@ function Repo({ r, parts, cell, all, em }: { r: RepoSummary; parts: readonly Git
 /** GitHub's limit and numbers that are not today's stay visible under the entries. */
 export function GitHubDirect({ list, parts, result, onOpen }: { list: RepoSummary[]; parts: readonly GithubPart[]; result: ReposResult; onOpen: (repo: string) => void }) {
   const root = useRef<HTMLDivElement>(null), { em } = useLetters(root);
-  const limited = result.rate.remaining != null && result.rate.remaining <= 2, time = clockTime((result.rate.reset ?? 0) * 1000);
+  const limited = result.rate.remaining != null && result.rate.remaining <= 2, time = timeOfDay((result.rate.reset ?? 0) * 1000);
   const lines = [limited && t("GitHub-Limit erreicht, neue Werte ab {time}", { time }), list.some((r) => r.stale) && t("Zuletzt bekannter Stand")].filter((line): line is string => !!line);
   const short = limited ? [t("GitHub-Limit bis {time}", { time }), t("Limit bis {time}", { time }), t("Limit")] : [t("Alter Stand")];
   const all = list.map((r): Shown => ({ r, name: nameOf(r), numbers: r.ok ? repoNumbers(r, parts) : [] }));

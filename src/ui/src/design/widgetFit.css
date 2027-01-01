@@ -1,8 +1,4 @@
 /* fixed-colors */
-:root[data-ultra] .app .standby-page .standby-info .standby-line {
-  white-space:normal;line-height:1.28;flex-shrink:0;
-  & > span {min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-}
 /* At portrait panel sizes the third row of presets consumes the spare line.
    Keep the fade options and the full set of times, dropping only the repeated title. */
 @container deck-widget (width < 380px) and (260px <= height < 331px) {
@@ -16,7 +12,7 @@
      back to a quiet row or a question mark. */
   .r2-batteries {
     container:batteries / size;position:relative;
-    & .battery-list {gap:0;justify-content:safe center;scrollbar-width:thin;scroll-snap-type:y proximity;overscroll-behavior:contain}
+    & .battery-list {gap:0;justify-content:safe center;scroll-snap-type:y proximity;overscroll-behavior:contain}
     & .battery-row {flex:1 0 44px;max-height:clamp(44px,24cqh,92px);min-height:0;gap:clamp(6px,2.4cqw,18px);padding:0;border-bottom:1px solid var(--u-edge);scroll-snap-align:start}
     & .battery-row:last-of-type {border-bottom:0}
     &[data-notes=row] .battery-row {flex-shrink:1;min-height:38px}
@@ -180,104 +176,4 @@
   .net-view .net-rate strong {font-variant-numeric:tabular-nums;line-height:1.08}
   .net-view .net-rate-label {gap:4px;align-items:center;flex-wrap:wrap}
   .net-view .net-loss {margin-left:auto;white-space:nowrap}
-}
-:root[data-ultra] .app .widget {
-  /* Usage limits: a small table, one row per agent. A window is named once above its column, so every ring takes the room
-     of its cell and both agents line up. The table is a size container: what is left below the title. */
-  & .limits-widget {
-    container:limits / size;grid-auto-flow:row;grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);gap:0;overflow:hidden;
-    --limits-rows:2;--limits-below:0px;
-    --limits-name:max(13px,calc(clamp(13px,min(4.8cqw,13cqh),20px) * var(--card-text)));--limits-label:max(12px,calc(clamp(12px,min(4.4cqw,12cqh),17px) * var(--card-text)));
-    --limits-small:max(12px,calc(clamp(12px,3.4cqw,16px) * var(--card-text)));
-    --limits-first:calc(3.6 * var(--limits-name));--limits-head:calc(1.3 * var(--limits-label));
-  }
-  & .limits-widget.single {--limits-rows:1}
-  & .limits-widget.limits-note {--limits-first:max(calc(62px * var(--card-text)),calc(3.6 * var(--limits-name)))}
-  & .limits-widget:not(.named) {grid-template-rows:none;--limits-head:0px;--limits-below:calc(1.3 * var(--limits-label))}
-  & .limits-widget .limits-columns {display:grid;grid-template-columns:var(--limits-first) repeat(var(--limit-columns),minmax(0,1fr));column-gap:6px;
-    font-size:var(--limits-label);line-height:1.3;color:var(--muted);font-weight:600;text-align:center;white-space:nowrap}
-  & .limits-columns::before {content:""}
-  & .limits-widget .limits-agent {display:grid;grid-template-columns:var(--limits-first) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto minmax(0,1fr);
-    gap:0 6px;align-items:center;padding:0;border:0;border-radius:0;background:none}
-  & .limits-agent h4 {grid-area:1/1/-1/1;width:auto;min-width:0;font-size:var(--limits-name);line-height:1.2;text-align:left}
-  & .limits-agent:is(.noted,.stale) h4 {grid-row:1;align-self:end}
-  & .limits-agent .limits-age {display:block;position:static;grid-area:2/1;font-size:max(12px,calc(12px * var(--card-text)))}
-  & .limits-agent .limits-plan {display:none;&::before {content:"· "}}
-  & .limits-gauges {display:grid;align-items:center;min-height:0;grid-area:1/2/-1/2;height:100%;gap:6px;grid-template-columns:repeat(var(--limit-columns),minmax(0,1fr));justify-content:stretch}
-  /* An agent without data says why in the place of its rings; the longer reason only with room for it. */
-  & .limits-agent > .limits-none {grid-area:1/2/-1/2;margin:0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;color:var(--muted);
-    & strong {font-size:var(--limits-label);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
-    & small {display:none;font-size:var(--limits-small);line-height:1.25}}
-  @container limits (width >= 300px) and (height >= 150px) {
-    & .limits-agent > .limits-none small {display:block}
-  }
-  & .limits-gauges > .limit-gauge {grid-column:var(--limit-column,1 / -1);flex-direction:column;align-items:center;justify-content:center;gap:2px;
-    --ring:min(calc((100cqh - var(--limits-head)) / var(--limits-rows) - 6px - var(--limits-below)),calc((100cqw - var(--limits-first)) / var(--limit-columns) - 10px),148px)}
-  & .limits-gauges .limit-ring strong {font-size:clamp(12px,calc(var(--ring) * .28 * var(--card-text)),calc(var(--ring) * .32))}
-  & .limits-gauges .limit-ring strong small {font-size:max(12px,.5em)}
-  & .limits-gauges .limit-text {align-items:center;text-align:center}
-  & .limits-gauges .limit-text > span {font-size:var(--limits-label);line-height:1.25}
-  & .limits-gauges .limit-text small {display:none;font-size:var(--limits-small);line-height:1.25;white-space:nowrap}
-  & .limits-widget.named .limit-text > span {display:none}
-  /* The switched-off refresh stands under the agent's name and leads to its switch; the whole first cell is its tap area. */
-  & .limits-agent .limits-auto-note {display:block;grid-area:3/1;min-height:0;padding:0;margin:0;white-space:normal;text-align:left;font-size:max(12px,calc(12px * var(--card-text)));line-height:1.15;
-    &::after {content:"";position:absolute;inset:auto auto 0 0;width:var(--limits-first);height:max(44px,100%)}}
-  & .limits-note-long {display:none}
-  /* Reset times below the rings, with more room also the warning. */
-  @container limits (height >= 230px) {
-    & .limits-widget .limits-agent {--limits-below:calc(1.3 * var(--limits-small))}
-    & .limits-widget .limits-agent ~ .limits-agent {border-top:1px solid var(--u-edge)}
-    & .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
-  }
-  @container limits (height >= 120px) {
-    & .limits-widget.single .limits-agent {--limits-below:calc(1.3 * var(--limits-small))}
-    & .limits-widget.single .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
-  }
-  @container limits (height >= 340px) {
-    & .limits-widget .limits-agent {--limits-below:calc(3.8 * var(--limits-small))}
-    & .limits-gauges .limit-text small.limit-forecast {display:block;white-space:normal;max-height:2.5em;overflow:hidden}
-  }
-  /* A wide, flat card has the names and reset times beside the rings. The names above the columns keep their row, without
-     a height: gone, the first agent would take that row, as tall as it likes, and the second would lose its lower edge. */
-  @container limits (width >= 430px) and (112px <= height < 300px) {
-    & .limits-widget .limits-columns {height:0;overflow:hidden;visibility:hidden}
-    & .limits-widget .limits-agent {--limits-head:0px;--limits-below:0px}
-    & .limits-widget .limits-gauges > .limit-gauge {flex-direction:row;justify-content:start;gap:clamp(8px,2.4cqw,16px);
-      --ring:min(calc(100cqh / var(--limits-rows) - 6px),calc((100cqw - var(--limits-first)) / var(--limit-columns) - 100px * var(--card-text)),132px)}
-    & .limits-widget .limits-gauges .limit-text {align-items:start;text-align:left}
-    & .limits-widget .limits-gauges .limit-text > span {display:block}
-    & .limits-widget .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
-  }
-  @container limits (width >= 620px) {
-    & .limits-widget.limits-note .limits-agent, & .limits-widget.limits-note .limits-columns {--limits-first:200px}
-    & .limits-note-long, & .limits-agent .limits-plan {display:inline}
-    & .limits-note-short {display:none}
-  }
-  /* The plan stands below the name: in one line with it, it would run into the first ring. */
-  @container limits (width >= 620px) and (height >= 112px) {
-    & .limits-agent .limits-plan {display:block;font-size:max(12px,.66em);font-weight:500;line-height:1.25;color:var(--muted);overflow:hidden;text-overflow:ellipsis;&::before {content:none}}
-  }
-  /* A narrow column has room for "Fri 18:53", but not for the symbol before it as well. */
-  @container limits (width < 200px) {
-    & .limits-gauges .limit-text small svg {display:none}
-  }
-  /* Too low for a ring with its number inside: the numbers alone. */
-  @container limits (height < 112px) {
-    & .limits-widget:not(.single) {
-      & .limit-ring {width:auto;height:auto}
-      & .limit-ring svg, & .limits-age {display:none}
-      & .limit-ring strong {position:static;font-size:max(13px,calc(clamp(15px,16cqh,20px) * var(--card-text)))}
-      & .limits-agent h4 {grid-area:1/1/-1/1;align-self:center}
-      & .limits-agent .limits-auto-note {display:none}
-      & .limits-agent.noted .limits-none {display:none}
-      & .limits-agent.blank .limits-auto-note {display:block;grid-area:1/2/-1/2;align-self:center;text-align:center;white-space:nowrap;&::after {inset:auto 0 0 0;width:auto}}
-    }
-  }
-  @container limits (height < 66px) {
-    & .limits-widget.single {
-      & .limit-ring {width:auto;height:auto}
-      & .limit-ring svg, & .limits-age, & .limits-auto-note {display:none}
-      & .limit-ring strong {position:static;font-size:max(13px,calc(18px * var(--card-text)))}
-    }
-  }
 }

@@ -282,7 +282,7 @@ describe("a missing integration", () => {
   });
 
   it("is quiet once connected, and follows the agent chosen in the quick option", () => {
-    const connected = presenceFrom(presenceKey({ ...emptySnapshot, haStatus: "Verbunden", claude: { status: "", installed: true, sessions: [] } } as Snapshot), defaultProfile().settings);
+    const connected = presenceFrom(presenceKey({ ...emptySnapshot, haStatus: "Verbunden", claude: { status: "CLI angemeldet", installed: true, sessions: [], connection: { setup: "ready" } } } as Snapshot), defaultProfile().settings);
     expect(setupState("homecontrols", {}, connected)).toBeNull();
     expect(setupState("agents", {}, connected)?.state).toBe("missing");
     expect(setupState("agents", { agent: "claude" }, connected)).toBeNull();

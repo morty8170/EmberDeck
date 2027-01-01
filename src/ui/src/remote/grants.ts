@@ -36,7 +36,7 @@ export const rightDetails: Record<RightKey, string> = {
   haScripts: msg("Skripte und Szenen aus den Smart-Home-Kacheln"),
   launch: msg("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam"),
   pcActions: msg("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren"),
-  pcControl: msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme"),
+  pcControl: msg("Helligkeit, „Nicht stören“, Energieplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme"),
   discordControl: msg("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen"),
   agentApprovals: msg("Anfragen von Claude Code und Codex annehmen oder ablehnen"),
   files: msg("Fotos und andere Dateien in einen eigenen Ordner"),

@@ -37,6 +37,11 @@ public sealed partial class SpotifyService : IDisposable
         _time = time ?? TimeProvider.System;
     }
     private readonly Dictionary<string, string?> _covers = [];
+    /// <summary>The title of the last answer about the player and its pictures; and the one large picture kept ("art").</summary>
+    private volatile PlayingArt? _playing;
+    private volatile LargeArt? _art;
+    private sealed record PlayingArt(string? Name, string? Url);
+    private sealed record LargeArt(string Url, string? Data);
     /// <summary>Endpoints Spotify asked to leave alone (HTTP 429) and until when. Asking again during the pause can
     /// make it longer, so EmberDeck waits for the time Spotify names in Retry-After.</summary>
     private readonly Dictionary<string, DateTimeOffset> _paused = [];
@@ -197,6 +202,7 @@ public sealed partial class SpotifyService : IDisposable
         _lists.Clear(); _liked.Clear(); _shared.Clear();
         lock (_paused) _paused.Clear();
         lock (_covers) _covers.Clear();
+        _playing = null; _art = null;
         _profileAsked = false;
     }
 
@@ -422,6 +428,7 @@ public sealed partial class SpotifyService : IDisposable
         "queue" => new { current = (object?)null, items = Array.Empty<object>(), connected = false },
         "playlists" or "liked" or "recent" or "devices" => new { items = Array.Empty<object>(), connected = false },
         "search" => new { items = Array.Empty<object>(), playlists = Array.Empty<object>(), connected = false },
+        "art" => new { name = (string?)null, cover = (string?)null, connected = false },
         "playlist" => new { items = Array.Empty<object>(), total = 0, connected = false },
         _ => null,
     };
@@ -437,6 +444,7 @@ public sealed partial class SpotifyService : IDisposable
                 {
                     var player = await CallAsync(HttpMethod.Get, "me/player?additional_types=episode");
                     var item = player?["item"];
+                    _playing = new(item?["name"]?.GetValue<string>(), LargeUrl(item?["album"]?["images"] ?? item?["images"]));
                     // null = unknown (Spotify did not answer, e.g. during a pause): the heart then shows no state and
                     // cannot like a song that may already be liked.
                     bool? liked = null;
@@ -451,6 +459,11 @@ public sealed partial class SpotifyService : IDisposable
                     }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
                 });
+            case "art":
+                // The large cover for the media page (Windows itself gives 300 × 300 px): the title comes from the answer the heart
+                // reads anyway, so it costs Spotify's Web API no question of its own, and one picture per title.
+                await ReadAsync("player", null);
+                return new { name = _playing?.Name, cover = await LargeCoverAsync(_playing?.Url) };
             case "queue":
                 return await _shared.GetAsync("queue", async () =>
                 {
@@ -578,10 +591,30 @@ public sealed partial class SpotifyService : IDisposable
     {
         var url = images?.AsArray().OrderBy(i => i?["width"]?.GetValue<int?>() ?? 300).FirstOrDefault(i => (i?["width"]?.GetValue<int?>() ?? 300) >= 64)?["url"]?.GetValue<string>()
             ?? images?.AsArray().FirstOrDefault()?["url"]?.GetValue<string>();
-        if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !(uri.Host.EndsWith("scdn.co", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("spotifycdn.com", StringComparison.OrdinalIgnoreCase))) return null;
+        if (url == null || !IsPicture(url)) return null;
         lock (_covers) if (_covers.TryGetValue(url, out var known)) return known;
         var data = await SafeHttp.ThumbnailAsync(_http, url, 120);
         lock (_covers) { if (_covers.Count > 500) _covers.Clear(); _covers[url] = data; }
+        return data;
+    }
+
+    /// <summary>Spotify's own hosts for pictures; an address of any other is never asked.</summary>
+    internal static bool IsPicture(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        && new[] { "scdn.co", "spotifycdn.com" }.Any(host => uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Side of the large cover in px: Spotify's largest one, and enough for a record on a full HD screen.</summary>
+    internal const int LargeSide = 640;
+    /// <summary>The largest picture up to <see cref="LargeSide"/>, else the smallest above it; none that is no larger than Windows' own.</summary>
+    internal static string? LargeUrl(JsonNode? images)
+    {
+        var sizes = (images as JsonArray ?? []).Select(i => (Url: i?["url"]?.GetValue<string>(), Width: i?["width"]?.GetValue<int?>() ?? 0)).Where(i => i.Url != null && i.Width > 300 && IsPicture(i.Url)).ToList();
+        return (sizes.Where(i => i.Width <= LargeSide).OrderByDescending(i => i.Width).FirstOrDefault() is { Url: { } fits } ? fits : sizes.OrderBy(i => i.Width).FirstOrDefault().Url);
+    }
+    private async Task<string?> LargeCoverAsync(string? url)
+    {
+        if (url == null) return null;
+        if (_art is { } known && known.Url == url && known.Data != null) return known.Data;
+        var data = await SafeHttp.ThumbnailAsync(_http, url, LargeSide);
+        _art = new(url, data);
         return data;
     }
 

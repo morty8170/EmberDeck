@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FolderOpen, MessageSquarePlus, MessageSquareWarning, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
-import { codexPaused } from "../agentStatus";
+import { agentMark, agentSetup } from "../agentStatus";
 import { earlierTours, hasNewsTour, withAllToursOffered, type EarlierTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
@@ -12,7 +12,7 @@ import { shallowEqual } from "../snapshotStore";
 import { DiscordLogo } from "../DeckIcons";
 import { useDemand } from "../featureHooks";
 import { applyStyle } from "../themes";
-import type { Profile, Usage } from "../types";
+import type { AgentState, Profile, Usage } from "../types";
 import { applyPreset, capabilitiesFrom, capabilityKeys, presetById } from "./presets";
 import { firstRunProfile } from "./state";
 import { chaptersFor } from "./tourChapters";
@@ -21,7 +21,8 @@ import type { Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { UsageSection } from "../usage/UsageSection";
 import { evenRow } from "../evenRow";
-import { language, locale, t } from "../i18n";
+import { language, t } from "../i18n";
+import "../locales/en-pc-windows";
 import { summaryText } from "../security";
 import { useFpsPermit } from "../FpsPermit";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -32,6 +33,7 @@ import "../locales/en-whatsnew35";
 import "../locales/en-whatsnew36";
 import "../locales/en-whatsnew37";
 import "../locales/en-tour35";
+import { dayAndTime } from "../calendarTime";
 
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
@@ -79,7 +81,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
   /** Resets keep the current profile as a profile slot first; nothing happens if that fails. */
   const reset = async (change: (p: Profile) => Profile) => {
     setAsking(null);
-    const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+    const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: dayAndTime(Date.now()) }), profile, auto: true });
     if (!saved) return;
     const next = change(structuredClone(profile));
     // Refused: nothing was reset, and a toast has said why.
@@ -98,6 +100,12 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
   const caps = capabilitiesFrom(snapshot, profile.settings);
   const fps = snapshot.fps;
   const fpsPermit = useFpsPermit();
+  // The same words as in the settings, the KI-Center and the setup (agentStatus.ts); the button leads to the one next step.
+  const agentCheck = (name: string, agent: AgentState): [string, State, string, string] => {
+    const setup = agentSetup(agent), { word } = agentMark(agent), problem = agent.connection?.problem;
+    return [name, setup === "ready" ? "ok" : setup === "failed" ? "warn" : "off",
+      setup === "ready" ? `${word}.` : setup === "failed" ? (problem ? t(problem) : `${word}.`) : `${word}. ${t("Optional, für Aufgaben im KI-Center.")}`, "agents"];
+  };
   const checks: [string, State, string, string?, (() => void)?][] = [
     ["Home Assistant", snapshot.haStatus === "Verbunden" ? "ok" : snapshot.haStatus === "Nicht eingerichtet" ? "off" : "warn",
       snapshot.haStatus === "Verbunden" ? t("Verbunden.") : snapshot.haStatus === "Nicht eingerichtet" ? t("Optional, für Lichter, Szenen, Termine und Meldungen.") : t("{status} Ursachen und Lösungen stehen in der Anleitung.", { status: /[.…]$/.test(t(snapshot.haStatus)) ? t(snapshot.haStatus) : t(snapshot.haStatus) + "." }), "ha"],
@@ -107,10 +115,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
       fps?.status == null ? (fps?.source === "service" ? t("Bereit (über den EmberDeck-Dienst).") : t("Bereit.")) : fps.needsPermission ? t("Einmal freischalten; gilt ab der nächsten Windows-Anmeldung. Mit der Installation „Für alle Benutzer“ ist es sofort bereit.") : t(fps.status),
       undefined, fps?.needsPermission ? fpsPermit.ask : undefined],
     [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: audioDevices }) + (mediaFound ? t(", Wiedergabe erkannt") : "") + "."],
-    // Same rule as the setup and the presets (agentStatus.ts); a paused Codex is ready, as the KI-Center shows it.
-    ["Codex", caps.has("codex") ? "ok" : "off", !caps.has("codex") ? t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")
-      : snapshot.codex.status === codexPaused ? t("Bereit (pausiert): verbindet sich bei der nächsten Aufgabe selbst.") : t("Verbunden.")],
-    ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
+    agentCheck("Codex", snapshot.codex),
+    agentCheck("Claude Code", snapshot.claude),
     ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
     [t("Online-Dienste"), onlineOn.length ? "ok" : "off", onlineOn.length ? t("Eingerichtet: {list}.", { list: onlineOn.join(", ") }) : t("Optional: GitHub, Kurse, Steam-Freunde und Spotify."), "integrations"],
     // Windows protection: a warning only for a part Windows actually blocks; the details are one tap away.
@@ -165,7 +171,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
       {checks.map(([name, state, text, tab, action]) => { const Icon = icons[state]; return <div key={name}>
         <Icon size={20} className={`state-${state}`} aria-label={state === "ok" ? t("in Ordnung") : state === "off" ? t("nicht eingerichtet") : t("Problem")} />
         <strong>{name}</strong><span>{text}</span>
-        {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{tab === "security" ? t("Ansehen") : t("Einrichten")}</button> : <i />}
+        {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{tab === "security" || (tab === "agents" && state === "warn") ? t("Ansehen") : t("Einrichten")}</button> : <i />}
       </div>; })}
     </div>
     {fpsPermit.dialog}
@@ -181,13 +187,13 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
       <button className="secondary-button" onClick={() => setAsking("layout")}><RotateCcw size={18} />{t("Start-Dashboard zurücksetzen")}</button>
       <button className="secondary-button" onClick={() => setAsking("all")}><RotateCcw size={18} />{t("Alles zurücksetzen und neu einrichten")}</button>
     </div>
-    {asking === "design" && <ConfirmDialog title={t("Design zurücksetzen?")} label={t("Design zurücksetzen")} onCancel={() => setAsking(null)}
+    {asking === "design" && <ConfirmDialog icon={<RotateCcw size={24} />} title={t("Design zurücksetzen?")} label={t("Design zurücksetzen")} onCancel={() => setAsking(null)}
       detail={t("Theme, Abstände, Rundung und Schriftgröße gehen auf den Standard. Der jetzige Stand wird vorher als Profil gesichert.")}
       onConfirm={() => void reset((p) => { applyStyle(p.settings, "ember", "dark"); p.settings.gap = 12; p.settings.radius = 22; p.settings.fontScale = 1; return p; })} />}
-    {asking === "layout" && <ConfirmDialog title={t("Start-Seiten ersetzen?")} label={t("Start-Dashboard zurücksetzen")} onCancel={() => setAsking(null)}
+    {asking === "layout" && <ConfirmDialog icon={<RotateCcw size={24} />} title={t("Start-Seiten ersetzen?")} label={t("Start-Dashboard zurücksetzen")} onCancel={() => setAsking(null)}
       detail={t("Die Start-Seiten werden durch die Standardvorlage ersetzt. Der jetzige Stand wird vorher als Profil gesichert.")}
       onConfirm={() => void reset((p) => applyPreset(p, presetById("balanced")!, caps, "replace"))} />}
-    {asking === "all" && <ConfirmDialog title={t("Alles zurücksetzen?")} label={t("Alles zurücksetzen und neu einrichten")} onCancel={() => setAsking(null)}
+    {asking === "all" && <ConfirmDialog icon={<RotateCcw size={24} />} title={t("Alles zurücksetzen?")} label={t("Alles zurücksetzen und neu einrichten")} onCancel={() => setAsking(null)}
       detail={t("Einstellungen und Seiten gehen auf den Anfang, danach startet die Einrichtung. Der jetzige Stand wird vorher als Profil gesichert.")}
       onConfirm={() => void reset((p) => {
         const next = firstRunProfile(language());

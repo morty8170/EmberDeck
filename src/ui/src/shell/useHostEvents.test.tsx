@@ -30,7 +30,7 @@ afterEach(cleanup);
 
 describe("useRequestQueue", () => {
   let queue: ReturnType<typeof useRequestQueue>;
-  function Probe({ requests }: { requests: PendingRequest[] }) { queue = useRequestQueue(requests); return null; }
+  function Probe({ requests, quiet }: { requests: PendingRequest[]; quiet?: boolean }) { queue = useRequestQueue(requests, quiet); return null; }
 
   it("opens the first open request by itself and counts only open ones", async () => {
     await render(<Probe requests={[request("old", true), request("a"), request("b")]} />);
@@ -50,6 +50,18 @@ describe("useRequestQueue", () => {
     // Opened again by hand (the pill at the top).
     await act(async () => queue.setRequestKey("a"));
     expect(queue.activeRequest?.key).toBe("a");
+  });
+
+  it("opens nothing by itself while Standby says who waits, and catches up afterwards", async () => {
+    await render(<Probe quiet requests={[request("a")]} />);
+    expect([queue.requestKey, queue.pending]).toEqual(["", 1]);
+    await act(async () => queue.setRequestKey("a"));
+    expect(queue.activeRequest?.key).toBe("a");
+    await act(async () => queue.closeRequest());
+    await render(<Probe quiet requests={[request("a"), request("b")]} />);
+    expect(queue.requestKey).toBe("");
+    await render(<Probe requests={[request("a"), request("b")]} />);
+    expect(queue.requestKey).toBe("b");
   });
 
   it("closes the open request when the host no longer lists it", async () => {
@@ -125,8 +137,8 @@ describe("mayPopUp", () => {
 
 describe("useNotificationPopup", () => {
   let popup: Notification | null = null;
-  function Probe({ ready = true, list, s = settings() }: { ready?: boolean; list: Notification[]; s?: Profile["settings"] }) {
-    [popup] = useNotificationPopup(ready, list, s);
+  function Probe({ ready = true, list, s = settings(), elsewhere }: { ready?: boolean; list: Notification[]; s?: Profile["settings"]; elsewhere?: boolean }) {
+    [popup] = useNotificationPopup(ready, list, s, elsewhere);
     return null;
   }
 
@@ -147,6 +159,20 @@ describe("useNotificationPopup", () => {
     await render(<Probe list={[note("1")]} />);
     expect(popup?.id).toBe("2");
     expect(fakeDeck.actions.run).not.toHaveBeenCalled();
+  });
+
+  it("leaves the words to Standby and makes only the sound there, and nothing comes afterwards", async () => {
+    const s = settings((x) => { x.sound = true; });
+    await render(<Probe list={[]} s={s} />);
+    await render(<Probe list={[note("1")]} s={s} />);
+    expect(popup?.id).toBe("1");
+    await render(<Probe list={[note("1")]} s={s} elsewhere />);
+    expect(popup).toBeNull();
+    await render(<Probe list={[note("2"), note("1")]} s={s} elsewhere />);
+    expect(popup).toBeNull();
+    expect(fakeDeck.actions.run.mock.calls.map(([method]) => method)).toEqual(["notification.sound", "notification.sound"]);
+    await render(<Probe list={[note("2"), note("1")]} s={s} />);
+    expect(popup).toBeNull();
   });
 
   it("keeps notifications of switched-off sources and those held back by Nicht stören off the screen", async () => {

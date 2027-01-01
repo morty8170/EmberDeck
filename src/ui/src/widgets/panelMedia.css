@@ -1,0 +1,76 @@
+/* The media card of the PC while nothing plays (PanelMedia.tsx), loaded with it. Its buttons are the theme's own; no surface and no
+   colour of its own. */
+
+.media-rest { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; text-align: center; color: #e4d8df; }
+.media-rest-art { width: min(42%,120px); aspect-ratio: 1; display: grid; place-items: center; background: linear-gradient(135deg,#ffffff10,#ffffff03); border: 1px solid #ffffff0c; border-radius: 20px; color: #d3b9bb; }
+.media-rest-art svg { width: 42%; height: 42%; }
+.media-rest > strong { font-size: max(13px, calc(14px * var(--font-scale))); font-weight: 500; }
+.media-rest > span { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); }
+.app .widget-body:has(.media-rest) { padding: 0 16px 16px; }
+
+/* ---- The card without anything to go on with. ---- */
+/* What has no room leaves whole, first the picture, then the explanation, then the offer. The heights hold
+   for the largest text size. */
+:root[data-ultra] .app .widget .media-rest {
+  gap:clamp(4px,2.6cqh,14px);min-height:0;overflow:hidden;
+  & .media-rest-art {width:clamp(48px,24cqh,120px);flex:none}
+  & > strong {font-size:max(13px,calc(clamp(14px,min(4.6cqw,8cqh),20px) * var(--card-text)));line-height:1.25}
+  & > span {font-size:max(12px,calc(clamp(12px,3.4cqw,15px) * var(--card-text)));line-height:1.3;max-width:44ch}
+  & .media-rest-error {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  & .media-weather-on {margin:0;flex:none;min-width:0;min-height:44px;width:min(100%,calc(330px * var(--card-text)));padding:4px 14px;gap:8px;justify-content:center;
+    font-size:max(13px,calc(clamp(13px,3.6cqw,16px) * var(--card-text)));line-height:1.2;
+    & svg {flex:none}
+    & .fit-label {min-width:0;flex:1 1 0;text-align:center;white-space:nowrap}}
+  @container deck-widget (height < 330px) {
+    & .media-rest-art {display:none}
+  }
+  @container deck-widget (height < 240px) or ((width < 300px) and (height < 330px)) {
+    & > span:not(.media-rest-error) {display:none}
+  }
+  @container deck-widget (height < 150px) {
+    & .media-weather-on {display:none}
+  }
+  @container deck-widget (width < 200px) {
+    & .media-weather-on {padding:4px 6px;& svg {display:none}}
+  }
+}
+
+/* ---- The card: placed and sized by idlePlan.ts, px at the normal text size times --card-text. ---- */
+:root[data-ultra] .app .widget .media-rest.media-idle-card {
+  --cover:calc(var(--art) * var(--card-text));--row:calc(var(--gap) * var(--card-text));--space:calc(8px * var(--card-text));--high:max(44px,calc(var(--button) * var(--card-text)));--first:0px;
+  display:grid;align-content:stretch;justify-items:start;gap:0 calc(var(--near) * var(--card-text));grid-template:minmax(0,1fr) auto auto auto auto minmax(0,1fr) / var(--cover) minmax(0,1fr);text-align:start;overflow:visible;
+  & > * {grid-column:2;min-width:0;max-width:100%}
+  & > .round-cover {grid-area:1 / 1 / 7 / 2;align-self:center;width:var(--cover)}
+  & > .media-rest-art {display:grid;grid-area:1 / 1 / 7 / 2;align-self:center;width:var(--cover);height:var(--cover);border-radius:clamp(10px,calc(var(--cover) * .075),26px);overflow:hidden;
+    & svg {width:38%;height:38%}}
+  & > .media-idle-words {grid-row:2;width:100%;display:flex;flex-direction:column;gap:2px;margin-bottom:var(--row);
+    & > strong {font-size:calc(var(--title) * var(--card-text));line-height:1.25;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    & > span {display:block;width:100%;font-size:max(12px,calc(var(--line) * var(--card-text)));line-height:1.3;color:var(--u-dim,var(--muted));overflow:hidden}
+    & > .fit-label {white-space:nowrap;text-overflow:ellipsis}
+    & > .media-rest-error {display:-webkit-box}}
+  & > :is(.media-again,.media-weather-on) {margin:0;height:var(--high);min-height:0;width:auto;font-size:calc(15px * var(--card-text));padding-block:0}
+  & > .media-again {grid-row:3}
+  & > .media-apps {grid-row:4;width:100%;gap:var(--space)}
+  & > .media-weather-on {grid-row:5;width:min(100%,calc(330px * var(--card-text)))}
+  & > .media-again:not(:last-child),& > .media-apps:not(:last-child) {margin-bottom:var(--space)}
+  & .media-apps > button {flex:none;width:var(--high);height:var(--high);min-width:0;min-height:0;padding:0;font-size:calc(15px * var(--card-text))}
+  /* With their names they share the row evenly, beside the play button if that stands there too. */
+  &[data-named] .media-apps > .media-app {width:min(230px * var(--card-text),(100% - var(--first) + var(--space)) / var(--across) - var(--space) - .1px);padding-inline:calc(10px * var(--card-text));justify-content:flex-start}
+  &[data-shared] {--first:calc(var(--high) + var(--space))}
+  &[data-look=tall],&[data-look=plain] {grid-template:none / minmax(0,1fr);align-content:center;justify-items:center;text-align:center;
+    & > * {grid-column:1}
+    & > :is(.media-rest-art,.round-cover) {grid-area:1 / 1;margin-bottom:var(--row)}
+    & > .media-apps {justify-content:center}}
+}
+/* The edges of the player's card on narrow and low cards (design/widgets.css). */
+@container deck-widget (width < 226px) or (height < 146px) {
+  :root[data-ultra] .app:not([data-role=device]) .widget .widget-body:has(> .media-idle-card) {padding:0 7px 5px}
+}
+.media-again {display:inline-flex;align-items:center;justify-content:center;gap:10px;padding-inline:20px;font-weight:600;white-space:nowrap;& svg {flex:none;width:1.25em;height:1.25em}& span {min-width:0;overflow:hidden;text-overflow:ellipsis}}
+.media-apps {display:flex;flex-wrap:wrap;gap:8px}
+.media-apps > .play-button {display:grid;place-items:center;border-radius:50%;& svg {width:46%;height:46%}}
+.app .media-app {display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:6px 14px 6px 10px;
+  & img {flex:none;width:calc(26px * var(--card-text,1));height:calc(26px * var(--card-text,1));border-radius:7px;object-fit:contain}
+  & b {flex:none;width:calc(26px * var(--card-text,1));font-size:1.15em;text-align:center}
+  & svg {flex:none;width:22px;height:22px}
+  & span {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}

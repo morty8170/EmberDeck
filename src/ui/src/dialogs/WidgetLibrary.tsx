@@ -344,7 +344,7 @@ export function WidgetLibrary({
   const listPane = <div className="library-browse">
     <div className="library-filters">
       <label className="field library-search">
-        <span className="sr-only">{t("Widgets durchsuchen")}</span>
+        <span className="sr-only">{t("Widget suchen")}</span>
         <Search aria-hidden="true" size={19} />
         <input ref={searchField} type="search" value={query} placeholder={t("Widget suchen …")}
           onChange={(e) => { setQuery(e.target.value); if (list.current) list.current.scrollTop = 0; }} onKeyDown={onSearchKey} />

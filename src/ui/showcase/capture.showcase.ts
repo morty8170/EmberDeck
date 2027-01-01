@@ -6,7 +6,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { installShim } from "./shim";
-import { demoBundle, demoPrograms, demoVpn, eveningSound } from "./demo-data";
+import { demoBundle, demoMusicApps, demoPrograms, demoVpn, eveningSound } from "./demo-data";
+import { discordBundle } from "./demo-discord";
 import { mineIn, shortcutsIn } from "./editorRig";
 import { besideEachOther, DemoPc, inFrame, openPhone, phoneBrowser, phoneProfile, sizeOf, type PhoneLook } from "./phonePages";
 import { defaultProfile, newWidget, profileSchema } from "../src/profile";
@@ -20,18 +21,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
 import { inSeason, packById } from "../src/themePacks";
 import { setLanguage, t } from "../src/i18n";
-// English of parts the app loads with them (setup's device steps, USB assistant, "Es klappt nicht?"), for the selectors.
-import "../src/locales/en-device-frame";
-import "../src/locales/en-devices35";
-import "../src/locales/en-remote-pc";
-import "../src/locales/en-settings35";
-import "../src/locales/en-setup-device";
-import "../src/locales/en-setup-rights";
-import "../src/locales/en-usb";
-import "../src/locales/en-app-pc";
-import "../src/locales/en-troubleshoot";
-import "../src/locales/en-vpn34";
-import "../src/locales/en-webapp";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
 const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
@@ -42,7 +31,7 @@ const scale = Number(process.env.EMBERDECK_SHOWCASE_SCALE ?? "2");
 const ahead = (25 - new Date().getUTCHours()) % 24 - 11;
 const timeZone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 process.env.TZ = timeZone;
-const bundle: ReturnType<typeof demoBundle> & { version?: string } = demoBundle();
+const bundle: ReturnType<typeof demoBundle> & { version?: string; musicApps?: ReturnType<typeof demoMusicApps> } = demoBundle();
 // The pictures of a new version are made before its number is raised: EMBERDECK_SHOWCASE_VERSION=0.36.0 is what they say then.
 bundle.version = process.env.EMBERDECK_SHOWCASE_VERSION || undefined;
 // The last seconds are off until somebody switches them on, and then a sign stands in the menu bar: only pictures about clips show it.
@@ -53,6 +42,20 @@ bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
 const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
 setLanguage(lang);
 for (const snapshot of [bundle.snapshot, bundle.gamingSnapshot]) snapshot.audio = eveningSound(lang === "de");
+// The demo PC's Discord: a call of four, channels with people on invented servers, and a chat (demo-discord.ts).
+const talk = discordBundle({ round: "four", de: lang === "de" });
+for (const snapshot of [bundle.snapshot, bundle.gamingSnapshot]) Object.assign(snapshot, structuredClone({ discord: talk.snapshot.discord, discordSpeaking: talk.snapshot.discordSpeaking }));
+// The chat is the one of this afternoon: its last message came three minutes ago.
+const sinceChat = Date.now() - 3 * 60_000 - Math.max(...talk.discordDesk.messages.map(({ time }) => time ?? 0));
+for (const message of talk.discordDesk.messages) message.time = (message.time ?? 0) + sinceChat;
+Object.assign(bundle, { discordRooms: talk.discordRooms, discordDesk: talk.discordDesk });
+// Two players are open, and two more music apps are installed: the Media view shows them beside the cover.
+for (const snapshot of [bundle.snapshot, bundle.gamingSnapshot]) Object.assign(snapshot.media!, { sessions: ["Demo-Player", "Demo-Browser"], sessionNames: ["Demo-Player", "Browser"] });
+bundle.musicApps = demoMusicApps();
+// Claude works as well: the next task after the one that ended six minutes ago.
+bundle.activity = [...bundle.activity, { agent: "claude", state: "working", from: 4, to: null, session: "demo-claude-2" }];
+for (const snapshot of [bundle.snapshot, bundle.gamingSnapshot]) snapshot.claude.sessions.unshift({ id: "demo-claude-2", owned: false, status: "running", title: "Speed up the start page", cwd: "C:\\Projects\\demo-app", step: "Edit",
+  startedAt: new Date(Date.now() - 4 * 60_000).toISOString(), turnStartedAt: new Date(Date.now() - 4 * 60_000).toISOString(), updatedAt: new Date().toISOString(), output: "The pictures load twice. I am changing that now." });
 /** The invented place of the demo's weather. */
 const place = "Sampletown";
 const exact = (text: string) => new RegExp(`^${t(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
@@ -160,12 +163,29 @@ async function collectGerman(name: string) {
   await fs.writeFile(path.join(out, "german-leftovers.txt"), [...leftovers].map(([line, where]) => `${line}\t(${[...where].join(", ")})`).join("\n") + "\n", "utf8");
 }
 
+/** The few bars of the audio island stand at different heights in a picture, and not all of them full as now and then for a moment: it
+ * is taken when they differ nearly as much as they did at most in the last seconds. */
+async function barsDiffer() {
+  await Promise.all(page.frames().map((frame) => frame.evaluate(async () => {
+    const apart = () => Math.max(0, ...[...document.querySelectorAll(".eq-bars")].filter((bars) => bars.children.length < 12).map((bars) => {
+      const levels = [...bars.children].map((bar) => Number((bar as HTMLElement).style.getPropertyValue("--v")));
+      return Math.max(...levels) - Math.min(...levels);
+    }));
+    if (!document.querySelector(".eq-bars")) return;
+    const tick = () => new Promise((go) => setTimeout(go, 50));
+    let most = 0;
+    for (let i = 0; i < 70; i++) { most = Math.max(most, apart()); await tick(); }
+    for (let i = 0; i < 120 && apart() < most * .85; i++) await tick();
+  }).catch(() => undefined)));
+}
+
 const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
 /** Screenshot of the whole view (PNG). Playwright takes it at the CSS size (1×), whatever device scale viewport() sets;
  *  Optimize-Media.ps1 keeps that size. */
 async function shot(name: string) {
   await page.mouse.move(1, 1); // a card under the resting pointer would look chosen
   await page.waitForTimeout(250);
+  await barsDiffer(); // (Before the checks: the picture follows them at once.)
   await assertNoPrivateText(name);
   await collectGerman(name);
   await fs.mkdir(path.join(out, "shots"), { recursive: true });
@@ -176,6 +196,7 @@ async function shot(name: string) {
  *  window, and Optimize-Media.ps1 never enlarges. */
 async function shotOf(name: string, target: Locator) {
   await page.waitForTimeout(250);
+  await barsDiffer();
   await assertNoPrivateText(name);
   await collectGerman(name);
   const box = await target.boundingBox();
@@ -273,6 +294,8 @@ function demoProfile(presetId: string, tweak?: (p: Profile) => void): Profile {
   p.settings.language = lang;
   p.settings.weather = { enabled: true, name: place, latitude: 50, longitude: 10, unit: "celsius" };
   p.settings.autoMode = false;
+  p.settings.discordFavorites = talk.favorites;
+  p.settings.discordTextFavorites = talk.textFavorites;
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version };
   // On purpose with motion: "Bewegung reduzieren" is on by default, but the pictures and clips show each theme's full
   // look (particles, theme logo, wallpaper and touch feedback), which is one switch away. The current schema keeps the
@@ -320,6 +343,8 @@ async function pickTheme(label: string) {
   await page.waitForTimeout(6500); // particles fly over the settings briefly after a change; the toast fades out
 }
 test.beforeAll(async () => {
+  // English of every part the app loads with its windows and cards, for the selectors.
+  for (const file of await fs.readdir(path.resolve("src/locales"))) await import(`../src/locales/${file.replace(/\.ts$/, "")}`);
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   // The DevTools port opens before the interface has loaded; give the host up to 20 s.
   for (let i = 0; i < 40 && !page; i++) {
@@ -356,7 +381,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await browser?.close(); });
 
-const views: [string, string][] = [["Start", "overview"], ["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord Stream", "discord"], ["Standby", "standby"]];
+const views: [string, string][] = [["Start", "overview"], ["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord", "discord"], ["Standby", "standby"]];
 
 const deviceSetupScenes = ["setup-device", "setup-rights", "setup-connect"];
 test("first-run setup", async () => {
@@ -414,13 +439,13 @@ test("first-run setup", async () => {
   await shot("setup-interests");
   await page.locator(".setup-next").click();
   await expect(page.locator(".live-preview .grid-stack-item").first()).toBeVisible();
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(12_000); // the preview's graphs get a few values
   await shot("setup-preset");
   await page.locator(".setup-next").click();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(12_000);
   await shot("setup-design");
   // The same step on a small 7" panel: the preview gets the width (title above).
-  await viewport(800, 480); await page.waitForTimeout(1200); await shot("setup-design-800x480"); await viewport(1280, 720);
+  await viewport(800, 480); await page.waitForTimeout(9000); await shot("setup-design-800x480"); await viewport(1280, 720);
   if (wanted("setup-connections")) {
     // A copy without Home Assistant and Discord: the Connections step with the opened Discord guide.
     await page.evaluate(() => (window as any).__showcaseSetFresh(true));
@@ -438,7 +463,8 @@ test("first-run setup", async () => {
 
 test("views", async () => {
   test.skip(!wanted("views") && !views.some(([, id]) => wanted(id)), "not selected");
-  await useProfile(demoProfile("balanced"));
+  // (With the chat of the Discord view switched on.)
+  await useProfile(demoProfile("balanced", (p) => { p.settings.discordText = true; }));
   await page.waitForTimeout(18_000); // several snapshots, so the graphs have a history
   for (const [label, id] of views) {
     if (!wanted("views") && !wanted(id)) continue;
@@ -522,7 +548,7 @@ test("presets", async () => {
     // Home switches show the demo entities, as after choosing them in the widget's settings.
     await useProfile(demoProfile(id, (p) => p.layouts.standard.flatMap((pg) => pg.widgets).filter((w) => w.kind === "homecontrols")
       .forEach((w) => { w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"]; })));
-    await page.waitForTimeout(4500);
+    await page.waitForTimeout(14_000); // the graphs get a few values
     await shot(`preset-${id}`);
   }
 });
@@ -643,8 +669,8 @@ test("phone and tablet", async () => {
       // "Per USB (Android)" further down, in its finished demo state (tool loaded, Demo-Pixel with the current EmberDeck
       // app on the cable, "App automatisch aktualisieren"), from its switch on (the heading just above stays out).
       if (wanted("remote-settings-usb")) {
-        // A taller window, so the assistant fits down to "Fertig" and the switch for the app's updates.
-        await viewport(1280, 1080);
+        // A taller window, so the assistant fits down to "Fertig" and the switch for the app's updates, and ends below it.
+        await viewport(1280, 1064);
         await openPart(".remote-usb");
         await scrollPaneTo(".remote-usb", "h3");
         await page.waitForTimeout(900);
@@ -855,10 +881,10 @@ test("phone direct controls", async () => {
     // Beside the settings nothing lies over the device: its own page gets the taps.
     await openHalf("settings");
     await turn(true);
-    await direct("discord");
+    await expect(cardOf("discord").locator(".remote-discord")).toHaveCount(1, { timeout: 15_000 });
     if (wanted("phone-app-landscape")) await shotOf("phone-app-landscape", device);
     if (wanted("phone-direct-discord")) {
-      await cardOf("discord").locator(".plus-chip").first().click();
+      await cardOf("discord").locator(".info-cover").first().click({ position: { x: 30, y: 12 } });
       const sheet = frame.getByRole("dialog").last();
       await expect(sheet).toBeVisible({ timeout: 10_000 });
       await page.waitForTimeout(900);
@@ -939,9 +965,8 @@ test("phone spotify sheet", async () => {
     await cardOf("media").locator(".media-direct-title").click();
     await expect(frame.getByRole("dialog").last()).toBeVisible({ timeout: 10_000 });
     // The heart, "Als Nächstes" and the library button only appear once the demo account has answered.
-    await expect(frame.locator(".media-sheet-heart")).toHaveCount(1, { timeout: 40_000 });
-    await expect(frame.locator(".media-sheet .sp-next-row").first()).toBeVisible({ timeout: 40_000 });
-    await expect(frame.locator(".media-sheet-library")).toHaveCount(1, { timeout: 40_000 });
+    await expect(frame.locator(".mp-heart button")).toHaveCount(1, { timeout: 40_000 });
+    await expect(frame.locator(".mp-low .mp-row img")).toBeVisible({ timeout: 40_000 });
     await page.waitForTimeout(900);
   };
   await useProfile(demoProfile("balanced", (p) => { p.deviceLayouts = [pixelLayout(p), spotifyLargeLayout(p)]; p.settings.reducedMotion = true; }));
@@ -955,7 +980,7 @@ test("phone spotify sheet", async () => {
       await openSheet();
       if (wanted("phone-spotify-sheet")) await shotOf("phone-spotify-sheet", device);
       if (wanted("phone-spotify-library")) {
-        await frame.locator(".media-sheet-library").evaluate((el) => {
+        await frame.locator(".mp-low .mp-row").evaluate((el) => {
           const key = Object.keys(el).find((k) => k.startsWith("__reactProps"));
           (el as any)[key!].onClick();
         });
@@ -1002,6 +1027,7 @@ test("phone help", async () => {
     await page.locator(".usb-app-open").click();
     await expect(page.locator(".remote-usb").getByText(t("Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann."))).toBeVisible();
     await page.waitForTimeout(1200);
+    await viewport(1280, 1016); // down to the end of this part
     await scrollPaneTo(".usb-steps");
     await page.waitForTimeout(900);
     if (wanted("remote-usb-open")) await shot("remote-usb-open");
@@ -1010,9 +1036,11 @@ test("phone help", async () => {
       await setRemote({ demoOpen: { ok: true, state: "noResponse" } });
       await page.locator(".usb-app-open").click();
       await expect(page.locator(".remote-usb").getByText(t("Vom Handy kam noch nichts an. Entsperre es und tippe noch einmal auf „Öffnen und koppeln“."))).toBeVisible();
+      await viewport(1280, 989);
       await scrollPaneTo(".usb-steps");
       await page.waitForTimeout(900);
       await shot("remote-usb-noresponse");
+      await viewport(1280, 1080);
     }
     if (wanted("remote-troubleshoot")) {
       // "Es klappt nicht?" for an Android phone on the Wi-Fi whose page does not load; then the steps.
@@ -1162,7 +1190,7 @@ test("editors", async () => {
   await useProfile(demoProfile("balanced", (p) => {
     p.settings.reducedMotion = true;
     p.shortcuts = own;
-    pageOf(p, [["clock", 0, 0, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 5], ["controls", 0, 4, 6, 4], ["custom", 0, 8, 14, 4, { title: lang === "de" ? "Mein PC" : "My PC", custom: mineIn({ lang }) }], ["weather", 14, 5, 10, 7]]);
+    pageOf(p, [["clock", 0, 0, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 5, { visualizerOff: true }], ["controls", 0, 4, 6, 4], ["custom", 0, 8, 14, 4, { title: lang === "de" ? "Mein PC" : "My PC", custom: mineIn({ lang }) }], ["weather", 14, 5, 10, 7]]);
   }));
   await page.waitForTimeout(10_000); // the own widget's line gets a few values
   for (const [name, id, area] of [["shortcut-editor", "demo-shortcuts", 0], ["widget-editor", "demo-custom", 1]] as const) {
@@ -1248,7 +1276,7 @@ test("widget library", async () => {
   await history.click();
   // Back to the top of that side: the chosen widget itself is there.
   await history.evaluate((el) => { for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollTop > 0) box.scrollTop = 0; });
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(14_000); // the history gets a few values
   if (wanted("widget-library")) await shot("widget-library");
   await closeDialogs();
   if (wanted("widget-library-setup")) {
@@ -1299,8 +1327,8 @@ test("standby", async () => {
   for (const [name, id] of templateViews) {
     if (!wanted(name)) continue;
     await useProfile(withTemplate(id));
-    await page.waitForTimeout(id === "infoWall" ? 12_000 : 2500); // the hardware graph gets a few values
-    await openView("Standby", 3000);
+    await page.waitForTimeout(2500);
+    await openView("Standby", id === "infoWall" ? 16_000 : 3000); // the hardware graph gets a few values
     await shot(name);
     await openView("Start");
   }
@@ -1337,7 +1365,7 @@ test("standby", async () => {
       // A taller window, so the section fits from the saver's clock down to its preview.
       await viewport(1280, 1200);
       await scrollPaneTo('[data-tour="device-standby"]');
-      await page.waitForTimeout(2500);
+      await page.waitForTimeout(14_000); // the phone's graphs get a few values
       await shot("phone-screensaver");
     } finally {
       await viewport(1280, 720).catch(() => undefined);
@@ -1379,6 +1407,22 @@ test("hardware details", async () => {
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(4000);
   const dialog = page.getByRole("dialog").last();
+  /** The speed test below the window's head, alone or with the last hour's charts above it: nothing stands cut at the edge. */
+  const showSpeed = async (charts = false) => {
+    await page.waitForTimeout(600);
+    for (let i = 0; i < 3; i++) {
+      const high = await dialog.locator(".hw-speed").evaluate((part, charts) => {
+        const figure = charts ? part.ownerDocument.querySelector("figure.hw-chart")! : null, heads = [...part.ownerDocument.querySelectorAll("h2, h3, h4")];
+        const first = figure ? heads.filter((head) => head.compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)! : part, high = part.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+        let box = part.parentElement!;
+        while (!(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement!;
+        box.scrollTop += first.getBoundingClientRect().top - box.getBoundingClientRect().top - 18;
+        return high;
+      }, charts);
+      if (i < 2) await viewport(1280, Math.ceil(high) + 78 + 2 * 18);
+    }
+    await page.waitForTimeout(900);
+  };
   try {
     if (hardwareScenes.filter((name) => name !== "phone-hardware-sheet").some(wanted)) {
       await viewport(1280, 900); // taller than the usual 720 so the hour's charts under the stat cards show in full
@@ -1409,15 +1453,13 @@ test("hardware details", async () => {
         if (wanted("speedtest")) {
           await page.evaluate(() => (window as any).__showcaseSetSpeed(30));
           await expect(dialog.locator(".hw-speed-result")).toBeVisible({ timeout: 10_000 });
-          await dialog.locator(".hw-speed").evaluate((el) => el.scrollIntoView({ block: "start" }));
-          await page.waitForTimeout(1200);
+          await showSpeed();
           await shot("speedtest");
         }
         if (wanted("speedtest-running")) {
           await page.evaluate(() => (window as any).__showcaseSetSpeed(4.6));
           await expect(dialog.locator(".hw-speed-running")).toBeVisible({ timeout: 10_000 });
-          await dialog.locator(".hw-speed").evaluate((el) => el.scrollIntoView({ block: "start" }));
-          await page.waitForTimeout(900);
+          await showSpeed(true);
           await shot("speedtest-running");
         }
       }

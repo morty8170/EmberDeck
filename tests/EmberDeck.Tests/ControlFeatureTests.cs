@@ -17,12 +17,8 @@ public sealed class ControlFeatureTests
         (command, args, _) = DiscordConnection.VoiceSettingRequest(new JsonObject { ["action"] = "outputVolume", ["value"] = 200 });
         Assert.Equal("""{"output":{"volume":200}}""", args.ToJsonString());
 
-        (command, args, key) = DiscordConnection.VoiceSettingRequest(new JsonObject { ["action"] = "userVolume", ["id"] = "123456789012345678", ["value"] = 150 });
-        Assert.Equal("SET_USER_VOICE_SETTINGS", command);
-        Assert.Equal("""{"user_id":"123456789012345678","volume":150}""", args.ToJsonString());
-        Assert.Equal("volume:123456789012345678", key);
-
         (command, args, key) = DiscordConnection.VoiceSettingRequest(new JsonObject { ["action"] = "userMute", ["id"] = "42", ["mute"] = true });
+        Assert.Equal("SET_USER_VOICE_SETTINGS", command);
         Assert.Equal("""{"user_id":"42","mute":true}""", args.ToJsonString());
         Assert.Equal("mute:42", key);
     }
@@ -33,8 +29,8 @@ public sealed class ControlFeatureTests
     [InlineData("""{"action":"inputVolume"}""")]
     [InlineData("""{"action":"inputVolume","value":"50"}""")]
     [InlineData("""{"action":"outputVolume","value":201}""")]
-    [InlineData("""{"action":"userVolume","id":"abc","value":50}""")]
-    [InlineData("""{"action":"userVolume","value":50}""")]
+    [InlineData("""{"action":"userVolume","id":"42","value":50}""")] // how loud one person is is set in Discord itself
+    [InlineData("""{"action":"userMute","id":"abc","mute":true}""")]
     [InlineData("""{"action":"userMute","id":"42"}""")]
     [InlineData("""{"action":"userMute","id":"42","mute":"yes"}""")]
     public void DiscordVolumesRefuseEmptyOrWrongValues(string json)
@@ -45,7 +41,8 @@ public sealed class ControlFeatureTests
     [Fact]
     public void DiscordVolumeActionsAreRecognisedSeparately()
     {
-        Assert.True(DiscordConnection.IsVoiceSetting("userVolume"));
+        Assert.True(DiscordConnection.IsVoiceSetting("userMute"));
+        Assert.False(DiscordConnection.IsVoiceSetting("userVolume"));
         Assert.False(DiscordConnection.IsVoiceSetting("mute"));
         Assert.False(DiscordConnection.IsVoiceSetting(null));
     }

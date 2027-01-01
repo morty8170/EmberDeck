@@ -3,7 +3,7 @@
 // art are generated SVG. Sensor groups carry no hardware brand. The real host never sees these values; the bridge
 // shim (shim.ts) shows them instead of the host's own data and answers every action with an outside effect locally.
 import type { CaptureItem, CaptureSettings, CaptureState } from "../src/capture/captureTypes";
-import type { AgentState, Notification, Snapshot, Weather } from "../src/types";
+import type { AgentSpan, AgentState, DiscordRoom, Notification, OpenPlayer, Snapshot, Weather } from "../src/types";
 import { demoPhotos } from "./demo-photos";
 
 const svg = (body: string, w = 512, h = 512) =>
@@ -23,7 +23,7 @@ export const albumCover = svg(`
 
 type Motif = "sun" | "ring" | "moon" | "grid" | "trees" | "towers";
 /** Game art: a sky gradient, one motif and layered ridges; own artwork, one palette per invented title. */
-function gameArt(a: string, b: string, c: string, motif: Motif, w: number, h: number, seed: number) {
+export function gameArt(a: string, b: string, c: string, motif: Motif, w: number, h: number, seed: number) {
   const ridge = (y: number, amp: number, fill: string, k: number) => {
     let d = `M0 ${y}`;
     for (let x = 0; x <= w; x += 40) d += ` L${x} ${(y + Math.sin((x / w) * Math.PI * (2 + k) + seed) * amp + Math.cos((x / 90) + seed * k) * amp * .35).toFixed(1)}`;
@@ -72,6 +72,19 @@ export const demoPrograms = [
   { id: "sheets", de: "Tabellen", en: "Sheets", icon: appIcon("#2f8a4e", '<rect x="15" y="16" width="34" height="32" rx="3"/><path d="M15 27h34M15 37h34M27 16v32"/>') }, { id: "video", de: "Videoschnitt", en: "Video Editor", icon: appIcon("#8a3fa0", '<rect x="14" y="19" width="26" height="26" rx="4"/><path d="M40 29l11-6v18l-11-6"/>') },
   { id: "recorder", de: "Aufnahmestudio", en: "Recording Studio", icon: appIcon("#a83232", '<rect x="26" y="13" width="12" height="22" rx="6"/><path d="M19 30c0 17 26 17 26 0M32 43v8"/>') }, { id: "library", de: "Spielesammlung", en: "Game Library", icon: appIcons.launcher },
 ] as { id: string; de: string; en: string; icon: string; open?: boolean }[];
+/** Faces of the demo's people in Discord (own drawings, 48 × 48); who has none here shows a letter, as in Discord. */
+const face = (drawing: string) => svg(drawing, 48, 48);
+export const demoFaces: Record<string, string> = {
+  Demo: face('<rect width="48" height="48" fill="#5b2f4f"/><circle cx="31" cy="21" r="8.5" fill="#ffc27a"/><path d="M0 31c10-7 18-5 26-1s14 4 22-1v19H0z" fill="#94454a"/><path d="M0 39c12-5 24-3 48 1v8H0z" fill="#3b2037"/>'),
+  Alex: face('<rect width="48" height="48" fill="#2f6a70"/><path d="M10 11l9.5 7h9L38 11l1 17c0 7-8 13-15 14-7-1-15-7-15-14z" fill="#ea8440"/><path d="M9.2 27C15 27 20 31 24 42 28 31 33 27 38.8 27c.6 8-7.8 14-14.8 15-7-1-15.4-7-14.8-15z" fill="#fff3e4"/><circle cx="17.5" cy="26" r="1.9" fill="#2a1c1c"/><circle cx="30.5" cy="26" r="1.9" fill="#2a1c1c"/><circle cx="24" cy="39.5" r="2.4" fill="#2a1c1c"/>'),
+  Robin: face('<rect width="48" height="48" fill="#bfd6c6"/><path d="M10 31c0-10 7-17 15-17 7 0 11 4.5 11 9l6 2.5-6 2.5c0 9-6 14-14 14-7 0-12-4-12-11z" fill="#6d5b4d"/><path d="M26 19.5c6 0 10 2 10 7C36 35 30 41 22.5 41c5.5-5 3-13 3.5-21.5z" fill="#dc5c30"/><circle cx="29.5" cy="20.5" r="1.9" fill="#1d1613"/><path d="M4 27l9 3-2 6z" fill="#574739"/>'),
+  Kim: face('<rect width="48" height="48" fill="#202c5a"/><path d="M30 9a15.5 15.5 0 1 0 9.5 23A13.5 13.5 0 0 1 30 9z" fill="#ffe2a0"/><circle cx="37" cy="14" r="1.6" fill="#fff"/><circle cx="41" cy="24" r="1.2" fill="#fff"/>'),
+  Noa: face('<rect width="48" height="48" fill="#f3b9a3"/><path d="M20 37V16a4.5 4.5 0 0 1 9 0v21z" fill="#3e7f59"/><path d="M20 30h-3a5 5 0 0 1-5-5v-3a2 2 0 0 1 4 0v3a1.5 1.5 0 0 0 1.5 1.5H20zM29 27h2.5A1.5 1.5 0 0 0 33 25.5V21a2 2 0 0 1 4 0v5a5 5 0 0 1-5 5h-3z" fill="#3e7f59"/><path d="M15 35h19l-2.5 11h-14z" fill="#b1523c"/>'),
+  Jules: face('<rect width="48" height="48" fill="#84cad0"/><path d="M2 36l15-22 9 13 5-7 15 16z" fill="#2f6170"/><rect y="35" width="48" height="13" fill="#3f8a94"/><path d="M8 40h12M24 43h14" stroke="#a7dde1" stroke-width="1.6"/>'),
+  Bea: face('<rect width="48" height="48" fill="#7fb3d9"/><ellipse cx="19" cy="17" rx="7" ry="9" fill="#eef6fb" transform="rotate(-24 19 17)"/><ellipse cx="30" cy="17" rx="7" ry="9" fill="#eef6fb" transform="rotate(24 30 17)"/><ellipse cx="24" cy="30" rx="14" ry="10.5" fill="#f7c843"/><path d="M19 20.5c-2 6-2 13 0 19h4.5V19.6zM28.5 20v20.3c2-.4 3.6-1 5-1.9 1.3-5 1.3-11 0-16.2z" fill="#2c2420"/>'),
+};
+/** The server of the demo's call, with a logo drawn here. */
+export const demoServer = { id: "3001", name: "Skyline Crew", icon: face('<rect width="48" height="48" fill="#3a2a5e"/><circle cx="33" cy="17" r="7" fill="#ffb87f"/><path d="M4 48V27h8v-7h8v13h6V22h9v11h9v15z" fill="#171226"/><path d="M8 31h2M15 25h2M15 30h2M29 27h2M29 32h2M38 37h2" stroke="#ffd59a" stroke-width="2"/>') };
 type DemoSession = NonNullable<Snapshot["audio"]>["sessions"][number];
 /** A PC with a headset program: outputs of its own for games, calls and music, every program with sessions on several of them.
  * `playing`: a game, a call and music; else the same programs, silent. The mixer shows three of them, or none. */
@@ -102,13 +115,14 @@ export const eveningSound = (de = false): NonNullable<Snapshot["audio"]> => {
       { id: "demo-headset", name: "Headset", flow: "Render", volume: .48, mute: false, active: false }, { id: "demo-mic", name: de ? "Mikrofon" : "Microphone", flow: "Capture", volume: .8, mute: false, active: true }],
     sessions: [app("skyline-drift", "Skyline Drift", appIcons.game, .65, { game: true }), app("demo-chat", "Chat", appIcons.chat, .8, { mic: true }), app("demo-player", de ? "Musik" : "Music", appIcons.player, .45)] };
 };
-const agent = (_name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
-  status: "Verbunden",
+const agent = (name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
+  status: name === "Codex" ? "Verbunden" : "Lokale Hooks eingerichtet",
+  connection: { setup: "ready", version: name === "Codex" ? "0.177.4" : "2.1.38", canInstall: true, problem: null, login: null },
   installed: true,
   observationEnabled: true,
   statusLineEnabled: true,
   auth: { loggedIn: true, authMethod: "subscription" },
-  account: { type: "subscription", planType: plan },
+  account: { type: name === "Codex" ? "chatgpt" : "subscription", planType: plan },
   limits: { rateLimits: {
     primary: { usedPercent: used[0], windowDurationMins: 300, resetsAt: Math.floor(now() / 1000) + 2 * 3600 + 14 * 60 },
     secondary: { usedPercent: used[1], windowDurationMins: 10080, resetsAt: Math.floor(now() / 1000) + 3 * 86400 },
@@ -116,6 +130,20 @@ const agent = (_name: string, plan: string, sessions: AgentState["sessions"], us
   limitsAt: new Date().toISOString(),
   sessions,
 });
+
+/** The demo agents' last two hours ("agents.activity"), in minutes ago: from, to (null: still running), how it ended. The last
+ *  Codex task and the Claude session are those of the lists above. */
+export const demoActivity: { agent: "codex" | "claude"; state: AgentSpan["state"]; from: number; to: number | null; end?: AgentSpan["end"]; session: string }[] = [
+  { agent: "codex", state: "working", from: 112, to: 96, end: "done", session: "demo-codex-0" },
+  { agent: "claude", state: "working", from: 104, to: 91, session: "demo-claude-0" },
+  { agent: "claude", state: "waiting", from: 91, to: 84, session: "demo-claude-0" },
+  { agent: "claude", state: "working", from: 84, to: 70, end: "failed", session: "demo-claude-0" },
+  { agent: "codex", state: "working", from: 63, to: 55, end: "stopped", session: "demo-codex-0" },
+  { agent: "claude", state: "working", from: 42, to: 27, session: "demo-claude-1" },
+  { agent: "claude", state: "waiting", from: 27, to: 24, session: "demo-claude-1" },
+  { agent: "claude", state: "working", from: 24, to: 6, end: "done", session: "demo-claude-1" },
+  { agent: "codex", state: "working", from: 9, to: null, session: "demo-codex-1" },
+];
 
 /** Base values; the shim adds a small, smooth variation so graphs and numbers move like on a real PC. */
 export const sensorBase = [
@@ -151,7 +179,7 @@ export const sensorBase = [
 ];
 /** Values while the demo game runs (Gaming view). */
 export const sensorGaming: Record<string, number> = {
-  "windows/cpu/load": 41, "/gpu-demo/0/load/0": 93, "/gpu-demo/0/load/3": 71, "/gpu-demo/0/smalldata/1": 8700, "/gpu-demo/0/load/vram": 71, "/gpu-demo/0/vram/used": 8.5, "/gpu-demo/0/temperature/0": 68,
+  "windows/cpu/load": 41, "/intelcpu/0/load/2": 72, "/gpu-demo/0/load/0": 97, "/gpu-demo/0/load/3": 71, "/gpu-demo/0/smalldata/1": 8700, "/gpu-demo/0/load/vram": 71, "/gpu-demo/0/vram/used": 8.5, "/gpu-demo/0/temperature/0": 68,
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
@@ -200,13 +228,13 @@ export function demoSnapshot(gaming = false): Snapshot {
     media: {
       available: true, source: "Demo-Player", title: "Slow Ember", artist: "Demo Ensemble", album: "Afterglow Sessions",
       cover: albumCover, playing: true, position: 96, positionAt: now(), duration: 238,
-      controls: { play: true, next: true, previous: true, seek: true, shuffle: true, repeat: true }, shuffle: false, repeat: "none",
+      controls: { play: true, next: true, previous: true, seek: true, shuffle: true, repeat: true }, shuffle: false, repeat: "None", mixer: "demo-player",
     },
     mediaLast: { title: "Slow Ember", artist: "Demo Ensemble", album: "Afterglow Sessions", cover: albumCover, source: "Demo-Player", app: null, appName: "Demo-Player" },
     discord: {
       ready: true,
-      user: { id: "1001", username: "demo", global_name: "Demo" },
-      voice: { id: "2001", name: "Game night", guild_id: "3001", since: new Date(Date.now() - 2_538_000).toISOString(), voice_states: ["Demo", "Alex", "Robin", "Sam"].map((n, i) => ({ nick: n, user: { id: String(1001 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 3, self_deaf: false } })) },
+      user: { id: "1001", username: "demo", global_name: "Demo", avatarData: demoFaces.Demo },
+      voice: { id: "2001", name: "Game night", guild_id: "3001", guild: demoServer, since: new Date(Date.now() - 2_538_000).toISOString(), voice_states: ["Demo", "Alex", "Robin", "Sam"].map((n, i) => ({ nick: n, user: { id: String(1001 + i), username: n.toLowerCase(), global_name: n, avatarData: demoFaces[n] }, voice_state: { self_mute: i === 3, self_deaf: false } })) },
       audio: { mute: false, deaf: false, input: { volume: 80 }, output: { volume: 100 } },
     },
     discordSpeaking: ["1002"],
@@ -236,6 +264,7 @@ export function demoSnapshot(gaming = false): Snapshot {
       { id: "demo-claude-1", owned: false, status: "completed", title: "Add tests for the parser", cwd: "C:\\Projects\\demo-app", startedAt: new Date(now() - 42 * 60_000).toISOString(), updatedAt: new Date(now() - 6 * 60_000).toISOString(),
         output: "Twelve new tests, all passing.", context: { usedPercent: 38, size: 200000, updatedAt: new Date().toISOString() } },
     ], [21, 8]),
+    agentActivity: 1,
     activity: { foreground: "explorer", idleSeconds: 4, processes: [] },
     resources: { workingSetMB: 186, cpuSeconds: 14 },
   };
@@ -474,11 +503,32 @@ export const demoVpn = () => {
 
 /** A fuller "Game night" for the phone pictures (shim: __showcaseSetCrowd): more people join the demo call than a phone
  *  card shows ("+N"), Bea is muted for the PC's user only (Discord's local mute, the "für dich stumm" badge) and Jules has
- *  muted their own microphone. Invented first names, no avatars (the card draws initials). */
+ *  muted their own microphone. Invented first names; some have a drawn face (demoFaces), the others their initials. */
 export const demoDiscordCrowd = () => ({
   localMute: ["1010"],
-  joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea", "Lou", "Charlie", "Nika", "Remy", "Sascha", "Yuki"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 2, self_deaf: false } })),
+  joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea", "Lou", "Charlie", "Nika", "Remy", "Sascha", "Yuki"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n, avatarData: demoFaces[n] }, voice_state: { self_mute: i === 2, self_deaf: false } })),
 });
+
+/** Who sits in the demo's other voice channels ("discord.members"; "Game night", 2001, is the call and comes from the state):
+ *  invented first names without pictures. A channel that is not named here is one Discord does not tell about. */
+export const demoDiscordRooms: Record<string, DiscordRoom> = {
+  "2002": { count: 2, people: [{ id: "1021", name: "Mika", mute: false, deaf: false }, { id: "1022", name: "Toni", mute: true, deaf: false }] },
+  "2003": { count: 0, people: [] },
+  "2004": { count: 1, people: [{ id: "1023", name: "Remy", mute: true, deaf: true }] },
+};
+
+/** The demo's other open players ("media.players"), beside the one the state shows. */
+export const demoPlayers = (): OpenPlayer[] => [
+  { source: "Demo-Browser", name: "", title: "Tidepool Talk, episode 12", artist: "North Harbor", cover: gameArt(games[3].colors[0], games[3].colors[1], games[3].colors[2], games[3].motif, 512, 512, 6), playing: false },
+  { source: "Demo-Podcasts", name: "Podcasts", title: null, artist: null, cover: null, playing: false },
+];
+
+/** Music apps of the demo PC beside the player that plays ("media.apps"), with drawings of their own. */
+export const demoMusicApps = () => [
+  { id: "demo-player", name: "Demo-Player", icon: appIcons.player, running: true },
+  { id: "sample-radio", name: "Sample Radio", icon: appIcon("#b5473c", '<rect x="14" y="24" width="36" height="23" rx="4"/><path d="M20 24l22-10"/><circle cx="40" cy="35.500" r="5"/><path d="M20 32h9M20 39h9"/>'), running: false },
+  { id: "podcast-box", name: "Podcast Box", icon: appIcon("#6b4fc0", '<path d="M16 41v-7a16 16 0 0 1 32 0v7"/><rect x="14" y="36" width="8" height="13" rx="3"/><rect x="42" y="36" width="8" height="13" rx="3"/>'), running: false },
+];
 
 /** An invented, connected Spotify account (own artwork; used only when the capture run switches it on, see shim.ts). */
 export function demoSpotify() {
@@ -516,7 +566,12 @@ export const demoHardware = () => {
         "/gpu-demo/0|power": ["W", 120, 55], "/gpu-demo/0|fan": ["RPM", 1150, 220] },
       ram: { "ram.load": ["%", 48, 9], "ram.used": ["GB", 15.4, 2.9] },
       net: { "net.down": ["B/s", 3_400_000, 2_600_000], "net.up": ["B/s", 420_000, 300_000], "net.ping": ["ms", 13, 4] },
+      fps: { "fps.avg": ["FPS", 143, 4], "fps.low": ["FPS", 136, 5] },
     } as Record<string, Record<string, [string, number, number]>>,
+    /** When a game ran in the demo hour (minutes ago, from – to): the frame rate has gaps outside. */
+    played: [[57, 39], [27, 0]] as [number, number][],
+    /** Short drops (minutes ago, frames): the lowest value shows them, the average hardly. Two of them in the last ten minutes. */
+    drops: [[46, 58], [11, 41], [7.7, 119], [3.9, 87]] as [number, number][],
     processes: {
       at: 0, warming: false, gpuError: null, error: null,
       cpu: [
@@ -593,6 +648,11 @@ export function demoBundle() {
     windows: demoWindows(),
     programs: demoPrograms,
     hardware: demoHardware(),
+    activity: demoActivity,
+    /** The builds of the demo repository ("github.details", part "runs"). */
+    githubRuns: ([[13, "success"], [43, "failure"]] as [number, string | null][]).map(([ago, conclusion]) => ({ name: "Build", title: "Faster start on small panels", status: "completed", conclusion, branch: "main", evt: "push", number: 41, at: now() - ago * 60_000, url: "https://example.com/a" })),
+    discordRooms: demoDiscordRooms,
+    players: demoPlayers(),
   };
 }
 export type DemoBundle = ReturnType<typeof demoBundle>;

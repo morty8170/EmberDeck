@@ -569,7 +569,7 @@ test("fixed views", async () => {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await useProfile(profileFor(layouts.medium));
   await page.evaluate(() => (window as any).__showcaseSetMedia(true));
-  for (const view of ["Medien", "Discord Stream", "Development", "Gaming", "Standby", "Start"]) {
+  for (const view of ["Medien", "Discord", "Development", "Gaming", "Standby", "Start"]) {
     await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: t(view), exact: true }).click();
     await page.waitForTimeout(1500);

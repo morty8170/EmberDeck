@@ -6,6 +6,7 @@
 // that never came.
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { forgetMusicApps } from "../musicApps";
 import { asked, card, connect, disconnect, later, link, pc, said, show, type Said } from "../test/devicePc";
 import { click, getByRole, queryByRole } from "../test/dom";
 import { SpeedTest } from "../widgets/hardware/SpeedTest";
@@ -50,7 +51,7 @@ const places: [string, Place][] = [
   ["a list of a GitHub repository", { command: "github.details", card: github, there: shows("Knopf zu klein"), every: 0,
     open: async () => { await click(getByRole("button", /ember-tools/)); await click(getByRole("tab", "Issues")); } }],
   ["the picture frame", { command: "photos.list", card: frame, there: harbour, every: 10 * MINUTE }],
-  ["the games", { command: "games.library", card: card("game"), there: shows("Demo Racer"), every: 2 * MINUTE }],
+  ["the games", { command: "games.library", card: card("game"), there: () => !!queryByRole("button", /^Demo Racer (starten|– Details)/), every: 2 * MINUTE }],
   ["the music apps on the media card", { command: "media.apps", card: card("media"), there: () => !!queryByRole("button", "Demo-Player öffnen"), every: 0 }],
   ["the Steam friends", { command: "steam.friends", card: card("friends"), there: shows("Freund Eins"), every: MINUTE }],
   ["the last speed tests", { command: "speedtest.history", card: <SpeedTest />, there: shows("Letzte Messungen"), every: 0 }],
@@ -60,6 +61,7 @@ const failure = /nicht abrufbar|nicht erreichbar|nicht gefunden|Keine Spiele|nic
 const LOST = "Verbindung zum PC getrennt.";
 
 beforeEach(() => {
+  forgetMusicApps(); // (A page that just started: no app is known from the test before.)
   connect(noon);
   pc.says = working;
   pc.snapshot = { haStatus: "Verbunden", haControls: [{ entityId: "calendar.family", domain: "calendar", name: "Familie", state: "off" }] };

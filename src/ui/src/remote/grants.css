@@ -2,12 +2,14 @@
    rights' few rules stay in one place. */
 .remote-placeholder-way { max-width: 34em; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.35; overflow-wrap: anywhere; }
 .remote-placeholder[data-kind="not-shared"] .remote-placeholder-way { color: var(--text); opacity: .82; }
-/* Its levels by the card's room (RemoteWidgets.tsx, remote/fitLevel.ts): everything; symbol, name and reason; symbol and
-   name; the name alone in two lines, then in one. The whole sentence is the button's name and tooltip and its sheet. */
-.remote-placeholder[data-fit="reason"] .remote-placeholder-way { display: none; }
+/* Its levels by the card's room (RemoteWidgets.tsx, remote/fitLevel.ts): everything; symbol, name and reason; on a low
+   card the symbol beside the words; symbol and name; the two beside each other in two lines, then in one. The whole sentence is the button's name and tooltip and its sheet. */
+.remote-placeholder:is([data-fit="reason"], [data-fit="row"]) .remote-placeholder-way, .remote-placeholder[data-fit="row"] .remote-placeholder-reason, .remote-placeholder:not([data-fit="row"]) .remote-placeholder-short { display: none; }
 .remote-placeholder:is([data-fit="name"], [data-fit="tiny"], [data-fit="line"]) :is(.remote-placeholder-reason, .remote-placeholder-way) { display: none; }
-.remote-placeholder:is([data-fit="tiny"], [data-fit="line"]) > svg { display: none; }
-.remote-placeholder:is([data-fit="tiny"], [data-fit="line"]) { padding: 2px 6px; }
+/* A low card: the symbol beside the words. */
+.remote-placeholder[data-fit="row"] { display: grid; grid-template-columns: auto minmax(0, max-content); place-content: center; gap: 0 10px; padding: 4px 8px; text-align: start; & > svg { grid-row: 1 / 3; align-self: center; width: 22px; height: 22px; } }
+.remote-placeholder-short { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.25; white-space: nowrap; }
+.remote-placeholder:is([data-fit="tiny"], [data-fit="line"]) { flex-direction: row; gap: 6px; padding: 2px 6px; & > svg { width: 1.15em; height: 1.15em; } & > .remote-placeholder-name { flex: 0 1 auto; min-width: 0; } }
 .remote-placeholder[data-fit="tiny"] .remote-placeholder-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.2; }
 .remote-placeholder[data-fit="line"] .remote-placeholder-name { font-size: max(12px, calc(12px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -25,3 +27,6 @@
 .remote-sheet-rights dl > div[data-list] { flex-direction: column; }
 .remote-sheet-rights dl > div[data-list] dd { text-align: left; overflow-wrap: normal; }
 .remote-sheet-rights p { margin: 10px 0 0; font-size: 12px; }
+/* Kinds that stand as tiles of their own have no card behind them (design/dashboard.css); what is said in their place has one. */
+.app .widget-body > .remote-placeholder { border-radius: calc(var(--card-radius) - 2px); }
+:root[data-ultra] .app :is([data-widget-kind="controls"], [data-widget-kind="shortcuts"], [data-widget-kind="capture"], [data-widget-kind="power"]) .remote-placeholder { background: var(--u-panel); }

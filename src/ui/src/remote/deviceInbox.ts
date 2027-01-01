@@ -29,13 +29,13 @@ export const notificationsEvery = 15_000;
 const isNotification = (value: unknown): value is DeviceNotification =>
   !!value && typeof value === "object" && typeof (value as DeviceNotification).id === "string";
 
-/** The notifications of a phone, a tablet or the preview, asked for by the widget it is drawn in; null while not known
+/** The notifications of a phone, a tablet or the preview, asked for by the widget it is drawn in (or by `card`); null while not known
  * yet, and always null on the panel (it has its own list). Background reloads stay quiet: a refusal turns the widget into
  * its calm surface (DeckContext), anything else keeps the last list. */
-export function useDeviceNotifications(): DeviceNotification[] | null {
+export function useDeviceNotifications(active = true, card?: string): DeviceNotification[] | null {
   const { run } = useDeckActions();
-  const args = useWidgetArgs();
-  const device = hostRole() !== "panel";
+  const args = useWidgetArgs(card);
+  const device = hostRole() !== "panel" && active;
   const [list, setList] = useState<DeviceNotification[] | null>(null);
   useEffect(() => {
     if (!device) return;

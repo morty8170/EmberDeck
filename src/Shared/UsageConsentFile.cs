@@ -12,6 +12,10 @@ namespace EmberDeck.Services;
 public sealed class UsageConsentRecord
 {
     public const string Granted = "granted", Denied = "denied", Unknown = "unknown";
+    /// <summary>The setup's last page. <see cref="FromPreselectedBox"/>: a yes from its box, which is ticked in advance.
+    /// <see cref="FromSetup"/>: the tick was taken out, or (up to 0.36.1, with "text=1") one of the two buttons of the page
+    /// the setup had then, "Ja, gerne unterstützen" and "Nein, danke".</summary>
+    public const string FromSetup = "setup", FromPreselectedBox = "setup-preselected";
 
     /// <summary><see cref="Granted"/>, <see cref="Denied"/> or <see cref="Unknown"/>.</summary>
     public string Choice { get; set; } = Unknown;
@@ -19,26 +23,27 @@ public sealed class UsageConsentRecord
     public int Text { get; set; }
     /// <summary>When the choice was made (UTC); null while unknown.</summary>
     public DateTime? At { get; set; }
-    /// <summary>Where it was made: "setup", "prompt", "settings" or "legacy-off" (switched off in 0.32.0).</summary>
+    /// <summary>Where it was made: "setup-preselected" or "setup" (<see cref="FromSetup"/>), "prompt" (the question in the
+    /// app), "settings" or "legacy-off" (switched off in 0.32.0).</summary>
     public string Source { get; set; } = "";
-    /// <summary>The EmberDeck version that showed the question (proof of what was shown, with <see cref="Text"/>); may be empty.</summary>
+    /// <summary>The EmberDeck version that showed the box or the question (with <see cref="Text"/> the record of what was shown); may be empty.</summary>
     public string App { get; set; } = "";
-    /// <summary>The installation counted automatically before the opt-in (0.32.0): the in-app question says so.</summary>
+    /// <summary>The installation counted automatically in 0.32.0, before anyone was asked: the in-app question says so.</summary>
     public bool PreviouslyOn { get; set; }
 }
 
 /// <summary>
 /// The file "usage-consent" in EmberDeck's data folder: the person's decision about the anonymous usage numbers. Written
-/// by the setup's last page (a new installation) and by the app (its one-time question, the settings, the migration from
+/// by "Fertig" on the setup's last page (a new installation) and by the app (its one-time question, the settings, the migration from
 /// 0.32.0). The app's host is the only place that acts on it: it sends nothing unless the file holds a valid "granted".
 /// <para>Plain "key=value" lines (UTF-8, no BOM), so the setup on .NET Framework 4.8 and the app read it the same way
 /// without a JSON library:</para>
 /// <code>
 /// schema=1
 /// choice=granted
-/// text=1
-/// at=2026-12-18T10:00:00Z
-/// source=setup
+/// text=2
+/// at=2026-12-31T10:00:00Z
+/// source=setup-preselected
 /// </code>
 /// <para>A file that cannot be read is "damaged": the host then sends nothing and does not ask by itself (it never
 /// guesses a decision). Shared source: compiled into the app, the setup and the tests, so no newer library APIs.</para>
@@ -51,10 +56,12 @@ public static class UsageConsentFile
     /// <summary>0.32.0 kept "switched off on this PC" in this file; the migration turns it into "denied".</summary>
     public const string LegacyOffFileName = "usage-off";
 
-    /// <summary>The version of the consent text shown now (installer, in-app question, settings). Raise it only when what
-    /// is sent or kept changes in a way that needs a new "yes": an older "granted" then counts as not decided.</summary>
-    public const int TextVersion = 1;
-    /// <summary>The oldest text version whose "granted" still counts.</summary>
+    /// <summary>The version of the texts shown now (docs/usage-consent-text.md keeps every version word for word). 2: the
+    /// setup's last page has a box that is ticked in advance instead of a question with two buttons; what is sent and kept
+    /// is the same as in version 1.</summary>
+    public const int TextVersion = 2;
+    /// <summary>The oldest text version whose "granted" still counts. Raise it only when what is sent or kept changes in a
+    /// way that needs a new "yes": an older "granted" then counts as not decided.</summary>
     public const int RequiredTextVersion = 1;
     private const int MaxBytes = 4096;
 
@@ -163,7 +170,7 @@ public static class UsageConsentFile
     }
 
     /// <summary>A new decision on the current text, made now in EmberDeck <paramref name="app"/> (the version that showed
-    /// the question; kept with the text version as proof of what the person saw).</summary>
+    /// the box or the question; kept with the text version as the record of what the person saw).</summary>
     public static UsageConsentRecord Decision(bool granted, string source, DateTime nowUtc, string app = "") => new()
     {
         Choice = granted ? UsageConsentRecord.Granted : UsageConsentRecord.Denied,
@@ -177,8 +184,8 @@ public static class UsageConsentFile
     public static bool IsValidGrant(UsageConsentRecord record) => record.Choice == UsageConsentRecord.Granted && record.Text >= RequiredTextVersion;
 
     /// <summary>
-    /// The setup's question "is there a decision already?" for a data folder: a valid "granted", any "denied", or the
-    /// 0.32.0 marker "usage-off" (switched off on purpose). Not decided, missing or damaged: no decision, so the setup asks.
+    /// Whether a data folder holds a decision already: a valid "granted", any "denied", or the 0.32.0 marker "usage-off"
+    /// (switched off on purpose). The setup never writes over one.
     /// </summary>
     public static bool HasDecision(string dataDirectory)
     {

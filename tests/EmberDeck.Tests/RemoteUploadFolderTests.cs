@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using EmberDeck.Agents;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
 using EmberDeck.Services.Steps;
@@ -392,7 +393,9 @@ public sealed class RemoteUploadFolderTests : IDisposable
 
     /* ---------------- where the rules come from ---------------- */
 
-    private RemoteFolderRules Sources(string? path = "", params string[] more) => new RemoteFolderSources(_root, Make("programm"), () => path, () => more).Read()!;
+    /// <summary>A search that looks nowhere but on this path.</summary>
+    private static SearchPlaces Search(string? path) => new(path, "", "", "");
+    private RemoteFolderRules Sources(string? path = "", params string[] more) => new RemoteFolderSources(_root, Make("programm"), path == null ? null : () => Search(path), () => more).Read()!;
 
     [Fact]
     public void The_folders_of_windows_and_emberdeck_are_refused_with_everything_below()
@@ -422,6 +425,29 @@ public sealed class RemoteUploadFolderTests : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), EmberDeck.Services.Report.ReportFiles.Folder(), "C:\\Werkzeug", "C:\\Mit Anführung",
         }) Assert.Contains(folder, exactly, StringComparer.OrdinalIgnoreCase);
         Assert.All(exactly, folder => Assert.True(Path.IsPathFullyQualified(folder) && !LauncherService.IsNetworkPath(folder), folder));
+    }
+
+    /// <summary>A device chooses a file's name: a "codex.exe" where the AI agents are looked for would be started by the next check.
+    /// Compared with what the search really looks at, so a place it learns later is refused as well.</summary>
+    [Fact]
+    public void Every_folder_the_agents_are_searched_in_is_refused()
+    {
+        // npm in a folder of its own and packages of winget: every branch of the search finds something to look into.
+        var tools = Make("werkzeug"); var later = Make("spaeter");
+        foreach (var shim in new[] { "codex.cmd", "claude.cmd" }) File.WriteAllText(Path.Combine(tools, shim), "");
+        foreach (var npm in new[] { "werkzeug", "roaming/npm" }) Make(npm + "/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64");
+        foreach (var package in new[] { "OpenAI.Codex_x", "Anthropic.ClaudeCode_x" }) Make("local/Microsoft/WinGet/Packages/" + package);
+        var places = new SearchPlaces(string.Join(Path.PathSeparator, tools, later), Make("local"), Make("roaming"), Make("home"));
+        var looked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool Look(string file) { looked.Add(Path.GetDirectoryName(Path.GetFullPath(file))!); return false; }
+        Assert.Null(AgentSearch.Codex(places, Look)); Assert.Null(AgentSearch.Claude(places, Look));
+        Assert.True(looked.Count > 15, "the search looks into " + looked.Count + " folders");
+        var refused = new RemoteFolderSources(Make("daten"), Make("programm"), () => places).Read()!.Exactly.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(looked, folder => Assert.Contains(folder, refused));
+        Assert.Contains(later, refused);
+        // Without a search of its own the guard asks where the search looks now: also on the path Windows gives new programs.
+        var now = Sources(null).Exactly.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(AgentProcesses.Entries(SearchPlaces.Now().Path).Where(RemoteUploadFolder.OnDrive), folder => Assert.Contains(folder, now));
     }
 
     [Fact]
@@ -500,11 +526,11 @@ public sealed class RemoteUploadFolderTests : IDisposable
     {
         if (profile != null) File.WriteAllText(Path.Combine(_root, "profile.json"), profile);
         if (backup != null) File.WriteAllText(Path.Combine(_root, "profile.backup.json"), backup);
-        Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+        Assert.Null(new RemoteFolderSources(_root, _root, () => Search(""), () => []).Read());
         // Neither there: a first start, nothing starts from anywhere yet.
         File.Delete(Path.Combine(_root, "profile.json"));
         File.Delete(Path.Combine(_root, "profile.backup.json"));
-        Assert.NotNull(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+        Assert.NotNull(new RemoteFolderSources(_root, _root, () => Search(""), () => []).Read());
     }
 
     /// <summary>What a program is told to run: its script loads files beside it by name, too.</summary>
@@ -671,7 +697,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
         var again = kind == "one name again and again";
         if (again) json = json[..^1] + ",\"x\":{" + Many("\"arguments\":\"\",", 1_200_000) + "\"target\":\"C:\\\\Empfang\\\\a.exe\"}}";
         File.WriteAllText(Path.Combine(_root, name), json);
-        var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
+        var sources = new RemoteFolderSources(_root, _root, () => Search(""), () => []);
         var before = GC.GetAllocatedBytesForCurrentThread();
         var watch = Stopwatch.StartNew();
         Assert.Equal(again, sources.Read() != null);
@@ -730,7 +756,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     {
         var file = Path.Combine(_root, "profile.json");
         void Save(string folder) => File.WriteAllText(file, new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = "C:\\" + folder + "\\a.exe" }) }.ToJsonString());
-        var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
+        var sources = new RemoteFolderSources(_root, _root, () => Search(""), () => []);
         Save("Eins");
         Assert.Contains("C:\\Eins", sources.Read()!.Exactly);
         Save("Zweiter");
@@ -741,9 +767,9 @@ public sealed class RemoteUploadFolderTests : IDisposable
         {
             // Known already and unchanged: fine. Not known: no rules, so nothing is received.
             Assert.Contains("C:\\Zweiter", sources.Read()!.Exactly);
-            Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+            Assert.Null(new RemoteFolderSources(_root, _root, () => Search(""), () => []).Read());
         }
-        Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => throw new IOException()).Read());
+        Assert.Null(new RemoteFolderSources(_root, _root, () => Search(""), () => throw new IOException()).Read());
     }
 
     /// <summary>An agent reads its instructions and hooks from the project folder by name.</summary>
@@ -755,7 +781,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.Empty(RemoteFolderSources.Projects(null));
         Assert.Empty(RemoteFolderSources.Projects(JsonNode.Parse("[]")));
         // They count with the folders above them.
-        Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], new RemoteFolderSources(_root, _root, () => "", projects: () => RemoteFolderSources.Projects(agent)).Read()!.Above);
+        Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], new RemoteFolderSources(_root, _root, () => Search(""), projects: () => RemoteFolderSources.Projects(agent)).Read()!.Above);
     }
 
     /// <summary>Whether <paramref name="folder"/> takes files beside a saved profile. Without the folders of Windows: the one of
@@ -765,7 +791,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
         var data = Make("data");
         Make("data/profiles");
         File.WriteAllText(Path.Combine(data, file), profile);
-        var sources = new RemoteFolderSources(data, data, () => "");
+        var sources = new RemoteFolderSources(data, data, () => Search(""));
         return new RemoteUploadFolder(Path.Combine(data, RemoteUploadFolder.FileName), () => folder, () => sources.Read() is { } rules ? rules with { Below = [] } : null).Now();
     }
 

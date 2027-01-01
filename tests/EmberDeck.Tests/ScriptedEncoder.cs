@@ -45,8 +45,12 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
     public bool Drained => _drained > 0;
     public bool ShutDown { get; private set; }
 
+    // Started before the first question about encoders and never ended: a question without it, in the moment another test ends the
+    // last use, blocks both for good (each holds the lock in Windows the other waits for). EmberDeck always starts it first.
+    private static readonly IDisposable? Started = MfApi.TryStart();
     public ScriptedEncoder(int keyEvery)
     {
+        Assert.NotNull(Started);
         var found = MfApi.FindVideoEncoders(null);
         _activate = found[0];
         foreach (var other in found.Skip(1)) other.Dispose();

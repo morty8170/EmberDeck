@@ -186,6 +186,26 @@ public static partial class RemoteProjection
         Put(agent, source, "limitsAt", at => Time(at));
     }
 
+    private static readonly FrozenSet<string> ActivityAgents = new[] { "codex", "claude" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> ActivityStates = new[] { "working", "waiting" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> ActivityEnds = new[] { "done", "failed", "stopped", "lost" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>"agents.activity" for a device (data area "KI-Agenten"): since when it is known, and per stretch the agent, whether it
+    /// worked or waited, from when to when and how it ended, each a time or a word of a fixed list. Never the session: two
+    /// tasks at the same time are two stretches, and which is which stays on the PC.</summary>
+    public static JsonNode? AgentActivity(JsonNode? answer) => answer is not JsonObject o ? null : new JsonObject
+    {
+        ["since"] = Time(o["since"]),
+        ["spans"] = Each(o["spans"], span =>
+        {
+            if (span is not JsonObject s || Str(s["agent"]) is not { } agent || !ActivityAgents.Contains(agent)
+                || Str(s["state"]) is not { } state || !ActivityStates.Contains(state) || Time(s["from"]) is not { } from) return null;
+            var kept = new JsonObject { ["agent"] = agent, ["state"] = state, ["from"] = from, ["to"] = Time(s["to"]) };
+            if (Str(s["end"]) is { } end && ActivityEnds.Contains(end)) kept["end"] = end;
+            return kept;
+        }) ?? [],
+    };
+
     private static JsonObject? RateWindow(JsonNode? node) =>
         node is JsonObject window && (FiniteNumber(window["usedPercent"]), FiniteNumber(window["windowDurationMins"])) is var (used, length) && (used ?? length) != null
             ? new JsonObject { ["usedPercent"] = used, ["windowDurationMins"] = length, ["resetsAt"] = FiniteNumber(window["resetsAt"]) }

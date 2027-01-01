@@ -200,7 +200,7 @@ describe("the capture card on a device", () => {
       await armed();
       await click(getByRole("button", "Ausschalten", sheet()));
       await settle();
-      expect([sent("capture.replay"), toasts().at(-1)]).toEqual([[{ widget: "w-cap", mode: "off" }], "Clips sind aus."]);
+      expect([sent("capture.replay"), fakeDeck.actions.worked.mock.calls, toasts()]).toEqual([[{ widget: "w-cap", mode: "off" }], [["Clips sind aus."]], []]);
       expect(text()).toContain("Aus · Einschalten");
     });
 
@@ -212,7 +212,7 @@ describe("the capture card on a device", () => {
       await armed();
       await click(getByRole("button", "Switch off", sheet()));
       await settle();
-      expect(toasts().at(-1)).toBe("Clips are off.");
+      expect(fakeDeck.actions.worked.mock.calls).toEqual([["Clips are off."]]);
     });
 
     it("was never allowed: says what clips are, how to switch them on, and lets the PC ask", async () => {
@@ -307,7 +307,7 @@ describe("the capture card on a device", () => {
   });
 
   it("uses only the four commands a device has, and of the switch only the words it may say", () => {
-    const code = ["DeviceCapture.tsx", "DeviceClips.tsx"].map((file) => readFileSync(`src/capture/${file}`, "utf8")).join("\n");
+    const code = ["DeviceCapture.tsx", "useDeviceTaps.tsx", "DeviceClips.tsx"].map((file) => readFileSync(`src/capture/${file}`, "utf8")).join("\n");
     expect([...new Set([...code.matchAll(/run\("([\w.]+)"/g)].map(([, method]) => method))].sort()).toEqual(["capture.clip", "capture.read", "capture.replay", "capture.shot"]);
     expect([...new Set([...code.matchAll(/send\("(\w+)"\)/g)].map(([, mode]) => mode))].sort()).toEqual(["ask", "last", "off"]);
   });

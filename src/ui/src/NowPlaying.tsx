@@ -1,38 +1,36 @@
-// Music: the live frequency bars, the media page (song in the foreground) and the audio island at the
-// top of the other views (tap to open a compact player, like a Dynamic Island).
+// Music: the live frequency bars, and the audio island at the top of the views without a player of their own (tap to open a
+// compact player, like a Dynamic Island). The media page and its parts are in media/.
 // Everything shows only real Windows media data; the bars come from the host's loopback analysis.
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronRight, Headphones, ListMusic, LoaderCircle, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
-import { SleepTimerButton } from "./SleepTimer";
-import { isSpotifySource, SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { call, nativeAvailable, onLinkReady, subscribe } from "./bridge";
 import { hostRole } from "./transport";
-import { barLevels, curveBox, spectrumPath, type VisualizerStyle } from "./bars";
-import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
-import { GlassSurface } from "./GlassSurface";
-import { interfaceDesign } from "./design/interfaceDesign";
-import { AudioDevices } from "./widgets";
-import { useImageColor } from "./Wallpaper";
-import { MediaSources } from "./MediaSources";
+import { barLevels, curveBox, leveller, spectrumPath, type VisualizerStyle } from "./bars";
+import { useDeckActions, useSnapshot } from "./DeckContext";
+import { isApp } from "./musicApps";
+import { onPageVisibility, pageVisibleNow } from "./lease";
+import { useAccentOnBlack } from "./media/coverTones";
 import type { Media } from "./types";
 import type { MediaAction } from "./commands";
 import { t } from "./i18n";
 import { StillPreviewContext } from "./widgetContext";
-import { formatClock as clock, PlaybackTimes, usePlaybackPosition } from "./playbackTime";
+import { formatClock as clock, gameRunning, PlaybackTimes, usePlaybackPosition, usePlaybackSteps } from "./playbackTime";
 
 /* ---------------- live bands, shared by every visualizer ---------------- */
 let users = 0, renewTimer = 0, silenceTimer = 0;
 let unsubscribe: (() => void) | null = null;
 let renewingWithSessions = false;
-const listeners = new Set<(bands: number[]) => void>();
-const emit = (bands: number[]) => listeners.forEach((listener) => listener(bands));
+const listeners = new Set<(bands: number[]) => void>(), levelled = leveller();
+const emit = (bands: number[]) => { const even = bands.length ? levelled(bands, performance.now()) : bands; listeners.forEach((listener) => listener(even)); };
 // The host stops by itself 10 s after the last request: a failed renewal needs no handling (the next follows in 4 s).
-const renew = () => void call("audio.spectrum", { enabled: true }).catch(() => undefined);
+// Hidden (minimised, behind another app on a phone) nobody sees the bars: not asked for, and at once again when they show.
+const renew = () => { if (pageVisibleNow()) void call("audio.spectrum", { enabled: true }).catch(() => undefined); };
+let unwatch: (() => void) | null = null;
 function acquire() {
   // On a phone or tablet a new session on the PC knows no spectrum yet: asked for at once while bars are shown.
   if (!renewingWithSessions && hostRole() === "remote") { renewingWithSessions = true; onLinkReady(() => { if (users > 0) renew(); }); }
   if (users++ > 0 || !nativeAvailable()) return;
-  renew(); renewTimer = window.setInterval(renew, 4000);
+  renew(); renewTimer = window.setInterval(renew, 4000); unwatch = onPageVisibility((visible) => { if (visible) renew(); });
   unsubscribe = subscribe("spectrum", (bands) => {
     emit(bands);
     // Windows sends no loopback data during silence: let the bars fall.
@@ -41,14 +39,14 @@ function acquire() {
 }
 function release() {
   if (--users > 0 || !nativeAvailable()) return;
-  window.clearInterval(renewTimer); window.clearTimeout(silenceTimer); unsubscribe?.(); unsubscribe = null;
+  window.clearInterval(renewTimer); window.clearTimeout(silenceTimer); unsubscribe?.(); unsubscribe = null; unwatch?.(); unwatch = null;
   // A failed stop is harmless: without renewals the host stops by itself after 10 s.
   void call("audio.spectrum", { enabled: false }).catch(() => undefined);
 }
 /** Paints the live bands while `live`: at most once per frame (the host sends about 20 sets a second), and flat at the
  *  start, while silent and when it ends. The visualizers write straight to their elements instead of re-rendering the
  *  page for every set. */
-function useBands(live: boolean, paint: (bands: number[]) => void, deps: unknown[]) {
+export function useBands(live: boolean, paint: (bands: number[]) => void, deps: unknown[]) {
   useEffect(() => {
     paint([]);
     if (!live) return;
@@ -59,6 +57,48 @@ function useBands(live: boolean, paint: (bands: number[]) => void, deps: unknown
     };
     acquire(); listeners.add(listener);
     return () => { listeners.delete(listener); release(); window.cancelAnimationFrame(frame); paint([]); };
+    // `paint` belongs to the same render as `deps`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ...deps]);
+}
+
+/** How fast a level rises and falls (ms to about two thirds of the way); screens with more than about 80 frames a second leave some out;
+ * beside a game there is no glide, and a new picture at most so often. */
+const RISE = 45, SINK = 130, FRAME = 11, GAME_MS = 95;
+const SILENT: readonly number[] = Array(24).fill(0);
+/** Paints the live bands as levels that glide from one set to the next, on every device alike, for a shape that is drawn anew as a whole
+ * (media/RingMusic.tsx). They sink to rest when `live` ends; at rest and while the page is hidden nothing runs. */
+export function useGlide(live: boolean, paint: (levels: readonly number[]) => void, deps: unknown[]) {
+  const shown = useRef(SILENT);
+  useEffect(() => {
+    let to = SILENT, frame = 0, last = 0, painted = 0;
+    const show = (levels: readonly number[]) => { shown.current = levels; paint(levels); };
+    const step = (time: number) => {
+      const since = last ? time - last : 16;
+      if (since < FRAME) { frame = window.requestAnimationFrame(step); return; }
+      last = time;
+      const up = 1 - Math.exp(-since / RISE), down = 1 - Math.exp(-since / SINK);
+      let moves = false;
+      show(shown.current.map((level, i) => { const by = to[i]! - level; if (Math.abs(by) < .004) return to[i]!; moves = true; return level + by * (by > 0 ? up : down); }));
+      frame = moves ? window.requestAnimationFrame(step) : 0;
+      if (!moves) last = 0;
+    };
+    const go = (next: readonly number[]) => {
+      to = next;
+      if (gameRunning()) {
+        const now = performance.now();
+        if (next !== SILENT && now - painted < GAME_MS) return;
+        painted = now;
+        window.cancelAnimationFrame(frame);
+        frame = last = 0;
+        show(next);
+      } else if (!frame && to.some((level, i) => level !== shown.current[i])) frame = window.requestAnimationFrame(step);
+    };
+    paint(shown.current);
+    if (!live) { go(SILENT); return () => window.cancelAnimationFrame(frame); }
+    const listener = (bands: number[]) => go(bands.length ? bands : SILENT);
+    acquire(); listeners.add(listener);
+    return () => { listeners.delete(listener); release(); window.cancelAnimationFrame(frame); };
     // `paint` belongs to the same render as `deps`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, ...deps]);
@@ -110,19 +150,23 @@ export function Visualizer({ live, style, count = 24, className = "" }: { live: 
 /* ---------------- shared player state ---------------- */
 /** Name of the playing app: the host's catalogue name first (Apple Music, Amazon Music …), else from the app id. */
 export const appLabel = (source?: string, appName?: string | null) => appName ? t(appName) : !source ? "" : /spotify/i.test(source) ? "Spotify" : /zunemusic|microsoft\.media\.player/i.test(source) ? t("Medienwiedergabe")
-  : /chrome|msedge|firefox|opera|brave/i.test(source) ? t("Browser") : source.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).at(-1) ?? source;
-function useControl() {
+  // (Firefox calls itself by 16 hexadecimal digits, made from the folder it is in.)
+  : /chrome|msedge|firefox|opera|brave|^[\dA-F]{16}$/i.test(source) ? t("Browser") : source.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).at(-1) ?? source;
+function useControl(source: string | undefined) {
   const { run } = useDeckActions();
-  return (action: MediaAction, extra: { position?: number } = {}) => void run("media.control", { action, ...extra });
+  return (action: MediaAction, extra: { position?: number } = {}) => void run("media.control", { action, ...extra, source });
 }
 /** Seconds the timeline keys jump: arrows 5 s, Page Up/Down 30 s; Home and End go to the start and the end. */
 export const timelineKeySteps: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
 export function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
   const position = usePlaybackPosition(media);
   const duration = media.duration ?? 0;
-  const control = useControl();
-  const bar = useRef<HTMLDivElement>(null);
+  const control = useControl(media.source);
+  const bar = useRef<HTMLDivElement>(null), gone = useRef<HTMLElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  usePlaybackSteps(media, () => bar.current?.clientWidth ?? 0, (seconds) => { if (gone.current) gone.current.style.width = `${(seconds / duration) * 100}%`; }, drag !== null);
+  // A pull is for this title of this player (as on the record, media/Disc.tsx).
+  useLayoutEffect(() => setDrag(null), [media.title, media.source, !duration, seekable]);
   if (!duration) return null;
   const seek = (to: number) => control("seek", { position: Math.min(Math.max(0, duration - 1), Math.max(0, to)) });
   const shown = Math.min(duration, drag ?? position);
@@ -143,13 +187,13 @@ export function Timeline({ media, seekable }: { media: Media; seekable: boolean 
       onPointerDown={(e) => { if (!seekable || e.button > 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag(at(e.clientX)); }}
       onPointerMove={(e) => { if (drag !== null) setDrag(at(e.clientX)); }}
       onPointerUp={(e) => { if (drag === null) return; control("seek", { position: at(e.clientX) }); setDrag(null); }}>
-      <i style={{ width: `${(shown / duration) * 100}%` }} />
+      <i ref={gone} style={{ width: `${(shown / duration) * 100}%` }} />
     </div>
     <PlaybackTimes position={shown} duration={duration} />
   </div>;
 }
 
-/* ---------------- media page ---------------- */
+/* ---------------- music apps ---------------- */
 export type MusicApp = { id: string; name: string; icon?: string | null; running: boolean };
 /** Icon of the app that is playing (Spotify, Apple Music, VLC …) from the installed music apps; a note otherwise. */
 export function MediaAppIcon({ size = 24 }: { size?: number }) {
@@ -159,98 +203,14 @@ export function MediaAppIcon({ size = 24 }: { size?: number }) {
   const still = useContext(StillPreviewContext);
   useEffect(() => {
     let live = true;
-    const key = still ? "" : source.toLowerCase();
-    if (!key) { setIcon(null); return; }
+    if (still || !source) { setIcon(null); return; }
     void run("media.apps").then((apps) => {
       if (!live) return;
-      const app = (apps ?? []).find((a) => key.includes(a.id) || key.includes(a.name.toLowerCase().replace(/\s+/g, "")));
-      setIcon(app?.icon ?? null);
+      setIcon((apps ?? []).find((app) => isApp(app, source))?.icon ?? null);
     });
     return () => { live = false; };
   }, [source, run, still]);
   return icon ? <img className="app-logo" src={icon} alt="" width={size} height={size} draggable={false} /> : <Music2 size={size} />;
-}
-
-export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
-  const { run } = useDeckActions();
-  const profile = useProfile();
-  const glass = interfaceDesign(profile.settings.interfaceDesign) === "glass";
-  const Strip = glass ? GlassSurface : "div";
-  const snapshot = useSnapshotOf("media", "mediaLast");
-  const [apps, setApps] = useState<MusicApp[] | null>(null);
-  const [resuming, setResuming] = useState(false);
-  const loadApps = () => void run("media.apps").then((list) => setApps(Array.isArray(list) ? list : []));
-  useEffect(loadApps, [run]);
-  const media = snapshot.media?.available ? snapshot.media : undefined;
-  const last = snapshot.mediaLast;
-  const control = useControl();
-  // The live bands also run with "Bewegung reduzieren" (user decision, 0.30.0): they show the music, not decoration.
-  const live = !!media?.playing;
-  const cover = media?.cover ?? (!media ? last?.cover : null) ?? null;
-  // The spectrum takes its colours from the cover (falls back to the accent).
-  const tint = useImageColor(cover);
-  const resume = async () => { setResuming(true); try { await run("media.resume"); } finally { setResuming(false); } };
-  const title = media?.title || (!media && last?.title) || "";
-  const can = media?.controls;
-  const [library, setLibrary] = useState(false);
-  const spotify = useSpotifyConnected();
-  return <div className={`mode-page media-page np-page ${media?.playing ? "playing" : ""}`} style={tint ? { "--np-tint": tint } as CSSProperties : undefined}>
-    {/* Keep Classic opaque unless the user enabled the album backdrop. */}
-    <section className="np-hero" aria-label={t("Wiedergabe")}>
-      {(glass || profile.settings.dynamicBackground) && cover && <div className="np-backdrop" aria-hidden="true"><img src={cover} alt="" draggable={false} /></div>}
-      <div className="np-cover">
-        {cover ? <img src={cover} alt="" draggable={false} /> : <Music2 size={88} />}
-      </div>
-      <div className="np-info">
-        <span className="np-source">{media ? <>{media.playing ? <Bars live={live} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source, media.appName) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
-          : last ? t("Zuletzt gehört") + (last.appName ? ` · ${last.appName}` : "") : t("Nichts läuft")}</span>
-        <MediaSources media={media} />
-        <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
-        <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
-        {media && isSpotifySource(media) && <div className="np-spotify-row"><SpotifyHeart title={media.title} /><SpotifyConnectHint /></div>}
-        {media ? <>
-          <Timeline media={media} seekable={!!can?.seek} />
-          <div className="np-controls">
-            <button className={`np-small ${media.shuffle ? "on" : ""}`} aria-label={t("Zufallswiedergabe")} aria-pressed={!!media.shuffle} disabled={!can?.shuffle} onClick={() => control("shuffle")}><Shuffle size={24} /></button>
-            <button className="np-skip" aria-label={t("Vorheriger Titel")} disabled={!can?.previous} onClick={() => control("previous")}><SkipBack size={34} fill="currentColor" /></button>
-            <button className="np-play" aria-label={media.playing ? t("Pause") : t("Abspielen")} disabled={!can?.play} onClick={() => control("toggle")}>
-              {media.playing ? <Pause size={40} fill="currentColor" /> : <Play size={40} fill="currentColor" />}</button>
-            <button className="np-skip" aria-label={t("Nächster Titel")} disabled={!can?.next} onClick={() => control("next")}><SkipForward size={34} fill="currentColor" /></button>
-            <button className={`np-small ${media.repeat && media.repeat !== "None" ? "on" : ""}`} aria-label={t("Wiederholen")} aria-pressed={!!media.repeat && media.repeat !== "None"} disabled={!can?.repeat} onClick={() => control("repeat")}><Repeat size={24} /></button>
-          </div>
-        </> : <div className="np-controls">
-          {(last || !!apps?.length) && <button className="primary-button np-resume" disabled={resuming} onClick={() => void resume()}>
-            {resuming ? <LoaderCircle className="spin" size={24} /> : <Play size={24} fill="currentColor" />}
-            {resuming ? t("{app} startet …", { app: last?.appName ?? apps?.[0]?.name ?? t("App") }) : last ? t("Weiterhören") : t("{app} abspielen", { app: apps![0].name })}</button>}
-        </div>}
-      </div>
-      {media?.playing && <Visualizer live={live} style={profile.settings.visualizer ?? "bars"} className="np-spectrum" />}
-      <div className="np-corner">
-        <SleepTimerButton className="np-sleep" />
-        {(spotify || (media ? isSpotifySource(media) : /spotify/i.test(last?.appName ?? ""))) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}
-          onClick={() => { if (spotify) setLibrary(true); else window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "integrations" })); }}><ListMusic size={22} /></button>}
-      </div>
-    </section>
-    {library && <SpotifyLibrary onClose={() => setLibrary(false)} />}
-    <div className="np-strips">
-      <Strip className="np-strip" role="region" aria-label={t("Musik-Apps")}>
-        <span className="np-strip-label"><Music2 size={18} />{t("Apps")}</span>
-        <div className="np-strip-list">
-          {apps === null ? <span className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Apps werden gesucht …")}</span>
-            : !apps.length ? <span className="muted">{t("Keine bekannte Musik-App gefunden.")}</span>
-            : apps.map((app) => <button key={app.id} className={app.running ? "running" : ""} onClick={() => { void run("media.launch", { id: app.id }); window.setTimeout(loadApps, 2500); }}>
-              <span className="music-app-icon">{app.icon ? <img src={app.icon} alt="" draggable={false} /> : app.name.slice(0, 1)}</span>
-              <span><strong>{app.name}</strong><small>{app.running ? t("Läuft") : t("Öffnen")}</small></span>
-            </button>)}
-        </div>
-      </Strip>
-      {(profile.settings.pages?.mediaOutput ?? true) && <Strip className="np-strip np-output" role="region" aria-label={t("Ausgabe")}>
-        <span className="np-strip-label"><Headphones size={18} />{t("Ausgabe")}</span>
-        <div className="np-strip-list"><AudioDevices flow="Render" /></div>
-        <button className="np-mixer" onClick={() => onOpen("audio")} aria-label={t("Mixer öffnen")}>{t("Mixer")}<ChevronRight size={18} /></button>
-      </Strip>}
-    </div>
-  </div>;
 }
 
 /* ---------------- audio island ---------------- */
@@ -270,8 +230,8 @@ export function MediaIsland({ slot = false }: { slot?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const idle = useRef(0);
   // Live bars with "Bewegung reduzieren" too, like the media page.
-  const live = !!media?.playing;
-  const control = useControl();
+  const live = !!media?.playing, tone = useAccentOnBlack(media?.cover);
+  const control = useControl(media?.source);
   const touch = () => { window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setOpen(false), 9000); };
   useEffect(() => {
     if (!open) return;
@@ -283,7 +243,7 @@ export function MediaIsland({ slot = false }: { slot?: boolean }) {
   useEffect(() => { if (!media) setOpen(false); }, [media]);
   if (!media || slot) return <span className="media-island-slot" hidden aria-hidden="true" />;
   const can = media.controls;
-  return <div ref={root} className={`media-island ${open ? "open" : ""} ${media.playing ? "playing" : ""}`} onPointerDown={touch}>
+  return <div ref={root} className={`media-island ${open ? "open" : ""} ${media.playing ? "playing" : ""}`} data-tone={tone ? "" : undefined} style={tone ?? undefined} onPointerDown={touch}>
     {!open ? <button className="mi-pill" aria-label={t("{title}: Player öffnen", { title: media.title ?? t("Wiedergabe") })} onClick={() => setOpen(true)}>
       <span className="mi-cover">{media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={22} />}</span>
       {media.playing ? <Bars live={live} count={5} className="mi-bars" /> : <Pause size={22} className="mi-paused" />}

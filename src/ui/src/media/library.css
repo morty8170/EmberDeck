@@ -1,0 +1,41 @@
+/* The Spotify library (Library.tsx) in the player's language (mediaStage.css): calm rows on the soft cover, its accent for what is on. The
+   height stays from one list to the next. */
+.sp-library, .sp-part { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+.app .dialog .sp-library { min-height: min(600px, calc(100dvh - 200px)); }
+.app .widget-sheet[data-placement="bottom"]:has(.sp-library) { height: min(940px, 100dvh); }
+/* (The rail of the tabs and the search field of the project's windows, on this ground.) */
+.app .sp-library { --ed-rail: var(--well); --field-fill: var(--well); }
+.app .sp-library > .settings-strip { margin: 0; }
+/* (On a device each tab is a pill of its own.) */
+.app .widget-sheet .sp-library > .settings-strip { padding-inline: 0; background: none; }
+.sp-library h3 { margin: 10px 2px 2px; color: var(--u-dim); font-size: calc(15px * var(--t)); font-weight: 580; }
+.sp-library .muted { margin: 0; color: var(--u-dim); }
+.app .sp-library :is(.sp-now, .sp-row, .sp-tile) { box-sizing: border-box; margin: 0; border: 0; border-radius: 18px; background: var(--well); color: var(--u-ink); font: inherit; text-align: left; box-shadow: none; }
+.app .sp-library :is(.sp-now, .sp-row) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 7px 8px; }
+.sp-library .sp-now { gap: 14px; & .sp-cover { width: 60px; height: 60px; border-radius: 14px; } & .sp-text strong { font-size: calc(17px * var(--t)); } }
+.sp-library .sp-playlist-head { flex-wrap: wrap; margin-bottom: 12px; }
+.app .sp-library .icon-button { flex: none; width: 48px; min-width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: var(--u-ink); box-shadow: none; &[aria-pressed="true"] { color: var(--accent); } }
+.app .sp-library .sp-playlist-head .primary-button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 99px; white-space: nowrap; }
+.sp-library .sp-text { & strong { font-size: calc(16px * var(--t)); font-weight: 620; } & small { color: var(--u-dim); font-size: calc(14px * var(--t)); } }
+.sp-library .sp-cover { background: var(--well); color: var(--u-dim); }
+.sp-library .sp-list { display: flex; flex-direction: column; gap: 6px; }
+.app .sp-library .sp-row.device.active { opacity: 1; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px var(--accent); & .sp-cover { color: var(--accent); } }
+.sp-library .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.app .sp-library .sp-tile { display: flex; flex-direction: column; gap: 4px; min-height: 44px; padding: 10px; & .sp-cover { width: 100%; height: auto; aspect-ratio: 1; }
+  & strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(16px * var(--t)); font-weight: 620; } & small { color: var(--u-dim); font-size: calc(14px * var(--t)); } }
+.app .sp-library .sp-filter { width: 100%; min-height: 48px; margin: 0; }
+.sp-library .sp-note { font-size: calc(14px * var(--t)); line-height: 1.45; & > svg { display: inline; margin-right: 3px; vertical-align: -2px; } }
+
+/* On a low screen (a phone held across, a flat panel) what plays and the lists stand at the left, and the list has the whole height. */
+@media (max-height: 620px) and (min-width: 600px) {
+  .app .sp-library { grid-template: "now part" auto "tabs part" auto ". part" minmax(0, 1fr) / clamp(236px, 32%, 300px) minmax(0, 1fr); gap: 10px 16px; min-height: 0; height: 100%; }
+  .app .sp-library > .sp-now { grid-area: now; gap: 10px; & .sp-cover { width: 48px; height: 48px; } & .sp-text > small:first-child { display: none; } & .sp-text strong { font-size: calc(15px * var(--t)); } & .icon-button { width: 44px; min-width: 44px; } }
+  .app .sp-library.sp-library > .settings-strip { grid-area: tabs; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; & > button { min-width: 0; padding-inline: 4px !important; overflow: hidden; text-overflow: ellipsis; font-size: calc(13.5px * var(--t)); } }
+  .sp-library > .sp-part { grid-area: part; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; padding-bottom: 4px; }
+  .app .dialog.wide:has(.sp-library) { height: calc(100dvh - 16px); max-height: none; & > .dialog-content { flex: 1 1 0; min-height: 0; padding-block: 12px; overflow: hidden; } & .sp-library { min-height: 0; } }
+  .app .widget-sheet:has(.sp-library) > .widget-sheet-body { flex: 1 1 0; overflow: hidden; }
+}
+/* While a keyboard on the screen leaves little: the field and what it finds. */
+.widget-sheet-backdrop[data-low] .sp-library { grid-template: "part" minmax(0, 1fr) / minmax(0, 1fr); height: 100%; & > :is(.sp-now, .settings-strip) { display: none; } & > .sp-part { min-height: 0; overflow: hidden auto; } }
+/* A very high panel: as high as a list is worth. */
+@media (min-height: 1300px) and (orientation: portrait) { .app .dialog.wide:has(.sp-library) { height: min(1180px, calc(100dvh - 16px)); } }

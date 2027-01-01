@@ -31,8 +31,8 @@
 .app[data-role=device] .hint-backdrop, :root .remote-overlay.over-dashboard[data-updating] { background: #0000007a /* keep-color */; backdrop-filter: blur(5px); }
 :root:has(.app.reduce-transparency) :is(.hint-backdrop, .remote-overlay.over-dashboard[data-updating]) { background: #000c /* keep-color */; backdrop-filter: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .app[data-role=device] .hint-backdrop { animation: backdrop-in .28s ease-out; }
-  .app[data-role=device] .hint-card.device-update { animation: dialog-in .28s cubic-bezier(.2, .8, .2, 1); }
+  .app[data-role=device] .hint-backdrop { animation: backdrop-in .16s ease-out; }
+  .app[data-role=device] .hint-card.device-update { animation: dialog-in .22s cubic-bezier(.2, .8, .2, 1); }
 }
 /* A sheet, a dialog, the open island, a waiting AI request or a ringing timer needs the screen first. While the card shows, the
    menu button and the sign of the connection, which lie above the dashboard, are gone as with every sheet. */

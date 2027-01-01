@@ -41,6 +41,89 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+describe("whose value a drag sets", () => {
+  /** A tile whose place another one takes: 40 is the first one's value, 10 the second one's. */
+  const of = (of: string) => (s: Spies): DirectGestureOptions => ({ drag: { of, axis: "y", value: of === "a" ? 40 : 10, min: 0, max: 100, label: "Lautstärke", onChange: s.onChange, onCommit: s.onCommit } });
+  const move = (type: string, y: number, over: Partial<PointerEventInit> = {}) => pointer(type, 50, y, over);
+
+  it("is the one it began on, however it ends: nothing of it goes to another one", async () => {
+    for (const end of ["pointerup", "pointercancel", "gone", "turned"]) {
+      sized(100, 200);
+      await render(<Tile as="slider" options={of("a")} />);
+      await move("pointerdown", 150); await move("pointermove", 110);
+      expect(spies.onChange.mock.calls).toEqual([[60]]);
+      await render(<Tile as="slider" options={of("b")} />);
+      // A second finger or the palm comes down on it, too.
+      await move("pointerdown", 100, { pointerId: 9, isPrimary: false });
+      await move("pointermove", 90);
+      if (end === "gone") cleanup();
+      else if (end === "turned") { const width = window.innerWidth; Object.assign(window, { innerWidth: width + 400 }); await act(async () => { window.dispatchEvent(new Event("resize")); }); Object.assign(window, { innerWidth: width }); }
+      else await move(end, 90);
+      expect([spies.onChange.mock.calls, spies.onCommit.mock.calls], end).toEqual([[[60]], []]);
+      cleanup();
+      spies = makeSpies();
+    }
+  });
+
+  it("goes on for the finger that began it while a mouse is pressed beside it; a lost end does not hold the next one up", async () => {
+    sized(100, 200);
+    await render(<Tile as="slider" options={of("a")} />);
+    await move("pointerdown", 150); await move("pointermove", 110);
+    await move("pointerdown", 20, { pointerId: 1, pointerType: "mouse" }); await move("pointermove", 190, { pointerId: 1, pointerType: "mouse" }); await move("pointerup", 190, { pointerId: 1, pointerType: "mouse" });
+    expect([tile().dataset.shown, spies.onCommit.mock.calls]).toEqual(["60", []]);
+    // The next finger, though nobody said that the last one had lifted: that one ends with what it had set.
+    await move("pointerdown", 150, { pointerId: 8 });
+    expect(spies.onCommit.mock.calls).toEqual([[60]]);
+    await move("pointermove", 130, { pointerId: 8 }); await move("pointerup", 130, { pointerId: 8 });
+    expect(spies.onCommit).toHaveBeenLastCalledWith(50);
+  });
+});
+
+describe("turning the device while a value is dragged", () => {
+  const options = (s: Spies, value: number): DirectGestureOptions => ({ drag: { axis: "y", value, min: 0, max: 100, label: "Lautstärke", onChange: s.onChange, onCommit: s.onCommit } });
+  const widthOf = (width: number) => { Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width }); };
+  const resize = () => act(async () => { window.dispatchEvent(new Event("resize")); });
+  const before = window.innerWidth;
+  afterEach(() => { widthOf(before); });
+  /** Dragged from 40 to 60. */
+  const dragged = async () => { sized(100, 200); widthOf(390); await render(<Tile as="slider" options={options} />); await pointer("pointerdown", 50, 150); await pointer("pointermove", 50, 110); expect(tile().dataset.shown).toBe("60"); };
+
+  it("lets go: the last value counts, and the finger's place on the turned page moves nothing", async () => {
+    await dragged();
+    widthOf(844);
+    await resize();
+    expect([spies.onCommit.mock.calls, tile().dataset.dragging, tile().dataset.shown]).toEqual([[[60]], undefined, "60"]);
+    await pointer("pointermove", 300, 20);
+    await pointer("pointerup", 300, 20);
+    expect([spies.onCommit.mock.calls.length, spies.onChange.mock.calls.length, tile().dataset.shown]).toEqual([1, 1, "60"]);
+    // The next touch counts again.
+    await pointer("pointerdown", 50, 150);
+    await pointer("pointermove", 50, 130);
+    await pointer("pointerup", 50, 130);
+    expect(spies.onCommit).toHaveBeenLastCalledWith(70);
+  });
+
+  it("also when the finger's next move comes before the window says so, or its end", async () => {
+    for (const next of ["pointermove", "pointerup"]) {
+      await dragged();
+      widthOf(844);
+      await pointer(next, 300, 20);
+      expect([spies.onCommit.mock.calls, tile().dataset.shown], next).toEqual([[[60]], "60"]);
+      cleanup();
+      spies = makeSpies();
+    }
+  });
+
+  it("goes on when only the height changes (a browser's bar), and commits when the surface leaves the page under the finger", async () => {
+    await dragged();
+    await resize();
+    await pointer("pointermove", 50, 90);
+    expect([spies.onCommit.mock.calls.length, tile().dataset.shown]).toEqual([0, "70"]);
+    cleanup();
+    expect(spies.onCommit.mock.calls).toEqual([[70]]);
+  });
+});
+
 describe("tap", () => {
   it("taps once by finger, pen or mouse, and by keyboard or screen reader through the real button", async () => {
     await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress, label: "Mikrofon stummschalten" })} />);

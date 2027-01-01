@@ -207,7 +207,7 @@ test("the pairing screen of the Home Screen app is whole at every size in both l
     for (const [problem, buffer, says] of photos) {
       await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer });
       await expect(page.locator(".remote-pair").getByRole("alert")).toHaveText(t(says), { timeout: 30_000 });
-      await expect(button).toHaveText(problem === "none" ? t("Noch einmal") : t("QR-Code fotografieren"));
+      await expect(button).toHaveText(problem === "none" ? t("Erneut versuchen") : t("QR-Code fotografieren"));
       // It is in sight without looking for it.
       const said = (await page.locator(".remote-pair").getByRole("alert").boundingBox())!;
       if (said.y < 0 || said.y + said.height > height + 1) found.push(`${label}: what is wrong is out of sight (${Math.round(said.y)} to ${Math.round(said.y + said.height)} of ${height})`);

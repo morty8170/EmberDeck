@@ -13,7 +13,7 @@ import { t } from "../i18n";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice } from "../types";
 import { deviceNameParts } from "../mixer";
-import { LevelName, sends } from "./audioLevel";
+import { LevelName } from "./audioLevel";
 import { deviceShape, HEADING, HEADING_TEXT, type DeviceText } from "./audioShape";
 import { useControlStyle } from "./direct/controlStyle";
 import { textEm } from "./direct/cardRoom";
@@ -21,7 +21,9 @@ import { DeviceEmpty } from "./direct/DeviceEmpty";
 import { useFitBox } from "./direct/FitList";
 import { PlusChip } from "./direct/PlusChip";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { sends } from "./fader/useLevel";
 import { WidgetSheet } from "./sheet/WidgetSheet";
+import "./fader/fader.css";
 import "./audioDevices.css";
 
 /** A switch the PC never answers (the link dropped) frees the devices again after this long (ms), with the state the PC
@@ -147,7 +149,7 @@ export function AudioDevicesDirect() {
       <section className="pick-outputs"><h4 aria-hidden="true">{t("Ausgabe")}</h4>{group(onCard, t("Ausgabegerät"))}</section>
       <section className="pick-inputs"><h4 aria-hidden="true">{t("Mikrofon")}</h4>{group(inputs, t("Mikrofon"))}</section>
     </> : <>{group(onCard, t("Ausgabegerät"))}{form.more === "beside" && plus()}</>}</div>}
-    {output && reach && <button ref={more} type="button" className="level-button level-tucked" aria-label={t("Alle zeigen")} onClick={showAll}><ChevronRight /></button>}
+    {output && reach && <button ref={more} type="button" className="fader-button tucked" aria-label={t("Alle zeigen")} onClick={showAll}><ChevronRight /></button>}
     {output && head && createPortal(<button ref={more} type="button" className="fit-all"
       aria-label={hidden ? t("{n} weitere anzeigen", { n: hidden }) : `${t("Audiogeräte")}: ${t("Alle zeigen")}`} onClick={showAll}>
       {hidden > 0 && `+${hidden}`}<ChevronRight aria-hidden="true" /></button>, head)}

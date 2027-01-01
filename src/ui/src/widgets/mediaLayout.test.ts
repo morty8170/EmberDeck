@@ -33,23 +33,41 @@ describe("the media card's forms", () => {
   });
 
   it("never show less on a card that is larger both ways", () => {
-    for (const buttons of [false, true]) for (const spotify of [false, true]) for (const timeline of [true, false]) {
+    // (A player that lets one jump knows the length of its title.)
+    for (const buttons of [false, true]) for (const spotify of [false, true]) for (const [timeline, skip] of [[true, false], [false, false], [true, true]]) {
       const parts = (width: number, height: number) => {
-        const { time, modes, extras, next, tuck } = mediaLayout({ width, height }, buttons, { timeline, spotify });
-        return +time + 2 * +modes + 4 * +extras + 8 * +next + 16 * +!tuck;
+        const { time, modes, extras, next, tuck, skip: skips } = mediaLayout({ width, height }, buttons, { timeline, spotify, skip });
+        return +time + 2 * +modes + 4 * +extras + 8 * +next + 16 * +!tuck + 32 * +skips;
       };
       let lost = "", above: number[] = [];
       for (let height = 90; height <= 1200 && !lost; height++) {
         const line: number[] = [];
         for (let width = 140; width <= 1300; width++) {
           const here = parts(width, height), i = width - 140;
-          if ((i && line[i - 1] & ~here) || (above.length && above[i] & ~here)) { lost = `${width}x${height}`; break; }
+          // (Where the 5 seconds find room they come before shuffle, repeat and Spotify's buttons: the person asked for them.)
+          const less = (smaller: number) => smaller & ~here & ~(here & 32 && !(smaller & 32) ? 2 + 4 + 8 : 0);
+          if ((i && less(line[i - 1])) || (above.length && less(above[i]))) { lost = `${width}x${height}`; break; }
           line.push(here);
         }
         above = line;
       }
-      expect(lost, `buttons ${buttons}, Spotify ${spotify}, timeline ${timeline}`).toBe("");
+      expect(lost, `buttons ${buttons}, Spotify ${spotify}, timeline ${timeline}, 5 s ${skip}`).toBe("");
     }
+  });
+
+  it("have the 5 seconds only where they are wanted, on every card as wide as a phone, in a row or two with room for each button", () => {
+    for (const buttons of [false, true]) for (const spotify of [false, true]) for (let width = 140; width <= 1300; width += 3) for (let height = 90; height <= 1200; height += 7) {
+      const at = `${width}x${height} buttons ${buttons} Spotify ${spotify}`, without = mediaLayout({ width, height }, buttons, { spotify }), { skip, modes, extras, split, form } = mediaLayout({ width, height }, buttons, { spotify, skip: true });
+      expect([without.skip, form === "stack" && skip], at).toEqual([false, false]);
+      if (width >= 336) expect(skip, at).toBe(true);
+      if (!skip) { expect(mediaLayout({ width, height }, buttons, { spotify, skip: true }), at).toEqual(without); continue; }
+      const main = buttons ? 5 : 4, side = 1 + 2 * +modes + 2 * +extras, row = (n: number) => 48 * n - 4 + 8 * +buttons;
+      expect(Math.max(row(split ? main : main + side), split ? row(side) : 0), at).toBeLessThanOrEqual(width - 2 * Math.min(16, .045 * Math.min(width, height)));
+    }
+  });
+
+  it("are cover and names above the buttons, without a time line, on the card of the Discord page (346 x 212 px)", () => {
+    expect(mediaLayout({ width: 346, height: 212 }, true)).toMatchObject({ form: "foot", time: false, modes: false, skip: false, extras: false, split: false });
   });
 
   it("add shuffle and repeat to a narrow card only once the cover keeps the whole width above the second row", () => {

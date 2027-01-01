@@ -2,14 +2,16 @@
 // set the device's brightness), after the layout's minutes without a touch a screen saver covers it (a clock, or plain
 // black for OLED screens), and the content shifts by a few pixels every minute against burn-in. A tap wakes the screen;
 // it lands on the saver, never on the widget underneath. The PC's own brightness and OLED protection are not touched.
-// Since 0.34 the clock saver can show a clock design and info lines (SaverPanel.tsx); without them it is the plain time.
+// Since 0.34 the clock saver can show a clock design and info lines (SaverPanel.tsx); without them it is the plain time. From 22
+// to 7 it has the ember tones of every Standby place (standby/standbyParts.css).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { clockDesignIds, type ClockDesign } from "../clock/clockConfig";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 import { nightDim, standbyShift } from "../shell/display";
 import type { DeviceLayout } from "../types";
 import { appBridge } from "./appBridge";
 import { SaverPanel } from "./SaverPanel";
+import { timeOfDay } from "../calendarTime";
 
 /** The app's brightness at night (0…1) and the value that gives the choice back to the system. */
 const nightBrightness = 0.15;
@@ -93,11 +95,12 @@ export function Standby({ settings, enabled = true, children }: { settings?: Sta
     {/* Under the screen saver nothing can be reached (keyboard, screen reader) until a tap wakes the screen. */}
     <div className="remote-standby" style={style} inert={(enabled && saving) || undefined}>{children}</div>
     {dimNow && !bridge && <div className="remote-dim" aria-hidden="true" />}
-    {enabled && saving && <div ref={saver} className="remote-saver" data-saver={s.saver} role="button" tabIndex={0} aria-label={t("Bildschirmschoner: zum Aufwecken tippen")}
+    {enabled && saving && <div ref={saver} className="remote-saver standby-tones" data-saver={s.saver} data-night={isNight(tick) || undefined} role="button" tabIndex={0} aria-label={t("Bildschirmschoner: zum Aufwecken tippen")}
       onClick={wake} onKeyDown={onKey}>
       {s.saver === "clock" && (s.clockDesign || s.infoDate || s.infoWeather || s.infoCalendar
         ? <SaverPanel look={s} time={tick} shift={shift} />
-        : <time style={{ translate: `${shift.x * 4}px ${shift.y * 4}px` }}>{tick.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>)}
+        : <time style={{ translate: `${shift.x * 4}px ${shift.y * 4}px` }}>{timeOfDay(tick.getTime())}</time>)}
+      {isNight(tick) && <div className="standby-night" aria-hidden="true" />}
     </div>}
   </>;
 }

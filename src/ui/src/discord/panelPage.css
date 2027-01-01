@@ -1,0 +1,8 @@
+/* fixed-colors */
+/* What only the PC's Discord page and window have (PanelParts.tsx): the stream on the panel and switching the chat on. Never loaded on a
+   phone or tablet. */
+.app .discord-page .dc-stream { flex: none; display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--u-ink) 10%, transparent); color: var(--u-ink); font-size: max(14px, calc(15px * var(--card-text, 1))); font-weight: 600; white-space: nowrap; & > svg { flex: none; width: 21px; height: 21px; } &:active { background: color-mix(in srgb, var(--u-ink) 16%, transparent); } }
+@container deck-widget (width < 470px) { .app .discord-page .dc-stream { width: 50px; min-height: 48px; padding: 0; justify-content: center; & > span { display: none; } } }
+@container deck-widget (width < 640px) { .app .discord-page[data-large] .dc-stream { width: 50px; padding: 0; justify-content: center; & > span { display: none; } } }
+.app .dc-chat-on { gap: 7px; padding: 0 2px 0 6px; }
+@container deck-widget (width < 300px) { .app .dc-chat-on > span { display: none; } .app .dc-chat-on { width: 48px; justify-content: center; } }

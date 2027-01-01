@@ -16,10 +16,12 @@ import { available, availablePacks, packById, resolveDecor, seasonal, type Theme
 import { modeLabels, modes, particleIds, type BackgroundMedia, type Decor, type Mode, type Scheme, type Theme } from "./types";
 import { evenRow } from "./evenRow";
 import { labels, msg, t } from "./i18n";
+import "./locales/en-pc-windows";
 import { percent } from "./numberFormat";
 import { colorName } from "./colorName";
 import { DECOR_IDLE_MINUTES } from "./featureHooks";
 import { chooseFullGlass, glassAutoSimple, subscribeGlassQuality } from "./glass";
+import { useSystemReducedMotion } from "./systemMotion";
 import "./locales/en-settings35";
 
 function ThemeSwatch({ theme }: { theme: Theme }) {
@@ -58,12 +60,26 @@ function StyleCard({ pack, selected, scheme, onPick }: { pack: ThemePack; select
   </div>;
 }
 
+/** Motion is on here but off in Windows, which the interface follows: what that means, and the way to Windows' switch. */
+export function WindowsMotionNote() {
+  const { run } = useDeckActions(), own = useProfile().settings.reducedMotion, system = useSystemReducedMotion();
+  if (own || !system) return null;
+  return <div className="info-box">
+    <p>{t("In Windows sind die Animationseffekte aus. Deshalb bewegt sich hier nichts: Das Tipp-Feedback leuchtet nur kurz auf, Partikel und Animationen bleiben aus.")}</p>
+    <button className="secondary-button" onClick={() => void run("system.open", { name: "effects" })}>{t("Windows-Einstellung öffnen")}</button>
+  </div>;
+}
+
 /** Everything that can be adjusted on the current style. */
 function StyleOptions() {
   const { update } = useDeckActions();
   const profile = useProfile();
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
+  const calm = useSystemReducedMotion(), signs = { v: glyphNames[d.pack.glyph] };
+  /** What a tap shows right now. */
+  const answer = d.feedback === "off" ? t("Aus: kein Feedback") : s.reducedMotion ? t("Aus, solange „Bewegung reduzieren“ an ist")
+    : d.feedback === "theme" ? calm ? t("Kurzes Aufleuchten mit {v}", signs) : t("Welle mit {v}", signs) : calm ? t("Kurzes Aufleuchten") : t("Nur die Welle");
   const set = (patch: Partial<Decor>) => update((p) => { p.settings.decor = { ...p.settings.decor, ...patch }; });
   return <>
     <h3>{t("„{name}“ anpassen", { name: d.pack.name })}</h3>
@@ -108,8 +124,9 @@ function StyleOptions() {
       onChange={(feedback) => set({ feedback })} />
     <button className="feedback-test">
       <span>{t("Hier tippen zum Ausprobieren")}</span>
-      <small>{d.feedback === "theme" ? t("Welle mit {v}", { v: glyphNames[d.pack.glyph] }) : d.feedback === "ripple" ? t("Nur die Welle") : t("Aus: kein Feedback")}</small>
+      <small>{answer}</small>
     </button>
+    <WindowsMotionNote />
     {d.pack.mascot && <Toggle label={t("Maskottchen neben der Leiste")} detail={t("Kleine Figuren links und rechts der Menüleiste, ohne Bedienelemente zu verdecken.")}
       checked={d.mascot} onChange={(mascot) => set({ mascot })} />}
     {d.pack.id !== "ember" && <Toggle label={t("Verzierung der Karten")} detail={t("Zum Beispiel Nähte, Schnee, HUD-Ecken oder Pfoten auf Karten, Leiste und Fenstern.")}
@@ -122,7 +139,7 @@ function StyleOptions() {
       <p>{t("„Bewegung reduzieren“ ist an: Partikel, Feedback und Animationen bleiben aus.")}</p>
       <button className="secondary-button" onClick={() => update((p) => { p.settings.reducedMotion = false; })}>{t("Bewegung einschalten")}</button>
     </div>}
-    {!profile.settings.reducedMotion && <p className="muted">{t("Die Bewegung pausiert von selbst im Akkubetrieb, nach {minutes} Minuten ohne Eingabe am PC, während ein Spiel läuft und solange das Fenster verborgen ist. „Bewegung reduzieren“ (Darstellung) spart dauerhaft: Mit Demodaten gemessen braucht die Oberfläche dann etwa {share} der Rechenzeit.", { minutes: DECOR_IDLE_MINUTES, share: t("ein Achtel") })}</p>}
+    {!profile.settings.reducedMotion && !calm && <p className="muted">{t("Die Bewegung pausiert von selbst im Akkubetrieb, nach {minutes} Minuten ohne Eingabe am PC, während ein Spiel läuft und solange das Fenster verborgen ist. „Bewegung reduzieren“ (Darstellung) spart dauerhaft: Mit Demodaten gemessen braucht die Oberfläche dann etwa {share} der Rechenzeit.", { minutes: DECOR_IDLE_MINUTES, share: t("ein Achtel") })}</p>}
     <GlassQualityNote />
   </>;
 }
@@ -178,7 +195,7 @@ function ViewTheme({ mode, scheme }: { mode: Mode; scheme: Scheme }) {
   const id = s.modeThemes?.[mode] ?? "";
   const theme = findTheme(s, id), style = theme?.values.style;
   const shown = theme ? resolveDecor(style, theme.values.decor).scheme : scheme;
-  const view = mode === "standard" ? t("Start") : modeLabels[mode];
+  const view = modeLabels[mode];
   const set = (next: string) => update((p) => {
     const themes = { ...(p.settings.modeThemes ?? {}) };
     if (next) themes[mode] = next; else delete themes[mode];
@@ -307,7 +324,7 @@ export function LookSettings() {
   return <>
     <ChoiceChips label={t("Kartenstil")} value={s.cardStyle ?? "glass"} columns={4} options={cardStyles.map((c) => [c, cardStyleLabels[c]] as const)}
       onChange={(cardStyle) => update((p) => { p.settings.cardStyle = cardStyle; })} />
-    <p className="muted">{t("Gilt für alle Karten. Einzelne Widgets können im Bearbeiten-Modus einen eigenen Stil bekommen.")}</p>
+    <p className="muted">{t("Gilt für alle Karten. Einzelne Widgets können unter „Layout anpassen“ einen eigenen Stil bekommen.")}</p>
     <h3>{t("Schriften")}</h3>
     <div className="theme-actions">
       <button className="secondary-button" onClick={() => setPicker("fontFamily")}><Type size={18} />{t("Oberfläche:")}{" "}{s.fontFamily ?? t("Segoe UI Variable")}</button>
@@ -380,7 +397,7 @@ function WallpaperBrowser({ selected, onPick, onClose }: { selected?: string; on
   const [kind, setKind] = useState<"all" | WallpaperItem["kind"]>("all");
   useEffect(() => { void run("wallpaper.list").then((d) => setData(d ?? { available: false, items: [] })); }, [run]);
   const items = (data?.items ?? []).filter((i) => (kind === "all" || i.kind === kind) && i.title.toLowerCase().includes(search.toLowerCase()));
-  return <Dialog title="Wallpaper Engine" subtitle={t("Deine abonnierten Hintergründe aus dem Steam Workshop und deine eigenen Wallpaper-Engine-Projekte.")} onClose={onClose} wide>
+  return <Dialog icon={<ImageIcon size={24} />} title="Wallpaper Engine" subtitle={t("Deine abonnierten Hintergründe aus dem Steam Workshop und deine eigenen Wallpaper-Engine-Projekte.")} onClose={onClose} wide>
     {data === null ? <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Hintergründe werden gelesen …")}</p>
       : !data.available ? <p className="info-box">{t("Wallpaper Engine bzw. sein Workshop-Ordner wurde nicht gefunden.")}</p>
       : <>

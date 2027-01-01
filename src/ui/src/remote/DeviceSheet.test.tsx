@@ -6,7 +6,7 @@ import type { DeviceNav } from "../App";
 import { setLanguage } from "../i18n";
 import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { DeviceSheet } from "./DeviceSheet";
-import { forgetStartNoticeForTests, saysStart } from "./startNotice";
+import { forgetWorkedForTests, saysWorked } from "./workedNotice";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteLinkContext, useDeviceName } from "./useLink";
 
@@ -44,6 +44,8 @@ describe("device sheet", () => {
     const help = document.querySelector(".remote-keep-awake")!;
     expect(help.querySelector("h3")?.textContent).toBe("Bildschirm wach halten");
     expect(help.textContent).toContain("Automatische Sperre: Nie.");
+    // With that alone the phone would stay lit after the PC is off; iOS' own way back (tried on iOS 27).
+    expect(help.textContent).toContain("Im Stromsparmodus sperrt iOS nach 30 Sekunden, auch bei „Nie“.");
     expect(help.querySelector("h4")?.textContent).toBe("Zusätzlich: Gerät auf EmberDeck festhalten");
     expect(help.textContent).toContain("Der Bildschirm geht damit trotzdem aus.");
     cleanup();
@@ -102,33 +104,36 @@ describe("device sheet", () => {
     expect(await says()).toBe("Karten änderst du am PC unter Handy & Tablet → „Testgerät“: Tippe auf eine Karte und dann auf „Einstellen“.");
     cleanup();
     setLanguage("en");
-    expect(await says()).toBe("You change cards on the PC under Phone & tablet → “Testgerät”: tap a card, then “Set up”.");
+    expect(await says()).toBe("You change cards on the PC under Phone & tablet → “Testgerät”: tap a card, then “Configure”.");
     setLanguage("de");
   });
 
-  it("switches the message of a start off and on, only where the device may start something, and keeps it", async () => {
-    localStorage.clear(); forgetStartNoticeForTests();
+  it("switches the confirmations of a tap off and on, wherever the device may do something, and keeps it", async () => {
+    localStorage.clear(); forgetWorkedForTests();
     const open = async (tier: LinkState["tier"], own = true) => {
       cleanup();
       const state = { role: "remote", name: "Testgerät", tier, scopes: [] as string[] } as unknown as LinkState;
       const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
       await render(<RemoteLinkContext.Provider value={link}><DeviceSheet nav={nav} platform="iphone" wake={noWake} onClose={vi.fn()} onForget={own ? vi.fn() : undefined} /></RemoteLinkContext.Provider>);
-      return queryByRole("switch", "Meldung beim Starten");
+      return queryByRole("switch", "Bestätigung nach dem Tippen");
     };
+    // A device that only shows never confirms anything.
     expect(await open("view")).toBeNull();
-    expect(await open("control")).toBeNull();
     // The device centre's preview writes nothing into the panel's storage.
     expect(await open("launch", false)).toBeNull();
+    // „Bedienen“ is enough: a window brought forward, a sleep timer, the OLED protection.
+    expect((await open("control"))?.getAttribute("aria-checked")).toBe("true");
+    expect(getByRole("switch", "Bestätigung nach dem Tippen").textContent).toContain("Sagt kurz, dass es geklappt hat, zum Beispiel „… wird gestartet“. Fehler siehst du immer.");
     expect((await open("launch"))?.getAttribute("aria-checked")).toBe("true");
-    await click(getByRole("switch", "Meldung beim Starten"));
-    expect(getByRole("switch", "Meldung beim Starten").getAttribute("aria-checked")).toBe("false");
+    await click(getByRole("switch", "Bestätigung nach dem Tippen"));
+    expect(getByRole("switch", "Bestätigung nach dem Tippen").getAttribute("aria-checked")).toBe("false");
     // Still so after the page was loaded anew.
-    forgetStartNoticeForTests();
-    expect(saysStart()).toBe(false);
+    forgetWorkedForTests();
+    expect(saysWorked()).toBe(false);
     expect((await open("launch"))?.getAttribute("aria-checked")).toBe("false");
-    await click(getByRole("switch", "Meldung beim Starten"));
-    forgetStartNoticeForTests();
-    expect([saysStart(), localStorage.length]).toEqual([true, 0]);
+    await click(getByRole("switch", "Bestätigung nach dem Tippen"));
+    forgetWorkedForTests();
+    expect([saysWorked(), localStorage.length]).toEqual([true, 0]);
   });
 
   it("shows no rights while the PC has not said them", async () => {

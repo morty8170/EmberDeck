@@ -117,11 +117,11 @@ describe("a widget on the shelf", () => {
     const missing = (presence: typeof nothing) => Object.fromEntries(all.map((item) => [item.kind, missingFor(item, presence)]).filter(([, text]) => text));
     expect(missing(nothing)).toEqual({
       weather: "Noch kein Wetterstandort eingerichtet.", calendar: "Home Assistant ist nicht verbunden.", homecontrols: "Home Assistant ist nicht verbunden.",
-      discord: "Discord ist nicht verbunden.", agents: "Codex ist nicht verbunden.", limits: "Weder Codex noch Claude Code ist eingerichtet.",
+      discord: "Discord ist nicht verbunden.", agents: "Codex ist noch nicht eingerichtet.", limits: "Weder Codex noch Claude Code ist eingerichtet.",
     });
     expect(missing({ ...nothing, ha: true, codex: true, discord: true, weather: true })).toEqual({});
     const claude = kindBoards([], { agents: { agent: "claude" } }).more.find((item) => item.kind === "agents")!;
-    expect(missingFor(claude, { ...nothing, codex: true })).toBe("Claude Code ist auf diesem PC nicht eingerichtet.");
+    expect(missingFor(claude, { ...nothing, codex: true })).toBe("Claude Code ist noch nicht eingerichtet.");
   });
 });
 

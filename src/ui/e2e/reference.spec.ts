@@ -68,8 +68,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     }, {profile,snapshot});
     await page.goto("https://emberdeck.local/");
     await expect(page.locator(".widget")).toHaveCount(5);
-    // PC controls are tiles; the volume tile shows the level and opens the mixer (master fader there).
-    await expect(page.getByRole("button", {name:"Lautstärke 72 %, Mixer öffnen",exact:true})).toBeVisible();
+    // PC controls are tiles; the volume card has its own fader and a button that opens the mixer (master fader there).
+    await expect(page.getByRole("button", {name:"Mixer öffnen",exact:true})).toBeVisible();
     await expect(page.getByRole("slider", {name:"Monitorhelligkeit",exact:true})).toHaveCount(0);
     await expect(page.getByRole("button", {name:/OLED-Schutz/})).toBeDisabled();
     await expect(page.getByRole("button", {name:/OLED-Schutz/})).toContainText("2. Monitor fehlt");
@@ -77,8 +77,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect(page.getByRole("button",{name:/Nicht stören/})).toHaveAttribute("aria-pressed","true");
     await page.getByRole("button",{name:/^Mikrofon, /}).click();
     expect(await page.evaluate(() => (window as any).fixtureCalls.filter((c:any)=>c.method==="audio.set").at(-1).args)).toEqual({deviceId:"fixture-mic",mute:true});
-    await page.getByRole("button", {name:"Lautstärke 72 %, Mixer öffnen",exact:true}).click();
-    const master = page.getByRole("dialog", {name:"Dein Audiomixer"}).getByRole("slider", {name:"Master-Lautstärke",exact:true});
+    await page.getByRole("button", {name:"Mixer öffnen",exact:true}).click();
+    const master = page.getByRole("dialog", {name:"Audiomixer"}).getByRole("slider", {name:"Master-Lautstärke",exact:true});
     await expect(master).toHaveAttribute("aria-valuenow","72");
     await master.press("ArrowLeft");
     const writes = await page.evaluate(() => (window as unknown as {fixtureCalls:{method:string;args:Record<string,unknown>}[]}).fixtureCalls.filter(c=>c.method==="audio.set"));
@@ -95,19 +95,21 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
       await expect.poll(()=>page.locator(".dashboard").evaluate(root=>{
         const bounds=root.getBoundingClientRect();return [...root.querySelectorAll(".grid-stack-item")].every(item=>{const r=item.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1;});
       })).toBe(true);
-      await expect(page.getByRole("button",{name:/^Lautstärke .*Mixer öffnen$/})).toBeVisible();
+      await expect(page.getByRole("button",{name:"Mixer öffnen",exact:true})).toBeVisible();
       await expect(page.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
       for(const button of await page.locator(".top-actions button,.slider-step,.shortcut-button").all()) expect(await button.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(55);
       await page.screenshot({path:path.resolve(`../../artifacts/concept5-fixture-${width}x${height}.png`)});
     }
     const cases = [
       { name: "Start", id: "standard", primary: "Medien öffnen", dialog: "Mediensteuerung" },
-      { name: "Gaming", id: "gaming", primary: "^Mikrofon, ", dialog: null },
-      { name: "Development", id: "development", primary: "Claude Code öffnen", dialog: "KI-Center" },
+      { name: "Gaming", id: "gaming", primary: "^Mikro an, ", dialog: null },
+      // A tap on what runs opens the KI-Center at exactly that task.
+      { name: "Development", id: "development", primary: "Medienansicht überarbeiten", dialog: "KI-Center" },
       { name: "Medien", id: "media", primary: "Nächster Titel", dialog: null },
-      // The fixed Discord view has no widget heading; its way to the Discord dialog is "Server & Kanäle".
-      { name: "Discord Stream", id: "discord", primary: "Server & Kanäle", dialog: "Discord auf deinem Deck" },
-      { name: "Standby", id: "standby", primary: "OLED-Schutz", dialog: null },
+      // The fixed Discord view has no widget heading; its way to the Discord dialog is "Alle Server".
+      { name: "Discord", id: "discord", primary: "Alle Server", dialog: "Discord" },
+      // One huge thing on black (standby/OneThing.tsx), no cards; it leads back to the view before it.
+      { name: "Standby", id: "standby", primary: "Zurück zu Discord", dialog: null },
     ];
     for (const [width, height] of [[1280,720],[1024,600],[800,480]]) {
       await page.setViewportSize({width,height});
@@ -132,8 +134,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
           await filterOff.evaluate(node => (node as Element).remove());
         }
         if (view.id === "standard" || view.id === "media") {
-          // Start shows the media widget; the media page shows the song large (NowPlaying.tsx).
-          const label = view.id === "media" ? page.locator(".np-title") : cards.locator(".media-title strong");
+          // Start shows the media widget; the media view shows the song large (media/Stage.tsx).
+          const label = view.id === "media" ? page.locator(".mp-words h2") : cards.locator(".media-title strong");
           await expect(label).toBeVisible();
           expect(await label.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(70);
         }
@@ -142,25 +144,29 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
           await expect(page.getByRole("dialog",{name:view.dialog,exact:true})).toBeVisible();
           await page.getByRole("button",{name:"Schließen",exact:true}).click();
         } else if (view.id === "standby") {
-          await expect(cards.getByRole("button",{name:/OLED-Schutz/})).toBeDisabled();
+          await expect(page.locator(".one-thing .ot-big")).toBeVisible();
+          // With one monitor there is nothing to protect.
+          await expect(page.locator(".one-thing").getByRole("button",{name:/OLED-Schutz/})).toHaveCount(0);
+          await page.getByRole("button",{name:view.primary,exact:true}).click();
+          await expect(workspace).toHaveAttribute("data-view","discord");
         } else {
-          // The media page player is not a widget card; its controls sit in the hero.
-          await (view.id === "media" ? page.locator(".np-controls") : cards).getByRole("button",{name:new RegExp(view.primary)}).click();
+          // Neither the media view's player nor the keys of the Gaming view are widget cards.
+          await (view.id === "media" ? page.locator(".mp-keys") : page.getByRole("group",{name:"Tasten",exact:true})).getByRole("button",{name:new RegExp(view.primary)}).click();
           const method = view.id === "media" ? "media.control" : "audio.set";
           expect(await page.evaluate(method => (window as any).fixtureCalls.filter((call:any) => call.method===method).at(-1)?.args,method))
-            .toEqual(view.id === "media" ? { action:"next" } : { deviceId:"fixture-mic", mute:true });
+            .toEqual(view.id === "media" ? { action:"next", source:"Testdaten" } : { deviceId:"fixture-mic", mute:true });
         }
       }
     }
-    // Discord: everybody in the voice channel as avatars; the speaking one gets the ring and is named in the head.
+    // Discord: everybody in the voice channel as a round face; whoever speaks gets the ring, and it says so below the name.
     await page.getByRole("button",{name:"Ansichten",exact:true}).click();
-    await page.getByRole("dialog").getByRole("button",{name:"Discord Stream",exact:true}).click();
-    await expect(page.locator(".voice-member")).toHaveCount(2);
+    await page.getByRole("dialog").getByRole("button",{name:"Discord",exact:true}).click();
+    await expect(page.locator(".dc-stage .dc-person")).toHaveCount(2);
     await page.evaluate(() => { (window as any).fixtureSnapshot.discordSpeaking = ["101"]; });
-    await expect(page.getByRole("listitem",{name:"Mitspieler, spricht",exact:true})).toBeVisible();
-    await expect(page.locator(".discord-call-head")).toContainText("Spricht: Mitspieler");
+    await expect(page.locator(".dc-stage .dc-person").filter({ hasText: "Mitspieler" }).locator("small")).toHaveText("spricht");
+    await expect(page.locator(".dc-stage .dc-face[data-speaking]")).toHaveCount(1);
     await page.evaluate(() => { (window as any).fixtureSnapshot.discordSpeaking = []; });
-    await expect(page.locator(".voice-member.speaking")).toHaveCount(0);
+    await expect(page.locator(".dc-face[data-speaking]")).toHaveCount(0);
     await page.getByRole("button",{name:"Ansichten",exact:true}).click();
     await page.getByRole("dialog").getByRole("button",{name:"Start",exact:true}).click();
     await page.evaluate(() => {

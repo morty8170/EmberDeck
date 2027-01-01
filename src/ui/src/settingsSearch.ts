@@ -5,6 +5,9 @@
 // global option cannot be left out of the settings and the search (settingsSearch.test.ts).
 import { msg, t } from "./i18n";
 import { fold, searchItems, searchScore } from "./search";
+import "./locales/en-claude-options";
+import "./locales/en-development-pc";
+import "./locales/en-glass";
 import "./locales/en-remote-pc";
 import "./locales/en-settings35";
 import "./locales/en-vpn34";
@@ -91,6 +94,7 @@ export const settingIndex: SettingEntry[] = [
   { tab: "layouts", label: msg("Automatische Sicherungen"), words: "Sicherung Backup wiederherstellen Tag zurück restore" },
   { tab: "pages", label: msg("Feste Seiten"), words: "Gaming Werte Standby Medien Development" },
   { tab: "pages", label: msg("Schnellschalter"), words: "Gaming Mikro stumm Nicht stören OLED quick Weitere Spiele", keys: ["pages"] },
+  { tab: "pages", label: msg("Hinweise zu KI-Agenten, die nicht eingerichtet sind"), words: "Development Codex Claude KI Hinweis einrichten ausblenden Nicht mehr zeigen hint AI agents set up hide" },
   { tab: "pages", label: msg("Medien und Discord"), words: "Ausgabegerät Lautstärke Medien-Seite Discord-Seite Standby Sekunden Termine output device" },
   { tab: "pages", label: msg("Visualizer auf der Medien-Seite"), words: "Visualizer Spektrum Säulen Balken Linie Blöcke Welle Equalizer Musik bars line blocks wave", keys: ["visualizer"] },
   { tab: "pages", label: msg("Panel-Helligkeit je Ansicht"), words: "Helligkeit DDC Standby dunkel brightness", keys: ["viewBrightness"] },
@@ -127,10 +131,14 @@ export const settingIndex: SettingEntry[] = [
   { tab: "integrations", label: msg("Twelve-Data-Schlüssel"), words: "Kurse Aktien ETF Börse CoinGecko Krypto stocks prices" },
   { tab: "integrations", label: msg("Textkanäle in EmberDeck zeigen"), words: "Discord Text Nachrichten Chat Erwähnungen messages mentions", keys: ["discordText"] },
   { tab: "agents", label: msg("KI-Agenten"), words: "KI Agent Codex Claude Code KI-Center Limits Freigaben" },
-  { tab: "agents", label: msg("Lokales Claude anbinden"), words: "Claude Code Hooks Statuszeile Terminal Desktop beobachten Sitzungen anbinden entfernen status line watch sessions" },
-  { tab: "agents", label: msg("Jede Antwort beobachteter Sitzungen melden"), words: "Claude Antwort fertig Mitteilung melden answer finished", keys: ["claudeTurnNotices"] },
-  { tab: "agents", label: msg("Freigaben externer Claude-Sitzungen am Panel beantworten"), words: "Claude Freigabe erlauben ablehnen Terminal IDE Hook Berechtigung allow deny permission" },
-  { tab: "agents", label: msg("Claude-Limits automatisch aktualisieren"), words: "Claude Limits Nutzungslimits automatisch aktualisieren Abo Tokens Abfrage usage limits", keys: ["claudeLimitsAuto"] },
+  { tab: "agents", label: msg("Codex"), words: "Codex verbinden anmelden Anmeldung installieren einrichten nicht verbunden ChatGPT OpenAI Konto Code KI-Center einloggen connect connected sign in install set up account" },
+  { tab: "agents", label: msg("Claude Code"), words: "Claude Code verbinden anmelden Anmeldung installieren einrichten nicht verbunden Anthropic Konto Abo KI-Center einloggen connect connected sign in install set up account" },
+  { tab: "agents", label: msg("Claude im Terminal und im Editor"), words: "Claude Code Terminal IDE Editor Gespräche Sitzungen extern external sessions" },
+  { tab: "agents", label: msg("Gespräche hier zeigen"), words: "Lokales Claude anbinden Anbindung entfernen Claude Code Hooks Statuszeile Terminal Desktop beobachten beobachtete Sitzungen connect local remove connection status line watch observed sessions conversations" },
+  { tab: "agents", label: msg("Bei jeder Antwort melden"), words: "Jede Antwort beobachteter Sitzungen melden Claude Antwort fertig Mitteilung melden answer finished", keys: ["claudeTurnNotices"] },
+  { tab: "agents", label: msg("Freigaben hier beantworten"), words: "Freigaben externer Claude-Sitzungen am Panel beantworten Claude approvals external sessions panel Freigabe erlauben ablehnen Terminal IDE Hook Berechtigung allow deny permission" },
+  { tab: "agents", label: msg("Limits von Claude"), words: "Claude Nutzungslimits Kontolimits Abo jetzt aktualisieren gelesen usage limits refresh now" },
+  { tab: "agents", label: msg("Limits von selbst aktualisieren"), words: "Claude-Limits automatisch aktualisieren Claude Limits refresh automatically Nutzungslimits automatisch aktualisieren Abo Tokens Abfrage usage limits", keys: ["claudeLimitsAuto"] },
   { tab: "ha", label: msg("Home Assistant verbinden"), words: "Smart Home Licht Token Adresse light address" },
   { tab: "ha", label: msg("Meldungen von Home Assistant"), words: "Meldungen Mitteilungen Ereignis emberdeck_notification Automationen Haushalt Testmeldung notifications" },
   { tab: "notifications", label: msg("Meldungen"), words: "Mitteilungen Mitteilungszentrale Pop-up Ton Nicht stören Benachrichtigung" },
@@ -164,6 +172,8 @@ export const settingIndex: SettingEntry[] = [
   { widget: "power", label: msg("Aktion"), words: "Herunterfahren Neustart Sperren Energiesparen Knopf Power" },
   { widget: "sensors", label: msg("Modellnamen zeigen"), words: "CPU GPU RAM Prozessor Grafikkarte Namen Hardware processor graphics card names" },
   { widget: "media", label: msg("Visualizer"), words: "Visualizer Spektrum Säulen Balken Linie Blöcke Welle Equalizer Musik Medien bars line blocks wave" },
+  { widget: "media", label: msg("Musik-Apps"), words: "Medien Musik Spotify iTunes Apple Music Amazon Music VLC öffnen starten Player open launch" },
+  { widget: "media", label: msg("Tasten für 5 Sekunden zurück und vor"), words: "Medien Musik Video YouTube spulen vorspulen zurückspulen springen überspringen Sekunden seconds skip forward backward rewind" },
   { widget: "sensors", label: msg("Min/Max-Temperatur zeigen"), words: "Temperatur Minimum Maximum Höchstwert Tiefstwert Spitze zurücksetzen Hardware peak reset" },
   { widget: "sensors", label: msg("Sensoren auswählen"), words: "Sensor Hardware Temperatur Lüfter Auswahl fan" },
   { widget: "sensors", label: msg("Warnschwelle für % und °C"), words: "Temperatur Warnung Sensor Grenze alert" },
@@ -221,7 +231,7 @@ export const settingHomes: Record<SettingKey, string | "content" | null> = {
   discordFavorites: "content", backgroundMedia: "background", backgroundBlur: "background", fontFamily: "appearance",
   clockFont: "appearance", cardStyle: "appearance", interfaceDesign: "themes", glassStrength: "themes", style: "themes", decor: "themes", autoAccent: "themes",
   dynamicBackground: "background", themes: "themes", modeThemes: "themes", beforeSeason: null, hotkeys: "hotkeys", clock24: "appearance",
-  rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages", standby: "pages",
+  rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages", musicAppsHidden: "content", standby: "pages",
   widgetTemplates: "content", audioProfiles: "automation", updateMode: "help", updateCheck: null, updateSkip: null, usageStats: null,
   onboarding: null,
 };

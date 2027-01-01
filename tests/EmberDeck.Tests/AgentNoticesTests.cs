@@ -316,6 +316,157 @@ public sealed class AgentNoticesTests : IDisposable
         Assert.StartsWith(AgentNotices.Session("other"), Assert.Single(Ids(center)));
     }
 
+    // ---- Agents that work on in the background ----
+
+    private const string Report = "<task-notification>\n<task-id>a1</task-id>\n<result>Secret result</result>\n</task-notification>";
+    private JsonNode StopWith(string? tasks, string answer = "Answer")
+    {
+        var stop = Hook("Stop"); stop["last_assistant_message"] = answer;
+        if (tasks != null) stop["background_tasks"] = JsonNode.Parse(tasks);
+        return stop;
+    }
+    private JsonNode Prompt(string text) { var prompt = Hook("UserPromptSubmit"); prompt["prompt"] = text; return prompt; }
+    private static string? Value(ClaudeTelemetry telemetry, string field) => telemetry.Sessions["session"][field]?.GetValue<string>();
+
+    [Theory]
+    [InlineData("""[{"type":"subagent","status":"running"}]""", true)]
+    [InlineData("""[{"type":"shell","status":"running"},{"type":"subagent"}]""", true)] // without a word about how it is
+    [InlineData("""[{"type":"workflow","status":"running"}]""", true)]
+    [InlineData("""[{"type":"teammate","status":"running"}]""", true)]
+    [InlineData("""[{"type":"cloud session","status":"running"}]""", true)]
+    [InlineData("""[{"type":"shell","status":"running"}]""", false)] // a server that was started runs for days
+    [InlineData("""[{"type":"monitor","status":"running"},{"type":"MCP task","status":"running"}]""", false)]
+    [InlineData("""[{"type":"subagent","status":"completed"},{"type":"subagent","status":"failed"},{"type":"subagent","status":"killed"}]""", false)]
+    [InlineData("[]", false)]
+    [InlineData("""["subagent",7,null]""", false)]
+    [InlineData(null, false)] // an older Claude does not tell it
+    public void TheAnswerIsNoEndWhileAnAgentWorksInTheBackground(string? tasks, bool works)
+    {
+        var center = Center(); var telemetry = Telemetry(center);
+        telemetry.Apply(Prompt("Tidy up the project"), false, true);
+        _now = _now.AddMinutes(5);
+        telemetry.Apply(StopWith(tasks), false, true);
+        Assert.Equal(works ? "running" : "completed", Value(telemetry, "status"));
+        Assert.Equal(works ? [] : new[] { Answer }, center.Read().Select(n => n.Title));
+        Assert.Equal("Answer", Value(telemetry, "output")); // said all the same
+    }
+
+    [Fact]
+    public void ATaskWithAgentsInTheBackgroundIsOneTaskWithOneEnd()
+    {
+        var center = Center(); var telemetry = Telemetry(center); var began = _now;
+        telemetry.Apply(Prompt("Tidy up the project"), false, true);
+        _now = _now.AddMinutes(5);
+        telemetry.Apply(StopWith("""[{"type":"subagent","status":"running"}]""", "Two helpers are on it."), false, true);
+        Assert.Equal("Agent", Value(telemetry, "step"));
+        // Claude waits at its prompt, which says nothing about its agents.
+        _now = _now.AddMinutes(1);
+        telemetry.Apply(Hook("Notification", type: "idle_prompt", message: "Claude is waiting for your input"), false, true);
+        Assert.Equal("running", Value(telemetry, "status"));
+        Assert.False(telemetry.AtPrompt("session"));
+        Assert.Empty(center.Read());
+        // An agent reports back, and Claude goes on with it: the same task, by its own name.
+        _now = _now.AddMinutes(10);
+        telemetry.Apply(Prompt(Report), false, true);
+        Assert.Equal(("running", "Tidy up the project"), (Value(telemetry, "status"), Value(telemetry, "title")));
+        Assert.Equal(began, telemetry.Sessions["session"]["turnStartedAt"]!.GetValue<DateTimeOffset>());
+        // The last round is short, the task was not: it is told once.
+        _now = _now.AddSeconds(20);
+        telemetry.Apply(StopWith("[]", "All done."), false, true);
+        Assert.Equal(("completed", "All done."), (Value(telemetry, "status"), Value(telemetry, "output")));
+        Assert.Equal(Answer, Assert.Single(center.Read()).Title);
+        // The next one begins anew.
+        _now = _now.AddMinutes(3);
+        telemetry.Apply(Prompt("Next task"), false, true);
+        Assert.Equal(_now, telemetry.Sessions["session"]["turnStartedAt"]!.GetValue<DateTimeOffset>());
+        Assert.Equal("Next task", Value(telemetry, "title"));
+    }
+
+    [Fact]
+    public void WhoWantsEveryAnswerToldHearsOfThoseInBetweenToo()
+    {
+        var center = Center(); var telemetry = Telemetry(center); telemetry.NotifyEveryTurn = true;
+        telemetry.Apply(Prompt("Tidy up the project"), false, true);
+        telemetry.Apply(StopWith("""[{"type":"subagent","status":"running"}]"""), false, true);
+        Assert.Equal("running", Value(telemetry, "status"));
+        Assert.Equal(Answer, Assert.Single(center.Read()).Title);
+        telemetry.Apply(Prompt(Report), false, true);
+        Assert.Empty(center.Read());
+        telemetry.Apply(StopWith("[]"), false, true);
+        Assert.Equal(Answer, Assert.Single(center.Read()).Title);
+    }
+
+    [Theory]
+    [InlineData(Report)]
+    [InlineData("<agent-message from=\"other\">Secret words</agent-message>")]
+    public void WhatAnAgentReportsNamesNoSession(string report)
+    {
+        var telemetry = Telemetry(Center());
+        telemetry.Apply(Prompt(report), false, true); // the first EmberDeck hears of it: known by its project
+        Assert.Equal(Path.GetFileName(_directory), Value(telemetry, "title"));
+        telemetry.Apply(Prompt("Tidy up <b>all</b> of it"), false, true);
+        telemetry.Apply(StopWith(null), false, true);
+        telemetry.Apply(Prompt(report), false, true);
+        Assert.Equal("Tidy up <b>all</b> of it", Value(telemetry, "title"));
+        // What the person wrote is a title, also when it begins with a tag.
+        telemetry.Apply(Prompt("<title> is missing on the page"), false, true);
+        Assert.Equal("<title> is missing on the page", Value(telemetry, "title"));
+    }
+
+    [Fact]
+    public void ASessionWhoseAgentsAreNeverHeardOfAgainDoesNotWorkForever()
+    {
+        var center = Center(); var telemetry = Telemetry(center);
+        telemetry.Apply(Prompt("Tidy up the project"), false, true);
+        _now = _now.AddMinutes(5); var heard = _now;
+        telemetry.Apply(StopWith("""[{"type":"subagent","status":"running"}]"""), false, true);
+        Assert.Equal(heard + ClaudeTelemetry.AgentsLimit, telemetry.GiveUpAt());
+        _now = heard + ClaudeTelemetry.AgentsLimit - TimeSpan.FromSeconds(1);
+        Assert.False(telemetry.GiveUp());
+        _now = _now.AddSeconds(1);
+        Assert.True(telemetry.GiveUp());
+        Assert.Equal("completed", Value(telemetry, "status"));
+        Assert.Equal(heard, telemetry.GaveUpFrom("session")); // nobody knows more than that
+        Assert.Empty(center.Read()); // no news after hours
+        Assert.Null(telemetry.GiveUpAt());
+        Assert.False(telemetry.GiveUp());
+        // A late word of it counts as always.
+        telemetry.Apply(Prompt(Report), false, true);
+        Assert.Equal("running", Value(telemetry, "status"));
+        Assert.Null(telemetry.GaveUpFrom("session"));
+        // What works by itself is no business of this limit.
+        _now = _now.AddDays(1);
+        Assert.False(telemetry.GiveUp());
+        Assert.Equal("running", Value(telemetry, "status"));
+    }
+
+    [Fact]
+    public async Task TheAdapterLooksAfterAgentsThatAreNeverHeardOfAgain()
+    {
+        var broker = new RequestBroker(_directory); var center = new NotificationCenter(_directory); var time = new SteppedTime();
+        string observe = PipeName("Observe"), id = Guid.NewGuid().ToString();
+        using var adapter = new ClaudeAdapter(broker, center, observe) { Time = time };
+        var changes = 0; adapter.Changed += () => Interlocked.Increment(ref changes);
+        JsonNode With(string tasks) { var stop = Hook("Stop", id); stop["background_tasks"] = JsonNode.Parse(tasks); return stop; }
+        await Observe(observe, Hook("UserPromptSubmit", id));
+        await Until(() => adapter.Snapshot()["sessions"]!.AsArray().Count == 1);
+        Assert.Equal(0, time.Running); // nothing to look after
+        await Observe(observe, With("""[{"type":"subagent","status":"running"}]"""));
+        await Until(() => time.Running == 1);
+        Assert.Equal("running", Status(adapter));
+        time.Advance(ClaudeTelemetry.AgentsLimit - TimeSpan.FromMinutes(1));
+        // Heard of again shortly before: the time begins anew.
+        await Observe(observe, With("""[{"type":"subagent","status":"running"},{"type":"shell","status":"running"}]"""));
+        await Until(() => adapter.Snapshot()["sessions"]![0]!["updatedAt"]!.GetValue<DateTimeOffset>() == time.GetUtcNow());
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal("running", Status(adapter));
+        var before = changes;
+        time.Advance(ClaudeTelemetry.AgentsLimit);
+        await Until(() => Status(adapter) == "completed" && changes > before);
+        Assert.Equal(0, time.Running);
+        Assert.Empty(center.Read());
+    }
+
     [Fact]
     public void AReachedLimitGoesWithALowerValueOrItsReset()
     {

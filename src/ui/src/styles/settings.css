@@ -85,37 +85,3 @@ summary {
   cursor: pointer;
   color: #d7cadf;
 }
-.input-action {
-  display: flex;
-  align-items: center;
-  border: 1px solid #3a3d45;
-  border-radius: 10px;
-  background: #141518;
-  padding-right: 3px;
-}
-.input-action input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-}
-.segmented {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: #141820;
-  border: 1px solid #3b4658;
-  border-radius: 11px;
-}
-.segmented > button {
-  flex: 1;
-  font-size: max(12px, calc(12px * var(--font-scale)));
-  padding: 10px 8px;
-  border-radius: 8px;
-  min-height: 40px;
-  color: #a6b6cd;
-}
-.segmented > button.active {
-  background: #343e4c;
-  color: #f0f3f8;
-}

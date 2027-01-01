@@ -9,7 +9,8 @@ import { ArrowDownRight, ArrowUpRight, ChartCandlestick, TriangleAlert } from "l
 import { seriesChange, sparkline } from "../featureConfig";
 import { locale, t } from "../i18n";
 import { percentChange } from "../numberFormat";
-import { clockTime, money, quoteTime, type Quote, type QuoteResult } from "../InfoWidgets";
+import { timeOfDay } from "../calendarTime";
+import { money, quoteTime, type Quote, type QuoteResult } from "../InfoWidgets";
 import { emWidth } from "../textWidth";
 import { FitList, type DirectDetail, type DirectStatus, type FitCell, type FitEntry, type FitSpec } from "./direct/FitList";
 import "../locales/en-cards-info";
@@ -27,11 +28,11 @@ export function marketsStatus(result: QuoteResult, failed: boolean, footer: stri
   /** "Stand 16:35", for a narrow card the time alone, at last without "PM". */
   const times = (said: string) => [...new Set([said, said.replace(/^\D+/, ""), said.replace(/[^\d:.]/g, "")])];
   const warnings = [failed ? t("Aktualisierung fehlgeschlagen") : null,
-    result.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: clockTime(result.stale) }) : null].filter((s): s is string => !!s);
+    result.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: timeOfDay(result.stale) }) : null].filter((s): s is string => !!s);
   const closed = !low && result.quotes.some(isClosed);
   const errors = result.errors.map((e) => t(e));
   const lines = [...warnings, ...(closed ? [t("Börse geschlossen")] : []), ...errors], warn = warnings.length + errors.length > 0;
-  const age = warnings.length > 0 ? times(t("Stand {time}", { time: clockTime(result.stale ?? result.at) })) : [], gaps = errors.length > 0 ? t("Kurse unvollständig") : "";
+  const age = warnings.length > 0 ? times(t("Stand {time}", { time: timeOfDay(result.stale ?? result.at) })) : [], gaps = errors.length > 0 ? t("Kurse unvollständig") : "";
   const without = result.quotes.filter((q) => q.error || q.price == null).length, missing = without === 0 ? [] : [without === 1 ? t("1 fehlt") : t("{n} fehlen", { n: without })];
   return { lines: lines.length ? lines : footer, warn, short: warn ? (age.length ? [...(gaps ? [`${age[0]} · ${gaps}`] : []), ...age] : [gaps, ...missing]) : closed ? [t("Börse zu")] : footer.slice(0, 1).flatMap(times) };
 }

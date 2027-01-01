@@ -1,6 +1,6 @@
 // The agents' card on a phone or tablet that holds the right "KI-Freigaben" (Android app plan E10, lane L8c): the agent's
 // status and, one at a time, its open requests with the summary the PC's approval dialog shows first (what, the command,
-// file or address, why, where) and "Ablehnen" / "Zulassen". Like the PC's dialog, allowing counts only after a moment
+// file or address, why, where) and "Ablehnen" / "Erlauben". Like the PC's dialog, allowing counts only after a moment
 // and only for a press that began on the button, and a Claude session started outside EmberDeck asks a second time for
 // tools that change something; invisible and direction-changing characters are shown as markers.
 // Only what the person sees completely can be allowed (review L8c): a command, web page or search the host sent whole
@@ -11,15 +11,18 @@
 // gets (review F2): its buttons never shrink below a finger, the request's text gets smaller, then shows less
 // (approvalLevels, what a level leaves out counts as not shown) and takes the room that is left (growTexts), a narrow row
 // says less (actionLevels), and the pager stands on the first line, so it costs no height. Without a request, and below one
-// on a card with room for both, it shows the agent's sessions and limits (AgentOverview.tsx). Plain requests over the page's own connection (remote/deviceInbox.ts):
+// on a card with room for both, it shows how the agent is doing and its limits (AgentOverview.tsx). Plain requests over the page's own connection (remote/deviceInbox.ts):
 // the same in Safari on an iPhone or iPad as in the Android app.
 // RemoteGate (RemoteWidgets.tsx) shows this card instead of the status card when `approvalsGranted(link)`.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, ShieldQuestionMark, TextSearch, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, ShieldQuestionMark, TextSearch, X } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
-import { useDemand, useElementSize } from "../featureHooks";
+import { useDemand, useElementSize, useOnce } from "../featureHooks";
 import { approvalArmMs, approvalClickAllowed } from "../approvalGuard";
+import { useShape } from "../armed";
+import { agentIcon } from "../development/icons";
+import { shortName } from "../development/now";
 import { revealHidden, secondTapMs } from "../externalApproval";
 import { t } from "../i18n";
 import { registerOverlay } from "../overlayStack";
@@ -28,12 +31,13 @@ import { APP_BACK_EVENT } from "./appBack";
 import type { Widget } from "../types";
 import { useControlStyle } from "../widgets/direct/controlStyle";
 import { AgentOpen } from "../widgets/infoDirectParts";
-import { AgentOverview, notesFit, overviewLevels, type AgentOnDevice } from "./AgentOverview";
+import { AgentOverview, agentUnset, AgentUnset, notesFit, overviewLevels, type AgentOnDevice } from "./AgentOverview";
 import { agentCounts } from "./deviceData";
 import { useDeviceRequests, type ApprovalChoice, type ApprovalKind, type DeviceRequest } from "./deviceInbox";
 import { fitContent, lettersOf, tooWide, watchFit } from "./fitLevel";
 import type { LinkState } from "./remoteLink";
 import { useLinkState } from "./useLink";
+import "../locales/en-development";
 import "./approvals.css";
 
 /** "KI-Freigaben" with at least "Bedienen" (the host checks both again). */
@@ -49,16 +53,15 @@ export const agentsNormalSize = { width: 240, height: 170 } as const;
  * on an iPhone upright the command shrank to a sliver and the buttons were cut in half). Each level names what it leaves
  * out: "flat" the agent's line above (name, project, details: the card's title and the folder say as much); "short" a
  * line of the command and of the reason; "lean" the reason and the files; "line" the folder and the command's second
- * line. The command keeps at least one line; what a level leaves out counts as not shown, so "Zulassen" waits for the
+ * line. The command keeps at least one line; what a level leaves out counts as not shown, so "Erlauben" waits for the
  * whole text (RequestCard). */
 export const approvalLevels = ["full", "flat", "flat short", "flat lean", "flat lean line"] as const;
 /** What the card shows, the most complete first (fitLevel.ts fitContent: with the smallest letters if need be, then with
- * the largest that fit): the `whole` request with the agent's sessions and limits below it ("rich", `below`: how much of
- * them), the whole request with the agent's line and without it, then as much of the request as has room. `loose`: a text
+ * the largest that fit): the `whole` request with the agent's limits below it ("rich", `below`: how much of them), the whole request with the agent's line and without it, then as much of the request as has room. `loose`: a text
  * that has room on one line may take two for larger letters. */
 interface CardLook { level: string; whole?: boolean; below?: string; loose?: boolean }
 const wholeLooks: readonly CardLook[] = [{ level: "full", whole: true }, { level: "flat", whole: true }];
-const richLooks: readonly CardLook[] = overviewLevels.slice(0, 3).map((below) => ({ level: "full rich", whole: true, below }));
+const richLooks: readonly CardLook[] = overviewLevels.slice(1, 4).map((below) => ({ level: "full rich", whole: true, below }));
 const cutLooks: readonly CardLook[] = approvalLevels.map((level) => ({ level }));
 /** Each of them on a wide card with the answers "beside" the request as well as below it, what suits its shape first (a
  * note without a button is one line below it); and where the agent has no line of its own, with its name ("named":
@@ -73,7 +76,7 @@ function approvalLooks({ clientWidth: width, clientHeight: height }: HTMLElement
  * without their symbols; the request's text itself as the button that opens it, beside it the answers with and without
  * their symbols; every button as its symbol only. Each label stays its button's name (aria-label). */
 export const actionLevels = ["label", "brief", "brief text", "icon", "icon text", "icon bare"] as const;
-/** With a note in the place of "Zulassen": "Ablehnen" with and without its symbol. */
+/** With a note in the place of "Erlauben": "Ablehnen" with and without its symbol. */
 const noteLevels = ["label", "brief text"] as const;
 
 /** Sets the first of `levels` (as data-fit) at which `fits()` holds, else the last one (remote/fitLevel.ts fitLevel with
@@ -117,6 +120,17 @@ function action(request: DeviceRequest): string {
     tool: t("Werkzeug „{tool_name}“ verwenden", { tool_name: request.tool ?? "?" }), files: t("Dateien ändern"), other: t("Deine Freigabe ist gefragt"),
   };
   return titles[request.kind] ?? titles.other;
+}
+/** The same as the question the PC's page asks, where the card has room for it: with the agent's name in it. Null: the headline above. */
+function question(request: DeviceRequest, agent: string): string | null {
+  switch (request.kind) {
+    case "command": return t("Darf {agent} das ausführen?", { agent });
+    case "write": case "edit": case "notebook": case "files": return t("Darf {agent} das ändern?", { agent });
+    case "fetch": return t("Darf {agent} das im Internet abrufen?", { agent });
+    case "search": return t("Darf {agent} das im Internet suchen?", { agent });
+    case "question": return t("{agent} hat eine Frage an dich", { agent });
+    default: return null;
+  }
 }
 /** What a device may allow at all (ruling R18; RemoteApprovals.AllowableKinds): the card shows the whole request. */
 const allowable = new Set<ApprovalKind>(["command", "fetch", "search"]);
@@ -182,12 +196,12 @@ function WholeText({ request, onClose, returnTo }: { request: DeviceRequest; onC
 }
 
 /** `agent`: its name, for a card without room for the agent's line. `plain`: the first line has no room for the headline's
- * symbol (a narrow card with several requests). */
-function RequestCard({ request, agent, plain, onDecide }: { request: DeviceRequest; agent: string; plain: boolean; onDecide: (choice: ApprovalChoice) => Promise<boolean> }) {
+ * symbol (a narrow card with several requests). `roomy`: a card with room for the whole question. */
+function RequestCard({ request, agent, plain, roomy, onDecide }: { request: DeviceRequest; agent: string; plain: boolean; roomy: boolean; onDecide: (choice: ApprovalChoice) => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
   // As the PC's dialog: allowing is armed after a moment, and only a press that began on the button counts. It arms
-  // again after the whole text was shown (a tap meant for "Schließen" never allows).
-  const [armed, setArmed] = useState(false);
+  // again after the whole text was shown (a tap meant for "Schließen" never allows) and when the device was turned (armed.ts).
+  const [armed, setArmed] = useState(false), shape = useShape();
   const [round, setRound] = useState(0);
   const pressed = useRef<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -207,7 +221,7 @@ function RequestCard({ request, agent, plain, onDecide }: { request: DeviceReque
     pressed.current = null;
     const arm = window.setTimeout(() => setArmed(true), approvalArmMs);
     return () => window.clearTimeout(arm);
-  }, [request.id, round]);
+  }, [request.id, round, shape]);
   useEffect(() => {
     if (!confirming) return;
     const reset = window.setTimeout(() => setConfirming(false), secondTapMs);
@@ -246,7 +260,7 @@ function RequestCard({ request, agent, plain, onDecide }: { request: DeviceReque
       // several requests wait, the pager stands there.)
       const headline = box.firstElementChild as HTMLElement, several = !!root.querySelector(":scope > .device-approvals-pager");
       const nameFits = (way: string) => { if (several || way) return !several; draw("flat named", 0); return oneLine(headline); };
-      // Whether the answers have room for their words at all: the sessions and limits below, whose letters stay larger, never
+      // Whether the answers have room for their words at all: the limits below, whose letters stay larger, never
       // cost them (a symbol alone does not say what a tap allows).
       const symbols = actionLevels.indexOf("icon bare");
       let worded = false;
@@ -273,7 +287,9 @@ function RequestCard({ request, agent, plain, onDecide }: { request: DeviceReque
     fit();
     const stop = watchFit(fit, root, [root, box, ...box.children, row.current]);
     return () => { stop(); leave(); };
-  }, [request.id, request.detail, request.reason, request.where, buttons]);
+    // (The whole question is longer than the headline: what is cut off is measured anew with it.)
+  }, [request.id, request.detail, request.reason, request.where, roomy, buttons]);
+  const asked = roomy ? question(request, agent) : null;
   const detail = request.detail ? revealHidden(request.detail) : null;
   const reason = request.reason ? revealHidden(request.reason) : null;
   const where = request.where ? revealHidden(request.where) : null;
@@ -300,15 +316,15 @@ function RequestCard({ request, agent, plain, onDecide }: { request: DeviceReque
     try { await onDecide(choice); } finally { setBusy(false); }
   };
   const closeSheet = useCallback(() => { setSheet(false); setSeen(true); setRound((n) => n + 1); }, []);
-  // Why there is no "Zulassen" here: beside "Ablehnen", in its place.
+  // Why there is no "Erlauben" here: beside "Ablehnen", in its place.
   const note = request.kind === "question" ? t("Antworten nur am PC.")
     : blind ? t("Genaue Angaben nur am PC.")
     : incomplete ? t("Ganzer Befehl nur am PC.")
-    : atThePc.has(request.kind) ? t("Prüfen und zulassen am PC.") : null;
+    : atThePc.has(request.kind) ? t("Prüfen und erlauben am PC.") : null;
   return <div className="device-approval" data-plain={plain || undefined} role="group" aria-label={t("Deine Freigabe ist gefragt")}>
     {/* The text takes the room the buttons leave and is clipped there, never scrolled (approvalLevels). */}
     <div ref={text} className="device-approval-text">
-      <span className="device-approval-action" data-agent={agent}>{!plain && <ShieldAlert size={16} aria-hidden="true" />}{action(request)}</span>
+      <span className="device-approval-action" data-agent={asked ? "" : agent}>{!plain && <ShieldAlert size={16} aria-hidden="true" />}{asked ?? action(request)}</span>
       {/* (A question is words, no code.) */}
       {main && <code ref={code} title={main} data-words={request.kind === "question" || undefined}>{unbroken(main)}</code>}
       {fileList && main !== fileList && <small ref={list} className="device-approval-files" title={fileList}>{unbroken(fileList)}</small>}
@@ -322,7 +338,7 @@ function RequestCard({ request, agent, plain, onDecide }: { request: DeviceReque
     {(choices.length > 0 || needsWhole || note) && <div ref={row} className="device-approval-actions" data-note={!!note || undefined}>
       {choices.map((choice) => {
         const allow = choice === "accept";
-        const label = allow ? (confirming ? t("Wirklich zulassen?") : t("Zulassen")) : t("Ablehnen");
+        const label = allow ? (confirming ? t("Wirklich erlauben?") : t("Erlauben")) : t("Ablehnen");
         return <button key={choice} type="button" disabled={busy} aria-label={label} data-asking={(allow && confirming) || undefined}
           className={`${allow ? "primary-button" : "danger-button"}${allow ? " approval-arming" : ""}`}
           data-armed={allow ? armed : undefined} aria-disabled={allow && !armed ? true : undefined}
@@ -364,38 +380,40 @@ export function DeviceApprovals({ widget }: { widget: Widget }) {
   const count = requests?.length ?? 0;
   const at = Math.min(index, Math.max(0, count - 1));
   const current = requests?.[at];
-  // With direct controls (a phone, a small tablet card) the agent's counts and limits open with a tap
+  // With direct controls (a phone, a small tablet card) the agent's sessions and limits open with a tap
   // (widgets/infoDirect.tsx): on the head line while a request is shown, so its buttons stay free; else on the whole card.
   const root = useRef<HTMLDivElement>(null);
-  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct";
+  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct", opens = useOnce(direct);
   // The pager shares the first line with the headline: on a narrow card it is one arrow, which goes round.
   const { width, height } = useElementSize(root);
   const narrow = width > 0 && width < 268, plain = narrow && count > 1;
-  const name = provider === "claude" ? "Claude Code" : "Codex";
-  const details = direct && state ? <AgentOpen provider={provider} name={name} status={state.status ? t(state.status) : ""} counts={agentCounts(state)} /> : null;
+  const name = shortName[provider], Icon = agentIcon[provider];
+  const details = opens && state ? <AgentOpen here={direct} provider={provider} name={provider === "claude" ? "Claude Code" : name} status={state.status ? t(state.status) : ""} counts={agentCounts(state)} /> : null;
   const agent: AgentOnDevice = state ?? { status: "", sessions: [] };
+  if (!current && agentUnset(provider, agent)) return <div ref={root} className="device-approvals device-agent"><AgentUnset provider={provider} state={agent} /></div>;
   // (Requests are asked for with the right only, so an open one is always this device's to answer.)
   return <div ref={root} className="device-approvals device-agent" data-waiting={count > 0 || undefined}>
     {!current ? <>
-      <AgentOverview provider={provider} name={name} state={agent} busy={device && granted && requests === null}
+      {/* (It waits without a request a device could answer: a question in a terminal, or one for the PC alone.) */}
+      <AgentOverview provider={provider} state={agent} card={widget.id} busy={device && granted && requests === null}
         say={!device ? t("Freigaben beantwortest du auf dem Gerät.") : !granted ? t("Für dieses Gerät nicht freigegeben.")
-          : requests === null ? t("Freigaben werden geladen …") : t("Keine offenen Freigaben")} />
+          : requests === null ? t("Freigaben werden geladen …") : waiting > 0 ? t("Antworten nur am PC.") : undefined} />
       {details}
     </>
       : <>
         <div className="device-approvals-head agent-line">
-          {!plain && <Bot aria-hidden="true" data-on />}
+          {!plain && <Icon aria-hidden="true" />}
           <strong>{name}</strong>
           {current.project && <span title={current.project}>{current.project}</span>}
           {details}
         </div>
-        <RequestCard key={current.id} request={current} agent={name} plain={plain} onDecide={(choice) => decide(current.id, choice)} />
+        <RequestCard key={current.id} request={current} agent={name} plain={plain} roomy={width >= 300 && height >= 220} onDecide={(choice) => decide(current.id, choice)} />
         {count > 1 && <div className="device-approvals-pager" data-narrow={narrow || undefined}>
           {!narrow && <button type="button" aria-label={t("Vorherige Anfrage")} onClick={() => setIndex((at + count - 1) % count)}><ChevronLeft size={16} aria-hidden="true" /></button>}
           <span data-short={`${at + 1}/${count}`}>{t("{n} von {count}", { n: at + 1, count })}</span>
           <button type="button" aria-label={t("Nächste Anfrage")} onClick={() => setIndex((at + 1) % count)}><ChevronRight size={16} aria-hidden="true" /></button>
         </div>}
-        {height >= 150 && <AgentOverview provider={provider} state={agent} />}
+        {height >= 150 && <AgentOverview provider={provider} state={agent} alone />}
       </>}
   </div>;
 }

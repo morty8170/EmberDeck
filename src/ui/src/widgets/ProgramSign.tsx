@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Bell } from "lucide-react";
 import type { Program } from "../mixer";
+import "./programSign.css";
 
 export function ProgramSign({ program: { icon, title, system } }: { program: Pick<Program, "icon" | "title" | "system"> }) {
   // A picture that does not load (an icon the PC no longer has) is the letter, until there is another one.

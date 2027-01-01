@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { ChoiceChips } from "../dialogs";
-import { labels, locale, msg, t } from "../i18n";
+import { labels, msg, t } from "../i18n";
 import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
 import { isAppControlMessage, openSecuritySettings } from "../security";
 import { HintCard } from "../HintCard";
 import { autoUpdateDelay, autoUpdateNote, releaseNotesBlocks, updateAvailable, updateModeOf, type NotesBlock } from "./updatePolicy";
+import { dayAndTime } from "../calendarTime";
 
 /** Release notes from GitHub (English Markdown) as plain text: headings, lists and paragraphs, no links or HTML. */
 function ReleaseNotes({ markdown }: { markdown: string }) {
@@ -120,7 +121,7 @@ export function UpdatesSection() {
   return <>
     <h3>{t("Updates")}</h3>
     <p className="muted" role="status">{updateStatusText(u)}
-      {u?.checkedAt && u.status !== "checking" && <> · {t("Zuletzt geprüft: {time}", { time: new Date(u.checkedAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) })}</>}</p>
+      {u?.checkedAt && u.status !== "checking" && <> · {t("Zuletzt geprüft: {time}", { time: dayAndTime(Date.parse(u.checkedAt)) })}</>}</p>
     {u?.error && u.status !== "error" && <p className="info-box">{t(u.error)}</p>}
     {note && <p className="muted">{note}</p>}
     {available && u.notes && <details className="update-notes">

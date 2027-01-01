@@ -13,12 +13,13 @@ import { emptySnapshot } from "./snapshotStore";
 import { defaultProfile, newWidget } from "./profile";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
 import { LimitsWidget } from "./widgets/Agents";
-import { AgentCenter } from "./AgentDialogs";
+import { AgentCenterDialog } from "./agents/lazyCenter";
 import { openSettingsEvent } from "./IntegrationGuide";
 import { useProfile } from "./DeckContext";
 import type { Profile, Snapshot } from "./types";
 
 const limitsAt = new Date(Date.now() - 45 * 60_000).toISOString();
+const limits = { rateLimits: { primary: { usedPercent: 21, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 } } };
 const snapshot = (claude: Partial<Snapshot["claude"]> = {}): Snapshot => ({ ...emptySnapshot,
   claude: { status: "CLI angemeldet", sessions: [], installed: true, auth: { loggedIn: true, authMethod: "claude.ai" }, limitsAt, ...claude } });
 const profileWith = (change: (p: Profile) => void) => { const p = defaultProfile(); change(p); return p; };
@@ -29,6 +30,9 @@ function Notice({ free = true }: { free?: boolean }) {
   return notice.notice ? <ClaudeLimitsCard onKeep={notice.keep} onEnable={notice.enable} /> : null;
 }
 const card = () => queryByRole("region", "Claude-Limits");
+const center = <AgentCenterDialog start="claude" onClose={vi.fn()} onRequest={vi.fn()} />;
+/** The KI-Center has the limits behind the line below every page of Claude. */
+const openLimits = () => click(document.querySelector(".ki-limits")!);
 
 beforeEach(() => fakeDeck.reset());
 afterEach(cleanup);
@@ -79,15 +83,17 @@ describe("one-time card after the update", () => {
 describe("where the limits are shown", () => {
   it("disables paid requests in test copies and names the reason in the AI Center", async () => {
     fakeDeck.reset({ snapshot: snapshot({ limitsBlocked: "testCopy" }), profile: marked() });
-    await render(<><Notice /><AgentCenter initialProvider="claude" onClose={vi.fn()} /></>);
+    await render(<><Notice />{center}</>);
     expect(card()).toBeNull();
+    await openLimits();
     expect(document.querySelector(".claude-limits-status")?.textContent).toContain("Testkopie");
-    expect((getByRole("switch", "Claude-Limits automatisch aktualisieren") as HTMLInputElement).disabled).toBe(true);
+    expect((getByRole("switch", "Limits von selbst aktualisieren") as HTMLInputElement).disabled).toBe(true);
   });
 
   it("explains a completed probe without usage data even after automatic refresh was enabled", async () => {
     fakeDeck.reset({ profile: profileWith((p) => { p.settings.claudeLimitsAuto = true; }), snapshot: snapshot({ limitsProbeEmpty: true }) });
-    await render(<AgentCenter initialProvider="claude" onClose={vi.fn()} />);
+    await render(center);
+    await openLimits();
     expect(document.querySelector(".claude-limits-status")?.textContent).toContain("keine Limitdaten");
     expect(claudeProbeStatus({ status: "", sessions: [], limitsProbeError: "timeout" })).toBe("Claude hat nicht rechtzeitig geantwortet.");
     expect(claudeProbeStatus({ status: "", sessions: [], limitsProbeError: "failed" })).toBe("Die Limits ließen sich nicht abfragen.");
@@ -96,14 +102,14 @@ describe("where the limits are shown", () => {
 
   const limitsWidget = newWidget("limits", 0, 0);
   it("the limit widget says the refresh is off and leads to the switch in the settings", async () => {
-    fakeDeck.reset({ snapshot: snapshot() });
+    fakeDeck.reset({ snapshot: snapshot({ limits }) });
     const asked: unknown[] = [];
     const listener = (event: Event) => asked.push((event as CustomEvent).detail);
     window.addEventListener(openSettingsEvent, listener);
     try {
       await render(<LimitsWidget widget={limitsWidget} />);
       const note = document.querySelector<HTMLButtonElement>(".limits-auto-note")!;
-      expect(note.textContent).toMatch(/^Stand \d\d:\d\d · automatische Aktualisierung aus/);
+      expect(note.querySelector(".limits-note-long")!.textContent).toMatch(/^Stand \d\d:\d\d · automatische Aktualisierung aus$/);
       expect(note.getAttribute("aria-label")).toMatch(/automatische Aktualisierung aus\. In den Einstellungen einschalten$/);
       await click(note);
       expect(asked).toEqual(["agents"]);
@@ -122,13 +128,14 @@ describe("where the limits are shown", () => {
     expect(document.querySelector(".limits-auto-note")).toBeNull();
   });
 
-  it("the KI-Center shows the time with the refresh off right above its switch", async () => {
+  it("the KI-Center shows when the limits were read, above the switch for refreshing them, on or off", async () => {
     fakeDeck.reset({ snapshot: snapshot() });
-    await render(<AgentCenter initialProvider="claude" onClose={vi.fn()} />);
+    await render(center);
+    await openLimits();
     const status = document.querySelector(".claude-limits-status")!;
-    expect(status.textContent).toMatch(/^Stand \d\d:\d\d · automatische Aktualisierung aus$/);
-    expect(status.nextElementSibling?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Claude-Limits automatisch aktualisieren");
-    await click(getByRole("switch", "Claude-Limits automatisch aktualisieren"));
-    expect(document.querySelector(".claude-limits-status")).toBeNull();
+    expect(status.textContent).toMatch(/^Zuletzt gelesen (am \d\d\.\d\d\. )?um \d\d:\d\d\.$/);
+    expect(status.parentElement!.nextElementSibling?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Limits von selbst aktualisieren");
+    await click(getByRole("switch", "Limits von selbst aktualisieren"));
+    expect(document.querySelector(".claude-limits-status")!.textContent).toContain("Zuletzt gelesen");
   });
 });

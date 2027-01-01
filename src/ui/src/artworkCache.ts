@@ -38,6 +38,25 @@ export class ArtworkCache {
   }
 }
 
+/** How wide a cover is by its height, as its picture said once it was there: covers stand side by side in their own proportions (gaming/shelfPlan.ts), and
+ * one that comes back stands right at once. A usual cover (2 : 3) says nothing new. */
+const shapes = new Map<string, number>(), needs = new Map<string, number>(), hearing = new Set<() => void>();
+let changes = 0;
+const changed = () => { changes++; hearing.forEach((hear) => hear()); };
+export const coverShapes = {
+  get: (id: string) => shapes.get(id),
+  tell(id: string, shape: number) {
+    const before = shapes.get(id);
+    shapes.set(id, shape);
+    if (needs.delete(id) || Math.abs((before ?? 2 / 3) - shape) >= .005) changed();
+  },
+  /** A game without a cover shows its name: the px its longest word needs. */
+  need: (id: string) => needs.get(id),
+  plate(id: string, px: number) { if (needs.get(id) !== px) { shapes.delete(id); needs.set(id, px); changed(); } },
+  subscribe(hear: () => void) { hearing.add(hear); return () => { hearing.delete(hear); }; },
+  changes: () => changes,
+};
+
 export const coverCache = new ArtworkCache();
 export const heroCache = new ArtworkCache();
 export function clearArtworkCaches() { coverCache.clear(); heroCache.clear(); }

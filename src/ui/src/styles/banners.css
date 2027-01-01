@@ -1,8 +1,7 @@
-/* Notification banners, background motion, running game, background slider preview. */
+/* Notification banners, background motion, running game. */
 /* Notification banners: drop in from the top, swipe up to hide, swipe right to delete. */
 .banner-layer { position: fixed; top: 14px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: var(--z-banner); padding: 0 16px; }
 /* The waiting-approval pill sits at the top centre too: banners move below it instead of overlapping. */
-.app:has(.pending-float) .banner-layer { top: 88px; }
 .notification-banner {
   pointer-events: auto; position: relative; width: min(560px, 100%);
   display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: start;
@@ -76,7 +75,7 @@
 /* A game is running: the deck must not take frame time from it. Ambient loops on the cards stand still, and values that
    change every two seconds jump instead of gliding (each glide is an animation at the display's rate). */
 .app.game-running :is(.live-dot, .mi-cover, .surface-decor) { animation-play-state: paused !important; }
-.app.game-running :is(.workspace, .media-island) :is(*, *::before, *::after) { transition: none !important; }
+.app.game-running :is(.workspace, .media-island) *, .app.game-running :is(.workspace, .media-island) *::before, .app.game-running :is(.workspace, .media-island) *::after { transition: none !important; }
 .wall-motion .wl-drift-a { --wall-anim: wall-drift-a; transform-origin: 800px 1000px; }
 .wall-motion .wl-drift-b { --wall-anim: wall-drift-b; transform-origin: 800px 1000px; }
 .wall-motion .wl-drift-c { --wall-anim: wall-drift-c; transform-origin: 800px 1000px; }
@@ -98,13 +97,3 @@
 @keyframes wall-slide { from { transform: translate(-380px, 300px); } to { transform: translate(380px, -300px); } }
 .reduce-motion .wall-motion .wl { animation: none; }
 @media (prefers-reduced-motion: reduce) { .wall-motion .wl { animation: none; } }
-/* Background slider preview: while dragging, only the active slider stays visible over the wallpaper. */
-.app.previewing-background .workspace, .app.previewing-background .deck-dock, .app.previewing-background .banner-layer { opacity: 0; transition: opacity .18s ease; pointer-events: none; }
-.app.previewing-background .dialog-backdrop { background: transparent !important; backdrop-filter: none !important; transition: background .18s ease; }
-.app.previewing-background .dialog { background: transparent !important; border-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; }
-.app.previewing-background .dialog::before, .app.previewing-background .dialog::after { opacity: 0; }
-.app.previewing-background .dialog * { visibility: hidden; }
-.app.previewing-background .dialog .preview-active, .app.previewing-background .dialog .preview-active * { visibility: visible; }
-.app.previewing-background .dialog .preview-active { background: #0b0f17d9; border: 1px solid #ffffff22; border-radius: 18px; box-shadow: 0 12px 36px #0007; }
-.background-slider { padding: 10px 14px; margin-inline: -14px; border: 1px solid transparent; border-radius: 18px; transition: background .18s ease; }
-.background-slider input[type=range] { touch-action: none; }

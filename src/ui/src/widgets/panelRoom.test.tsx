@@ -142,7 +142,7 @@ describe("a row of tabs on the PC", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(160);
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) { return ([...this.children] as HTMLElement[]).filter((e) => !e.hidden).reduce((sum, e) => sum + (e.role === "tab" ? 106 : 50), -6); });
     const show = async (names: string[]) => {
-      await render(<PanelTabs label="Notizen" icon={null} entries={names.map((name) => ({ id: name, name }))} active={names.at(-1)!} onPick={() => undefined} add={{ label: "Neue Notiz", onAdd: () => undefined }} />);
+      await render(<PanelTabs label="Notizen" onAll={() => undefined} entries={names.map((name) => ({ id: name, name }))} active={names.at(-1)!} onPick={() => undefined} add={{ label: "Neue Notiz", onAdd: () => undefined }} />);
       return allByRole("tablist")[0];
     };
     const shown = (row: HTMLElement) => ([...row.children] as HTMLElement[]).filter((e) => !e.hidden).map(nameOf);

@@ -3,6 +3,7 @@
 // 2026, 10:00.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../extraWidgets";
+import { setHour12 } from "../calendarTime";
 import { setLanguage } from "../i18n";
 import { agenda, dayWords, inWords, isRunning, leafWords, rangeOf, rowLines, rowWhen, sheetWhen, timeInFull, whenWords, whereWords } from "./agendaWords";
 
@@ -13,11 +14,11 @@ const timed = (title: string, from: number, to: number, more: Partial<CalendarEv
 /** Whole days: the end is the day after the last one, as Home Assistant says it. */
 const whole = (title: string, from: number, days = 1): CalendarEvent => ({ calendar: "Familie", title, start: bare(day(from)), end: bare(day(from + days)), allDay: true });
 const one = (event: CalendarEvent, at = now) => agenda([event], at)[0];
-/** English as the device writes it: "en-GB" with 24 hours, "en-US" with AM and PM. */
-const english = (tag: string) => { setLanguage("en"); vi.spyOn(navigator, "language", "get").mockReturnValue(tag); };
+/** English as somebody has it: "en-GB" with 24 hours, "en-US" with AM and PM ("Uhrzeit" in the settings). */
+const english = (tag: string) => { setLanguage("en"); setHour12(tag === "en-US"); vi.spyOn(navigator, "language", "get").mockReturnValue(tag); };
 /** The narrow space some browsers put before AM and PM. */
 const plain = (text: string) => text.replace(/[\u202f\u00a0]/g, " ");
-afterEach(() => { setLanguage("de"); vi.restoreAllMocks(); });
+afterEach(() => { setLanguage("de"); setHour12(false); vi.restoreAllMocks(); });
 
 describe("the next appointment", () => {
   const titles = (events: CalendarEvent[], at = now) => agenda(events, at).map((a) => a.title);

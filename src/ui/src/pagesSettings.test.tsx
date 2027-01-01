@@ -31,7 +31,7 @@ describe("pages of a fixed view", () => {
     await open("gaming");
     expect(getByRole("heading", "Seiten · Start")).toBeTruthy();
     expect(pageNames().map((field) => field.value)).toEqual(["Start eins", "Start zwei"]);
-    await click(getByRole("button", "Seite hinzufügen"));
+    await click(getByRole("button", "Neue Seite"));
     expect(standardNames()).toEqual(["Start eins", "Start zwei", "Seite 3"]);
     // The move buttons name their page ("Start zwei nach vorn"); the first page's is disabled.
     await click(getByRole("button", "Start zwei nach vorn"));

@@ -6,7 +6,7 @@
 .repo > * { min-width: 0; }
 .repo svg { flex: none; width: 1.15em; height: 1.15em; }
 .repo-head { flex: 0 1 auto; min-height: 0; display: flex; align-items: center; gap: .7em; }
-.repo-face { flex: none; width: 2.6em; height: 2.6em; display: grid; place-items: center; border-radius: 27%; background: var(--u-well); object-fit: cover; }
+.repo-face { flex: none; height: min(2.6em, 100%); aspect-ratio: 1; display: grid; place-items: center; border-radius: 27%; background: var(--u-well); object-fit: cover; }
 .repo-face svg { color: var(--accent); }
 /* A repository without values: why, as far as the place holds it. */
 .repo-why { flex: 0 1000 auto; min-height: 0; display: flex; gap: .4em; color: color-mix(in srgb, var(--u-ink) 45%, #e5962d);

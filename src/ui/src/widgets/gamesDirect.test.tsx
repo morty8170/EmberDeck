@@ -1,4 +1,4 @@
-// The games card on a phone or tablet: pictures with their names in the shared list, a tap starts a game only with the
+// The games card on a phone or tablet: the covers alone (where they stand: gaming/shelfPlan.test.ts), a tap starts a game only with the
 // right, and the game being played with its picture in a place of its own and as many whole values as the card holds – in
 // both languages and text sizes. Invented games.
 import { readFileSync } from "node:fs";
@@ -18,15 +18,17 @@ import type { HostRole } from "../transport";
 import type { ControlMode, Snapshot } from "../types";
 import { DeviceLaunchContext, RefusalTextContext } from "../widgetContext";
 import { GameWidget } from "./Games";
-import { gamesOn, playingValues } from "./GamesDirect";
-import { coverFace, playingPlan, type PlayingPlan, type PlayingValue } from "./gamesPlan";
-import { listFit } from "./direct/FitList";
+import { playingValues } from "./GamesDirect";
+import { playingPlan, type PlayingPlan, type PlayingValue } from "./gamesPlan";
 import { flow, lettersOf } from "./direct/lines";
 
 const fps = { value: 144.4, low1: 118, low01: 97, frameTime: 6.94, frames: [6.8, 7, 6.9, 14, 6.9], status: null, needsPermission: false };
 const playing = (more: Partial<NonNullable<Snapshot["fps"]>> = {}) => ({ ...emptySnapshot, game: { title: "Demo Racer", source: "Steam", artwork: "https://example.com/hero.jpg" }, fps: { ...fps, ...more } }) as unknown as Snapshot;
 const library = ["Demo Racer", "Demo Quest", "Demo Builder"].map((title, i) => ({ id: `steam:${i}`, title, source: "Steam", lastPlayed: 1_700_000_000 - i }));
 
+/** What the PC answers when it is asked for a cover. */
+let cover: string | null = null;
+const fakeDeckCover = (address: string | null) => { cover = address; };
 /** The games card of `width` × `height` px on a phone. */
 async function show({ snapshot = emptySnapshot, games = library, width = 340, height = 260, launch = true, controlMode = "auto", role = "remote" }:
   { snapshot?: Snapshot; games?: typeof library; width?: number; height?: number; launch?: boolean; controlMode?: ControlMode; role?: HostRole } = {}) {
@@ -35,7 +37,7 @@ async function show({ snapshot = emptySnapshot, games = library, width = 340, he
   profile.deviceLayouts = [{ ...newDeviceLayout("phone", "Gerät"), controlMode }];
   profile.settings.games = { ...profile.settings.games, favorites: ["steam:1"] } as typeof profile.settings.games;
   fakeDeck.reset({ profile, snapshot });
-  fakeDeck.actions.run.mockImplementation(async (method: string) => method === "games.library" ? games : null);
+  fakeDeck.actions.run.mockImplementation(async (method: string) => method === "games.library" ? games : method === "games.cover" ? cover : null);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   await render(<div className="app"><div className="grid-stack-item-content"><header className="widget-title-bar" /><div className="widget-body">
@@ -55,126 +57,70 @@ function eachStep<T>(of: (card: { width: number; height: number }) => T, check: 
 }
 /** The text size `scale` on a card: small cards limit it (design/cardText.css). */
 const textOn = (scale: number, { width, height }: { width: number; height: number }) => Math.min(scale, width < 190 || height < 130 ? 1.08 : width < 260 || height < 180 ? 1.2 : Infinity);
-const cells = () => [...document.querySelectorAll<HTMLElement>(".fit-list .fit-cell")];
 const sheet = () => document.querySelector<HTMLElement>(".widget-sheet");
 
-beforeEach(() => { localStorage.clear(); coverCache.clear(); });
+beforeEach(() => { localStorage.clear(); coverCache.clear(); cover = null; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setLanguage("de"); asRole("panel"); });
 
 describe("the library", () => {
-  const titles = ["Skyline Drift", "Lantern Woods", "Rune", "The Long Dark Road to Somewhere", "Counterfactual: Reckoning", "Tide Runner II", "Orchard", "Moonlight Harbor"];
-  const words = (count: number) => Array.from({ length: count }, (_, i) => ({ title: titles[i % 8], note: ["Heute gespielt", "Vor 3 Tagen", "Steam"][i % 3] }));
-  /** The list on a card, and how its games stand: its padding and title line as measured. */
-  const shown = (card: { width: number; height: number }, count: number, scale = 1) => {
-    const low = card.height <= 124, { wall, spec, face } = gamesOn(card, words(count), { scale });
-    const fit = listFit({ width: card.width - (low ? 20 : card.width < 260 ? 22 : 34), height: card.height - (low ? card.height < 91 ? 12 : 16 : card.height < 180 ? 44 : 62) }, count, spec, scale, !low);
-    return { ...fit, wall, face: face({ width: fit.width / scale, height: fit.height / scale, badge: fit.more === "card" }) };
-  };
+  const covers = () => [...document.querySelectorAll<HTMLElement>(".gm-cover")], more = () => document.querySelector<HTMLElement>(".gm-all");
+  const many = Array.from({ length: 20 }, (_, i) => ({ id: `steam:${i}`, title: `Demo ${i}`, source: "Steam", lastPlayed: 1_700_000_000 - i }));
 
-  it("shows the covers whole, all with their names beside or below them or all without", () => {
-    const face = (width: number, height: number, games: ReturnType<typeof words> = words(3), alone = false) => coverFace({ width, height }, games, { alone });
-    expect(face(150, 60)).toMatchObject({ form: "side", cover: { width: 40, height: 60 } });
-    expect(face(100, 260)).toMatchObject({ form: "top", cover: { width: 100, height: 150 }, noted: true });
-    // A place of nearly the cover's shape is filled, any other shows it whole.
-    expect(face(71, 101)).toMatchObject({ form: "bare", cover: { width: 71, height: 101 } });
-    expect(face(80, 100).cover.width).toBeCloseTo(100 / 1.5);
-    // One name with a word too long for its place: smaller letters for all, then "…" in that one – never a cover without its
-    // name between others that have theirs.
-    const long = [...words(3), { title: "Counterfactual", note: "" }];
-    expect(face(80, 150, long)).toMatchObject({ form: "top", letters: 12 });
-    expect(face(62, 150, long)).toMatchObject({ form: "top", letters: 12 });
-    // Room for one line below the covers is enough.
-    expect(face(62, 117, long)).toMatchObject({ form: "top" });
-    // The only game always has its name in words, a long one in as many lines as there are.
-    expect(face(132, 107, words(1), true)).toMatchObject({ form: "side" });
-    expect(face(150, 300, words(1), true)).toMatchObject({ form: "top", noted: true });
-    const road = [{ title: "The Long Dark Road to Somewhere", note: "Steam" }];
-    for (const [width, height] of [[134, 105], [134, 142], [134, 193], [220, 90]]) expect(face(width, height, road, true).lines, `${width} × ${height}`).toBeGreaterThan(1);
-    // The number of the others ends the line under the only one there is room for.
-    expect(coverFace({ width: 118, height: 50 }, words(1), { alone: true, more: "+19" })).toMatchObject({ form: "side", tall: 50 });
-  });
-
-  it("has room for the line under a name as it is drawn: in at least 12 px, however small the text size", () => {
-    // (gamesDirect.css .game-note: max(12px, 12px × text size), 1.4 high. A new phone starts at 90 %.)
-    const games = words(3), note = Math.max(...games.map((game) => nameWidth(game.note, 1) * 1.05)) * 12;
-    for (const scale of [.7, .9, 1]) for (let width = 80; width <= 240; width += 2) for (let height = 60; height <= 260; height += 5) {
-      const { form, cover, letters, lines, noted } = coverFace({ width: width / scale, height: height / scale }, games, { scale }), at = `${form}, ${width} × ${height} px at ${scale}`;
-      if (!noted) continue;
-      expect(note, at).toBeLessThanOrEqual(form === "side" ? width - (cover.width + 16) * scale + .1 : width);
-      expect(lines * letters * scale * 1.25 + 12 * 1.4, at).toBeLessThanOrEqual((form === "side" ? height : height - (cover.height + 8) * scale) + .1);
-    }
-  });
-
-  it("writes the name on the plate of a game without a cover, the sign above it only where it leaves the name its room", () => {
-    const plain = words(5).map((game) => ({ ...game, plain: true }));
-    const small = coverFace({ width: 71, height: 101 }, plain.slice(0, 3)), narrow = coverFace({ width: 58, height: 77 }, plain.slice(0, 3)), large = coverFace({ width: 120, height: 180 }, plain.slice(0, 3));
-    expect(small).toMatchObject({ form: "bare", lines: 2, sign: true });
-    expect(narrow).toMatchObject({ form: "bare", sign: true });
-    expect(large).toMatchObject({ sign: true });
-    // A long name takes up to three lines and the whole plate, which is as wide as its longest word.
-    expect(coverFace({ width: 90, height: 96 }, plain.slice(3, 4))).toMatchObject({ form: "bare", lines: 3 });
-    expect(coverFace({ width: 90, height: 77 }, plain.slice(3, 4))).toMatchObject({ form: "bare", sign: false });
-    const word = coverFace({ width: 130, height: 90 }, plain.slice(4, 5));
-    expect(word.plate).toBeGreaterThan(word.cover.width);
-  });
-
-  it("shows more games on a larger card, large enough to tell apart, and never fewer than on a smaller one", () => {
-    // The smallest card: one whole cover with its name beside it.
-    expect(shown({ width: 147, height: 70 }, 20)).toMatchObject({ shown: 1, face: { form: "side" } });
-    expect(shown({ width: 340, height: 262 }, 20).shown).toBe(8);
-    expect(shown({ width: 340, height: 560 }, 20).shown).toBeGreaterThanOrEqual(16);
-    expect(shown({ width: 800, height: 90 }, 20)).toMatchObject({ rows: 1 });
-    for (const count of [1, 2, 3, 5, 8, 20, 60]) for (const scale of [1, 1.48]) eachStep((card) => shown(card, count, textOn(scale, card)), (a, b, card, step) => {
-      const at = `${count} games at ${scale}, ${step}`, text = textOn(scale, card), { form, cover, tall } = a.face;
-      expect(a.shown, at).toBeGreaterThan(0);
-      expect(b.shown, at).toBeGreaterThanOrEqual(a.shown);
-      // A cover without its name is large enough to be recognised, and nothing is larger than its place.
-      if (form === "bare") expect(cover.width * text, at).toBeGreaterThanOrEqual(49.5);
-      // With room for a line of its letters below it, it has its name.
-      if (form === "bare") expect(a.height / text - cover.height, at).toBeLessThan(8 + 1.25 * Math.max(11, 12 / text) + .5);
-      expect(Math.max(cover.width * text - a.width, tall * text - a.height), at).toBeLessThanOrEqual(.5);
-      expect([a.cols, form], at).toEqual([a.wall.cols, a.wall.form]);
-    });
-  });
-
-  it("starts a game with a tap where the device may, and says when it was played", async () => {
+  it("shows the covers alone and starts a game with a tap where the device may; its name is spoken with when it was played", async () => {
+    fakeDeckCover("https://games.emberdeck.local/a.jpg?v=1");
     await show();
     // Favourites first.
-    expect(cells().map((cell) => cell.querySelector("strong")?.textContent)).toEqual(["Demo Quest", "Demo Racer", "Demo Builder"]);
-    expect(cells()[0].querySelector(".game-star")).not.toBeNull();
-    expect(cells()[1].querySelector(".game-star")).toBeNull();
-    const button = cells()[1];
+    expect(covers().map(({ title }) => title)).toEqual(["Demo Quest", "Demo Racer", "Demo Builder"]);
+    expect(covers()[0].querySelector(".gm-star")).not.toBeNull();
+    expect(covers()[1].querySelector(".gm-star")).toBeNull();
+    expect(document.querySelector(".games-direct")!.textContent).toBe("");
+    // All of them have room: nothing else leads anywhere.
+    expect(more()).toBeNull();
+    const button = covers()[1];
     expect(button.getAttribute("aria-label")).toMatch(/^Demo Racer starten\. /);
     await click(button);
-    expect(cells()[1].querySelector("[data-said]")?.textContent).toBe("Startet …");
+    expect(covers()[1].querySelector(".gm-told")?.textContent).toBe("Startet …");
     expect(sheet()).toBeNull();
   });
 
-  it("says in words how many more there are on a card for one, and names every game without a cover", async () => {
-    const many = Array.from({ length: 20 }, (_, i) => ({ id: `steam:${i}`, title: `Demo ${i}`, source: "Steam", lastPlayed: 1_700_000_000 - i }));
-    await show({ games: many, width: 143, height: 63 });
-    expect(cells()).toHaveLength(1);
-    expect(cells()[0].querySelector(".game-note")?.textContent).toMatch(/\+19$/);
-    expect(cells()[0].querySelector(".game-face i")).toBeNull();
-    cleanup();
+  it("says how many more there are, and the sheet has all of them with their names", async () => {
     await show({ games: many, width: 230, height: 99 });
-    expect(cells().length).toBeGreaterThan(1);
-    for (const cell of cells()) expect(cell.querySelector(".game-face[data-plate] strong")?.textContent).toMatch(/^Demo \d/);
+    const here = covers().length;
+    expect(here).toBeGreaterThan(1);
+    expect(more()!.textContent).toBe(`+${20 - here}`);
+    expect(more()!.getAttribute("aria-label")).toBe(`Alle Spiele, ${20 - here} weitere anzeigen`);
+    await click(more()!);
+    expect([...sheet()!.querySelectorAll("li strong")].map((name) => name.textContent)).toEqual(expect.arrayContaining(many.map(({ title }) => title)));
+    await click(getByRole("button", /^Demo 19 starten/, sheet()!));
+    expect(fakeDeck.actions.run.mock.calls.some(([method]) => method === "games.launch") || sheet()!.textContent!.includes("Startet …")).toBe(true);
+  });
+
+  it("writes the name on the plate of a game without a cover, and of one that only has its program's symbol", async () => {
+    await show();
+    expect(covers().map((cover) => cover.querySelector(".game-plate")?.textContent)).toEqual(["Demo Quest", "Demo Racer", "Demo Builder"]);
+    cleanup(); coverCache.clear();
+    fakeDeckCover("https://games.emberdeck.local/a.png?v=1&c=a03020");
+    await show();
+    const plate = covers()[0].querySelector<HTMLElement>(".game-cover")!;
+    expect([plate.dataset.plate, plate.style.getPropertyValue("--tint"), plate.querySelector(".game-plate")?.textContent, !!plate.querySelector("img")]).toEqual(["true", "#a03020", "Demo Quest", true]);
   });
 
   it("without the right shows the game and the way to it instead of starting", async () => {
     await show({ launch: false });
     expect(queryByRole("button", /starten/)).toBeNull();
-    await click(cells()[1]);
+    await click(covers()[1]);
     expect(sheet()?.querySelector("h2")?.textContent).toBe("Demo Racer");
     expect(sheet()?.textContent).toContain("Am PC freigeben.");
-    expect(document.querySelector("[data-said]")).toBeNull();
+    expect(document.querySelector(".gm-told")).toBeNull();
   });
 
-  it("looks the same with “Knöpfe wie am PC”: its pictures are its buttons", async () => {
+  it("is the same with “Knöpfe wie am PC” and on the PC, where the last tile always leads to the library", async () => {
     await show({ controlMode: "buttons" });
-    expect(cells()).toHaveLength(3);
-    expect(document.querySelector(".game-tile")).toBeNull();
+    expect(covers()).toHaveLength(3);
+    cleanup();
+    await show({ role: "panel" });
+    expect(covers()).toHaveLength(3);
+    expect(more()!.getAttribute("aria-label")).toBe("Bibliothek");
   });
 
   it("without a game says so calmly; one is added only on the PC", async () => {
@@ -187,25 +133,18 @@ describe("the library", () => {
     expect(getByRole("button", "Spiel selbst hinzufügen")).toBeTruthy();
   });
 
-  it("is the panel's own list on the PC", async () => {
-    await show({ role: "panel" });
-    expect(document.querySelectorAll("button.game-tile")).toHaveLength(3);
-    expect(document.querySelector(".fit-list")).toBeNull();
-  });
-
   // (deviceCovers.tsx: only a phone or tablet has the limits that make it wait.)
-  it.each(["panel", "preview"] as const)("asks for all its covers at once on the PC (%s)", async (role) => {
-    const many = Array.from({ length: 60 }, (_, i) => ({ id: `steam:${i}`, title: `Demo ${i}`, source: "Steam", lastPlayed: 1_700_000_000 - i }));
-    await show({ games: many, role, width: 490, height: 250 });
-    if (role === "preview") await click([...document.querySelectorAll("button")].find((button) => /^\+\d+/.test(button.textContent ?? ""))!);
-    expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method === "games.cover").map(([, args]) => (args as { id: string }).id).sort()).toEqual(many.map(({ id }) => id).sort());
+  it.each(["panel", "preview"] as const)("asks for the covers it shows at once on the PC (%s), and for no other", async (role) => {
+    await show({ games: Array.from({ length: 60 }, (_, i) => ({ ...many[0], id: `steam:${i}`, title: `Demo ${i}`, lastPlayed: 1_700_000_000 - i })), role, width: 490, height: 250 });
+    expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method === "games.cover")).toHaveLength(covers().length);
   });
 });
 
 describe("the game being played", () => {
-  it("shows its picture, its name and how it runs; a tap opens all of it", async () => {
+  it("shows its picture, its name and its values; a tap opens all of it", async () => {
     await show({ snapshot: playing(), width: 340, height: 380 });
     const card = getByRole("button", "Demo Racer – Details. 144 FPS");
+    expect(card.querySelector(".game-now-name small")?.textContent).toBe("Du spielst");
     expect(card.querySelector("img")?.getAttribute("src")).toBe("https://example.com/hero.jpg");
     expect(card.querySelector("strong")?.textContent).toBe("Demo Racer");
     expect([...card.querySelectorAll(".game-now-values > span")].map((v) => v.textContent)).toEqual(["144FPS", "1181\u202f% Low", "970,1\u202f% Low", "6,9msFrametime"]);
@@ -214,6 +153,17 @@ describe("the game being played", () => {
     expect(sheet()?.querySelector("h2")?.textContent).toBe("Demo Racer");
     expect(sheet()?.querySelector(".widget-sheet-head, header")?.textContent).toContain("Du spielst · Steam");
     expect([...sheet()!.querySelectorAll("dl > div")].map((v) => v.textContent)).toEqual(["FPS144", "1\u202f% Low118", "0,1\u202f% Low97", "Frametime6,9 ms"]);
+  });
+
+  it("shows the 1 % low beside the frame rate on a lower card, and values alone: no word about how good they are", async () => {
+    const values = () => [...document.querySelectorAll(".game-now-values > span")].map((v) => v.textContent!.replace(/\s/g, " "));
+    for (const low1 of [118, 40]) {
+      await show({ snapshot: playing({ low1 }), width: 340, height: 170 });
+      expect(values().slice(0, 2)).toEqual(["144FPS", `${low1}1 % Low`]);
+      cleanup();
+    }
+    await show({ snapshot: playing({ low1: 40 }), width: 147, height: 70 });
+    expect(values()[0]).toBe("144FPS");
   });
 
   it("says why there is no frame rate: in words where they fit, else as a dash with the words in the sheet", async () => {

@@ -3,7 +3,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
-import { openWidgetSettingsEvent } from "../dialogs/WidgetSettings";
+import { openWidgetSettingsEvent } from "../dialogs/openWidgetSettings";
 import { openDeviceCenterEvent } from "../devices/openDeviceCenter";
 import * as i18n from "../i18n";
 import { cleanup, click, nameOf, render, settle } from "../test/dom";
@@ -11,6 +11,7 @@ import { fakeDeck } from "../test/fakeDeck";
 import { emptySnapshot } from "../snapshotStore";
 import type { Snapshot, WidgetConfig } from "../types";
 import { PhoneCard } from "./PhoneCard";
+import { openPhoneSheet } from "./openPhoneSheet";
 import { PhoneDesk } from "./PhoneDesk";
 import { phoneFace } from "./phoneFace";
 import { phonePicture } from "./PhoneFiles";
@@ -165,7 +166,7 @@ describe("the notifications", () => {
     expect(document.querySelector(".banner-text")!.textContent).toBe("From your phone · StandardnowLöschenHandy & Tablet");
     await click([...document.querySelectorAll("button")].find((b) => b.className === "banner-open")!);
     await settle();
-    expect(document.querySelector(".phone-sheet-list article")!.textContent).toContain("LöschenStandard · nowHandy & Tablet");
+    expect(document.querySelector(".phone-sheet-list article")!.textContent).toContain("Standard · nowHandy & Tablet");
   });
 
   it("show app names and numbers alone while Windows is locked, and cannot be opened", async () => {
@@ -360,6 +361,18 @@ describe("the message on the deck", () => {
       expect([name, banner()]).toEqual([name, null]);
     }
     vi.useRealTimers();
+  });
+
+  it("leaves it to Standby's own line, and tells whether the sheet is open", async () => {
+    const onSheet = vi.fn();
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, phone: phone([]) } });
+    await render(<PhoneDesk quiet={false} waits={false} elsewhere onSheet={onSheet} />);
+    await put({ phone: phone([notice("a", "Familie", "Neu", { alert: 1 })]) });
+    expect(banner()).toBeNull();
+    await act(async () => { openPhoneSheet("a"); });
+    expect([onSheet.mock.calls[0], onSheet.mock.lastCall]).toEqual([[false], [true]]);
+    await render(<PhoneDesk quiet={false} waits={false} onSheet={onSheet} />);
+    expect(banner()).toBeNull();
   });
 
   it("lets a message of the PC itself go first", async () => {

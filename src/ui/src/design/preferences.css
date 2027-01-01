@@ -5,7 +5,7 @@
  .settings-pane {--pref-inset:color-mix(in srgb,var(--p-ink) 6%,var(--u-base))}
  .settings-strip {display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%;overflow:visible;padding:0 0 10px;margin:0 0 8px;mask-image:none}
  .settings-strip>button {padding:7px 10px;white-space:normal;line-height:1.2;font-size:clamp(14px,calc(14px * var(--font-scale)),19px);border:0}
- .settings-strip>button.active {color:var(--accent-ink);background:var(--p-accent)}
+ .settings-strip>button.active {background:var(--pick);color:var(--u-ink);font-weight:640}
  .settings-pane .dock-designer {gap:12px}
  .settings-pane .dock-sample {touch-action:pan-y;user-select:none;gap:0;min-height:56px;background:var(--pref-inset);border:1px solid var(--pref-line);padding:5px}
  .settings-pane .dock-sample .touch-action {min-height:48px;cursor:grab;gap:8px}
@@ -38,12 +38,6 @@
  .settings-pane .pref-service-inner :is(.field,.external-approvals-setting) {min-width:0}
  .settings-pane .pref-service-inner .text-button {padding-inline:0;text-align:left;justify-content:start}
  .settings-pane .online-services .pref-service-inner .steps {padding-inline-start:24px}
- .settings-pane .agent-connection {background:var(--pref-inset);padding:16px 18px;gap:8px}
- .settings-pane .agent-connection .claude-limits-status {margin-top:0}
- .settings-pane .agent-connection .external-approvals-setting .info-box {border:1px solid var(--pref-line);margin-top:10px;gap:8px;line-height:1.5}
- .settings-pane .agent-connection .external-approvals-setting .dialog-actions {justify-content:end;margin-top:8px;width:100%}
- .settings-pane .agent-connected {gap:9px}
- .settings-pane .agent-connection h3 {font-size:max(18px,calc(18px * var(--font-scale)))}
  .settings-pane[data-current=layouts] > .secondary-button + :is(.field,[data-tour=raster]) {margin-top:14px}
  .settings-pane[data-current=pages] .section-divider:has(+.media-heading,.standby-heading) {visibility:hidden}
  .settings-pane .hotkey-row {background:var(--pref-inset)}
@@ -60,11 +54,9 @@
   .settings-pane[data-current=display] > .field .choice-list,.settings-pane[data-current=remote]>.field:first-of-type .choice-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));align-items:stretch}
   .settings-pane[data-current=display]>.field .choice-list button,.settings-pane[data-current=remote]>.field:first-of-type .choice-list button {align-items:start;gap:10px;padding:12px}
   .settings-pane[data-current=display]>.field .choice-list .choice-dot,.settings-pane[data-current=remote]>.field:first-of-type .choice-list .choice-dot {margin-top:2px}
-  .settings-pane .agent-preferences>.agent-connection:first-of-type {display:flex;flex-wrap:wrap;align-items:center;gap:15px}
   .settings-pane .settings-jumps button {font-size:clamp(14px,calc(14px * var(--font-scale)),21px)}
  }
  @media (max-height:560px) {
-  .settings-pane .agent-connection {padding:12px 14px}
   .settings-pane .dock-columns .dock-line {gap:8px;min-height:52px;padding-block:3px}
   .settings-pane .dock-columns .dock-add {min-height:52px}
   .settings-pane .dock-columns .dock-line select {width:60px}
@@ -74,7 +66,6 @@
   .settings-pane .settings-strip {padding-bottom:4px}
   .settings-pane .settings-jumps {gap:6px}
   .settings-pane .settings-jumps button {font-weight:560}
-  .settings-pane .agent-preferences {gap:8px}
   .settings-pane .online-services {gap:8px}
   .settings-pane .pref-service summary {padding-block:8px}
   .settings-pane .stat-picker {grid-template-columns:repeat(auto-fit,minmax(min(233px,100%),1fr))}

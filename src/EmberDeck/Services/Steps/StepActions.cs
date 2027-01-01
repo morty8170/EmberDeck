@@ -333,8 +333,8 @@ internal sealed class StepActions(StepServices host) : IStepActions
         var state = await host.Host("power.plans", []);
         var plans = (state?["plans"] as JsonArray ?? []).Select(p => Step.Text(p?["id"])).OfType<string>().ToList();
         if (target == "next")
-            return plans.Count > 0 ? plans[(plans.IndexOf(Step.Text(state!["active"]) ?? "") + 1) % plans.Count] : throw new InvalidOperationException("Windows liefert keine Energiesparpläne.");
-        return plans.FirstOrDefault(p => p.Equals(target, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("Diesen Energiesparplan gibt es auf diesem PC nicht.");
+            return plans.Count > 0 ? plans[(plans.IndexOf(Step.Text(state!["active"]) ?? "") + 1) % plans.Count] : throw new InvalidOperationException("Windows liefert keine Energiepläne.");
+        return plans.FirstOrDefault(p => p.Equals(target, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("Diesen Energieplan gibt es auf diesem PC nicht.");
     }
 
     private async Task FocusAsync(string program)

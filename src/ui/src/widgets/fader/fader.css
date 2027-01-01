@@ -1,0 +1,148 @@
+/* The fader (Fader.tsx): the whole surface is the level, from below or, lying, from the left. Everything follows the surface itself
+   (the container "level"), so a column of the mixer, a person in a call and a whole page look alike. Calm surfaces, no glass
+   (DESIGN_SYSTEM.md). For its owner: --letters and --sign (their sizes), --foot (under the name), --round (its corners), --fill (what
+   the level is drawn with). */
+.app .fader { --tint: var(--accent); --line: var(--tint); --letters: max(12px, calc(13.5px * var(--card-text, 1))); --sign: clamp(18px, min(8px + 13cqh, 42cqw), 36px); --foot: clamp(4px, 6.5cqh, 12px); --between: clamp(1px, 3.5cqh, 9px);
+  position: relative; container: level / size; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--round, calc(var(--card-radius, 22px) * .7));
+  background: color-mix(in srgb, var(--u-ink) 6%, transparent); color: var(--u-ink); cursor: pointer; }
+.app .fader.strong { background: color-mix(in srgb, var(--u-ink) 7%, transparent); }
+.app .fader:is([data-readonly], [data-waiting]) { cursor: default; }
+.app .fader[data-waiting] { opacity: .45; }
+.app .fader > :is(.level-bar, .level-tap) { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; }
+.app .fader > .level-tap:active { background: color-mix(in srgb, var(--u-ink) 7%, transparent); }
+.app .fader > :is(.level-bar, .level-tap):focus-visible { outline: 3px solid var(--tint); outline-offset: -5px; }
+/* Its edge lies over the fill; while it is pulled it says which one that is. */
+.app .fader::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--u-ink) 9%, transparent); border-radius: inherit; pointer-events: none; }
+.app .fader[data-dragging]::after { border: 2px solid var(--tint); }
+
+/* ---------- The level (--fader-level, 0 to 100): the fill, at its end a line, and under the line a grip that says "pull here" ---------- */
+/* One number glides, and fill, line and grip are reckoned from it (--gone: how much is not filled), so they never come apart. None of
+   them has a transition of its own. It stands on the fader itself, an element: "Bewegung reduzieren" and a running game stop it, which
+   they do not do for a ::before or ::after. */
+@property --fader-level { syntax: "<number>"; inherits: true; initial-value: 0; }
+.app .fader { transition: --fader-level .12s ease-out; }
+/* Under a finger it is where the finger is. */
+.app .fader[data-dragging] { transition: none; }
+.fader > .level-bar { overflow: hidden; }
+.app .fader { --gone: calc(100cqh - max(var(--fader-level) * 1cqh, 3px)); }
+.app .fader[data-axis="x"] { --gone: calc(100cqw - max(var(--fader-level) * 1cqw, 3px)); }
+/* On whole pixels, so both parts of the line are one. */
+@supports (width: round(1.4px, 1px)) {
+  .app .fader { --gone: round(100cqh - max(var(--fader-level) * 1cqh, 3px), 1px); }
+  .app .fader[data-axis="x"] { --gone: round(100cqw - max(var(--fader-level) * 1cqw, 3px), 1px); }
+}
+.fader > .level-bar > span { position: absolute; inset: 0; transform: translateY(var(--gone)); }
+.fader[data-axis="x"] > .level-bar > span { transform: translateX(calc(-1 * var(--gone))); }
+.fader > .level-bar > span { background: var(--fill, color-mix(in srgb, var(--tint) 30%, transparent)); }
+.fader[data-dragging] > .level-bar > span { background: var(--fill, color-mix(in srgb, var(--tint) 36%, transparent)); }
+/* At the edges the line is always there … */
+.fader > .level-bar > span::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--line) 7px, #0000 7px calc(100% - 7px), var(--line) 0); }
+.fader[data-axis="x"] > .level-bar > span::before { inset: 0 0 0 auto; width: 3px; height: auto; background: linear-gradient(var(--line) 20cqh, #0000 0 80cqh, var(--line) 0); }
+/* … between them only where nothing stands on the fader: this box ends where the symbol begins, and the line is in it whole or not
+   at all. */
+.fader-clear, .fader-grip { position: relative; place-self: stretch; min-width: 0; min-height: 0; }
+.fader-clear { overflow: hidden; }
+.fader-clear::after { content: ""; position: absolute; inset: var(--gone) 7px auto; height: clamp(0px, (100% - var(--gone) - 6px) * 999, 3px); background: var(--line); }
+/* (Half a pixel over the parts at the edges, so no hairline shows between them.) */
+.fader[data-axis="x"] .fader-clear::after { inset: calc(20cqh - .5px) var(--gone) calc(20cqh - .5px) auto; width: clamp(0px, (100% - var(--gone) - 6px) * 999, 3px); height: auto; }
+/* So is the grip: not where the symbol is too near, nor under the buttons at a lying one's end (--end: how much they take). */
+.fader-grip::before { content: ""; position: absolute; top: calc(var(--gone) + 9px); left: calc(50% - 12px); width: 24px; height: clamp(0px, (100% - var(--gone) - 18px) * 999, 4px); border-radius: 2px; background: var(--u-ink); opacity: .85; }
+.fader[data-axis="x"] .fader-grip::before { top: calc(50% - 12px); left: auto; right: calc(var(--gone) + 9px); width: clamp(0px, min(100% - var(--gone) - 18px, var(--gone) + 5px - var(--end, 0px)) * 999, 4px); height: 24px; }
+/* Where 100 % is, on one that goes further. */
+.fader[data-mark] .fader-clear::before { content: ""; position: absolute; inset-inline: 0; top: calc((100 - var(--mark)) * 1cqh); border-top: 2px dashed color-mix(in srgb, var(--u-ink) 42%, transparent); }
+.fader[data-axis="x"][data-mark] .fader-clear::before { inset: 0 auto; right: calc((100 - var(--mark)) * 1cqw); border: 0; border-left: 2px dashed color-mix(in srgb, var(--u-ink) 42%, transparent); }
+
+/* ---------- Muted: stripes, the word and the crossed symbol, never the colour alone ---------- */
+.fader[data-muted] { --line: color-mix(in srgb, var(--u-ink) 55%, transparent); }
+.fader[data-muted] > .level-bar > span { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--u-ink) 15%, transparent) 0 4px, color-mix(in srgb, var(--u-ink) 5%, transparent) 4px 9px); }
+.fader[data-muted]:not([data-dragging]) .fader-grip { display: none; }
+.fader[data-muted]:not([data-face]) .fader-sign { color: var(--danger); }
+/* (On the stripes the red alone is not readable in every theme.) */
+.app .fader-mute { color: color-mix(in srgb, var(--danger) 54%, var(--u-ink)); }
+.fader[data-readonly] :is(.level-bar > span, .fader-clear) { opacity: .55; }
+.fader:is([data-readonly], [data-waiting]) .fader-grip { display: none; }
+
+/* ---------- Symbol and name: at the foot of an upright one, at the beginning of a lying one ---------- */
+.fader-face { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) auto auto auto / minmax(0, 1fr); justify-items: center; padding-bottom: var(--foot); text-align: center; pointer-events: none; }
+.fader-face > * { grid-column: 1; }
+.fader-clear, .fader-grip { grid-row: 1; }
+.fader[data-face] .fader-clear { grid-row: 1 / 4; }
+.app .fader-mute { position: relative; grid-row: 2; margin-bottom: var(--between); font-size: var(--letters); font-weight: 700; line-height: 1.1; }
+/* Over a picture the level may pass behind the word: there it stands on a ground of its own. */
+.fader[data-face] .fader-mute { padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--u-base) 82%, transparent); }
+.fader-sign { position: relative; grid-row: 3; display: grid; place-items: center; min-width: var(--sign); height: var(--sign); margin-bottom: var(--between); --app: var(--sign); }
+.fader[data-face] .fader-sign { min-width: 0; height: auto; }
+.fader-sign > svg { width: var(--sign); height: var(--sign); stroke-width: 1.9; }
+.app .fader .mix-app > svg { color: inherit; }
+/* Its place is as high for a name in smaller letters as for the others beside it. (The name's own box is a little higher than its
+   lines, so nothing of a g or y is cut off.) */
+.fader-text { grid-row: 4; box-sizing: border-box; display: grid; align-content: start; min-height: calc(var(--lines, 1) * 1.2 * var(--letters)); width: 100%; padding-inline: 3px; }
+.app .fader-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); max-height: calc(var(--lines, 1) * 1.2em + .2em); margin-block: -.1em; padding-block: .1em; overflow: hidden; color: inherit; font-size: clamp(12px, (100cqw - 8px) / var(--fit, 1), var(--letters)); font-weight: 600; line-height: 1.2; letter-spacing: -.005em; text-wrap: balance; }
+.fader-word { display: inline-block; max-width: 100%; margin-block: -.1em; padding-block: .1em; overflow: hidden; vertical-align: top; white-space: nowrap; text-overflow: ellipsis; }
+.fader-word.soft { white-space: normal; hyphens: manual; }
+.app .fader-detail { overflow: hidden; margin-block: -.1em; padding-block: .1em; color: inherit; font-size: max(12px, .84 * var(--letters)); font-weight: 500; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+/* What stands on it stays readable where the level's edge passes behind it. */
+.app .fader :is(.fader-mute, .fader-name, .fader-detail) { text-shadow: 0 0 5px color-mix(in srgb, var(--u-base) 80%, transparent), 0 1px 2px color-mix(in srgb, var(--u-base) 65%, transparent); }
+.app .fader[data-axis="x"] { --sign: clamp(18px, 8px + 26cqh, 40px); }
+.fader[data-axis="x"] .fader-face { --side: clamp(8px, 4cqw, 18px); --apart: clamp(6px, 3cqw, 14px); grid-template: minmax(0, 1fr) / auto auto auto minmax(0, 1fr); align-items: center; padding: 0 0 0 var(--side); text-align: start;
+  & > :is(.fader-clear, .fader-grip) { grid-area: 1 / 4; }
+  & > .fader-sign { grid-area: 1 / 1; margin: 0 var(--apart) 0 0; }
+  & > .fader-text { grid-area: 1 / 2; width: auto; min-height: 0; padding: 0; }
+  /* The word only where the name (--name: its width) stays whole beside it, before the buttons at the end; symbol and stripes say it as
+     well. */
+  & > .fader-mute { grid-area: 1 / 3; margin: -.15em 0; padding-block: .15em; overflow: hidden; white-space: nowrap; text-indent: var(--apart);
+    max-width: clamp(0px, (100cqw - max(var(--end, 0px), 8px) - var(--side) - var(--sign) - 2 * var(--apart) - (1.04 * var(--name, 8) + 3.6) * var(--letters)) * 999, 8em); }
+  & .fader-name { font-size: var(--letters); }
+}
+/* Lower than a finger is wide: symbol and name beside each other, on a narrow one the symbol alone; the word needs height, too. */
+@container level (height < 104px) { .fader[data-axis="y"]:not([data-face]) .fader-mute { display: none; } }
+@container level (height < 58px) and (width >= 96px) { .fader[data-axis="y"]:not([data-face]) .fader-face { grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto auto minmax(0, 1fr); align-items: center; padding-bottom: 0;
+  & > .fader-clear { grid-area: 1 / 1 / 1 / -1; mask: linear-gradient(90deg, #000 12%, #0000 0 88%, #000 0); }
+  & > .fader-grip { display: none; }
+  & > .fader-sign { grid-area: 1 / 2; margin: 0 5px 0 0; }
+  & > .fader-text { grid-area: 1 / 3; width: auto; min-height: 0; }
+} }
+@container level (height < 46px) and (width < 96px) { .fader[data-axis="y"]:not([data-face]) .fader-text { display: none; } }
+
+/* ---------- The bubble: in the top layer, above the finger ---------- */
+.app .fader-bubble { position: fixed; inset: 0 auto auto 0; box-sizing: border-box; display: grid; justify-items: center; gap: 2px; width: max-content; max-width: min(260px, calc(100vw - 16px)); height: auto; margin: 0; padding: 7px 14px 8px; overflow: visible;
+  border: 0; border-radius: 15px; background: var(--u-ink); color: var(--u-base); text-shadow: none; box-shadow: 0 6px 18px #0009, 0 0 0 1px #0003; pointer-events: none; transform-origin: calc(50% + var(--tail, 0px)) 100%; transition: opacity .12s ease-out, scale .12s cubic-bezier(.23, 1, .32, 1);
+  & > b { min-width: 2.6ch; font-size: max(22px, calc(29px * var(--text-user, 1))); font-weight: 750; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: center; }
+  & i { font-size: .55em; font-style: normal; font-weight: 650; letter-spacing: 0; }
+  & > span { max-width: 100%; overflow: hidden; font-size: max(12px, calc(12.5px * var(--text-user, 1))); font-weight: 600; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+  &::after { content: ""; position: absolute; bottom: -6px; left: calc(50% + var(--tail, 0px)); width: 14px; height: 14px; border-radius: 0 0 4px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+  &[data-side="right"] { transform-origin: 0 calc(50% + var(--tail, 0px)); &::after { bottom: auto; left: 1px; top: calc(50% + var(--tail, 0px)); transform: translate(-50%, -50%) rotate(135deg); } }
+  &[data-side="left"] { transform-origin: 100% calc(50% + var(--tail, 0px)); &::after { bottom: auto; left: calc(100% - 1px); top: calc(50% + var(--tail, 0px)); transform: translate(-50%, -50%) rotate(-45deg); } }
+  &[data-leaving] { opacity: 0; }
+  @starting-style { opacity: 0; scale: .94; }
+}
+/* With "Bewegung reduzieren" it only fades (its rule .reduce-motion * would stop that, too), and the level stands at once. */
+.app.reduce-motion .fader-bubble { transition: opacity .12s ease-out !important; @starting-style { scale: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .app .fader-bubble { transition: opacity .12s ease-out !important; @starting-style { scale: 1; } }
+  .app .fader { transition: none; }
+}
+
+/* ---------- Buttons on it: calm, with a ground of their own, so the level's edge may pass behind them ---------- */
+.app .fader-button { display: grid; place-items: center; box-sizing: border-box; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--u-ink) 15%, transparent); border-radius: 99px;
+  background: color-mix(in srgb, color-mix(in srgb, var(--u-base), var(--u-ink) 9%) 88%, transparent); color: var(--u-ink); box-shadow: none; }
+.app .fader-button svg { width: 20px; height: 20px; }
+.app .fader-button[aria-pressed="true"] { background: var(--u-ink); color: var(--u-base); }
+.app .fader-button:disabled { opacity: .5; }
+/* Out of sight, not out of reach: keyboards and screen readers still have it, and it shows while it has the focus. */
+.app .fader-button.tucked { position: absolute; inset: auto 6px 6px auto; }
+.app .fader-button.tucked:not(:focus-visible) { width: 1px; min-width: 0; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* A contrast theme takes colours and shadows away: the level gets the highlight's, everything on it the text's. */
+@media (forced-colors: active) {
+  .app .fader { --line: Highlight; border: 0; background: Canvas; &::after { border-color: CanvasText; } }
+  .app .fader[data-dragging]::after { border-color: Highlight; }
+  .fader > .level-bar > span { forced-color-adjust: none; background: color-mix(in srgb, Highlight 34%, Canvas) !important; }
+  .fader[data-muted] { --line: GrayText; & > .level-bar > span { background: repeating-linear-gradient(135deg, GrayText 0 2px, Canvas 2px 9px) !important; } }
+  .fader-clear { forced-color-adjust: none; &::before { border-color: CanvasText !important; } }
+  .fader-grip::before { forced-color-adjust: none; background: CanvasText; }
+  .fader[data-muted]:not([data-face]) .fader-sign > svg { background: Canvas; }
+  .app .fader > .level-tap { border: 0; background: none; }
+  .app .fader-button { border: 1px solid ButtonText; background: ButtonFace; }
+  .app .fader-bubble { border: 2px solid CanvasText; background: Canvas; color: CanvasText; &::after { content: none; } }
+}

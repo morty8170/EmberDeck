@@ -29,6 +29,7 @@ import { PcHelp } from "./PcHelp";
 import { mayReload } from "./reloadGuard";
 import { onVpnRoute } from "./route";
 import { useLinkState } from "./useLink";
+import { timeOfDay } from "../calendarTime";
 
 export const RELOAD_SECONDS = 5;
 /** Without a link for this long (or after two failed attempts), the PC counts as asleep or off. */
@@ -51,7 +52,7 @@ function useAwayClock(since: number | null): number {
 
 export const timeOf = (ms: number) => {
   const time = new Date(ms);
-  const clock = time.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  const clock = timeOfDay(ms);
   return time.toDateString() === new Date().toDateString() ? clock : `${time.toLocaleDateString(locale(), { day: "numeric", month: "short" })} ${clock}`;
 };
 /** What there is to do while the PC installs an update (also UpdateCard.tsx). */

@@ -17,14 +17,7 @@
 .app .widget .clock-digits { margin-top: -.1em; }
 /* OLED card: the single switch and its hint scale with the card. */
 /* Flat cards on small panels (1024x600, 800x480): everything still fits inside the card. */
-@container deck-widget (max-height: 179px) {
-  /* The percentage sits inside the bar when there is no label line above it. */
-  .app .widget .volume-bar output { top: 50%; right: 14px; transform: translateY(-50%); color: #31261b; }
-}
 @container deck-widget (max-height: 135px) {
-  .app .widget .volume-bar .touch-slider { height: 40px; min-height: 40px; }
-  .app .widget .volume-bar .touch-slider::-webkit-slider-thumb { height: 18px; margin-top: 11px; }
-  .app .widget .volume-bar .touch-slider::-webkit-slider-runnable-track { height: 36px; border-radius: 12px; }
   /* System values: content starts at the top; the graph takes what is left instead of pushing the label out. */
   .app .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
   .app .widget .default-sensors.graphs .sensor-row > svg, .app .widget .default-sensors.graphs .sparkline-placeholder { flex: 1 1 0; min-height: 0; }

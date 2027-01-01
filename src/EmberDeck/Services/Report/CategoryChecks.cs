@@ -258,6 +258,18 @@ internal static partial class CategoryChecks
         "Verbunden" => "connected",
         "Bereit (pausiert)" => "paused",
         "Nicht verbunden" => "disconnected",
+        _ => AgentState(status),
+    };
+
+    /// <summary>The states of an agent that is not ready (AgentConnection.Status) as codes, the same for both.</summary>
+    private static string AgentState(string status) => status switch
+    {
+        "Nicht installiert" => "missing",
+        "Wird installiert" => "installing",
+        "Nicht angemeldet" => "signedOut",
+        "Ohne ChatGPT-Anmeldung" => "otherAccount",
+        "Anmeldung läuft" => "signingIn",
+        "Startet nicht" => "failed",
         _ => "other",
     };
 
@@ -267,9 +279,8 @@ internal static partial class CategoryChecks
         null or "" => Unknown,
         "Lokale Hooks eingerichtet" => "hooks",
         "CLI angemeldet" => "signedIn",
-        "CLI nicht angemeldet" => "signedOut",
         "Nicht verbunden" => "off",
-        _ => "other",
+        _ => AgentState(status),
     };
 
     private static readonly HashSet<string> UpdateStates = ["idle", "checking", "current", "available", "downloading", "verifying", "installing", "error"];

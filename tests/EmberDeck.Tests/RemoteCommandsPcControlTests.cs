@@ -486,6 +486,10 @@ public sealed class RemoteCommandsPcControlTests
         Assert.Equal(["w-timer"], read["timers"]!.AsObject().Select(t => t.Key));
         Assert.NotNull(read["timers"]!["w-timer"]!["rang"]);
         Assert.NotNull(read["now"]);
+        // A timer on its own pages a device may look at without the right; the one of the Development page not (RemoteDeviceViewsTests).
+        kitchen.Start(TimerService.FocusId, false, false);
+        read = (await table.RunAsync(new Caller(RemoteTier.View, pcControl: false), "timer.read", A("{}")))!.AsObject();
+        Assert.Equal(["w-timer"], read["timers"]!.AsObject().Select(t => t.Key));
         kitchen.Start("w-hidden-timer", false, false);
         read = (await table.RunAsync(phone, "timer.read", A("{}")))!.AsObject();
         Assert.False(read["timers"]!.AsObject().ContainsKey("w-hidden-timer"));
@@ -498,10 +502,48 @@ public sealed class RemoteCommandsPcControlTests
         await table.RunAsync(phone, "timer.extend", A("""{"widget":"w-timer","minutes":1}"""));
         await table.RunAsync(phone, "timer.pause", A("""{"widget":"w-timer"}"""));
         await table.RunAsync(phone, "timer.reset", A("""{"widget":"w-timer"}"""));
-        Assert.Equal(["timer.set", "timer.start", "timer.start", "timer.read", "timer.read", "timer.extend", "timer.pause", "timer.reset"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["timer.set", "timer.start", "timer.start", "timer.read", "timer.read", "timer.read", "timer.extend", "timer.pause", "timer.reset"], host.Calls.Select(c => c.Name));
         // Every change of the timer is reported as what happened.
-        Assert.Equal(["d1|timer.set|0", "d1|timer.start|1", "d1|timer.start|2", "d1|timer.extend|5",
-            "d1|timer.pause|6", "d1|timer.reset|7"], host.Reports);
+        Assert.Equal(["d1|timer.set|0", "d1|timer.start|1", "d1|timer.start|2", "d1|timer.extend|6",
+            "d1|timer.pause|7", "d1|timer.reset|8"], host.Reports);
+    }
+
+    /// <summary>The Standby page of a device names the timers that run on the PC, also those on none of its pages: when each
+    /// ends and how long it is, nothing else, and only with the data area "Meldungen".</summary>
+    [Fact]
+    public async Task RunningTimersForStandbyNeedTheNoticesAreaAndNameNothing()
+    {
+        var host = new Host();
+        var clock = DateTimeOffset.UnixEpoch.AddDays(20000);
+        using var kitchen = new TimerService(() => clock, schedule: false);
+        host.Answers["timer.read"] = _ => kitchen.Read();
+        var table = host.Table();
+        kitchen.SetSeconds("w-hidden-timer", 600);
+        kitchen.Start("w-hidden-timer", wantsDnd: true, dndOn: false);
+        kitchen.SetSeconds("w-timer", 90);
+        kitchen.Start("w-timer", false, false);
+        // One that stands and one that is paused do not run.
+        kitchen.SetSeconds("w-other", 30);
+        kitchen.Start("w-paused", false, false);
+        kitchen.Pause("w-paused");
+        const string ask = """{"widget":"view-notifications","running":true}""";
+        var device = new Caller(RemoteTier.View, RemoteScopes.Default | RemoteScopes.Notifications, pcControl: false);
+        var answer = (await table.RunAsync(device, "timer.read", A(ask)))!.AsObject();
+        var now = clock.ToUnixTimeMilliseconds();
+        Assert.Equal($$"""{"now":{{now}},"timers":{},"running":[{"end":{{now + 90_000}},"duration":90},{"end":{{now + 600_000}},"duration":600}]}""", answer.ToJsonString());
+        // The ones that end first, a few of them.
+        for (var i = 0; i < 20; i++) kitchen.Start("w-more-" + i, false, false);
+        answer = (await table.RunAsync(device, "timer.read", A(ask)))!.AsObject();
+        Assert.Equal(RemoteCommandTable.MaxRunningTimers, answer["running"]!.AsArray().Count);
+        Assert.Equal(90, answer["running"]![0]!["duration"]!.GetValue<int>());
+        // Every right but that data area is not enough, and without "running" it stays with the device's own timers.
+        var everythingElse = new Caller(RemoteTier.Launch, RemoteScopes.All & ~RemoteScopes.Notifications);
+        Assert.Equal(NotGranted, (await Refused(table, everythingElse, "timer.read", ask)).Message);
+        var own = (await table.RunAsync(everythingElse, "timer.read", A("{}")))!.AsObject();
+        Assert.Equal(["w-timer"], own["timers"]!.AsObject().Select(t => t.Key));
+        Assert.False(own.ContainsKey("running"));
+        // Looking changes nothing and is not reported.
+        Assert.Empty(host.Reports);
     }
 
     [Fact]

@@ -64,7 +64,7 @@ export const chapters: TourChapter[] = [
   {
     id: "edit", name: msg("Widgets bearbeiten"), summary: msg("Hinzufügen, verschieben, Größe ändern, entfernen."), exit: "leave-edit",
     steps: [
-      { enter: "edit", target: ".dashboard .grid-stack", title: msg("Bearbeiten-Modus"), text: msg("Jetzt lassen sich Widgets verschieben: festhalten und ziehen. Die Größe änderst du am runden Griff unten rechts. Im normalen Betrieb bleibt alles fest.") },
+      { enter: "edit", target: ".dashboard .grid-stack", title: msg("Layout anpassen"), text: msg("Jetzt lassen sich Widgets verschieben: festhalten und ziehen. Die Größe änderst du am runden Griff unten rechts. Im normalen Betrieb bleibt alles fest.") },
       { target: '[data-tour="add-widget"]', title: msg("Widget hinzufügen"), text: msg("Öffnet die Bibliothek. Passt ein Widget nicht mehr auf die Seite, kommt es auf eine neue Seite.") },
       { target: '.grid-stack [data-tour="widget-config"]', title: msg("Widget einstellen"), text: msg("Tippe ein Widget an, dann erscheinen seine Knöpfe. Hier stellst du Inhalt, Stil und Größe ein, der Papierkorb entfernt es.") },
       { target: '[aria-label="Fertig"]', title: msg("Speichern"), text: msg("„Fertig“ verlässt den Modus. Gespeichert wird automatisch. Rückgängig und Wiederholen stehen links in der Leiste.") },
@@ -120,14 +120,14 @@ export const chapters: TourChapter[] = [
   {
     id: "smarthome", name: msg("Smart Home"), summary: msg("Home-Assistant-Schalter und Termine."),
     steps: [
-      { target: '[data-widget-kind="homecontrols"]', title: msg("Home-Schalter"), text: msg("Lichter, Steckdosen und Szenen aus Home Assistant. Welche Geräte erscheinen, wählst du im Bearbeiten-Modus in den Einstellungen der Karte.") },
+      { target: '[data-widget-kind="homecontrols"]', title: msg("Home-Schalter"), text: msg("Lichter, Steckdosen und Szenen aus Home Assistant. Welche Geräte erscheinen, wählst du unter „Layout anpassen“ in den Einstellungen der Karte.") },
       { title: msg("Meldungen aus Home Assistant"), text: msg("Automationen können über das Ereignis „emberdeck_notification“ Meldungen auf das Deck schicken. Einrichtung unter Einstellungen → Home Assistant.") },
     ],
   },
   {
     id: "ai", name: msg("KI-Center"), summary: msg("Codex und Claude Code, Freigaben."),
     steps: [
-      { target: '[data-tour="dock"] [aria-label="KI-Center"]', title: msg("KI-Center"), text: msg("Aufgaben an Codex oder Claude Code starten, laufende Sitzungen verfolgen und Limits sehen.") },
+      { target: '[data-tour="dock"] [data-dock="agents"]', title: msg("KI-Center"), text: msg("Aufgaben an Codex oder Claude Code starten, laufende Sitzungen verfolgen und Limits sehen.") },
       { title: msg("Freigaben"), text: msg("Will ein Agent einen Befehl ausführen oder Dateien ändern, erscheint eine Freigabe. Geschlossene Freigaben bleiben als Pille oben erreichbar.") },
     ],
   },

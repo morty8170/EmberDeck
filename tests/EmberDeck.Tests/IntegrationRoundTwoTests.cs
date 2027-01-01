@@ -67,17 +67,6 @@ public sealed class IntegrationRoundTwoTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, "abc.jpg")));
     }
 
-    /// <summary>A picked player is shown and controlled while it is open; otherwise Windows' choice counts.</summary>
-    [Fact]
-    public void PickedPlayerWinsWhileItIsOpen()
-    {
-        string[] sessions = ["Spotify.exe", "Chrome"];
-        Assert.Equal("Chrome", MediaService.Choose("Chrome", sessions, "Spotify.exe"));
-        Assert.Equal("Spotify.exe", MediaService.Choose(null, sessions, "Spotify.exe"));
-        Assert.Equal("Spotify.exe", MediaService.Choose("VLC", sessions, "Spotify.exe")); // picked player closed
-        Assert.Null(MediaService.Choose("VLC", [], null));
-    }
-
     /// <summary>Only listed game processes that run leave the host, normalised like the interface does.</summary>
     [Fact]
     public void OnlyListedGameProcessesAreReported()

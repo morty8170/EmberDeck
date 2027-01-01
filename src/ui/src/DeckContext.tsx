@@ -18,11 +18,12 @@ import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalAr
 import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
 import { clearRefused, markRefused, RefusalTextContext, refusalOf } from "./widgetContext";
+import { saysWorked } from "./remote/workedNotice";
 import { flushEvent } from "./exitFlush";
 import { forgetWeather } from "./keptWeather";
 import { withEntry } from "./devices/deviceEntries";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
-import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
+import { activeToasts, pushToast, toastDuration, type ToastAction, type ToastItem } from "./toastQueue";
 import {
   commit,
   defaultProfile,
@@ -45,7 +46,7 @@ import { applyQuietly, startOver, takeOver } from "./profileHistory";
 import { endSeason, remembering, seasonNews } from "./season";
 import { tidyingOwn } from "./ownEntries";
 import { keepingEntries, sharingEntries } from "./sharedEntries";
-import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
+import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
 import { needsNewer } from "./newer";
 import { cancelledMessages } from "./startCancelled";
@@ -53,6 +54,7 @@ import { pruneWidgetStorage } from "./widgetStorage";
 import { setAppRepository } from "./appRepository";
 import { addBreadcrumb } from "./report/breadcrumbs";
 import { errorKeyFor } from "./report/errorKey";
+import { setHour12, dayAndTime } from "./calendarTime";
 
 // Language before the profile is there (splash, load errors): the last one used on this PC, else the Windows
 // language. Kept in localStorage only as a hint; the profile setting decides.
@@ -108,9 +110,13 @@ export interface DeckActions {
    * except with `quiet` (regular background reloads such as weather or calendar): the widget then shows the failure
    * itself, the host has logged it. */
   run: Run;
-  /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
-  /** Gives the message's number, for `dismissToast`. */
+  /** A short message the person needs to read: why something did not work, what is missing, a result nothing else shows. With
+   * an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. Gives the message's number,
+   * for `dismissToast`. A mere "it worked" is `worked`. */
   toast: (text: string, action?: ToastAction) => number | void;
+  /** Says that a tap worked, and nothing else ("… wird gestartet"). A message like the others, but a phone or tablet can switch
+   * these off (remote/workedNotice.ts): then only a screen reader still hears it. */
+  worked: (text: string) => void;
   setSnapshot: (s: Snapshot) => void;
   /** Replaces some top-level keys of the live data (e.g. after an answer that already carries the new state). */
   patchSnapshot: (patch: Partial<Snapshot>) => void;
@@ -143,8 +149,9 @@ export interface DeckStatus {
   initError: string;
 }
 interface Inbox { requests: PendingRequest[]; notifications: Notification[] }
-/** `message`/`messageAction`: the newest message (as before 0.26); `toasts`: all shown ones (toastQueue.ts). */
-interface ToastState { message: string; messageAction: ToastAction | null; toasts: ToastItem[] }
+/** `message`/`messageAction`: the newest message (as before 0.26); `toasts`: all shown ones (toastQueue.ts); `heard`: what a
+ * tap did, for a screen reader alone (`worked` on a device that does not show it). */
+interface ToastState { message: string; messageAction: ToastAction | null; toasts: ToastItem[]; heard: string }
 type Deck = DeckActions & DeckStatus & Inbox & ToastState & {
   profile: Profile;
   history: History<Profile>;
@@ -229,6 +236,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const saveFailed = useRef(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
+  const [heard, setHeard] = useState("");
   const [connected, setConnected] = useState(false);
   const [version, setVersion] = useState("");
   const [app, setApp] = useState<AppInfo | null>(null);
@@ -244,6 +252,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     return id;
   }, []);
   const toast = useCallback((text: string, action?: ToastAction) => showToast(text, action), [showToast]);
+  // The same words twice end with a no-break space the second time: a live region only speaks when it changes.
+  const worked = useCallback((text: string) => { if (hostRole() !== "remote" || saysWorked()) toast(text); else setHeard((before) => before === text ? `${text}\u00a0` : text); }, [toast]);
+  useEffect(() => {
+    if (!heard) return;
+    const timeout = setTimeout(() => setHeard(""), toastDuration(null));
+    return () => clearTimeout(timeout);
+  }, [heard]);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
   // Phone, tablet: how a refused command names the way to the switch on the PC (RemoteApp provides it; null on the panel).
   const refusalText = useContext(RefusalTextContext);
@@ -382,7 +397,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
                 if (!active) return;
                 repaired = repairs.length;
               }
-              if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: new Date(result.profileRecovered).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }));
+              if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: dayAndTime(Date.parse(result.profileRecovered)) }));
               const newer = savedByNewer(loaded, result.version);
               if (newer) notices.push(t("Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.", { version: newer }));
               // A theme whose season is over is gone before the dashboard is drawn for the first time (season.ts).
@@ -566,6 +581,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const loaded = autosaveAllowed({ ready, loadError, initError });
   const lang: Language = loaded ? profileLanguage ?? "de" : rememberedLanguage();
   if (activeLanguage() !== lang) setLanguage(lang);
+  setHour12(history.present.settings.clock24 === false);
   useEffect(() => { if (loaded) rememberLanguage(lang); }, [loaded, lang]);
   // A theme with a season goes once that is over (season.ts), before it is painted: the one in use, while EmberDeck runs for days
   // and after the PC slept, and one that comes with a profile switched to, a backup or an import. No undo step, and gone from
@@ -623,13 +639,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const redoStep = useCallback(() => { changes.current++; setHistory(redo); }, []);
   const clearLoadError = useCallback(() => setLoadError(""), []);
   const actions = useMemo<DeckActions>(() => ({
-    update, setEditing, replace, undo: undoStep, redo: redoStep, restartHistory: restartStep, run, toast, clearLoadError, dismissToast, fileDone,
+    update, setEditing, replace, undo: undoStep, redo: redoStep, restartHistory: restartStep, run, toast, worked, clearLoadError, dismissToast, fileDone,
     setSnapshot: (s) => store.set(s),
     patchSnapshot: (patch) => store.set(applyPatch(store.get(), patch)),
-  }), [update, setEditing, replace, undoStep, redoStep, restartStep, run, toast, clearLoadError, dismissToast, fileDone, store]);
+  }), [update, setEditing, replace, undoStep, redoStep, restartStep, run, toast, worked, clearLoadError, dismissToast, fileDone, store]);
   const status = useMemo<DeckStatus>(() => ({ ready, connected, version, app, loadError, initError }), [ready, connected, version, app, loadError, initError]);
   const inbox = useMemo<Inbox>(() => ({ requests, notifications }), [requests, notifications]);
-  const toastState = useMemo<ToastState>(() => ({ message: toasts.at(-1)?.text ?? "", messageAction: toasts.at(-1)?.action ?? null, toasts }), [toasts]);
+  const toastState = useMemo<ToastState>(() => ({ message: toasts.at(-1)?.text ?? "", messageAction: toasts.at(-1)?.action ?? null, toasts, heard }), [toasts, heard]);
   return (
     <ActionsContext.Provider value={actions}>
       <SnapshotContext.Provider value={store}>

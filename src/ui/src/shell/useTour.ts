@@ -1,7 +1,7 @@
 // The guided tour, the small cards that offer it and what's new, and the setup run again from the help.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 import { designQuestionDue, forUsage, newsOffer, withToursOffered, type EarlierTour } from "../onboarding/newsTour";
 import { remoteOfferDone } from "../onboarding/remoteOffer";
 import { showWhatsNew } from "../onboarding/state";
@@ -10,6 +10,7 @@ import type { TourChapter } from "../onboarding/tourChapters";
 import { releaseNotes } from "../onboarding/releaseNotes";
 import { usages, type Profile, type Usage } from "../types";
 import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns";
+import { dayAndTime } from "../calendarTime";
 
 /** The tour and the card top right (`hint`): the tour offer after the setup, or what's new once after an update. What's
  * new is offered only when the app gets ready or the version becomes known, never over the setup, the tour or another
@@ -104,7 +105,7 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     /** "Nein, danke" on the tour offer: the tour stays in the help. */
     declineTour: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tourOffer: undefined, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); },
     /** The what's-new card is answered: this version counts as seen. (Closing it never says anything about the anonymous
-     * usage numbers: they are opt-in and have their own question, usage/ConsentDialog.tsx.) */
+     * usage numbers: they have their own question, usage/ConsentDialog.tsx.) */
     closeNews: () => {
       setHint(null);
       // A quiet version's card carried no tour, so it records none.
@@ -141,7 +142,7 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     closeSettings();
     const backup = setupBackup(profile);
     if (remote) backup.settings.onboarding = { ...backup.settings.onboarding, remoteOffer: remoteOfferDone(backup.settings.onboarding?.remoteOffer) };
-    const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile: backup, auto: true });
+    const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: dayAndTime(Date.now()) }), profile: backup, auto: true });
     if (!saved) return;
     rerunBackup.current = backup;
     const status = await run("remote.status", {}, { quiet: true });

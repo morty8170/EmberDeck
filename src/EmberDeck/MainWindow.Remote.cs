@@ -151,6 +151,7 @@ public partial class MainWindow
         Captures = () => _capture.State(),
         Capture = key => Services.Capture.CaptureForDevices.TakeAsync(_capture, key, TimeProvider.System),
         Clips = ClipsForDeviceAsync,
+        ClipKeyUsed = device => TellPhoneKey(device.Id, used: true),
         // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
         RunSaved = RunSavedFromDeviceAsync,
         Question = entry => Steps.Question(entry),
@@ -171,6 +172,7 @@ public partial class MainWindow
     {
         if (_closed) return;
         PhonesChanged();
+        ClipKeysChanged();
         UpdateRemoteTray();
         EmitRemoteStatus();
     }

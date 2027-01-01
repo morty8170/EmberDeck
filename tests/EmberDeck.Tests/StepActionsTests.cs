@@ -199,7 +199,7 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal("""power.setPlan {"id":"381b4222-f694-41f0-9685-ff5bb260df2e"}""", _calls[^1]);
         await Run("""{"type":"powerplan","target":"381B4222-F694-41F0-9685-FF5BB260DF2E"}""");
         Assert.Equal("""power.setPlan {"id":"381b4222-f694-41f0-9685-ff5bb260df2e"}""", _calls[^1]);
-        Assert.Equal("Diesen Energiesparplan gibt es auf diesem PC nicht.", await Refused("""{"type":"powerplan","target":"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"}"""));
+        Assert.Equal("Diesen Energieplan gibt es auf diesem PC nicht.", await Refused("""{"type":"powerplan","target":"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"}"""));
     }
 
     [Fact]

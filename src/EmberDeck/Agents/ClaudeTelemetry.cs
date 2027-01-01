@@ -56,8 +56,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
                 updatedAt = now
             });
             session["telemetryAt"] = now;
-            var name = Text(input["session_name"]);
-            if (name.Length > 0) session["title"] = Clip(name, 200);
+            Named(session, Text(input["session_name"]));
             // Absence is not zero: a session that has asked Claude nothing yet names no limits, which says nothing about the
             // account. Each window is optional (not every plan has the 5-hour one) and expires independently.
             if (input["rate_limits"] is not JsonObject reported) return session;
@@ -73,22 +72,29 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
         // While another question of the session waits (of an agent in the background, or beside the tool that ran), its notice
         // stays and the session keeps waiting.
         var waits = settle?.Invoke(id, input) == true;
+        _atPrompt.Remove(id); _gaveUp.Remove(id);
         void Over() { if (!waits) Answered(id, here: false); }
         switch (kind)
         {
             case "SessionStart":
-                session["status"] = waits ? "waiting" : "idle";
+                // Claude summed up a conversation that became too long: in the middle of a task the work goes on.
+                if (!(Text(input["source"]) == "compact" && Active(session))) { session["status"] = waits ? "waiting" : "idle"; Background(session, false); }
                 if (input["model"] is JsonValue) session["model"] = input["model"]!.DeepClone();
-                if (Text(input["session_title"]) is { Length: > 0 } title) session["title"] = Clip(title, 200);
+                Named(session, Text(input["session_title"]));
                 Over();
                 break;
             case "UserPromptSubmit":
                 NewRound(id, waits);
                 session["turnNumber"] = (session["turnNumber"]?.GetValue<int>() ?? 0) + 1;
-                session["turnStartedAt"] = now;
+                // While agents worked on in the background it is still the same task, which began earlier.
+                if (!Background(session)) session["turnStartedAt"] = now;
+                Background(session, false);
                 session["status"] = waits ? "waiting" : "running";
                 session["error"] = null;
-                if (Text(input["prompt"]) is { Length: > 0 } prompt) session["title"] = Clip(prompt, 200);
+                // "output" is the answer of this turn, not of the one before.
+                session["output"] = "";
+                // A task EmberDeck started keeps the name of its first one; a watched session shows what it works on.
+                if (session["owned"]?.GetValue<bool>() != true && Text(input["prompt"]) is { Length: > 0 } prompt && !FromAgent(prompt)) session["title"] = Clip(prompt, 200);
                 break;
             case "PreToolUse": case "PostToolUse": case "PostToolUseFailure":
                 if (waits) break;
@@ -106,19 +112,24 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
                 else Ask(id, "permission_prompt", "Claude wartet auf Freigabe", cwd, request: true);
                 break;
             case "Stop":
-                session["status"] = waits ? "waiting" : "completed";
+                // The answer is there, but an agent works on in the background: Claude goes on by itself once it reports back.
+                var goesOn = AgentsAtWork(input) == true;
+                session["status"] = waits ? "waiting" : goesOn ? "running" : "completed";
+                if (goesOn && !waits) session["step"] = "Agent";
+                Background(session, goesOn);
                 Over();
                 // Native sessions build their output from the stream; keep earlier turns there.
                 if (session["headless"]?.GetValue<bool>() != true) session["output"] = Clip(Text(input["last_assistant_message"]), 16000);
-                if (TurnWorthNotice(session, now)) TurnEnded(id, Turn(session), false, Text(session["cwd"]));
+                // No end yet; who wants every answer told hears of this one too.
+                if ((!goesOn || NotifyEveryTurn) && TurnWorthNotice(session, now)) TurnEnded(id, Turn(session), false, Text(session["cwd"]));
                 break;
             case "StopFailure":
-                session["status"] = "error";
+                session["status"] = "error"; Background(session, false);
                 Over();
                 session["error"] = Clip(Text(input["error_details"] ?? input["error"]), 2000);
                 TurnEnded(id, Turn(session), true, Text(session["error"]) is { Length: > 0 } error ? error : Text(session["cwd"]));
                 break;
-            case "SessionEnd": session["status"] = "ended"; Answered(id, here: false); break;
+            case "SessionEnd": session["status"] = "ended"; Background(session, false); Answered(id, here: false); break;
             case "Notification":
                 var type = Text(input["notification_type"]);
                 var message = Clip(Text(input["message"]), 2000);
@@ -139,13 +150,65 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
                 // Back at the prompt ("idle_prompt"): the main agent asks nothing, and it is news only when the end of the
                 // answer was not reported.
                 var idle = type == "idle_prompt";
-                if (idle) Over();
+                // While its agents work Claude waits there as well: that interrupted nothing and is no news.
+                if (idle && Background(session)) { Over(); break; }
+                if (idle) { Over(); if (!waits) _atPrompt.Add(id); }
                 var own = AgentNotices.Session(id);
                 if (!idle || !notifications.HasPrefix(own + "end:"))
                     notifications.Add(own + (idle ? $"end:{Turn(session)}:stop" : $"note:{Turn(session)}:{AgentNotices.Hash(type + ":" + message)}"), "Claude Code", heading.Length > 0 ? heading : "Claude-Mitteilung", message);
                 break;
         }
         return session;
+    }
+
+    /// <summary>The session's last news was that Claude waits at its prompt: a task that still counts as running was
+    /// interrupted there (Esc), which Claude tells in no other way (AgentActivity).</summary>
+    public bool AtPrompt(string id) => _atPrompt.Contains(id);
+    private readonly HashSet<string> _atPrompt = [];
+
+    /// <summary>Whether the end of an answer ("Stop") says that an agent of the session works on in the background:
+    /// "background_tasks" lists what still runs there, each with its kind and how it is. A command, a watch or a request to a server
+    /// is no agent: what was started for good would keep the task open for days. Null: an older Claude does not tell.</summary>
+    internal static bool? AgentsAtWork(JsonNode hook) => hook["background_tasks"] is not JsonArray tasks ? null
+        : tasks.OfType<JsonObject>().Any(task => Text(task["type"]) is not ("shell" or "monitor" or "MCP task")
+            && Text(task["status"]) is not ("completed" or "failed" or "killed" or "stopped" or "cancelled" or "canceled"));
+    /// <summary>A prompt Claude gave itself: what an agent reports back, or a message of another session. Nobody typed it.</summary>
+    internal static bool FromAgent(string prompt)
+    {
+        var text = prompt.AsSpan().TrimStart();
+        return text.StartsWith("<task-notification", StringComparison.Ordinal) || text.StartsWith("<agent-message", StringComparison.Ordinal);
+    }
+
+    /// <summary>The session works on the word of its last answer alone: an agent is busy in the background.</summary>
+    private static bool Background(JsonNode session) => session["background"] is JsonValue value && value.TryGetValue<bool>(out var on) && on;
+    private static void Background(JsonNode session, bool on) { if (on) session["background"] = true; else session.AsObject().Remove("background"); }
+    /// <summary>How long such a session counts as working without hearing from it. Claude tells when an agent reports back, but that
+    /// word can get lost: the agent was stopped, Claude was ended hard, a hook did not start. Agents that did report back took up to
+    /// 75 minutes; two hours leave them room, and are as long as the record of the agents' work (<see cref="AgentActivity.Kept"/>).</summary>
+    internal static readonly TimeSpan AgentsLimit = TimeSpan.FromHours(2);
+    private IEnumerable<KeyValuePair<string, JsonNode>> OnItsWord => Sessions.Where(pair => Background(pair.Value) && Text(pair.Value["status"]) == "running");
+    /// <summary>When the next one of them is given up; null: none is like that.</summary>
+    public DateTimeOffset? GiveUpAt() => OnItsWord.Select(pair => (DateTimeOffset?)(LastSeen(pair.Value) + AgentsLimit)).Min();
+    /// <summary>Takes those nobody heard of for too long as finished with their last answer, without a notice: it would be news of
+    /// hours ago. Whether there was one.</summary>
+    public bool GiveUp()
+    {
+        var now = Now; var late = OnItsWord.Where(pair => now - LastSeen(pair.Value) >= AgentsLimit).ToArray();
+        foreach (var (id, session) in late)
+        {
+            session["status"] = "completed"; session["step"] = null; Background(session, false);
+            _gaveUp[id] = LastSeen(session);
+        }
+        return late.Length > 0;
+    }
+    /// <summary>When a session that was given up was heard of last: nobody knows of work after that (AgentActivity).</summary>
+    public DateTimeOffset? GaveUpFrom(string id) => _gaveUp.TryGetValue(id, out var at) ? at : null;
+    private readonly Dictionary<string, DateTimeOffset> _gaveUp = [];
+
+    /// <summary>The name Claude gives a session, for example after "/rename"; not the one EmberDeck started it with.</summary>
+    private static void Named(JsonNode session, string name)
+    {
+        if (name.Length > 0 && !(name == ClaudeAdapter.TerminalName && session["owned"]?.GetValue<bool>() == true)) session["title"] = Clip(name, 200);
     }
 
     /// <summary>The question a session waits with, and when it was answered in EmberDeck. Claude announces one and the same
@@ -214,7 +277,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
 
     public const int MaxSessions = 50;
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
-    private static bool Active(JsonNode session) => session["status"]?.GetValue<string>() is "starting" or "running" or "waiting";
+    internal static bool Active(JsonNode session) => session["status"]?.GetValue<string>() is "starting" or "running" or "waiting";
     private static DateTimeOffset LastSeen(JsonNode session) =>
         (session["updatedAt"] ?? session["startedAt"]) is JsonValue value && value.TryGetValue<DateTimeOffset>(out var at) ? at : DateTimeOffset.MinValue;
     /// <summary>Keeps the session list bounded over days of uptime: sessions that are not working any more go after 24
@@ -226,9 +289,15 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications, Func<str
         foreach (var (id, _) in Sessions.Where(pair => !Active(pair.Value)).OrderBy(pair => LastSeen(pair.Value)).Take(Math.Max(0, Sessions.Count - MaxSessions)).ToArray())
             Forget(id);
     }
+    /// <summary>The person takes a finished session off the list, and its notices with it.</summary>
+    public void Remove(string id)
+    {
+        Forget(id);
+        notifications.Expire(AgentNotices.With(AgentNotices.Session(id)));
+    }
     private void Forget(string id)
     {
-        Sessions.Remove(id); _questions.Remove(id);
+        Sessions.Remove(id); _questions.Remove(id); _atPrompt.Remove(id); _gaveUp.Remove(id);
         foreach (var key in new[] { "primary", "secondary" }) _reported.Remove((id, key));
     }
 

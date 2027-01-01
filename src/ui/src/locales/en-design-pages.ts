@@ -1,10 +1,8 @@
 export const designPages: Record<string, string> = {
-  "Aufgaben startest du im KI-Center. Änderungen hier gelten auch dort.": "Start tasks in the AI Center. Changes here apply there too.",
-  "Codex nutzt deine bestehende ChatGPT-Anmeldung.": "Codex uses your existing ChatGPT sign-in.",
   "Hier mitlesen und Erwähnungen sehen. Schreiben nur in Discord.": "Read messages and mentions here. Reply in Discord.",
   "SteamGridDB-Schlüssel ungültig": "Invalid SteamGridDB key",
   "SteamGridDB optional": "SteamGridDB optional",
-  "EmberDeck liest Steam und Epic direkt. Cover kommen zuerst aus dem Steam-Cache, dann von Steam. Mit einem SteamGridDB-Schlüssel lassen sich fehlende Cover ergänzen.": "EmberDeck reads Steam and Epic libraries directly. It looks for covers in the local Steam cache, then on Steam. A SteamGridDB key fills in missing covers.",
+  "EmberDeck liest Steam und Epic direkt. Cover kommen von diesem PC, von Steam und bei Epic-Spielen von Epics Bildservern. Mit einem SteamGridDB-Schlüssel lassen sich fehlende Cover ergänzen.": "EmberDeck reads Steam and Epic libraries directly. Covers come from this PC, from Steam and, for Epic games, from Epic's picture servers. A SteamGridDB key fills in missing covers.",
   "{name} · {pos} von {count}": "{name} · {pos} of {count}",
   "Symbol oder Griff ziehen oder Position wählen. 2 bis 7 Ziele sind möglich.": "Drag an icon or handle, or select a position. Keep 2 to 7 items.",
   "In der Leiste": "On the bar",

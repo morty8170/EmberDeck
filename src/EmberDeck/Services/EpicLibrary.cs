@@ -14,12 +14,14 @@ namespace EmberDeck.Services;
 /// <item><c>cache\prod\account\&lt;id&gt;\library-cache.json</c>: the owned titles with their names.</item>
 /// <item><c>last-played.json</c>: last start per app id ("namespace:catalogItem:appName").</item>
 /// <item><c>import-scan\v1-items\*.item</c>: the classic manifests the launcher took over (names as a fallback).</item>
+/// <item>official pictures and the list of engines: <see cref="EpicCatalog"/>.</item>
 /// </list>
 /// Games start through the launcher with the full app id; the new launcher identifies games only by it.
 /// </summary>
 public static partial class EpicLibrary
 {
-    public static GameEntry[] Read(string root)
+    public static GameEntry[] Read(string root) => Read(root, EpicCatalog.Read(root));
+    internal static GameEntry[] Read(string root, EpicCatalog catalog)
     {
         try
         {
@@ -42,7 +44,7 @@ public static partial class EpicLibrary
             try { played = ParseLastPlayed(SafeRead(Path.Combine(root, "last-played.json"))); }
             // The games then sort without their last play time.
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { Log.Swallow("epic-played", ex); }
-            return ParseInstallations(SafeRead(installations), titles, played);
+            return ParseInstallations(SafeRead(installations), titles, played, catalog);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
@@ -52,8 +54,8 @@ public static partial class EpicLibrary
     }
 
     /// <summary>The games in <c>installations.jsonl</c>: last state per installation, complete, for Windows, not add-on
-    /// content, with something to launch.</summary>
-    internal static GameEntry[] ParseInstallations(string jsonl, IReadOnlyDictionary<string, string> titles, IReadOnlyDictionary<string, long> lastPlayed)
+    /// content, with something to launch. An installed Unreal Engine is marked as one (<see cref="GameEntry.Engine"/>).</summary>
+    internal static GameEntry[] ParseInstallations(string jsonl, IReadOnlyDictionary<string, string> titles, IReadOnlyDictionary<string, long> lastPlayed, EpicCatalog? catalog = null)
     {
         var latest = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in jsonl.Split('\n'))
@@ -81,6 +83,7 @@ public static partial class EpicLibrary
             {
                 LaunchUri = LaunchUri(ns, item, app),
                 LastPlayed = lastPlayed.TryGetValue(appId, out var at) ? at : 0,
+                Official = catalog?.Art(ns, item), Engine = (catalog ?? new()).Engine(ns, item, app),
             });
         }
         return games.ToArray();
@@ -115,7 +118,7 @@ public static partial class EpicLibrary
     }
 
     /// <summary>A manifest of the classic launcher (ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item).</summary>
-    internal static GameEntry? ParseClassicManifest(string json)
+    internal static GameEntry? ParseClassicManifest(string json, EpicCatalog? catalog = null)
     {
         var item = JsonNode.Parse(json);
         string? Text(string name) => item?[name] is JsonValue value && value.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
@@ -123,7 +126,11 @@ public static partial class EpicLibrary
         if (name == null || location == null || exe == null) return null; // DLC/content entries have no launch executable
         var app = Text("AppName") ?? name;
         return new("epic:" + app, name, "Epic Games", location, JsonSerializer.Serialize(new[] { exe }), "")
-        { LaunchUri = LaunchUri(Text("CatalogNamespace"), Text("CatalogItemId"), app) };
+        {
+            LaunchUri = LaunchUri(Text("CatalogNamespace"), Text("CatalogItemId"), app), Official = catalog?.Art(Text("CatalogNamespace"), Text("CatalogItemId")),
+            Engine = (catalog ?? new()).Engine(Text("CatalogNamespace"), Text("CatalogItemId"), app)
+                || (item?["AppCategories"] as JsonArray ?? []).Any(category => category is JsonValue value && value.TryGetValue<string>(out var path) && EpicCatalog.EngineCategory(path)),
+        };
     }
 
     /// <summary>The launcher address that starts a game: with namespace and catalog item the full app id (the only form
@@ -134,14 +141,14 @@ public static partial class EpicLibrary
         return "com.epicgames.launcher://apps/" + Uri.EscapeDataString(id) + "?action=launch&silent=true";
     }
 
-    private static IEnumerable<string> SafeFiles(string folder, string pattern)
+    internal static IEnumerable<string> SafeFiles(string folder, string pattern)
     {
         if (!Directory.Exists(folder)) return [];
         return Directory.EnumerateFiles(folder, pattern, new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true });
     }
 
     /// <summary>Reads a launcher file that the launcher may be writing at the same time; size-limited.</summary>
-    private static string SafeRead(string path)
+    internal static string SafeRead(string path)
     {
         if (!File.Exists(path)) return "";
         try

@@ -19,6 +19,10 @@ public sealed record HistoryAnswer(long Now, long From, long[] Times, Dictionary
 /// <see cref="MaxSeries"/> values (about 300 KB at most); older rows are overwritten and rows older than an hour are not
 /// answered. Where nothing was read for longer than <see cref="GapAfter"/> (PC asleep, EmberDeck closed or hanging), a
 /// gap row keeps the charts from drawing a line over that time. Thread-safe.
+/// The frame rate (group "fps") comes with every update instead (<see cref="Frame"/>): each row takes the average and the
+/// lowest reading since the row before, as the two series <see cref="HistoryMetrics.FpsAverage"/> and
+/// <see cref="HistoryMetrics.FpsLow"/>. An answer averages the first per time slice and takes the lowest of the second, so
+/// a drop of a second is still there after an hour has become 360 points.
 /// </summary>
 public sealed class SensorHistory
 {
@@ -31,8 +35,10 @@ public sealed class SensorHistory
     /// update 10 s, so two missed readings in a row still are no gap).</summary>
     public static readonly TimeSpan GapAfter = TimeSpan.FromSeconds(40);
     /// <summary>The groups "hardware.history" answers.</summary>
-    public static readonly string[] Groups = ["cpu", "gpu", "ram", "net"];
+    public static readonly string[] Groups = ["cpu", "gpu", "ram", "net", "fps"];
 
+    /// <summary>The frame rate since the last row: how many readings, their sum and the lowest.</summary>
+    private (int Count, double Sum, double Low) _frames;
     private const long GapRow = long.MinValue;
     private readonly Lock _gate = new();
     private readonly long[] _times = new long[Capacity];
@@ -60,10 +66,21 @@ public sealed class SensorHistory
         {
             if (_count > 0 && atMs < _last) Clear();
             if (_count > 0 && atMs == _last) return;
-            if (_count > 0 && atMs - _last > (long)GapAfter.TotalMilliseconds) Write(GapRow, null);
-            Write(atMs, sample);
+            // What was read before a gap, or all through it, belongs to no row after it.
+            if (_count > 0 && atMs - _last > (long)GapAfter.TotalMilliseconds) { Write(GapRow, null); _frames = default; }
+            Write(atMs, _frames is { Count: > 0 } f
+                ? [.. sample, new(HistoryMetrics.FpsAverage, "FPS", f.Sum / f.Count), new(HistoryMetrics.FpsLow, "FPS", f.Low)] : sample);
+            _frames = default;
             _last = atMs;
         }
+    }
+
+    /// <summary>The running game's frame rate as an update just read it; null (no game, or no frames of it) is no reading, so
+    /// that time stays a gap and never becomes a 0. It joins the next row.</summary>
+    public void Frame(double? fps)
+    {
+        if (fps is not { } value || !double.IsFinite(value) || value <= 0) return;
+        lock (_gate) _frames = (_frames.Count + 1, _frames.Sum + value, _frames.Count == 0 ? value : Math.Min(_frames.Low, value));
     }
 
     /// <summary>Forgets everything (tests, a clock that went back).</summary>
@@ -72,7 +89,7 @@ public sealed class SensorHistory
         lock (_gate)
         {
             _series.Clear();
-            _next = 0; _count = 0; _last = 0;
+            _next = 0; _count = 0; _last = 0; _frames = default;
         }
     }
 
@@ -98,8 +115,8 @@ public sealed class SensorHistory
     }
 
     /// <summary>The group's series of the last hour before <paramref name="nowMs"/>, thinned to at most
-    /// <paramref name="points"/> points: the readings of each time slice averaged into one point, a gap as a point
-    /// without values (the chart breaks its line there), a slice without readings left out.</summary>
+    /// <paramref name="points"/> points: the readings of each time slice averaged into one point (a series of lowest values:
+    /// their lowest), a gap as a point without values (the chart breaks its line there), a slice without readings left out.</summary>
     public HistoryAnswer Query(string group, long nowMs, int points = MaxPoints)
     {
         points = Math.Clamp(points, 10, MaxPoints);
@@ -109,6 +126,7 @@ public sealed class SensorHistory
         {
             var keys = _series.Keys.Where(key => HistoryMetrics.GroupOf(key) == group).Order(StringComparer.Ordinal).ToArray();
             var columns = keys.Select(key => _series[key]).ToArray();
+            var lowest = keys.Select(key => key == HistoryMetrics.FpsLow).ToArray();
             var times = new List<long>();
             var values = keys.Select(_ => new List<double?>()).ToArray();
             var stats = keys.Select(_ => (Min: double.PositiveInfinity, Max: double.NegativeInfinity, Sum: 0d, N: 0)).ToArray();
@@ -121,7 +139,7 @@ public sealed class SensorHistory
             {
                 if (timeCount == 0) return;
                 times.Add(timeSum / timeCount);
-                for (var k = 0; k < keys.Length; k++) values[k].Add(counts[k] == 0 ? null : Round(sums[k] / counts[k]));
+                for (var k = 0; k < keys.Length; k++) values[k].Add(counts[k] == 0 ? null : Round(lowest[k] ? sums[k] : sums[k] / counts[k]));
                 Array.Clear(sums); Array.Clear(counts);
                 timeSum = 0; timeCount = 0;
                 lastWasGap = false;
@@ -146,7 +164,7 @@ public sealed class SensorHistory
                 {
                     var v = columns[k].Values[slot];
                     if (float.IsNaN(v)) continue;
-                    sums[k] += v; counts[k]++;
+                    sums[k] = lowest[k] && counts[k] > 0 ? Math.Min(sums[k], v) : sums[k] + v; counts[k]++;
                     var s = stats[k];
                     stats[k] = (Math.Min(s.Min, v), Math.Max(s.Max, v), s.Sum + v, s.N + 1);
                 }
@@ -179,13 +197,16 @@ public sealed class SensorHistory
 /// core clock and package power; memory use; download, upload and ping; per graphics adapter (at most four) its main load,
 /// temperature, core clock, power, fan and video memory in use. Keys: "cpu.load", "ram.used", "net.down" …; a graphics
 /// adapter's start the same way as its sensor ids ("/gpu-nvidia/0|load"), so the interface finds the adapter of a
-/// sensor row (a device gets the adapter part as its sensor ids, RemoteProjection.HardwareHistory).
+/// sensor row (a device gets the adapter part as its sensor ids, RemoteProjection.HardwareHistory). The frame rate of the
+/// running game comes on its own way (<see cref="SensorHistory.Frame"/>).
 /// </summary>
 public static partial class HistoryMetrics
 {
     public const int MaxAdapters = 4;
+    /// <summary>The frame rate of the running game: its average and its lowest reading in the time a point stands for.</summary>
+    public const string FpsAverage = "fps.avg", FpsLow = "fps.low";
 
-    /// <summary>The group of a key ("cpu", "gpu", "ram", "net"), or "" for none.</summary>
+    /// <summary>The group of a key ("cpu", "gpu", "ram", "net", "fps"), or "" for none.</summary>
     public static string GroupOf(string key) =>
         key.StartsWith("/gpu-", StringComparison.Ordinal) ? "gpu" : key.IndexOf('.') is var dot and > 0 ? key[..dot] : "";
 

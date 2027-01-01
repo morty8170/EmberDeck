@@ -6,6 +6,8 @@ export interface Places {
   side: number;
   pages: number;
   top: number;
+  /** The first row of the bar on top, where the button to close stands: all of it, except in a narrow window. */
+  row: number;
   foot: number;
   /** Between the parts and the window's edge. */
   pad: number;
@@ -23,8 +25,10 @@ function along(points: Points, size: number): number {
 const side: Points = [[480, 190], [800, 272], [1024, 352], [1280, 408], [1440, 620], [1544, 724], [1920, 724], [2560, 900]];
 const pages: Points = [[800, 92], [1024, 108], [1280, 118], [1440, 128]], pad: Points = [[800, 8], [1280, 16]];
 
+export const NARROW = 620;
 export function placesFor(width: number, height: number): Places {
   // The bars hold rows of a fixed height, so theirs have steps.
   const [top, foot] = height <= 560 ? [54, 58] : height <= 760 ? [62, 70] : [74, 78];
-  return { side: along(side, width), pages: along(pages, width), top, foot, pad: along(pad, width) };
+  // A narrow window has two rows on top: the devices with the buttons, below them "Gestalten | Einstellungen" (bars.css).
+  return { side: along(side, width), pages: along(pages, width), top: top + (width < NARROW ? 52 : 0), row: top, foot, pad: along(pad, width) };
 }

@@ -4,7 +4,7 @@ using Windows.Storage.Streams;
 
 namespace EmberDeck.Services;
 
-public sealed class MediaService(CoverStore? covers = null)
+public sealed partial class MediaService(CoverStore? covers = null)
 {
     /// <summary>Longest wait for one answer of the Windows media control. A player that hangs (seen with Spotify) must
     /// not stop the 2-second update or the play buttons: the read fails visibly and the next one starts afresh.</summary>
@@ -12,10 +12,12 @@ public sealed class MediaService(CoverStore? covers = null)
     private readonly CoverStore _covers = covers ?? new CoverStore();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _observed;
+    private string? _observedId;
     private string? _coverKey, _cover;
-    private DateTimeOffset _coverAttempt, _coverSince, _statusChanged;
-    private bool _lastPlaying;
-    private string? _statusKey;
+    private DateTimeOffset _coverAttempt, _coverSince;
+    /// <summary>The open players as last shown, by app id, and which of them was shown last (UI thread).</summary>
+    private readonly Dictionary<string, Look> _looks = new(StringComparer.Ordinal);
+    private string? _shown;
     /// <summary>Raised when Windows reports a playback, track or timeline change (any thread).</summary>
     public event Action? Changed;
 
@@ -41,7 +43,7 @@ public sealed class MediaService(CoverStore? covers = null)
             _observed.TimelinePropertiesChanged -= OnSessionChanged;
         }
         if (_manager != null) _manager.CurrentSessionChanged -= OnCurrentSessionChanged;
-        _observed = null; _manager = null;
+        _observed = null; _observedId = null; _manager = null;
     }
 
     private async Task<GlobalSystemMediaTransportControlsSessionManager> ManagerAsync()
@@ -55,36 +57,44 @@ public sealed class MediaService(CoverStore? covers = null)
     }
     private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) { Observe(); Changed?.Invoke(); }
 
-    // ---------- Chosen player: with several players the person can pick which one the deck shows and controls ----------
-    private volatile string? _preferred;
-    /// <summary>The app id of the session to show: the one the person picked while it still exists, otherwise the one
-    /// Windows puts first. A picked player that closed is forgotten, so the choice lasts for that player's session.</summary>
-    internal static string? Choose(string? preferred, IReadOnlyCollection<string> sessions, string? current) =>
-        preferred != null && sessions.Contains(preferred) ? preferred : current;
+    // ---------- Chosen player: with several players music that plays comes first, unless the person picks another one ----------
+    private readonly PlayerChoice _choice = new();
     private GlobalSystemMediaTransportControlsSession? Selected(GlobalSystemMediaTransportControlsSessionManager manager)
     {
-        var current = manager.GetCurrentSession();
-        if (_preferred == null) return current;
-        var sessions = manager.GetSessions();
-        var chosen = Choose(_preferred, sessions.Select(s => s.SourceAppUserModelId).ToArray(), current?.SourceAppUserModelId);
-        if (chosen != _preferred) _preferred = null;
-        return sessions.FirstOrDefault(s => s.SourceAppUserModelId == chosen) ?? current;
+        var (sessions, current) = (manager.GetSessions(), manager.GetCurrentSession());
+        var players = sessions.Select(AsPlayer).ToList();
+        var chosen = _choice.Next(players, current?.SourceAppUserModelId, DateTimeOffset.UtcNow);
+        if (chosen == null || chosen == current?.SourceAppUserModelId) return current;
+        // (A program may have several: the one that plays.)
+        var at = Math.Max(players.FindIndex(p => p.Id == chosen && p.Playing), players.FindIndex(p => p.Id == chosen));
+        return at < 0 ? current : sessions[at];
     }
-    /// <summary>Picks the player to show and control (null: back to Windows' choice).</summary>
+    private static PlayerChoice.Player AsPlayer(GlobalSystemMediaTransportControlsSession session)
+    {
+        var source = session.SourceAppUserModelId;
+        try
+        {
+            var playback = session.GetPlaybackInfo();
+            return new(source, playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing, MusicService.PlaysMusic(source, playback.PlaybackType == Windows.Media.MediaPlaybackType.Video));
+        }
+        // Closed a moment ago: it plays nothing.
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { Log.Swallow("media-player-state", ex); return new(source, false, false); }
+    }
+    /// <summary>Picks the player to show and control (null: chosen automatically again).</summary>
     public async Task<bool> PreferAsync(string? source)
     {
         var manager = await ManagerAsync();
-        if (string.IsNullOrEmpty(source)) _preferred = null;
-        else if (manager.GetSessions().Any(s => s.SourceAppUserModelId == source)) _preferred = source;
+        if (string.IsNullOrEmpty(source)) _choice.Pick(null);
+        else if (manager.GetSessions().Any(s => s.SourceAppUserModelId == source)) _choice.Pick(source);
         else throw new InvalidOperationException("Diese Wiedergabe läuft nicht mehr.");
         Observe(); Changed?.Invoke();
         return true;
     }
 
     // Follow the shown session so play/pause and track changes are pushed instead of polled.
-    private void Observe()
+    private void Observe() => Observe(_manager is { } manager ? Selected(manager) : null);
+    private void Observe(GlobalSystemMediaTransportControlsSession? session)
     {
-        var session = _manager is { } manager ? Selected(manager) : null;
         if (ReferenceEquals(session, _observed)) return;
         if (_observed != null)
         {
@@ -92,7 +102,7 @@ public sealed class MediaService(CoverStore? covers = null)
             _observed.MediaPropertiesChanged -= OnSessionChanged;
             _observed.TimelinePropertiesChanged -= OnSessionChanged;
         }
-        _observed = session;
+        _observed = session; _observedId = session?.SourceAppUserModelId;
         if (session == null) return;
         session.PlaybackInfoChanged += OnSessionChanged;
         session.MediaPropertiesChanged += OnSessionChanged;
@@ -105,7 +115,10 @@ public sealed class MediaService(CoverStore? covers = null)
         var manager = await ManagerAsync();
         var sessions = manager.GetSessions();
         var session = Selected(manager);
-        if (session == null) return JsonOptions.Node(new { available = false });
+        // Another one may have its turn without Windows reporting anything: the music goes on, or has been silent for a while.
+        if (session?.SourceAppUserModelId != _observedId) Observe(session);
+        // (A player that is opened again starts afresh.)
+        if (session == null) { _looks.Clear(); _shown = null; return JsonOptions.Node(new { available = false }); }
         var properties = await AnswerAsync(session.TryGetMediaPropertiesAsync());
         var playback = session.GetPlaybackInfo(); var timeline = session.GetTimelineProperties(); var controls = playback.Controls;
         var key = session.SourceAppUserModelId + properties.Title + properties.Artist;
@@ -117,28 +130,44 @@ public sealed class MediaService(CoverStore? covers = null)
         if (_coverKey != key || (_cover == null && now - _coverAttempt > (now - _coverSince < TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(15))))
         {
             _coverKey = key; _cover = null; _coverAttempt = now;
-            if (properties.Thumbnail != null)
-            {
-                using var stream = await AnswerAsync(properties.Thumbnail.OpenReadAsync());
-                if (stream.Size is > 0 and < 3_000_000 && stream.ContentType is "image/png" or "image/jpeg" or "image/webp")
-                {
-                    using var reader = new DataReader(stream.GetInputStreamAt(0)); await AnswerAsync(reader.LoadAsync((uint)stream.Size));
-                    var bytes = new byte[stream.Size]; reader.ReadBytes(bytes);
-                    // Only the address goes to the dashboard; the picture itself is served once by the cover store.
-                    _cover = _covers.Add(bytes, stream.ContentType);
-                }
-            }
+            if (properties.Thumbnail != null) _cover = await CoverAsync(properties.Thumbnail, new Shown(this));
         }
         var playing = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         // Players update the timeline only every few seconds. positionAt lets the UI advance the
         // position smoothly from the moment the player last reported it.
         // Some players keep the pre-pause timestamp after resuming; never extrapolate across a pause.
-        if (playing != _lastPlaying || key != _statusKey) { _lastPlaying = playing; _statusKey = key; _statusChanged = DateTimeOffset.UtcNow; }
-        var positionAt = PositionAt(timeline.LastUpdatedTime, _statusChanged, DateTimeOffset.UtcNow);
-        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, appName = MusicService.AppName(session.SourceAppUserModelId), title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray(), chosen = _preferred != null });
+        var (source, seen) = (session.SourceAppUserModelId, DateTimeOffset.UtcNow);
+        var look = _looks[source] = Look.At(_looks.TryGetValue(source, out var before) ? before : null, _shown == source, properties.Title + properties.Artist, playing, seen);
+        _shown = source;
+        foreach (var closed in _looks.Keys.Except(sessions.Select(s => s.SourceAppUserModelId)).ToList()) _looks.Remove(closed);
+        var positionAt = PositionAt(timeline.LastUpdatedTime, look.Since, seen);
+        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, appName = MusicService.AppName(session.SourceAppUserModelId), title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray(), sessionNames = sessions.Select(x => MusicService.AppName(x.SourceAppUserModelId) ?? "").ToArray(), chosen = _choice.Picked });
+    }
+    /// <summary>A track's picture into the cover store, or null when it is none EmberDeck shows.</summary>
+    private async Task<string?> CoverAsync(IRandomAccessStreamReference picture, IWait wait)
+    {
+        using var stream = await wait.For(picture.OpenReadAsync());
+        if (!(stream.Size is > 0 and < 3_000_000 && stream.ContentType is "image/png" or "image/jpeg" or "image/webp")) return null;
+        using var reader = new DataReader(stream.GetInputStreamAt(0)); await wait.For(reader.LoadAsync((uint)stream.Size));
+        var bytes = new byte[stream.Size]; reader.ReadBytes(bytes);
+        // Only the address goes to the dashboard; the picture itself is served once by the cover store.
+        return _covers.Add(bytes, stream.ContentType);
+    }
+    /// <summary>What a player was seen doing: its title, whether it played, since when at the earliest, and when it was seen last.</summary>
+    internal readonly record struct Look(string Track, bool Playing, DateTimeOffset Since, DateTimeOffset Last)
+    {
+        /// <param name="shown">It was the player shown until now.</param>
+        public static Look At(Look? before, bool shown, string track, bool playing, DateTimeOffset now) => before switch
+        {
+            // Never seen: it may be playing for long, so nothing limits its own time.
+            null => new(track, playing, DateTimeOffset.MinValue, now),
+            { } same when same.Track == track && same.Playing == playing => same with { Last = now },
+            // It changed just now, or, while another player was shown, some time after it was seen last.
+            { } other => new(track, playing, shown ? now : other.Last, now),
+        };
     }
     /// <summary>When the reported position was true: the player's own time, unless it is missing or in the future, and
-    /// never before the last play/pause change (some players keep the pre-pause time after resuming).</summary>
+    /// never before the last play/pause change (some players keep the pre-pause time after resuming; <see cref="Look"/>).</summary>
     internal static long PositionAt(DateTimeOffset reported, DateTimeOffset statusChanged, DateTimeOffset now)
     {
         if (reported.Year <= 2000 || reported > now.AddSeconds(5)) reported = now;
@@ -184,10 +213,17 @@ public sealed class MediaService(CoverStore? covers = null)
     }
     public async Task<bool> HasSessionAsync(string sourceMatch) =>
         (await ManagerAsync()).GetSessions().Any(s => s.SourceAppUserModelId.Contains(sourceMatch, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Whether a command is for the player it would reach. The interface names the one shown when it was tapped: until the
+    /// new state arrives after a change of players, a pause or a jump for the one before would hit the next. Shortcuts, steps and pages
+    /// of an older version name none and mean the one shown.</summary>
+    internal static bool Meant(JsonNode args, string shown) => Arg.OptStr(args, "source") is not { Length: > 0 } source || source == shown;
     public async Task<bool> ControlAsync(JsonNode args)
     {
         var manager = await ManagerAsync();
-        var session = Selected(manager) ?? throw new InvalidOperationException("Keine Mediensitzung aktiv.");
+        // (A tap on the player that is shown reaches it, even if another one is just about to take its place.)
+        var tapped = Arg.OptStr(args, "source") is { Length: > 0 } source && source == _choice.Shown ? manager.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId == source) : null;
+        var session = tapped ?? Selected(manager) ?? throw new InvalidOperationException("Keine Mediensitzung aktiv.");
+        if (!Meant(args, session.SourceAppUserModelId)) return false;
         return args["action"]?.GetValue<string>() switch
         {
             "toggle" => await AnswerAsync(session.TryTogglePlayPauseAsync()),

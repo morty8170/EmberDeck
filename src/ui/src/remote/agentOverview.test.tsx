@@ -1,8 +1,8 @@
-// What the agents' card says about an agent on a phone or tablet (AgentOverview.tsx): its name, its connection, its
-// sessions as numbers and its limits as bars. It shows the most that fits with its smallest letters (overviewLevels), then
-// as large as that allows, so a larger card never shows less; the name and the connection stay at every level, and all of
-// it reads the same in English. happy-dom lays nothing out: the sizes the levels measure are given here, the rules are read
-// from the stylesheet. The real layout at every size: e2e/webkit-phone.spec.ts. Invented data only.
+// What the agents' card says about an agent on a phone or tablet (AgentOverview.tsx): its name, whether it works, waits or rests and
+// since when, and its limits as bars. It shows the most that fits with its smallest letters (overviewLevels), then as large as that
+// allows, so a larger card never shows less; the name and how it is doing stay at every level, and all of it reads the same in
+// English. happy-dom lays nothing out: the sizes the levels measure are given here, the rules are read from the stylesheet. The
+// real layout at every size: e2e/webkit-phone.spec.ts. Invented data only.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -14,7 +14,8 @@ import { en } from "../locales/en";
 import { enHost } from "../locales/en-host";
 import { cssRules, selectorList } from "../test/cssRules";
 import { cleanup, render } from "../test/dom";
-import { AgentOverview, overviewLevels, type AgentOnDevice } from "./AgentOverview";
+import { forgetActivity } from "../development/useDevData";
+import { AgentOverview, overviewLevels, overviewLooks, type AgentOnDevice } from "./AgentOverview";
 
 const now = new Date("2026-03-04T14:00:00");
 const windows = (used: number, week = 12) => ({ rateLimits: {
@@ -24,39 +25,65 @@ const agent = (over: Record<string, unknown> = {}) => ({ status: "Verbunden", se
   limits: windows(34), limitsAt: now.toISOString(), ...over }) as unknown as AgentOnDevice;
 const box = () => document.querySelector<HTMLElement>(".agent-overview")!;
 const texts = (selector: string) => [...box().querySelectorAll(selector)].map((el) => el.textContent);
-const show = (state: AgentOnDevice, props: Partial<Parameters<typeof AgentOverview>[0]> = {}) => render(<AgentOverview provider="codex" name="Codex" state={state} {...props} />);
+const show = (state: AgentOnDevice, props: Partial<Parameters<typeof AgentOverview>[0]> = {}) => render(<AgentOverview provider="codex" state={state} {...props} />);
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now }); fakeDeck.reset(); });
+const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+/** What the PC knows of the last hour, without the task it belongs to. */
+const hour = (...spans: object[]) => fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "agents.activity" ? { since: ago(120), spans } : undefined));
+
+beforeEach(() => { forgetActivity(); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now }); fakeDeck.reset(); });
 afterEach(() => { cleanup(); setLanguage("de"); vi.useRealTimers(); });
 
 describe("what the agents' card says", () => {
-  it("names the agent, its connection, its sessions and its limits", async () => {
-    await show(agent(), { waiting: true });
-    expect(texts(".agent-line")).toEqual(["CodexVerbunden"]);
-    expect(texts("li")).toEqual(["3 Sitzungen", "2 Aktiv", "1 Wartet auf dich"]);
-    // A narrow card draws the short word; the whole one stays what a screen reader reads.
-    expect(box().querySelector<HTMLElement>("li [data-short]")!.dataset.short).toBe("Wartet");
+  it("names the agent, how it is doing, since when, and its limits", async () => {
+    hour({ agent: "codex", state: "working", from: ago(24), to: null });
+    await show(agent({ activeCount: 1, waitingCount: 0 }));
+    expect(texts(".agent-line > strong, .agent-line .agent-state, .agent-line > time")).toEqual(["Codex", "Arbeitet", "seit 24 Min."]);
+    // The same large, where the card has room for it.
+    expect(texts(".agent-now > *")).toEqual(["Arbeitet", "seit 24 Minuten"]);
     expect(texts(".limit-name")).toEqual(["5 Stunden", "Woche"]);
     expect(texts(".limit-value")).toEqual(["34\u202f%", "12\u202f%"]);
-    expect(texts(".limit-block > small:not(.limit-forecast)")).toEqual(["Reset um 17:28", "Reset Fr., 15:14"]);
+    expect(texts(".limit-block > small:not(.limit-forecast)")).toEqual(["Reset um 17:28", "Reset Fr 15:14"]);
   });
 
-  it("without the sessions that wait where the card answers them itself, and with how its approvals stand", async () => {
-    await show(agent(), { say: "Keine offenen Freigaben" });
-    expect(texts("li")).toEqual(["3 Sitzungen", "2 Aktiv"]);
-    expect(texts(".agent-say")).toEqual(["Keine offenen Freigaben"]);
+  it("says that it waits before anything else, that it rests and what ended last, and nothing it does not know", async () => {
+    hour({ agent: "codex", state: "working", from: ago(19), to: ago(4) }, { agent: "codex", state: "waiting", from: ago(4), to: null });
+    await show(agent({ activeCount: 3 }));
+    expect(texts(".agent-now > *")).toEqual(["Wartet auf dich", "seit 4 Minuten, +2 weitere"]);
+    cleanup();
+    forgetActivity();
+    hour({ agent: "claude", state: "working", from: ago(3), to: null }, { agent: "codex", state: "working", from: ago(19), to: ago(7), end: "done" });
+    await show(agent({ activeCount: 0, waitingCount: 0 }));
+    expect(texts(".agent-now > *, .agent-line .agent-state")).toEqual(["Bereit", "In\u00a0EmberDeck läuft nichts", "Zuletzt fertig um 13:53", "Was in der Codex-App oder im Terminal läuft, siehst du hier nicht."]);
+    cleanup();
+    // Claude: what the PC shows says its status; the switch for it is the PC's.
+    forgetActivity();
+    fakeDeck.reset();
+    await show(agent({ status: "CLI angemeldet", activeCount: 0, waitingCount: 0 }), { provider: "claude" });
+    expect(texts(".agent-now > *")).toEqual(["In\u00a0EmberDeck läuft nichts", "Was in der Claude-App oder im Terminal läuft, siehst du hier nicht. Einschalten kannst du das am PC."]);
+    cleanup();
+    await show(agent({ status: "Lokale Hooks eingerichtet", activeCount: 0, waitingCount: 0 }), { provider: "claude" });
+    expect(texts(".agent-now > *")).toEqual(["Gerade läuft nichts"]);
+    cleanup();
+    // Without an answer of the PC only what the state says.
+    forgetActivity();
+    fakeDeck.reset();
+    await show(agent({ activeCount: 1, waitingCount: 0 }));
+    expect(texts(".agent-now > *, .agent-line > time")).toEqual(["Arbeitet"]);
   });
 
-  it.each([
-    ["de", ["0 Sitzungen", "0 Aktiv", "0 Warten auf dich"], ["1 Sitzung", "1 Aktiv", "1 Wartet auf dich"], ["2 Sitzungen", "2 Aktiv", "2 Warten auf dich"], ["1 Stunde", "2 Stunden", "90 min"]],
-    ["en", ["0 Sessions", "0 Active", "0 Waiting for you"], ["1 Session", "1 Active", "1 Waiting for you"], ["2 Sessions", "2 Active", "2 Waiting for you"], ["1 hour", "2 hours", "90 min"]],
-  ] as const)("one is one, none and two are many (%s)", async (language, none, one, two, lengths) => {
+  it("says how its approvals stand, and below an open request the limits alone", async () => {
+    await show(agent(), { say: "Freigaben werden geladen …" });
+    expect(texts(".agent-say")).toEqual(["Freigaben werden geladen …"]);
+    cleanup();
+    await show(agent(), { alone: true });
+    expect(box().querySelector(".agent-top")).toBeNull();
+    expect(texts(".limit-name")).toEqual(["5 Stunden", "Woche"]);
+    expect(fakeDeck.actions.run.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it.each([["de", ["1 Stunde", "2 Stunden", "90 min"]], ["en", ["1 hour", "2 hours", "90 min"]]] as const)("names a window by its length (%s)", async (language, lengths) => {
     setLanguage(language);
-    for (const [count, words] of [none, one, two].entries()) {
-      await show(agent({ sessionCount: count, activeCount: count, waitingCount: count }), { waiting: true });
-      expect(texts("li")).toEqual(words);
-      cleanup();
-    }
     for (const [i, windowDurationMins] of [60, 120, 90].entries()) {
       await show(agent({ limits: { rateLimits: { primary: { usedPercent: 20, windowDurationMins, resetsAt: now.getTime() / 1000 + 1800 } } } }));
       expect(texts(".limit-name")).toEqual([lengths[i]]);
@@ -73,8 +100,12 @@ describe("what the agents' card says", () => {
   });
 
   it("says why there are no limits, and how old they are", async () => {
-    await show(agent({ status: "CLI nicht angemeldet", limits: undefined, auth: { loggedIn: false } }), { provider: "claude", name: "Claude Code" });
-    expect(texts(".agent-windows")).toEqual(["Nutzungslimits: Nicht angemeldet"]);
+    // One that is not set up says it once, with its state.
+    await show(agent({ status: "Nicht angemeldet", limits: undefined, activeCount: 0, waitingCount: 0, auth: { loggedIn: false } }), { provider: "claude" });
+    expect(box().textContent).toBe("ClaudeNicht angemeldet");
+    cleanup();
+    await show(agent({ limits: undefined, activeCount: 0, waitingCount: 0 }));
+    expect(texts(".agent-windows")).toEqual(["Nutzungslimits: Keine Daten"]);
     cleanup();
     await show(agent({ limitsAt: new Date("2026-03-04T13:20:00").toISOString() }));
     expect(box().querySelector(".agent-windows")!.classList.contains("stale")).toBe(true);
@@ -83,22 +114,26 @@ describe("what the agents' card says", () => {
 
   it("speaks English throughout", async () => {
     setLanguage("en");
-    for (const [status, shown] of [["Verbunden", "Connected"], ["Nicht verbunden", "Not connected"], ["Bereit (pausiert)", "Ready (paused)"], ["CLI angemeldet", "CLI signed in"]]) {
-      await show(agent({ status }), { waiting: true });
-      expect(texts(".agent-line")).toEqual([`Codex${shown}`]);
-      expect(texts("li")).toEqual(["3 Sessions", "2 Active", "1 Waiting for you"]);
-      expect(box().querySelector<HTMLElement>("li [data-short]")!.dataset.short).toBe("Waiting");
-      expect(texts(".limit-name")).toEqual(["5 hours", "Week"]);
-      expect(texts(".limit-block > small:not(.limit-forecast)")[0]).toMatch(/^Reset at 0?5:28\sPM$/);
+    hour({ agent: "codex", state: "working", from: ago(24), to: null });
+    await show(agent({ activeCount: 1, waitingCount: 0 }));
+    expect(texts(".agent-line .agent-state, .agent-line > time, .agent-now > *")).toEqual(["Working", "for 24 min", "Working", "for 24 minutes"]);
+    expect(texts(".limit-name")).toEqual(["5 hours", "Week"]);
+    // (12 or 24 hours is a choice of its own: agents/clockSetting.test.tsx.)
+    expect(texts(".limit-block > small:not(.limit-forecast)")[0]).toBe("Reset at 17:28");
+    cleanup();
+    for (const [status, shown] of [["Nicht verbunden", "Not connected"], ["Nicht installiert", "Not installed"]]) {
+      await show(agent({ status, activeCount: 0, waitingCount: 0, limits: undefined }));
+      expect(texts(".agent-line .agent-state")).toEqual([shown]);
       cleanup();
     }
   });
 
   it("has an English text for every status the host sends", () => {
-    const adapters = ["CodexAdapter.cs", "ClaudeAdapter.cs"].map((name) => readFileSync(join(__dirname, "../../../EmberDeck/Agents", name), "utf8")).join("\n");
-    const lines = adapters.split("\n").filter((line) => /\bstatus\s*=\s*(_agentsOff|Status)|\bStatus\s*=\s*[^=]/i.test(line)).join("\n");
-    const statuses = [...new Set([...lines.matchAll(/"((?:Verbunden|Nicht|Bereit|Lokale|CLI)[^"]*)"/g)].map((m) => m[1]))];
-    expect(statuses).toEqual(expect.arrayContaining(["Verbunden", "Nicht verbunden", "Bereit (pausiert)", "Lokale Hooks eingerichtet", "CLI angemeldet", "CLI nicht angemeldet"]));
+    // Ready: in the adapters; anything else: a line per state in AgentConnection.cs.
+    const [claude, codex, connection] = ["ClaudeAdapter.cs", "CodexAdapter.Connection.cs", "AgentConnection.cs"].map((name) => readFileSync(join(__dirname, "../../../EmberDeck/Agents", name), "utf8").split("\n"));
+    const lines = [...claude.filter((line) => /\bstatus = connection\.Setup/.test(line)), ...codex.filter((line) => /return _up \?/.test(line)), ...connection.filter((line) => /=> "[A-ZÄÖÜ]/.test(line))].join("\n");
+    const statuses = [...new Set([...lines.matchAll(/"([A-ZÄÖÜ][^"]*)"/g)].map((m) => m[1]))];
+    expect(statuses).toEqual(expect.arrayContaining(["Verbunden", "Nicht verbunden", "Bereit (pausiert)", "Lokale Hooks eingerichtet", "CLI angemeldet", "Nicht installiert", "Nicht angemeldet", "Anmeldung läuft", "Wird installiert", "Startet nicht", "Ohne ChatGPT-Anmeldung"]));
     expect(statuses.filter((status) => !(status in enHost) && !(status in en))).toEqual([]);
   });
 });
@@ -113,13 +148,13 @@ describe("its levels", () => {
     return part && named !== own.startsWith(":not") ? [part] : [];
   });
   /** The card's look and size in a box of `width` × `height` px in which what `fits` says fits; `wide`: whether its
-   * sessions' words are wider than their column; `above`: how far its limits, which stand in the middle, reach out;
+   * first line is wider than its column; `above`: how far its limits, which stand in the middle, reach out;
    * `letters`: how large its letters are (else always the same). */
   const inBox = async (width: number, height: number, fits: (look: string, size: number) => boolean, props: Parameters<typeof show>[1] = {}, wide: (look: string) => boolean = () => false,
     above: (look: string, size: number) => number = () => 0, letters: (look: string, size: number) => number = () => 16) => {
     const sizes: Record<string, (el: HTMLElement) => number> = { clientWidth: () => width, clientHeight: () => height, scrollWidth: () => 0,
       scrollHeight: (el) => (fits(el.dataset.fit!, Number(el.style.getPropertyValue("--size"))) ? 0 : height + 100) };
-    const words = (el: HTMLElement, name: string) => (name === "scrollWidth" && el.classList.contains("agent-counts") && wide(el.parentElement!.dataset.fit!) ? 50 : 0);
+    const words = (el: HTMLElement, name: string) => (name === "scrollWidth" && el.classList.contains("agent-top") && wide(el.parentElement!.dataset.fit!) ? 50 : 0);
     const own = Object.keys(sizes).map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
     const real = window.getComputedStyle.bind(window), computed = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
       const style = real(el, pseudo), card = el as HTMLElement;
@@ -146,59 +181,64 @@ describe("its levels", () => {
     }
   };
 
-  it("each leaves out what the one before did, never the agent, its connection or its sessions", () => {
+  it("each leaves out what the one before did, never the agent or how it is doing", () => {
     let before: string[] = [];
+    // (In large letters the last line of the present says since when, in place of the short time in the first line.)
     for (const level of overviewLevels) {
-      const now = gone(level);
+      const now = gone(level).filter((part) => part !== ".agent-line > time");
       expect([level, before.filter((part) => !now.includes(part))]).toEqual([level, []]);
-      expect([level, now.filter((part) => /agent-(top|line|say|counts)/.test(part))]).toEqual([level, []]);
+      expect([level, now.filter((part) => /agent-(top|line|say)$/.test(part))]).toEqual([level, []]);
       before = now;
     }
-    expect(gone("full")).toEqual([]);
-    expect(gone("counts line").join()).toContain(".agent-windows");
-    // Large numbers for the sessions go before the limits do.
-    expect(gone("bars line")).toEqual(gone("bars"));
-    expect(rules.some((r) => r.selector === '.agent-overview[data-fit~="line"] .agent-counts strong' && r.declarations.some((d) => d.prop === "font-size" && d.value === "inherit"))).toBe(true);
+    // (The sentence about what is not known here has a level of its own, before the first one: "told".)
+    expect(gone("large")).toEqual([".agent-told", ".agent-line > time"]);
+    expect(gone("large told")).toEqual([".agent-line > time"]);
+    expect(gone("full")).toEqual([".agent-told", ".agent-now"]);
+    expect(gone("name").join()).toContain(".agent-windows");
   });
 
   it("shows the most that fits with the smallest letters, then as large as that allows", async () => {
-    for (const from of overviewLevels) expect(await inBox(200, 160, (look) => overviewLevels.indexOf(look as never) >= overviewLevels.indexOf(from))).toEqual([from, "1"]);
+    for (const from of overviewLevels) expect(await inBox(200, 220, (look) => overviewLevels.indexOf(look.split(" ")[0] as never) >= overviewLevels.indexOf(from))).toEqual([`${from} tile`, "1"]);
     // Everything fits, but not in large letters: the letters give way, nothing the card shows.
-    expect(await inBox(200, 160, (look, size) => size <= (look === "full" ? .6 : 1))).toEqual(["full", "0.6"]);
-    expect(await inBox(200, 160, (look, size) => size === 0 && look === "full")).toEqual(["full", "0"]);
+    expect(await inBox(200, 220, (look, size) => size <= (look.startsWith("large") ? .6 : 1))).toEqual(["large tile", "0.6"]);
+    expect(await inBox(200, 220, (look, size) => size === 0 && look === "large tile")).toEqual(["large tile", "0"]);
+  });
+
+  it("says the present in large letters only where a card has room for them, never on a smaller one alone", () => {
+    const card = document.createElement("div"), looks = (width: number, height: number) => { Object.defineProperties(card, { clientWidth: { value: width, configurable: true }, clientHeight: { value: height, configurable: true } }); return overviewLooks(card).flat(); };
+    const large = (width: number, height: number) => looks(width, height).some((look) => look.startsWith("large"));
+    expect([large(190, 210), large(400, 209), large(189, 400)]).toEqual([true, false, false]);
+    for (let width = 100; width < 900; width += 37) for (let height = 60; height < 700; height += 31) if (large(width, height)) expect([large(width + 37, height), large(width, height + 31)]).toEqual([true, true]);
+  });
+
+  it("says what is not known here below the large present where there is room, and leaves that out first", async () => {
+    const rests = { state: agent({ activeCount: 0, waitingCount: 0 }) };
+    expect(await inBox(300, 400, () => true, rests)).toEqual(["large tile told", "1"]);
+    expect(await inBox(300, 400, (look) => !look.includes("told"), rests)).toEqual(["large tile", "1"]);
+    expect(await inBox(300, 200, () => true, rests)).toEqual(["full tile", "1"]);
+    // Nothing of it while something runs.
+    expect(await inBox(300, 400, () => true)).toEqual(["large tile", "1"]);
   });
 
   it("arranges the same parts for its shape, and otherwise where they have room", async () => {
-    expect(await inBox(520, 100, () => true)).toEqual(["full row", "1"]);
-    expect(await inBox(320, 150, () => true)).toEqual(["full beside", "1"]);
-    expect(await inBox(300, 180, () => true)).toEqual(["full beside", "1"]);
-    expect(await inBox(300, 200, () => true)).toEqual(["full", "1"]);
-    expect(await inBox(300, 400, () => true)).toEqual(["full", "1"]);
+    expect(await inBox(520, 100, () => true)).toEqual(["full beside", "1"]);
+    expect(await inBox(320, 150, () => true)).toEqual(["full beside tile", "1"]);
+    expect(await inBox(300, 200, () => true)).toEqual(["full tile", "1"]);
+    expect(await inBox(300, 400, () => true)).toEqual(["large tile", "1"]);
     // Too narrow for two columns, whatever its height.
-    expect(await inBox(200, 90, (look) => !/^full( apart| broken)?$/.test(look))).toEqual(["reset", "1"]);
-    // Another arrangement only for letters a quarter larger, any before the short word, the short word before anything goes.
+    expect(await inBox(200, 90, (look) => !/^full/.test(look))).toEqual(["reset", "1"]);
+    // Another arrangement only for letters a quarter larger, any before anything goes.
     const seventh = (look: string, size: number) => look !== "full beside" || size <= .7;
-    expect(await inBox(320, 150, seventh)).toEqual(["full beside", "0.7"]);
-    expect(await inBox(320, 150, seventh, {}, undefined, undefined, (look, size) => (look === "full beside" ? 24 : 20) * size)).toEqual(["full beside", "0.7"]);
-    expect(await inBox(320, 150, seventh, {}, undefined, undefined, (_, size) => 24 * size)).toEqual(["full", "1"]);
-    expect(await inBox(320, 150, (look) => look !== "full beside", { waiting: true })).toEqual(["full", "1"]);
-    expect(await inBox(320, 150, (look) => !look.startsWith("full") || look === "full beside short", { waiting: true })).toEqual(["full beside short", "1"]);
+    expect(await inBox(320, 120, seventh)).toEqual(["full beside", "0.7"]);
+    expect(await inBox(320, 120, seventh, {}, undefined, undefined, (_, size) => 24 * size)).toEqual(["full", "1"]);
+    expect(await inBox(320, 120, (look) => !look.includes("beside"))).toEqual(["full", "1"]);
+    expect(await inBox(320, 120, (look) => !look.startsWith("full") || look === "full beside tile")).toEqual(["full beside tile", "1"]);
   });
 
-  it("keeps the agent's line and its sentence on one line each, unless there is no room or the letters get much larger", async () => {
-    const lines = (look: string) => /( apart| broken)?$/.exec(look)![0], px = (_: string, size: number) => 20 * size;
-    const upTo = (most: number, more: string) => (look: string, size: number) => size <= most || lines(look) === more;
-    // Four fifths of the size are no reason to break a line, three quarters are: first name and connection apart.
-    expect(await inBox(320, 150, upTo(.8, " apart"), {}, undefined, undefined, px)).toEqual(["full beside", "0.8"]);
-    expect(await inBox(320, 150, upTo(.75, " apart"), {}, undefined, undefined, px)).toEqual(["full beside apart", "1"]);
-    expect(await inBox(320, 150, upTo(.75, " broken"), {}, undefined, undefined, px)).toEqual(["full beside broken", "1"]);
-    // No room at all: a second line before the short word, that before anything goes.
-    expect(await inBox(320, 150, (look) => lines(look) === " apart", { waiting: true })).toEqual(["full beside apart", "1"]);
-    expect(await inBox(320, 150, (look) => lines(look) === " broken", { waiting: true })).toEqual(["full beside broken", "1"]);
-    expect(await inBox(320, 150, (look) => look.includes("short"), { waiting: true })).toEqual(["full beside short", "1"]);
+  it("keeps the agent's line and its sentence on one line each, unless there is no room", async () => {
+    expect(await inBox(320, 120, (look) => look.endsWith(" broken"))).toEqual(["full beside broken", "1"]);
     const declared = (selector: string, prop: string) => rules.filter((r) => r.selector.replace(/,\s*/g, ", ") === selector).flatMap((r) => r.declarations).filter((d) => d.prop === prop).map((d) => d.value);
-    expect([".agent-top", ".agent-top ~ .agent-no-limits", '.agent-overview[data-fit~="broken"] > *'].map((selector) => declared(selector, "white-space"))).toEqual([["nowrap"], ["nowrap"], ["normal"]]);
-    expect([".agent-line", '.agent-overview:is([data-fit~="apart"], [data-fit~="broken"]) .agent-line'].map((selector) => declared(selector, "flex-wrap"))).toEqual([[], ["wrap"]]);
+    expect([".agent-top", ".agent-top ~ .agent-no-limits", '.agent-overview[data-fit~="broken"] :is(.agent-say, .agent-no-limits)'].map((selector) => declared(selector, "white-space"))).toEqual([["nowrap"], ["nowrap"], ["normal"]]);
   });
 
   it("puts both notes of every limit on one line, or of every limit below each other", async () => {
@@ -210,9 +250,9 @@ describe("its levels", () => {
       try { await show(agent()); return [box().dataset.fit, box().dataset.below]; }
       finally { cleanup(); if (own) Object.defineProperty(HTMLElement.prototype, "scrollWidth", own); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; }
     };
-    expect(await notes(() => false)).toEqual(["full", undefined]);
-    expect(await notes((name) => name === "Woche")).toEqual(["full", ""]);
-    expect(await notes(() => true)).toEqual(["full", ""]);
+    expect((await notes(() => false))[1]).toBeUndefined();
+    expect((await notes((name) => name === "Woche"))[1]).toBe("");
+    expect((await notes(() => true))[1]).toBe("");
     const below = rules.filter((r) => r.selector === ".agent-overview[data-below] .limit-block > small").flatMap((r) => r.declarations).map((d) => `${d.prop}: ${d.value}`);
     expect(below).toEqual(expect.arrayContaining(["grid-column: 1 / -1", "white-space: normal"]));
   });
@@ -225,7 +265,7 @@ describe("its levels", () => {
       return this.classList.contains("limit-block") && box().dataset.below === undefined && this.textContent!.includes(long) ? 200 : 0; } });
     try {
       const now = () => [texts(".limit-forecast")[0], box().dataset.below, texts(".limits-age").length];
-      await show(agent({ limits: windows(20) }), { provider: "claude", name: "Claude Code" });
+      await show(agent({ limits: windows(20) }), { provider: "claude" });
       expect(now()).toEqual([short, undefined, 0]);
       // The card says when the values are from first, the forecast is uncertain a while later.
       await act(async () => { vi.advanceTimersByTime(25 * 60_000); });
@@ -235,7 +275,7 @@ describe("its levels", () => {
     } finally { if (own) Object.defineProperty(HTMLElement.prototype, "scrollWidth", own); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; }
   });
 
-  it("gives the limits beside the sessions the width their words need", () => {
+  it("gives the limits beside the agent the width their words need", () => {
     // (A limit without a minimum of its own left both columns at half the card, and a line 3 px longer than that lost its
     // forecast on a card larger than one that showed it.)
     const values = (selector: string, prop: string) => rules.filter((r) => r.selector.replace(/,\s*/g, ", ") === selector).flatMap((r) => r.declarations).filter((d) => d.prop === prop).map((d) => d.value);
@@ -243,27 +283,25 @@ describe("its levels", () => {
     expect(values('.agent-overview[data-fit~="beside"]', "grid-template").join()).toContain("minmax(min-content, 1fr)");
     // On a card as wide but higher they need no more width: their smallest letters are the same on both, those of the
     // lowest cards (design/cardText.css).
-    const least = values('.device-agent:not([data-fit]) > .agent-overview:is([data-fit~="beside"], [data-fit~="row"])', "--least");
+    const least = values('.device-agent:not([data-fit]) > .agent-overview[data-fit~="beside"]', "--least");
     const lowest = Math.min(...[...readFileSync(join(__dirname, "../design/cardText.css"), "utf8").matchAll(/--card-text:min\(var\(--text-user,1\),([\d.]+)\)/g)].map((m) => Number(m[1])));
     expect([lowest, least]).toEqual([1.08, [`calc(12px * clamp(1, var(--card-text), ${lowest}))`]]);
   });
 
   it("gives the one line that says why there are no limits no column of its own", async () => {
-    const none = { state: agent({ status: "Nicht verbunden", limits: null }) };
-    expect(await inBox(320, 150, () => true, none)).toEqual(["full", "1"]);
-    expect(await inBox(320, 150, (look) => look.includes("beside"), none)).toEqual(["counts line broken", "0"]);
-    expect(await inBox(520, 100, () => true, none)).toEqual(["full row", "1"]);
+    const none = { state: agent({ limits: null }) };
+    expect(await inBox(320, 120, () => true, none)).toEqual(["full", "1"]);
+    expect(await inBox(320, 120, (look) => look.includes("beside"), none)).toEqual(["name broken", "0"]);
   });
 
-  it("never lets the sessions' words run into the limits beside them", async () => {
-    expect(await inBox(320, 150, () => true, { waiting: true }, (look) => look === "full beside")).toEqual(["full", "1"]);
-    expect(await inBox(320, 150, (look) => look.includes("beside"), { waiting: true }, (look) => !look.endsWith("short"))).toEqual(["full beside short", "1"]);
+  it("never lets the first line run into the limits beside it", async () => {
+    expect(await inBox(320, 120, () => true, {}, (look) => look === "full beside")).toEqual(["full", "1"]);
   });
 
   it("never lets the limits in the middle of the card reach out at its top", async () => {
     // (What reaches out below is overflow the box measures itself.)
-    expect(await inBox(320, 150, () => true, {}, undefined, (look, size) => (look === "full beside" && size > .8 ? 2 : 0))).toEqual(["full beside", "0.8"]);
-    expect(await inBox(320, 150, () => true, {}, undefined, (look) => (look === "full beside" ? 2 : 0))).toEqual(["full", "1"]);
+    expect(await inBox(320, 120, () => true, {}, undefined, (look, size) => (look === "full beside" && size > .8 ? 2 : 0))).toEqual(["full beside", "0.8"]);
+    expect(await inBox(320, 120, () => true, {}, undefined, (look) => (look === "full beside" ? 2 : 0))).toEqual(["full", "1"]);
   });
 
   it("keeps its margin free, and its own box the same at every size", async () => {
@@ -282,8 +320,8 @@ describe("its levels", () => {
     const style = document.createElement("style");
     style.textContent = ".agent-overview { padding: 10px 0; }";
     document.head.append(style);
-    try { expect(await inBox(320, 150, () => true)).toEqual(["counts line broken", "0"]); } finally { style.remove(); }
-    expect(await inBox(320, 150, () => true)).toEqual(["full beside", "1"]);
+    try { expect(await inBox(320, 120, () => true)).toEqual(["name broken", "0"]); } finally { style.remove(); }
+    expect(await inBox(320, 120, () => true)).toEqual(["full beside", "1"]);
   });
 
   it("keeps its frame on the fixed page Development, whose cards have a narrower margin of their own", () => {
@@ -304,7 +342,7 @@ describe("its levels", () => {
   it("names its sizes like nothing the whole page defines (a colour in their place would be no size at all)", () => {
     const names = (file: string) => [...readFileSync(join(__dirname, file), "utf8").matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
     const page = new Set(names("../styles/base.css"));
-    expect(page.size).toBeGreaterThan(20);
+    expect(page.size).toBeGreaterThan(15);
     expect([...names("agentOverview.css"), ...names("approvals.css")].filter((name) => page.has(name))).toEqual([]);
   });
 

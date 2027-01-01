@@ -42,7 +42,7 @@ export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyl
 /** The media widget as every device gets it; with "Programme starten" the same plus starting music apps (remoteLaunch:
  * a right's entry replaces the base entry, so it repeats every base command). Its other side while nothing plays is the
  * weather card with that card's own command and data area; without the area the device's settings have no weather. */
-const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather", "visualizer", "musicAppsHidden"]);
+const mediaBase = live(["media"], ["media.control", "media.source", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather", "visualizer", "visualizerOff", "musicAppsHidden", "mediaSkip"]);
 
 /** What every device gets, whatever its rights. A kind that only a right makes live is "pc-only" here and has its entry
  * in that right's table (it then shows the way to the right, never a bare "only on the PC"). */
@@ -71,10 +71,10 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   // Calendars come from Home Assistant: both areas are needed.
   calendar: live(["homeAssistant", "calendar"], ["ha.events"], []),
   // The running game, otherwise the library to look at (starting games: remoteLaunch).
-  game: live(["games"], ["games.library", "games.cover"], []),
-  // Status and counts only: the host sends no titles, prompts, folders or output to a device (answering requests:
-  // remoteAgentApprovals).
-  agents: live(["agents"], ["demand.set"], ["agent"]),
+  game: live(["games"], ["games.library", "games.cover", "hardware.history"], []),
+  // Status, counts and the times of the last two hours only: the host sends no titles, prompts, folders or output to a device
+  // (answering requests: remoteAgentApprovals).
+  agents: live(["agents"], ["demand.set", "agents.activity"], ["agent"]),
   // Who is in the call, read-only (remote/RemoteWidgets.tsx); the buttons: remoteDiscordControl.
   discord: live(["discordVoice"], ["demand.set"], []),
   news: live([], ["feeds.read", "feeds.images"], ["newsFeeds", "newsLayout", "newsImages", "newsRefresh", "newsUnreadOnly"]),
@@ -121,7 +121,7 @@ export const remoteVariants = {
  * (lane L8b, widgets/DeviceAsk.tsx). */
 export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   shortcuts: live([], ["shortcut.start"], ["shortcutGroup", "shortcutIds", "shortcutShows"]),
-  game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
+  game: live(["games"], ["games.library", "games.cover", "games.launch", "hardware.history"], []),
   // A block runs by widget and block id ("custom.run"; the host checks each action's own data area and right); its
   // values need their data areas and only show with them. The leases of the values it shows: demand.set, network.ping.
   custom: live([], ["custom.run", "demand.set", "network.ping"], ["custom"]),
@@ -166,15 +166,15 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
  * (remote/DiscordCard.tsx, widgets/DiscordCallDirect.tsx; a fixed list on the host). Replaces the base entry for such
  * a device, so it repeats the base command. */
 export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
-  discord: live(["discordVoice"], ["demand.set", "discord.action"], []),
+  discord: live(["discordVoice"], ["demand.set", "discord.action", "discord.members"], []),
 };
 
 /** With the device's own right "KI-Freigaben" (E10; the tier "Bedienen" at least): allowing or denying the requests of
  * Claude Code and Codex. */
 export const remoteAgentApprovals: Partial<Record<WidgetKind, LiveKind>> = {
-  // The status card's data and, one at a time, the open requests with "Ablehnen" / "Zulassen" (lane L8c,
+  // The status card's data and, one at a time, the open requests with "Ablehnen" / "Erlauben" (lane L8c,
   // remote/DeviceApprovals.tsx). It replaces the base entry, so it repeats everything of it.
-  agents: live(["agents"], ["demand.set", "agents.requests", "agents.decide"], ["agent"]),
+  agents: live(["agents"], ["demand.set", "agents.activity", "agents.requests", "agents.decide"], ["agent"]),
 };
 
 /** With the device's own right "Dateien an den PC senden" (0.36; the tier "Bedienen" at least) no kind becomes live: the

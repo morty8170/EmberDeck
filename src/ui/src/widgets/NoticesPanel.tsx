@@ -11,7 +11,7 @@ const titleOf = ({ title }: Notification) => (title ? t(title) : t("Meldung am P
 
 export function NoticesPanel({ items }: { items: readonly Notification[] }) {
   const root = useRef<HTMLDivElement>(null), room = usePanelRoom(root), em = useMemo(() => emWidth(620, 20), []);
-  const plan = noticePlan(room, items.map((item) => em(titleOf(item))));
+  const plan = noticePlan(room, items.map((item) => em(titleOf(item))), 12 / Math.min(1, room.scale));
   return <div ref={root} className="notification-preview notices-panel" style={{ "--across": plan.across, "--rows": plan.rows, "--between": px(noticeColumnGap), "--gap": px(plan.gap),
     "--title": px(plan.title), "--text": px(plan.text), "--source": px(plan.source), "--title-lines": plan.titleLines, "--lines": plan.lines } as CSSProperties}>
     {items.slice(0, plan.shown).map((item) => <div key={item.id}>

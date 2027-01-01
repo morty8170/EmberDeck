@@ -48,7 +48,7 @@ deine Automationen.
    Token und **Verbinden**. **Testmeldung senden** prüft den Rückweg: Sie startet das Skript `emberdeck_test` in Home
    Assistant, das EmberDecks Ereignis auslöst (siehe unten). Fehlt das Skript noch, sagt EmberDeck das und zeigt es zum
    Kopieren.
-4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über **Konfigurieren** Lichter, Schalter oder
+4. Ein Widget **Home-Schalter** hinzufügen und unter **Layout anpassen** mit **Einstellen** Lichter, Schalter oder
    Szenen wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
 
 **Feinsteuerung:** Langes Drücken auf ein Licht oder einen Ventilator in **Home-Schalter** öffnet die Feinsteuerung:
@@ -124,12 +124,32 @@ Zeitüberschreitung, Token ungültig). Siehe [Fehlerbehebung](troubleshooting.md
 
 ## Discord
 
-**Was du bekommst:** Die Ansicht **Discord Stream** und das Widget **Discord** zeigen deinen Sprachkanal, wer gerade
-spricht, ob Mikrofon oder Ton stumm sind, Schnellbeitritt zu Lieblingskanälen und die Gesprächsdauer. Ein Tipp auf
-das Widget öffnet **Discord auf deinem Deck**; unter **Lautstärke** stellst du **Mikrofon (Eingang)** und
-**Lautsprecher (Ausgang)** ein und im Gespräch die Lautstärke jedes Teilnehmers oder schaltest ihn für dich stumm.
-Teilnehmer-Lautstärke und -Stumm gelten nur in deinem Discord, genau wie das Rechtsklick-Menü in Discord; die anderen
-hören keinen Unterschied.
+**Was du bekommst:** die Ansicht **Discord**, aufgebaut wie Discord selbst. Hochkant steht das Gespräch oben und der Rest darunter.
+
+- **Kanäle:** zuerst der Server deines Gesprächs mit allen Sprachkanälen, dann deine Favoriten und die zuletzt genutzten Kanäle anderer
+  Server, und unter jedem die Leute, die darin sitzen. Ein Tipp tritt bei oder wechselt. Sagt Discord nicht, wer da ist, bietet die Zeile
+  **Beitreten** oder **Wechseln** an und behauptet nie, der Kanal sei leer. EmberDeck fragt alle zehn
+  Sekunden nach höchstens zwölf Kanälen. Hat ein Server mehr, wechseln sie sich ab, die sichtbaren und die mit Leuten darin öfter; bei
+  einer Zeile weiter unten kann es also eine Minute dauern, bis dort steht, wer da ist. Ohne Gespräch stehen deine Kanäle auch groß in der Mitte.
+- **Das Gespräch** mit Logo und Namen des Servers und der Dauer: Jeder ist ein großes rundes Gesicht, mit grünem Ring, solange er
+  spricht. **Tippe auf ein Gesicht**, um jemanden für dich stummzuschalten, noch einmal, um ihn wieder zu hören. Das gilt nur in deinem
+  Discord, genau wie das Rechtsklick-Menü dort; die anderen hören keinen Unterschied. Dein eigenes Gesicht ist dein Mikrofon. Wie laut
+  jemand für dich ist, stellst du in Discord selbst ein, und EmberDeck lässt das, wie es ist.
+- **Der Chat**, sobald du deine [Textkanäle](#textkanäle) eingeschaltet hast; die Lautstärken der wichtigsten Programme liegen dann unter
+  den Gesichtern. Bis dahin stehen dort der Audiomixer, was gerade läuft und zwei Tasten: **Nicht stören** und die letzten 30 Sekunden als
+  Clip, wenn der PC sie bereithält, sonst **Screenshot**.
+- **Die große Taste** unten ist dein Mikrofon. **Mikro an** steht dort nur, wenn die anderen dich wirklich hören können:
+  Schaltet Discord, der ausgeschaltete Ton, der Server oder Windows dich stumm, steht dort **Stumm** und warum, und ein Tipp
+  hebt genau das auf. Kann EmberDeck nicht erkennen, welches Mikrofon Discord nutzt, und sind nicht alle im selben
+  Zustand, steht dort **In Discord an**, ohne Aussage über Windows. Daneben liegen **Ton aus** und, vom Mikrofon getrennt, **Verlassen**; die Meldung danach bietet
+  **Wieder beitreten**.
+- **Alle Server** öffnet das Fenster **Discord**, im Gespräch auch ein Tipp auf seinen Namen im Widget: jeder Server mit seinen
+  Sprachkanälen, der Stern, der einen Kanal als Favorit merkt (höchstens 12; der Stern neben einem
+  Favoriten entfernt ihn wieder, auch wenn es Kanal oder Server nicht mehr gibt), und wie laut dein Mikrofon und Discord
+  selbst sind. Liefert Discord die Server gerade nicht, steht das dort, mit **Erneut versuchen**.
+
+Das Widget zeigt dasselbe in seiner Größe: die Leute im Gespräch als runde Gesichter (ein Tipp schaltet sie für dich stumm), ohne
+Gespräch die Kanäle mit den Leuten darin.
 
 Discord lässt nur Anwendungen, die es freigegeben hat, oder deren eigene Entwickler an seine lokale Schnittstelle.
 Deshalb legst du einmal eine eigene, kostenlose Discord-Anwendung an. Das dauert etwa drei Minuten.
@@ -165,16 +185,17 @@ zwischen den Versuchen länger (bis zu 10 Minuten); erneutes Speichern der Verbi
 **Grenzen:** Ohne Anwendung kann EmberDeck Discord öffnen, zeigt aber keinen Sprachkanal. (Ist der Spiele-Launcher
 *Console* installiert und hat er eine eigene Discord-Anwendung in Windows gespeichert, nutzt EmberDeck diese, bis du
 deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern. Die
-Lautstärkeregler nutzen die Sprachberechtigung, die EmberDeck ohnehin anfragt (keine neue Zustimmung), sind aber
-weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (siehe Hinweis oben).
+Lautstärke deines Mikrofons und von Discord selbst und das Stummschalten einer Person für dich nutzen die Sprachberechtigung, die
+EmberDeck ohnehin anfragt (keine neue Zustimmung), sind aber weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (siehe Hinweis oben).
 
 **Auf Handy oder Tablet** (freiwillige [Handy- und Tablet-Anzeige](phone-and-tablet.de.md#rechte-und-datenschutz)): Mit
 dem Datenbereich **Discord-Sprachkanal** zeigt die Discord-Karte den Sprachkanal, und mit dem Recht **Discord
 bedienen** schaltet sie Mikrofon und Ton des PCs, verlässt das Gespräch und tritt einem Sprachkanal bei: einem deiner
-Favoriten (zum Merken am PC im Discord-Widget lange auf einen Sprachkanal drücken) oder jedem Sprachkanal deiner
-Server, den du am Gerät heraussuchst und dort auch als Favorit merken kannst. Textkanäle bleiben am PC. Auf dem Handy
-tippst du auf die Leute selbst: auf dich, um das Mikrofon des PCs stummzuschalten, auf eine andere Person, um sie für
-dich am PC stummzuschalten (Discords lokale Stummschaltung; die anderen hören sie weiter), und nach dem Verlassen
+Favoriten oder jedem Sprachkanal deiner Server, den du am Gerät heraussuchst und dort auch als Favorit merken kannst. Die
+Ansicht **Discord** ist auf dem Gerät dieselbe Seite wie am PC: das Gespräch mit seinen runden Gesichtern, die Kanäle mit den Leuten
+darin und die große Taste; auf dem Handy immer eins davon, hinter den Reitern **Gespräch** und **Kanäle**, auf dem Tablet alles zugleich, mit
+Mixer und Musik. Textkanäle und Streams bleiben am PC. Du tippst auf dich, um das Mikrofon des PCs
+stummzuschalten, und auf eine andere Person, um sie für dich am PC stummzuschalten (die anderen hören keinen Unterschied), und nach dem Verlassen
 tritt **Wieder beitreten** binnen 60 Sekunden demselben Gespräch wieder bei
 ([direkte Bedienung](phone-and-tablet.de.md#direkte-bedienung)). Der PC zeigt dafür keine Mitteilung; jede Aktion
 hinterlässt eine Zeile im lokalen Protokoll.
@@ -185,7 +206,8 @@ Discord gibt Streams nicht an andere Programme weiter, aber ein Stream lässt si
 dieses Fenster kann EmberDeck verschieben:
 
 1. In Discord den Stream öffnen und oben rechts **Pop-out** wählen.
-2. In der Ansicht Discord Stream von EmberDeck **Stream aufs Panel** antippen und das neue Fenster wählen. Auf dem
+2. In der Ansicht **Discord** von EmberDeck in der Zeile des Gesprächs **Stream** antippen, oder im Discord-Fenster den Reiter **Stream**
+   öffnen, und das neue Fenster wählen. Auf dem
    Dashboard-Monitor liegt es über EmberDeck und lässt die Menüleiste frei; auf jedem anderen Monitor füllt es diesen.
    Minimierte oder maximierte Fenster werden vorher wiederhergestellt.
 3. **Stream zurücklegen** (unten links, solange ein Stream über dem Dashboard liegt, oder im selben Dialog) bringt das
@@ -197,10 +219,10 @@ Verschieben kann einem Spiel den Fokus nehmen.
 ### Textkanäle
 
 **Was du bekommst (freiwillig):** Schalte **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck
-zeigen** ein. Danach zeigt das Fenster **Server & Kanäle** der Discord-Ansicht (auch ein Tipp auf das Discord-Widget
-öffnet es) deine Server und ihre Textkanäle, die letzten Nachrichten des gewählten Kanals und neue Nachrichten live;
-Erwähnungen kommen als Meldung. Kanäle lassen sich als Schnellzugriff anheften. Direkt nach dem Einschalten meldet sich Discord mit der
-Leseberechtigung neu an; schlägt die erste Anfrage dabei fehl, fragt EmberDeck selbst noch einmal, und **Erneut
+zeigen** ein, oder tippe in der Discord-Ansicht auf **Chat einschalten**. Danach steht der **Chat** neben dem Gespräch, auf kleinen
+Bildschirmen hinter einem Reiter, und das Discord-Fenster hat den Reiter **Chat**: die letzten Nachrichten des gewählten Kanals
+und neue live. Die Zeile darüber mit dem Namen des Kanals führt zu deinen anderen Servern und Textkanälen, und der Stern dort heftet einen an; Erwähnungen kommen als Meldung. Direkt nach dem Einschalten
+meldet sich Discord mit der Leseberechtigung neu an; schlägt die erste Anfrage dabei fehl, fragt EmberDeck selbst noch einmal, und **Erneut
 versuchen** lädt die Kanäle neu.
 
 - **Nur lesen.** Die lokale Discord-Schnittstelle bietet Anwendungen wie deiner keinen Weg zum Senden; EmberDeck
@@ -218,15 +240,18 @@ lehnt die lokale Verbindung ab. EmberDeck einmal schließen und normal starten (
 
 ## SteamGridDB (Spielcover)
 
-**Was du bekommst:** Cover und breite Bilder für Spiele, für die Steam kein Bild hat, zum Beispiel Epic-Games-Titel.
-Optional; Steam-Spiele haben ihre Bilder auch ohne.
+**Was du bekommst:** Cover und breite Bilder für Spiele, für die der eigene Launcher kein Bild hat, zum Beispiel aus der
+EA app oder von Hand hinzugefügte. Optional: Steam-Spiele haben ihre Bilder auch ohne, Epic-Spiele bekommen das offizielle
+Cover von Epics Bildservern (der Launcher nennt es in seinen eigenen Dateien), GOG-Spiele das, das GOG Galaxy auf diesem PC
+ablegt. Ein Spiel ganz ohne Cover zeigt das Symbol seines Programms und seinen Namen.
 
 1. Auf [steamgriddb.com](https://www.steamgriddb.com/) mit deinem Steam-Konto anmelden.
 2. Unter **Profil → Preferences → API** einen Schlüssel erstellen und kopieren.
 3. In EmberDeck unter **Einstellungen → Integrationen** (oder über **Anleitung: Spielcover von SteamGridDB**) einfügen
    und **Schlüssel speichern** wählen.
 
-Fehlende Cover erscheinen danach nach und nach von selbst. Der Schlüssel liegt nur in der
+Fehlende Cover erscheinen danach nach und nach von selbst. SteamGridDB muss das Spiel unter demselben Titel kennen; sonst
+versucht EmberDeck den Titel ohne Untertitel und nimmt ihn nur, wenn genau ein Spiel so heißt. Der Schlüssel liegt nur in der
 Windows-Anmeldeinformationsverwaltung. Mit deinem Schlüssel erfährt SteamGridDB die Titel deiner Spiele aus anderen
 Launchern (und deren SteamGridDB-IDs) und die App-IDs von Steam-Spielen nur dann, wenn weder der lokale Steam-Cache
 noch Steams Bildserver ein Bild hat. Gefundene Bilder bleiben auf diesem PC und werden nicht erneut abgefragt.
@@ -302,9 +327,9 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
 
 ## Steam-Freunde
 
-**Was du bekommst:** Das Widget **Steam-Freunde** und auf breiten Bildschirmen eine Freundesspalte in der Ansicht
-Gaming: wer online, abwesend oder beschäftigt ist, wer was spielt, Avatare, Favoriten und Schnellaktionen, die das
-Steam-Profil oder den Chat in Steam öffnen.
+**Was du bekommst:** Das Widget **Steam-Freunde**: wer online, abwesend oder beschäftigt ist, wer was spielt, Avatare, Favoriten
+und Schnellaktionen, die das Steam-Profil oder den Chat in Steam öffnen. In der Ansicht **Gaming** steht das Bild eines Freundes
+auf dem Spiel, das er gerade spielt.
 
 1. Auf [Steams Seite für Web-API-Schlüssel](https://steamcommunity.com/dev/apikey) einen kostenlosen Schlüssel anlegen
    (als Domain genügt zum Beispiel `localhost`).
@@ -331,7 +356,7 @@ ihn zu den Lieblingssongs hinzu oder entfernt ihn, und **Spotify-Bibliothek öff
 folgenden weiter), **Zuletzt gehört**, die Suche und den Wechsel des Wiedergabegeräts. Ein Tipp auf eine Playlist
 (unter **Playlists** oder in der Suche) öffnet sie: **Alles abspielen** spielt die ganze Playlist, ein angetippter Titel
 spielt innerhalb der Playlist, sodass Weiter, Zurück und Zufall wie in der Spotify-App funktionieren. Die Liste zeigt die
-ersten 200 Titel und hat ein Filterfeld. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
+ersten 200 Titel und hat ein Filterfeld. In der Medienansicht kommt auch das Cover von Spotify, in einer schärferen Größe. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
 Breite, der Knopf für die Bibliothek ab 320 px und auf großen Karten (640 px hoch) die nächsten drei Titel der
 Warteschlange.
 

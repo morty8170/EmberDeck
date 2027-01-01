@@ -101,7 +101,7 @@ const openSession = (link: RemoteLink | null) => {
   return !state ? 0 : state.state === "open" ? state.sessionAt ?? 0 : null;
 };
 
-function DeviceCover({ game, onPlain }: CoverProps) {
+function DeviceCover({ game, named }: CoverProps) {
   const { run } = useDeckActions(), link = useLink(), at = useSyncExternalStore(link?.subscribe ?? never, () => openSession(link));
   const root = useRef<HTMLSpanElement>(null);
   /** The game whose picture stands there. */
@@ -116,7 +116,7 @@ function DeviceCover({ game, onPlain }: CoverProps) {
   }, [at, game.id, run, link]);
   // A picture that cannot be fetched under an address of this session cannot be read by the PC; under another one it only
   // came too late.
-  return <CoverPicture ref={root} game={game} src={src} onPlain={onPlain} onShown={() => { shown.current = game.id; }} onBroken={() => setSrc(known() === src ? null : undefined)} />;
+  return <CoverPicture ref={root} game={game} src={src} named={named} onShown={() => { shown.current = game.id; }} onBroken={() => setSrc(known() === src ? null : undefined)} />;
 }
 
 /** A game's cover on the card of the devices. */

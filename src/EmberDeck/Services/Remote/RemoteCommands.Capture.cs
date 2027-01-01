@@ -13,6 +13,17 @@ public sealed partial class RemoteCommandTable
     private CaptureAllowance? _captures;
     private CaptureAllowance Captures => _captures ??= new CaptureAllowance(() => Clock());
 
+    /// <summary>Whether this device has the clip key of the Gaming page: with the right, and while it can open the page.</summary>
+    internal static bool HasGamingClip(RemoteDevice device, JsonNode? profile) =>
+        Enum.IsDefined(device.Tier) && device.Tier >= RemoteTier.Control && HasGrant(device, Grant.PcControl) && RemoteDashboard.Widgets(profile, device.LayoutId).Any(IsGamingPage);
+    private static bool IsGamingPage(JsonObject widget) => Text(widget["id"]) == RemoteDashboard.GamingCapture;
+    /// <summary>The key of the Gaming page did something with the last seconds: the PC has to keep some for it (<see cref="RemoteHostHooks.ClipKeyUsed"/>).</summary>
+    private JsonObject Used(Call c, JsonObject widget, JsonObject answer)
+    {
+        if (Flag(answer["ok"]) == true && IsGamingPage(widget)) _hooks.ClipKeyUsed?.Invoke(c.Caller.Device);
+        return answer;
+    }
+
     /// <summary>"capture.read": how the keys of this card stand now. As with HDR, looking needs the right as well.</summary>
     private JsonNode CaptureRead(Call c)
     {
@@ -39,23 +50,25 @@ public sealed partial class RemoteCommandTable
     {
         var mode = Arg.Str(c.Args, "mode");
         if (mode is not ("off" or "last" or "ask")) throw Arg.Invalid("mode");
-        if (!CaptureForDevices.Keys(Config(Offering(c, "capture", null))).Any(key => key.StartsWith("clip:", StringComparison.Ordinal))) throw RemoteRefused.NotGranted();
+        var card = Offering(c, "capture", null);
+        if (!CaptureForDevices.Keys(Config(card)).Any(key => key.StartsWith("clip:", StringComparison.Ordinal))) throw RemoteRefused.NotGranted();
         if (_hooks.Clips is not { } change || _hooks.Captures is not { } state) throw RemoteRefused.PcOnly();
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
         if (mode == "off" && Text(state()["replay"]?["mode"]) == "off") return CaptureForDevices.Yes();
         if (mode != "off" && Captures.Take(c.Caller.Device.Id, 0, 1) is { } no) return CaptureForDevices.No(no);
-        return await Changing(c, mode switch { "off" => "clips off", "last" => "clips on", _ => "clips ask" }, null, async () => await change(mode, c.Caller.Device));
+        return await Changing(c, mode switch { "off" => "clips off", "last" => "clips on", _ => "clips ask" }, null, async () => await change(mode, c.Caller.Device) is var answer && mode != "off" ? Used(c, card, answer) : answer);
     }
 
     private async Task<JsonNode?> CaptureNow(Call c, string key, string word)
     {
-        if (!CaptureForDevices.Keys(Config(Offering(c, "capture", null))).Contains(key)) throw RemoteRefused.NotGranted();
+        var card = Offering(c, "capture", null);
+        if (!CaptureForDevices.Keys(Config(card)).Contains(key)) throw RemoteRefused.NotGranted();
         var capture = _hooks.Capture ?? throw RemoteRefused.PcOnly();
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
         var (device, clip) = (c.Caller.Device.Id, key.StartsWith("clip:", StringComparison.Ordinal));
         // Before anything is written into the log: a page that runs wild must not fill that either.
         if (Captures.Take(device, clip ? 0 : 1, clip ? 1 : 0) is { } no) return CaptureForDevices.No(no);
-        var answer = await Changing(c, word, null, async () => await capture(key));
+        var answer = await Changing(c, word, null, async () => await capture(key) is var taken && clip ? Used(c, card, taken) : taken);
         // What was not taken at all is no capture; one that waits at the PC or is still being written is.
         if (Text(answer?["error"]) is "tooFast" or "notReady" or "failed") Captures.GiveBack(device, clip);
         return answer;

@@ -46,9 +46,9 @@ export function deviceArgs<A extends object>(widgetId: string | null, args: A, k
   return out as A;
 }
 
-/** deviceArgs for the widget the component is drawn in. */
-export function useWidgetArgs() {
-  const id = useContext(WidgetIdContext);
+/** deviceArgs for the widget the component is drawn in, or for the card `own` of a fixed page (the Standby page's lines). */
+export function useWidgetArgs(own?: string) {
+  const around = useContext(WidgetIdContext), id = own ?? around;
   return useCallback(<A extends object>(args: A, keep: readonly (keyof A)[] = []) => deviceArgs(id, args, keep), [id]);
 }
 

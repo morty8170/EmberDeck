@@ -1,4 +1,4 @@
-/* Single-switch tiles and PC controls, the mixer as a desk, the Discord voice channel. */
+/* Single-switch tiles and PC controls, the mixer as a desk. */
 /* ===== Tiles: single switch widgets (Lautstärke, Mikro stumm, Nicht stören, OLED-Schutz) and the PC controls ===== */
 /* PC actions too: every tile names itself, and on a 2-row card the title row left 28 px tiles on 800 x 480. */
 .grid-stack :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled], [data-widget-kind=power], [data-widget-kind=capture]) .widget-title-bar { display: none; }
@@ -53,118 +53,18 @@
 .app .widget .oled-content > .oled-hint { padding: 0 16px 14px; text-align: center; color: var(--muted); }
 @container deck-widget (max-height: 229px) { .app .widget .oled-content > .oled-hint { display: none; } }
 
-/* ===== The volume widget (widgets/Controls.tsx): the name opens the mixer, the bar and − / + set the volume ===== */
-.app .deck-tile.volume-tile { display: flex; flex-direction: column; }
-.app .deck-tile.volume-tile:active { background: transparent; }
-.app .volume-tile-open {
-  flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: clamp(2px, 4cqh, 10px); padding: clamp(6px, 6cqh, 14px) 10px 0; border: 0; border-radius: inherit; background: transparent;
-  color: inherit; text-align: center; box-sizing: border-box;
-}
-.app .volume-tile-open:active:not(:disabled) { background: #fff3dc14; }
-.app .volume-tile-controls { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px clamp(6px, 5cqw, 12px) clamp(4px, 5cqh, 10px); }
-.app .volume-tile .volume-step { flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; border-radius: 12px; }
-/* Narrow tiles: the bar alone, − and + would leave it about 50 px. */
-@container tile (max-width: 179.98px) { .app .volume-tile .volume-step { display: none; } }
-/* Short tiles: the icon beside the text, so the bar keeps its 44 px. */
-@container tile (max-height: 139.98px) {
-  .app .volume-tile-open { flex-direction: row; gap: 8px; padding-top: 4px; }
-  .app .volume-tile-open .deck-tile-text { text-align: left; }
-  .app .volume-tile .deck-tile-icon svg { width: 22px; height: 22px; }
-}
-/* Short and narrow (a 2 × 2 card on a phone in landscape, about 105 × 98 px): without the icon, else "Lautstärke"
-   broke inside the word; the name says what the bar sets. */
-@container tile (max-height: 139.98px) and (max-width: 159.98px) {
-  .app .volume-tile .deck-tile-icon { display: none; }
-  .app .volume-tile-open .deck-tile-text { text-align: center; }
-}
-/* Very short tiles: one row; the name goes (screen readers still hear it on the button). */
-@container tile (max-height: 89.98px) {
-  .app .deck-tile.volume-tile { flex-direction: row; align-items: center; }
-  .app .volume-tile-open { flex: none; width: auto; height: 44px; padding: 0 4px 0 10px; }
-  .app .volume-tile-open .deck-tile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .app .volume-tile-controls { flex: 1 1 auto; min-width: 0; padding: 0 8px 0 0; }
-}
-/* A sideways volume bar (widgets/VolumeSlider.tsx): 44 px to touch, a thin bar to see; the knob stays inside. */
-.volume-slider {
+.app .bar-slider-row { display: flex; align-items: center; gap: 4px; padding: 2px clamp(6px, 5cqw, 12px) clamp(4px, 5cqh, 10px); }
+/* A sideways bar (widgets/BarSlider.tsx): 44 px to touch, a thin bar to see; the knob stays inside. */
+.bar-slider {
   position: relative; flex: 1 1 auto; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 9px;
   box-sizing: border-box; touch-action: pan-y; cursor: pointer; border-radius: 12px; outline-offset: 2px;
 }
-.volume-slider[aria-disabled="true"] { cursor: default; }
-.volume-slider-track { position: relative; flex: 1 1 auto; min-width: 0; height: 6px; border-radius: 3px; background: #ffffff1c; }
-.volume-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); }
-.volume-slider-knob { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #fff4e6; translate: -50% -50%; box-shadow: 0 1px 4px #0008; pointer-events: none; }
-.volume-slider.muted .volume-slider-fill { background: #8a818a; }
-.volume-slider-value { flex: none; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; font-size: max(12px, calc(14px * var(--font-scale, 1))); color: var(--muted); }
+.bar-slider[aria-disabled="true"] { cursor: default; }
+.bar-slider-track { position: relative; flex: 1 1 auto; min-width: 0; height: 6px; border-radius: 3px; background: #ffffff1c; }
+.bar-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); }
+.bar-slider-knob { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #fff4e6; translate: -50% -50%; box-shadow: 0 1px 4px #0008; pointer-events: none; }
+.bar-slider-value { flex: none; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; font-size: max(12px, calc(14px * var(--font-scale, 1))); color: var(--muted); }
 
-/* ===== Mixer as a desk: one vertical fader per channel ===== */
-.mixer-board { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
-.mix-strips { display: flex; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; scroll-snap-type: x proximity; }
-.dialog .mix-strips { flex: none; height: clamp(280px, 54vh, 430px); }
-.mix-strip {
-  flex: 1 0 92px; max-width: 132px; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 10px;
-  padding: 12px 10px; border-radius: 18px; background: #ffffff07; border: 1px solid #ffffff12; scroll-snap-align: start;
-}
-/* A program's icon, its first letter or the bell of the system sounds (widgets/ProgramSign.tsx); --app: its size. */
-.mix-app { display: grid; place-items: center; flex: none; width: var(--app, 1em); height: var(--app, 1em); }
-.mix-app > * { box-sizing: border-box; width: 100%; height: 100%; }
-.mix-app > img { display: block; object-fit: contain; }
-.mix-app > b { display: grid; place-items: center; border-radius: 28%; background: color-mix(in srgb, var(--u-ink) 15%, transparent); color: var(--u-ink); font-size: max(12px, calc(var(--app, 1em) * .6)); font-weight: 700; line-height: 1; }
-.mix-app > svg { color: var(--accent); padding: 8%; }
-.fader { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.fader > output { font-size: calc(18px * var(--font-scale)); font-weight: 650; font-variant-numeric: tabular-nums; color: #fff8f1; line-height: 1; }
-.fader > output small { font-size: max(12px, .62em); font-weight: 500; color: #d9ccd4; }
-.fader-hit { flex: 1 1 auto; min-height: 60px; width: 100%; display: flex; justify-content: center; touch-action: none; cursor: pointer; border-radius: 16px; outline-offset: 2px; }
-/* Their width, corners and colours: design/widgetLayout.css (.mixer-board). */
-.fader-track { position: relative; height: 100%; overflow: hidden; }
-.fader-fill { position: absolute; left: 0; right: 0; bottom: 0; }
-.fader-knob { position: absolute; border-radius: 2px; transform: translateY(50%); pointer-events: none; }
-.mix-strip.muted .fader-fill { background: #8a818a; }
-.mix-strip.muted .fader > output { color: #a99fa7; }
-.fader.disabled { opacity: .6; }
-.app .mix-strip .mix-mute { width: 100%; min-width: 0; height: 48px; border-radius: 14px; }
-.app .mix-strip .mix-mute[aria-pressed=true] { background: #ef6a5e2e; border-color: #ef6a5e80; color: #ffb0a6; }
-/* Fixed name height so all faders line up like on a mixing desk. */
-.mix-name { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; font-size: max(12px, calc(14px * var(--font-scale))); font-weight: 600; line-height: 1.2; color: #f1e6e1; overflow: hidden; height: 3.6em; justify-content: flex-start; }
-/* The name is one text that ends with "…". Its box is a little larger than the line: below for the lower parts of letters,
-   at the sides because the "…" follows a centred line and may stand up to half its width past the end. */
-.mix-name { margin-inline: -5px; padding-inline: 5px; }
-.mix-title { align-self: stretch; padding: 0 5px .08em; margin: 0 -5px -.08em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
-.mix-name small { display: block; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.mixer-devices { display: flex; flex-direction: column; gap: 8px; }
-.mixer-devices .mixer-settings { align-self: flex-start; margin-top: 8px; min-height: 48px; }
-
-/* ===== Discord voice channel: everyone as an avatar, a green ring for whoever is speaking ===== */
-.app .discord-panel.in-call .discord-room { padding: 12px; }
-.discord-call-head span.talking { color: #7ee0a1; font-weight: 600; }
-.voice-grid { --avatar: 64px; list-style: none; margin: 0; padding: 4px 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--avatar) + 30px), 1fr)); gap: 12px 6px; align-content: start; }
-.app .widget .voice-grid { --avatar: clamp(40px, 12cqw, 72px); }
-.app .widget .voice-grid.medium { --avatar: clamp(36px, 9cqw, 58px); }
-.app .widget .voice-grid.dense { --avatar: clamp(30px, 7cqw, 46px); gap: 8px 4px; }
-.voice-member { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.voice-avatar { position: relative; width: var(--avatar); height: var(--avatar); flex-shrink: 0; border-radius: 50%; background: #5865f238; color: #dfe1ff;
-  display: grid; place-items: center; font-weight: 650; font-size: calc(var(--avatar) * .34); box-shadow: 0 0 0 2px #ffffff10; transition: box-shadow .12s ease-out; }
-.voice-avatar > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.voice-member.speaking .voice-avatar { box-shadow: 0 0 0 3px #23a55a, 0 0 18px #23a55aa6; }
-/* Muted: the picture steps back; an initial is text and stays readable (the badge says it as well). */
-.voice-member.muted .voice-avatar > img { opacity: .55; }
-.voice-member.muted .voice-avatar > span:first-child { opacity: .92; }
-.voice-badge { position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #2b2027; border: 2px solid #1b171c; color: #f0857b; }
-.voice-name { max-width: 100%; font-size: max(12px, calc(clamp(12px, 3cqw, 16px) * var(--font-scale))); line-height: 1.2; color: #e9dfe2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.voice-member.speaking .voice-name { color: #7ee0a1; }
-.app .widget .voice-grid.dense .voice-name { font-size: max(12px, calc(12px * var(--font-scale))); }
-@media (prefers-reduced-motion: reduce) { .voice-avatar { transition: none; } }
-/* Fitted voice grid (cards): JS picks avatar size and columns so everybody fits; centred in the box. */
-.app .voice-grid.fitted { justify-content: center; padding: 6px 0; }
-.app .voice-grid.fitted.fits { min-height: 100%; align-content: center; box-sizing: border-box; }
-.app .voice-grid.fitted .voice-name { font-size: max(12px, calc(clamp(11px, var(--avatar) * .25, 16px) * var(--font-scale))); }
-.app .voice-grid.no-names .voice-name { display: none; }
-.app .voice-grid.no-names { gap: 8px 6px; }
-.voice-grid.fitted .voice-badge { width: clamp(16px, calc(var(--avatar) * .36), 24px); height: clamp(16px, calc(var(--avatar) * .36), 24px); right: -3px; bottom: -3px; }
-/* The panel column may shrink: a long "Spricht: …" line must not widen the card's content. */
-.app .discord-call-head, .app .discord-call-head > div:last-child { min-width: 0; }
-.app .discord-call-head > div:last-child > * { overflow: hidden; text-overflow: ellipsis; }
-.app .discord-call-head span.talking { white-space: nowrap; }
 /* Short tiles: the percentage already says it; the level bar would cover the text. */
 @container tile (max-height: 104px) {
   .app .deck-tile-level { display: none; }

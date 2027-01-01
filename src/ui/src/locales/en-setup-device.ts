@@ -19,7 +19,8 @@ export const enSetupDevice: Record<string, string> = {
   "„{name}“ kennt die WLAN-Adresse noch nicht: Steck das Gerät noch einmal an und öffne die App.": "“{name}” does not know the Wi-Fi address yet: plug the device in once more and open the app.",
   "Die EmberDeck-App hält den Bildschirm selbst an. Hier stehen Tipps für den Dauerbetrieb.": "The EmberDeck app keeps the screen on by itself. Here are tips for running all day.",
   "Die App hält den Bildschirm an": "The app keeps the screen on",
-  "Solange die App dein Dashboard zeigt, geht der Bildschirm nicht aus, am Kabel und im WLAN.": "While the app shows your dashboard, the screen stays on, both on the cable and over Wi-Fi.",
+  "Solange die App mit dem PC verbunden ist, bleibt der Bildschirm an, am Kabel und im WLAN.": "While the app is connected to the PC, the screen stays on, both on the cable and over Wi-Fi.",
+  "Ist der PC länger als drei Minuten weg, darf sich das Gerät sperren. So läuft sein Akku nicht leer.": "Once the PC has been gone for more than three minutes, the device may lock. That way its battery does not run empty.",
   "Am Gerät musst du dafür nichts einstellen.": "You do not need to change anything on the device.",
   "So kommt niemand aus Versehen aus der App.": "This way nobody leaves the app by accident.",
 };

@@ -1,0 +1,36 @@
+/* The view "Development" on the PC (DevelopmentPage.tsx): the present above, the last hour below; beside each other on a long flat
+   screen. */
+:root[data-ultra] .app .mode-page.dev-page {
+  grid-template: minmax(0, 1.42fr) minmax(0, 1fr) / minmax(0, 1fr);
+  & > .dev-nows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--page-gap, 12px); min-width: 0; min-height: 0; & > * { min-width: 0; min-height: 0; } }
+  & > .dev-nows:has(> .dev-invite-card) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  & .dev-now > .mode-card-body { padding: clamp(6px, 4cqh, 22px) clamp(14px, 2.2cqw, 26px) clamp(9px, 5cqh, 24px); --dev-reach: 24px; }
+
+  /* An agent nobody set up: a few words at the top right, no more. */
+  & .dev-hints { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 10px; min-width: 0; margin-block: -12px; }
+  & .dev-hint { display: flex; align-items: center; min-width: 0; color: var(--u-dim); font-size: max(12px, calc(15px * var(--card-text))); line-height: 1.25; & > span { margin-inline-end: 6px; } }
+  & .dev-hint > button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: var(--u-ink); font-size: inherit; font-weight: 600; white-space: nowrap; }
+  /* The words beside the × go to a second line, which is out of sight, only where the first has no room for them. */
+  & .dev-hint > .dev-hint-off { flex: 0 9999 auto; flex-wrap: wrap; justify-content: flex-start; align-content: flex-start; height: 46px; overflow: hidden; color: var(--u-dim); font-weight: 400; & > * { min-height: 46px; align-content: center; } & > svg { flex: none; } }
+  & .dev-card-head:has(.dev-hints) { container: dev-head / inline-size; font-size: calc(16px * var(--card-text)); & > .dev-card-name { flex-shrink: 0; } }
+  & .dev-hint [data-brief] { display: none; }
+
+  & .dev-invite { container: dev-invite / size; font-size: calc(16px * var(--card-text)); flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: clamp(4px, 3cqh, 12px); & > svg { flex: none; color: var(--accent); } }
+  & .dev-invite > h2 { font-size: max(16px, calc(clamp(18px, 5.2cqw, 27px) * var(--card-text))); font-weight: 660; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+  & .dev-invite > p { min-height: 0; color: var(--u-dim); font-size: max(13px, calc(clamp(14px, 3.5cqw, 17px) * var(--card-text))); line-height: 1.45; text-wrap: pretty; }
+  & .dev-invite > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  & .dev-invite button { min-height: 50px; margin: 0; padding: 0 20px; border: 0; border-radius: 16px; background: var(--dev-well); color: var(--u-ink); font-size: max(13px, calc(16px * var(--card-text))); font-weight: 600; line-height: 1.15; }
+  & .dev-invite .dev-invite-off { background: none; color: var(--u-dim); font-weight: 450; }
+}
+@container dev-invite (height < 12.6em) or ((height < 15.4em) and (width < 27em)) { :root[data-ultra] .app .dev-page .dev-invite > svg { display: none; } }
+@container dev-invite (height < 10.2em) or ((height < 12.6em) and (width < 26em)) or ((height < 14.2em) and (width < 20em)) { :root[data-ultra] .app .dev-page .dev-invite > p { display: none; } }
+/* A hint with little room for the person's text size: its button names the agent; with least of all the state is its symbol alone (what
+   the agent does stands right below). */
+@container dev-head (width < 26em) { :root[data-ultra] .app .mode-page.dev-page .dev-hint { & > span, & [data-long] { display: none; } & [data-brief] { display: inline; } } }
+@container dev-head (width < 22em) { :root[data-ultra] .app .mode-page.dev-page .dev-card-name > .agent-state > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+/* With the focus timer below one agent (a tall screen). */
+:root[data-ultra] .app .mode-page.dev-page[data-tall][data-cards="1"] > .dev-nows { grid-template: minmax(0, 1.45fr) minmax(0, 1fr) / minmax(0, 1fr); grid-auto-flow: row; }
+@media (max-height: 560px) { :root[data-ultra] .app .mode-page.dev-page { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); } }
+@media (max-height: 560px) and (min-aspect-ratio: 5/2) { :root[data-ultra] .app .mode-page.dev-page { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.15fr); } }
+/* Upright: two agents above each other. */
+@media (orientation: portrait) { :root[data-ultra] .app .mode-page.dev-page { grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); & > .dev-nows, & > .dev-nows:has(> .dev-invite-card) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); } } }

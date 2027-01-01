@@ -92,7 +92,7 @@ export function WeatherCard({ weather, failed, at }: {
   const box = useBox(root);
 
   const { current } = weather.data, { hours, days } = weatherAhead(weather.data, at), today = days[0];
-  const condition = weatherCondition(current.weather_code, current.is_day !== 0), notes = weatherStaleNotes(weather.updatedAt, failed, hour12);
+  const condition = weatherCondition(current.weather_code, current.is_day !== 0), notes = weatherStaleNotes(weather.updatedAt, failed);
   const texts: WeatherTexts = {
     temp: degrees(current.temperature_2m), label: t(condition.label), place, range: today ? { high: degrees(today.high), low: degrees(today.low) } : null,
     hours: hours.map((h) => ({ time: forecastHour(h.time, hour12), temp: degrees(h.temp), label: t(weatherCondition(h.code).label) })),

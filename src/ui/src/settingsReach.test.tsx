@@ -17,9 +17,9 @@ import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { findLabel } from "./dialogs/searchHit";
 import { allowAll } from "./devices/RightsPart";
 import { labelsMissingInName } from "./test/labelInName";
-import { openWidgetSettingsEvent } from "./dialogs/WidgetSettings";
+import { openWidgetSettingsEvent } from "./dialogs/openWidgetSettings";
 import { HelpPanel } from "./onboarding/HelpPanel";
-import { AgentCenter } from "./AgentDialogs";
+import { AgentCenterDialog } from "./agents/lazyCenter";
 import { FeatureSettings } from "./FeatureSettings";
 import { searchSettings, settingIndex } from "./settingsSearch";
 import type { Monitor, Snapshot } from "./types";
@@ -52,7 +52,7 @@ const pane = () => document.querySelector(".settings-pane");
 const switchOf = (label: string) => getByRole("switch", label) as HTMLInputElement;
 
 /** Options the host keeps instead of the profile (Claude's settings, Windows, Home Assistant, remote.json). */
-const hostOptions = ["Lokales Claude anbinden", "Freigaben externer Claude-Sitzungen am Panel beantworten", "EmberDeck mit Windows starten", "Home Assistant verbinden",
+const hostOptions = ["Gespräche hier zeigen", "Freigaben hier beantworten", "EmberDeck mit Windows starten", "Home Assistant verbinden",
   "EmberDeck zeigen auf", "Handy & Tablet", "Gekoppelte Geräte", "Firewall-Freigabe", "Unsichtbar im Infobereich starten", "Port", "Hardwarehelligkeit", "Meldungen von Home Assistant"];
 
 describe("global options in the settings", () => {
@@ -65,21 +65,23 @@ describe("global options in the settings", () => {
   it("has the KI-Agenten section with the options of the KI-Center", async () => {
     await open("agents");
     expect(document.querySelector('nav [data-tour="settings-tab-agents"]')?.getAttribute("aria-current")).toBe("page");
-    expect(switchOf("Claude-Limits automatisch aktualisieren").checked).toBe(false);
-    expect(switchOf("Jede Antwort beobachteter Sitzungen melden").checked).toBe(false);
+    expect(switchOf("Limits von selbst aktualisieren").checked).toBe(false);
+    expect(switchOf("Bei jeder Antwort melden").checked).toBe(false);
     // Approvals need the local connection first; the switch says so instead of failing in the host.
-    expect(switchOf("Freigaben externer Claude-Sitzungen am Panel beantworten").disabled).toBe(true);
-    expect(pane()!.textContent).toContain("Braucht zuerst „Lokales Claude anbinden“.");
+    expect(switchOf("Freigaben hier beantworten").disabled).toBe(true);
+    expect(pane()!.textContent).toContain("Geht, sobald „Gespräche hier zeigen“ an ist.");
   });
 
   it("switches the same setting as the KI-Center", async () => {
     await open("agents");
-    await click(switchOf("Claude-Limits automatisch aktualisieren"));
+    await click(switchOf("Limits von selbst aktualisieren"));
     expect(fakeDeck.profile.settings.claudeLimitsAuto).toBe(true);
     cleanup();
-    await render(<AgentCenter initialProvider="claude" onClose={vi.fn()} />);
-    expect(switchOf("Claude-Limits automatisch aktualisieren").checked).toBe(true);
-    await click(switchOf("Claude-Limits automatisch aktualisieren"));
+    await render(<AgentCenterDialog start="claude" onClose={vi.fn()} onRequest={vi.fn()} />);
+    // Behind the line with the limits, on every page of Claude.
+    await click(document.querySelector(".ki-limits")!);
+    expect(switchOf("Limits von selbst aktualisieren").checked).toBe(true);
+    await click(switchOf("Limits von selbst aktualisieren"));
     expect(fakeDeck.profile.settings.claudeLimitsAuto).toBe(false);
   });
 
@@ -141,11 +143,11 @@ describe("global options in the settings", () => {
     await open("themes");
     await click(document.querySelector(".settings-search-toggle")!);
     await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, "Claude Limits");
-    const hit = [...document.querySelectorAll(".settings-search-results button")].find((b) => b.textContent?.startsWith("Claude-Limits automatisch aktualisieren"))!;
+    const hit = [...document.querySelectorAll(".settings-search-results button")].find((b) => b.textContent?.startsWith("Limits von selbst aktualisieren"))!;
     expect(hit.textContent).toContain("KI-Agenten");
     await click(hit);
     expect(document.querySelector('nav [data-tour="settings-tab-agents"]')?.getAttribute("aria-current")).toBe("page");
-    expect(switchOf("Claude-Limits automatisch aktualisieren")).toBeTruthy();
+    expect(switchOf("Limits von selbst aktualisieren")).toBeTruthy();
   });
 });
 

@@ -84,7 +84,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         return server;
     }
 
-    /// <summary>A server that confirms every pairing with everything allowed (the PC's dialog answered "Zulassen").</summary>
+    /// <summary>A server that confirms every pairing with everything allowed (the PC's dialog answered "Erlauben").</summary>
     private async Task<RemoteServer> StartConfirming()
     {
         var server = new RemoteServer(_hub, Commands(), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()),

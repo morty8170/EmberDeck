@@ -1,0 +1,226 @@
+/* fixed-colors */
+/* The Gaming page (Scene.tsx) on the PC, phones and tablets. All sizes come measured (stage.ts). Words on the picture are light on a dark
+   veil in every theme, strong enough over a white picture; the ground below the line is the theme's own calm surface in both designs.
+   Nothing here is blurred and nothing moves by itself: the page is on the screen while a game runs. */
+.gaming-page {
+  grid-template: var(--head) minmax(0, 1fr) var(--land) var(--ground) / minmax(0, 1fr);
+  gap: 0; overflow: hidden; isolation: isolate; border-radius: var(--card-radius); color: var(--u-ink); background: var(--gm-ground); box-shadow: var(--u-shadow);
+  font-variant-numeric: tabular-nums; line-height: 1.25;
+}
+/* The same distance to the menu bar as between two cards. */
+.gaming-page:not(.gm-device) { bottom: calc(var(--card-gap, 12px) / 2); }
+.gaming-page.gm-device { inset: calc(var(--card-gap, 12px) / 2); }
+.gaming-page :is(h1, h2, p) { margin: 0; }
+.gaming-page .fit-label { display: block; }
+.gaming-page button { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+
+/* ---- the picture and the veil over it ---- */
+.gaming-page:not([data-running])[data-form=wide] .gm-shade { background: linear-gradient(90deg, rgb(var(--gm-night) / .95) 0%, rgb(var(--gm-night) / .84) 36%, rgb(var(--gm-night) / .7) 62%, rgb(var(--gm-night) / .22) 88%); }
+.gaming-page:not([data-running])[data-form=tall] .gm-shade { background: linear-gradient(0deg, rgb(var(--gm-night) / .95) 0%, rgb(var(--gm-night) / .84) 38%, rgb(var(--gm-night) / .7) var(--dark), transparent calc(var(--dark) + 34%)); }
+
+/* ---- the upper edge ---- */
+.gm-head { grid-area: 1 / 1; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 14px; min-width: 0; padding: 0 calc(var(--side) * .6) 0 var(--side); color: var(--gm-light); }
+.gm-title { min-width: 0; max-width: calc(50% - 70px); }
+.gm-device .gm-title { max-width: none; }
+.gm-title h1 { display: block; font-size: clamp(18px, calc(var(--head) * .39 * var(--gm-text)), 38px); font-weight: 680; letter-spacing: -.03em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-small { line-height: 1.35; color: var(--gm-soft); font-size: max(12.5px, calc(var(--small) * .86)); font-weight: 520; }
+.gm-small > span { display: inline-block; margin-right: 1.1em; white-space: nowrap; }
+/* (It ends before the audio island in the middle: a long channel name gets shorter.) */
+.gm-actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 1 auto; gap: 10px; min-width: 0; max-width: calc(50% - 58px); margin-left: auto; }
+.gm-device .gm-actions { flex: none; max-width: none; }
+.gm-actions > :not(.gm-call, .gm-allow) { flex: none; }
+.gm-actions > .gm-allow { flex: 0 1 auto; min-width: 0; & .fit-label { min-width: 0; } }
+.gm-chip, .gm-open, .gm-round { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border: 0; border-radius: 16px; color: var(--gm-light); background: var(--gm-plate); font-size: clamp(14px, calc(16px * var(--gm-text)), 21px); }
+.gm-chip { padding: 0 16px; white-space: nowrap; }
+.gm-call { flex: 0 1 auto; min-width: 0; }
+.gm-logo { flex: none; width: 28px; height: 28px; border-radius: 28%; object-fit: cover; }
+.gm-call strong { max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: 640; }
+.gm-call small { color: var(--gm-soft); font-size: .95em; }
+/* Little room: the channel's name goes before how long the call is. */
+.gaming-page[data-chip=name] .gm-call { gap: 7px; padding-inline: 10px; font-size: clamp(13px, calc(14px * var(--gm-text)), 18px); & small { display: none; } & .gm-logo { width: 24px; height: 24px; } }
+/* Less still: only the server's picture (the channel's name is still read out). */
+.gaming-page[data-chip=logo] .gm-call { flex: none; justify-content: center; width: 48px; padding: 0; & :is(strong, small) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.gm-open { padding: 0 18px; font-weight: 620; box-shadow: inset 0 0 0 1px #ffffff47; }
+.gm-open svg, .gm-round svg { flex: none; width: 21px; height: 21px; }
+.gm-round { width: 48px; padding: 0; }
+.gm-round[aria-pressed=true] { background: var(--gm-on); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--u-ink); }
+
+/* ---- the number ---- */
+.gm-stage { grid-area: 2 / 1; position: relative; z-index: 1; display: flex; align-items: flex-end; min-width: 0; min-height: 0; color: var(--gm-light); }
+.gm-permit { position: absolute; right: var(--side); bottom: calc(var(--land) * .12); display: grid; gap: 14px; width: min(330px, 40%); padding: 18px 20px; border-radius: 20px; background: var(--gm-plate); font-size: clamp(14px, calc(17px * var(--gm-text)), 21px); line-height: 1.35; }
+.gm-allow { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 6px 18px; border: 0; border-radius: 16px; color: var(--accent-ink); background: var(--accent); font-size: clamp(14px, calc(16px * var(--gm-text)), 21px); font-weight: 640; white-space: nowrap; }
+.gm-permit .gm-allow { min-height: 52px; font-size: 1.05em; }
+.gm-allow svg { flex: none; width: 22px; height: 22px; }
+
+/* What this device may not see: one line each, a tap says where it is allowed. */
+.gm-closed { position: absolute; top: 0; right: calc(var(--side) * .6); display: grid; justify-items: end; gap: 6px; }
+.gm-closed button { display: inline-flex; align-items: center; gap: .5em; min-height: 44px; padding: 4px 14px; border: 0; border-radius: 14px; color: var(--gm-soft); background: var(--gm-plate); font-size: max(13px, var(--small)); text-align: start; }
+.gm-closed svg { flex: none; width: 1.1em; height: 1.1em; }
+
+/* ---- the line and who stands on it ---- */
+.gm-stand { position: absolute; z-index: 1; right: var(--side); display: flex; }
+.gm-edge { height: 0; border-top: 3px solid var(--accent); translate: 0 -2px; }
+.gm-edge .gm-stand { bottom: 1px; }
+.gm-people { position: relative; display: flex; gap: var(--face-gap); padding: 0; border: 0; border-radius: calc(var(--face) / 2); color: #f3eef2; background: none; }
+/* The room a finger has around them. */
+button.gm-people { pointer-events: auto; }
+button.gm-people::before { content: ""; position: absolute; inset: -8px -6px; }
+.gm-person { --edge: max(2px, calc(var(--face) * .035)); position: relative; flex: none; width: var(--face); height: var(--face); }
+.gm-person > .dc-face { box-shadow: 0 0 0 var(--edge) #1a1520; }
+.gm-person > .dc-face[data-speaking] { box-shadow: 0 0 0 var(--edge) #1a1520, 0 0 0 max(5px, calc(var(--face) * .092)) var(--dc-ring); }
+.gm-person .dc-badge { right: -4%; box-shadow: 0 0 0 2px #1a1520; }
+.gm-speaks { position: absolute; left: 50%; bottom: calc(100% + var(--face) * .16); translate: -50%; max-width: calc(var(--face) * 2.6); padding: .2em .75em; overflow: hidden; border-radius: 14px; color: var(--gm-fine); background: var(--gm-plate); font-size: clamp(13px, calc(var(--face) * .2), 18px); font-weight: 620; white-space: nowrap; text-overflow: ellipsis; }
+.gm-person:last-child > .gm-speaks { left: auto; right: 0; translate: none; }
+
+/* ---- the ground ---- */
+/* The values stand together at the left, each as wide as its words (stage.ts), and the keys have all the rest. */
+.gm-ground { grid-area: 4 / 1; display: grid; grid-template-columns: var(--cols) minmax(0, 1fr); align-items: center; gap: var(--between); min-width: 0; min-height: 0; padding: calc(var(--ground) * .03) calc(var(--side) * .72) calc(var(--ground) * .11) var(--side); background: var(--gm-ground); }
+.gm-ground[data-parts="0"] { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+/* A part of the PC: its name, its load as the large number, and below it what else is measured. */
+.gm-part { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: calc(var(--ground) * .038); min-width: 0; padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: start; contain: layout style; }
+button.gm-part::before { content: ""; position: absolute; inset: -8px -10px; border-radius: 14px; }
+.gm-part h2 { display: flex; align-items: center; gap: .45em; font-size: var(--label); font-weight: 650; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; }
+.gm-part h2 svg { flex: none; width: 1.4em; height: 1.2em; color: var(--accent); }
+.gm-ground[data-bare] .gm-part h2 svg { display: none; }
+.gm-value { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gm-pair { flex: none; font-size: var(--pair); font-weight: 620; letter-spacing: -.03em; line-height: 1.02; white-space: nowrap; }
+.gm-pair i { margin-left: .1em; font-style: normal; font-size: max(13px, .5em); font-weight: 560; letter-spacing: -.01em; color: var(--u-dim); }
+.gm-facts { display: flex; gap: .35em; min-width: 0; min-height: 1.3em; font-size: var(--small); line-height: 1.3; white-space: nowrap; color: var(--u-dim); }
+.gm-facts > .fit-label { flex: 1 1 0; min-width: 0; }
+.gm-facts > .heat:not([data-hot]) { color: var(--u-ink); font-weight: 600; }
+/* (A flat bar has the width for them beside the number.) */
+.gm-ground[data-facts=beside] .gm-part { grid-template: "n n" auto "v f" auto / auto minmax(0, 1fr); column-gap: 18px; & > h2 { grid-area: n; } & > .gm-value { grid-area: v; } & > .gm-facts { grid-area: f; align-self: end; padding-bottom: calc(var(--pair) * .13); } & > .gm-bar { grid-column: 1 / -1; } & .gm-curve { flex: none; width: 90px; } }
+.gm-bar { display: block; height: 5px; overflow: hidden; border-radius: 3px; background: var(--u-edge); }
+.gm-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.gm-curve { display: block; flex: 1 1 0; min-width: 20px; height: calc(var(--pair) * .6); }
+
+/* ---- the keys: symbols that fill their room in one row or two, and one line of words below them ---- */
+.gm-keys { display: grid; grid-template-columns: var(--keys); align-content: center; gap: var(--key-gap) var(--key-across); width: calc(var(--row) + 1px); min-width: 0; }
+/* They look like the keys of the Discord page (discord.css .dc-key). */
+.gm-key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--key) * .04); width: 100%; height: var(--key-high); min-width: 0; padding: 3px; overflow: hidden; border: 0; border-radius: min(var(--card-radius, 22px), 22px, calc(var(--key) * .32)); color: var(--u-ink); background: var(--gm-tile); text-align: center; }
+[data-keys~=lead] .gm-key:first-child { grid-column: 1 / -1; }
+.gm-key-icon { --sign: clamp(21px, calc(var(--key) * .43), 56px); position: relative; display: grid; place-items: center; flex: none; color: var(--accent); }
+.gm-key-icon > svg:not(.gm-lock) { width: var(--sign); height: var(--sign); }
+.gm-key:has(> .gm-key-cap) .gm-key-icon > svg:not(.gm-lock) { width: calc(var(--sign) * .88); height: calc(var(--sign) * .88); }
+.gm-key-icon > img:not(.gm-logo) { width: auto; height: min(calc(var(--key) * .6), 96px); max-width: 100%; border-radius: 6px; object-fit: cover; }
+.gm-key-icon > .gm-logo { width: var(--logo); height: var(--logo); }
+.gm-key-cap { font-size: clamp(12px, calc(var(--key) * .19), 22px); font-weight: 640; line-height: 1.1; white-space: nowrap; }
+.gm-lock { position: absolute; right: -8px; bottom: -6px; width: 16px; height: 16px; padding: 2px; border-radius: 50%; color: var(--u-ink); background: var(--gm-ground); }
+/* A voice channel: the server's picture and below it the name; on a broad key beside each other. */
+.gm-key[data-named] { padding: 4px 7px; }
+.gm-key[data-named] .gm-key-icon { --sign: clamp(21px, calc(var(--key) * .34), 48px); }
+.gm-key-text { display: grid; width: 100%; min-width: 0; line-height: 1.2; }
+.gm-key-text strong { display: block; min-width: 0; overflow: hidden; font-size: var(--called); font-weight: 640; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name: smaller, on two lines. */
+.gm-key-text strong[data-long] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; hyphens: auto; font-size: max(13px, calc(var(--called) * .94)); line-height: 1.12; }
+.gm-key-text small { display: block; min-width: 0; color: var(--u-dim); font-size: max(12.5px, calc(var(--small) * .9)); }
+/* What a tap does is said by the name and the picture; in words it stands there only while it happens ("Verbindet …"). */
+.gm-key:not([aria-busy=true]) .gm-key-text small { display: none; }
+.gm-key[aria-busy=true] .gm-key-text strong[data-long] { -webkit-line-clamp: 1; }
+[data-keys~=broad] .gm-key[data-named] { flex-direction: row; gap: calc(var(--key) * .12); padding-inline: 12px; & .gm-key-text { width: auto; flex: 0 1 auto; text-align: start; } }
+.gm-key[data-tone=on] { background: var(--gm-on); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.gm-key[data-tone=stop] { color: color-mix(in srgb, var(--danger) 82%, var(--u-ink)); background: color-mix(in srgb, #ff6262 13%, var(--gm-tile)); }
+.gm-key[data-tone=stop] .gm-key-icon { color: inherit; }
+.gm-key:is([data-tone=rest], [data-locked]) { background: none; box-shadow: inset 0 0 0 1.5px var(--u-edge); }
+.gm-key:is([data-tone=rest], [data-locked]) .gm-key-icon { color: var(--u-dim); }
+.gm-key[data-tone=wrong] .gm-key-icon { color: var(--danger); }
+.gm-key:disabled { opacity: 1; }
+/* How much of the last seconds is there already. */
+.gm-key[data-level]::before { content: ""; position: absolute; inset: 0; z-index: 0; background: var(--gm-on); transform: scaleY(var(--level)); transform-origin: bottom; }
+.gm-key[data-level] > * { position: relative; }
+.gm-keys > .gm-keynote { grid-column: 1 / -1; display: flex; margin-top: calc(var(--note) - var(--key-gap)); gap: .4em; min-width: 0; min-height: 1.3em; font-size: var(--small); line-height: 1.3; white-space: nowrap; & > strong { flex: none; font-weight: 640; } & > .fit-label { flex: 1 1 0; min-width: 0; color: var(--u-dim); } &[data-tone=wrong] > strong { color: var(--danger); } }
+@media (hover: hover) and (pointer: fine) { .gaming-page :is(.gm-key, .gm-open, .gm-round, .gm-go):not(:disabled):hover { filter: brightness(1.1); } button.gm-part:hover::before { background: color-mix(in srgb, var(--u-ink) 6%, transparent); } }
+
+/* ---- without a game ---- */
+.gm-last { align-self: center; display: grid; justify-items: start; min-width: 0; max-width: 66%; padding: 0 0 calc(var(--face) * .2) calc(var(--side) + 4px); }
+.gm-last h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--title); font-weight: 680; letter-spacing: -.03em; line-height: 1.14; padding-bottom: .1em; text-wrap: balance; overflow-wrap: anywhere; }
+.gm-last h1:not([title]) { font-size: calc(var(--title) * .62); }
+/* A long name: smaller letters, one line more. */
+.gm-last h1[data-long] { font-size: calc(var(--title) * .64); -webkit-line-clamp: 3; }
+.gm-last p { margin: 0 0 clamp(8px, calc(var(--title) * .27), 30px); font-size: clamp(14px, calc(var(--title) * .26 * var(--gm-text)), 30px); color: var(--gm-light); }
+.gm-go { display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: clamp(48px, calc(var(--title) * .92), 96px); padding: 6px clamp(20px, calc(var(--title) * .42), 46px); border: 0; border-radius: clamp(16px, calc(var(--title) * .26), 26px); color: var(--accent-ink); background: var(--accent); font-size: clamp(17px, calc(var(--title) * .3), 32px); font-weight: 640; }
+.gm-go svg { flex: none; width: 1.05em; height: 1.05em; }
+.gm-go[data-refused] { color: var(--gm-light); background: var(--gm-plate); box-shadow: inset 0 0 0 1px #ffffff47; }
+.gm-ground.gm-idle { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: clamp(12px, 1.6vw, 28px); padding: calc(var(--ground) * .09) calc(var(--side) * .72) calc(var(--ground) * .09) var(--side); }
+.gaming-page[data-form=wide] .gm-idle .gm-keynote { font-size: max(13px, calc(var(--small) * .84)); & > .fit-label { font-size: max(12.5px, .94em); } }
+
+/* Large letters on a narrow screen, or a call beside it: "Bibliothek" is its symbol. */
+.gaming-page[data-tight] .gm-open { width: 48px; padding: 0; & span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+/* ---- flat screens ---- */
+/* A flat screen with large letters: the unit and the 1 % low in one row. */
+.gaming-page[data-inline] .gm-beside { display: flex; align-items: center; gap: .7em; }
+.gaming-page[data-low] {
+  & .gm-title h1 { font-size: clamp(16px, calc(19px * var(--gm-text)), 24px); }
+  & :is(.gm-chip, .gm-open, .gm-round, .gm-allow) { min-height: 44px; border-radius: 14px; font-size: clamp(13px, calc(14px * var(--gm-text)), 18px); }
+  & .gm-round { width: 44px; }
+  & .gm-open { width: 44px; padding: 0; & span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  & .gm-number { padding-bottom: 12px; }
+  & .gm-last { max-width: 74%; }
+  /* (There the line about a closed data area stands where the name of who speaks would.) */
+  & .gm-stage:has(.gm-closed) ~ .gm-land .gm-speaks { display: none; }
+}
+
+/* ---- upright ---- */
+.gaming-page[data-form=tall] {
+  & .gm-head { position: relative; align-items: flex-start; padding-top: calc(14px + var(--over)); }
+  & .gm-title, & .gm-actions { max-width: none; }
+  & .gm-actions { flex: none; margin-block: -5px; }
+  &[data-tight][data-chip] .gm-actions { flex: 0 1 auto; max-width: 68%; }
+  /* The audio island stands between them (110 px wide, in the middle). */
+  &[data-split] {
+    & .gm-title { max-width: calc(50% - var(--side) * .2 - 64px); }
+    & .gm-title h1 { font-size: clamp(18px, calc(var(--word) * .94), 30px); line-height: calc(var(--word) * 1.586); }
+    & .gm-actions { max-width: calc(50% + var(--side) * .2 - 60px); gap: 6px; }
+    & .gm-round, & .gm-open { width: 46px; min-height: 46px; padding: 0; }
+    & .gm-open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & .gm-call { max-width: 100%; margin-block: -4px; }
+  }
+  /* The button for the frame rate in the line of the small values. */
+  & .gm-below { position: absolute; right: calc(var(--side) * .6); top: calc(var(--over) + var(--word) * 1.22 * 1.3 + 16px); & :is(.gm-chip, .gm-allow) { min-height: 36px; padding-block: 0; } & .gm-allow { position: relative; } & .gm-allow::after { content: ""; position: absolute; inset: 0 0 -10px; } }
+  & .gm-title h1 { font-size: clamp(20px, calc(var(--word) * 1.22), 38px); }
+  /* Below the name, over the whole width. */
+  & .gm-small { position: absolute; top: calc(var(--over) + var(--word) * 1.22 * 1.3 + 22px); left: var(--side); right: var(--side); }
+  /* The first two lines leave the button its place. */
+  & .gm-small::before { content: ""; float: right; width: var(--aside); height: 2.6em; }
+  & .gm-chip { min-height: 40px; border-radius: 13px; padding: 0 12px; }
+  & .gm-number { flex-direction: column; align-items: flex-start; gap: calc(var(--unit) * .6); padding-bottom: calc(var(--unit) * .6); }
+  & .gm-beside { display: flex; align-items: center; gap: .6em; margin: 0; }
+  & .gm-permit { width: min(330px, 80%); }
+  & .gm-closed { left: var(--side); right: auto; justify-items: start; top: 8px; }
+  & :is(.gm-line, .gm-quiet) { stroke-width: 3; }
+  & .gm-ground { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: space-between; align-items: start; gap: 14px; padding: 14px var(--side) 12px; }
+  & .gm-ground[data-band=cols][data-parts="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  & .gm-ground[data-band=rows] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  /* The number stands right above the people: there the ring alone says who speaks (and their button in words). */
+  &[data-running] .gm-speaks { display: none; }
+  & .gm-part { grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; }
+  /* A part that is a row: its number at the end, beside its name and its facts. */
+  & .gm-part[data-flat] { grid-column: 1 / -1; grid-template: "n v" auto "f v" auto / minmax(0, 1fr) auto; align-items: center; column-gap: 16px; & > h2 { grid-area: n; align-self: end; } & > .gm-facts { grid-area: f; align-self: start; } & > .gm-value { grid-area: v; } & > .gm-bar { grid-column: 1 / -1; } & .gm-curve { order: -1; flex: none; width: clamp(60px, calc(var(--part) * .24), 160px); } }
+  /* (Below two halves it stands as they do: its words in the first, its number in the second.) */
+  & .gm-part[data-flat=halves] { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; & .gm-curve { order: 0; flex: 1 1 0; width: auto; } }
+  & .gm-keys { grid-column: 1 / -1; width: 100%; }
+  & .gm-last { align-self: end; justify-items: stretch; width: 100%; max-width: none; padding: 0 var(--side) calc(var(--face) + 34px); }
+  & .gm-last p { font-size: clamp(15px, calc(var(--word) * .9), 24px); }
+  & .gm-go { min-height: clamp(52px, calc(var(--title) * 1.3), 84px); border-radius: 22px; font-size: clamp(18px, calc(var(--title) * .44), 28px); }
+  & .gm-ground.gm-idle { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); align-items: stretch; gap: 14px; padding: 14px var(--side) 12px; }
+  /* A very high, narrow screen: each part is a row with its bar. */
+  &[data-slim] .gm-bar { height: 8px; }
+}
+
+/* A Windows contrast theme draws its own colours: the picture gives way, frames only around keys, and what shines elsewhere gets an edge. */
+@media (forced-colors: active) {
+  .gm-soil { fill: Canvas; }
+  .gm-line { stroke: Highlight; }
+  .gm-art { display: none; }
+  .gm-shade { background: Canvas; }
+  .gaming-page button.gm-people { border-color: transparent !important; }
+  /* (The frame every button has there, design/contrast.css, stands around the words, not on them.) */
+  .gaming-page button.gm-part { margin: -5px -6px; padding: 4px 5px; }
+  /* (The plate Windows paints behind letters is higher than these digits and would cover the name above them.) */
+  .gm-pair, .gm-pair i { forced-color-adjust: none; color: CanvasText; }
+  /* (Stronger than the frame every button has there, design/contrast.css.) */
+  .gaming-page.gaming-page .gm-keys.gm-keys .gm-key[data-tone=on] { border: 3px solid Highlight !important; }
+  .gm-person > .dc-face { outline: 1px solid CanvasText; }
+  .gm-person > .dc-face[data-speaking] { outline: 4px solid Highlight; }
+}

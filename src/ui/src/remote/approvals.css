@@ -7,7 +7,7 @@
    more at the top (a tight line's letters are higher than the line), 4 px at the sides (the text as a button reaches
    around its letters). */
 .device-approvals { font-size: var(--reading); box-sizing: border-box; height: calc(100% + 2px + 2 * var(--reach)); margin: calc(-2px - var(--reach)) calc(-4px - var(--aside)) calc(-1 * var(--reach)); display: flex; flex-direction: column; gap: var(--gap); padding: calc(2px + var(--rim)) calc(4px + var(--flank)) var(--rim);
-  --code: 3; --why: 2; --first: calc(1.3 * var(--title)); --lead: 1.2; --pager: 0px; --headline: calc(1.2 * var(--reading)); --button: max(44px, calc(min(12cqh, 56px) * var(--size))); }
+  --code: 3; --why: 2; --first: calc(1.3 * var(--title)); --lead: 1.2; --pager: 0px; --headline: calc(1.2 * var(--reading)); --button: max(44px, calc(min(17cqh, 56px) * var(--size))); }
 /* A request is few words: its letters may be larger than the agent's lines on a card as low. Before anything of it goes, they
    shrink to 12 px whatever the text size; to make room for the sessions and limits below it ("rich") only a little, and the
    card stays airy. */
@@ -35,6 +35,11 @@
 .device-approval code, .device-approval-sheet pre { font-family: ui-monospace, Consolas, monospace; }
 .device-approval code { -webkit-line-clamp: var(--code); white-space: pre-wrap; font-size: var(--reading); }
 .device-approval code[data-words] { font-family: inherit; }
+/* With room for it a command stands in a field of its own, as on the PC. */
+@container deck-widget (width >= 300px) and (height >= 230px) {
+  .device-approval code:not([data-words]) { margin-top: calc(.4 * var(--gap)); padding: .55em .8em; border-radius: 12px; background: color-mix(in srgb, var(--u-base) 52%, #000 /* keep-color */); }
+  .app[data-scheme="light"] .device-approval code:not([data-words]) { background: color-mix(in srgb, var(--u-base) 88%, var(--u-ink)); }
+}
 .device-approval-part { white-space: pre; }
 .device-approval p { margin: 0; -webkit-line-clamp: var(--why); font-size: var(--reading); color: var(--u-dim); }
 .device-approval small { color: var(--u-dim); font-size: var(--note); }
@@ -87,7 +92,7 @@
 .device-approvals-pager { position: absolute; top: calc(2px + var(--rim)); right: calc(4px + var(--flank)); z-index: 4; display: flex; color: var(--u-dim); font-size: max(12px, min(14px, var(--note))); }
 .device-approvals-pager button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; display: flex; justify-content: flex-start; padding: 0; border-radius: 12px; }
 .device-approvals-pager button:last-child { justify-content: flex-end; }
-.device-approvals-pager svg { height: var(--first); }
+.device-approvals-pager svg { height: min(44px, var(--first)); }
 .device-approvals-pager > span { position: absolute; inset: 0 18px auto; text-align: center; line-height: var(--first); white-space: nowrap; pointer-events: none; }
 .device-approvals-pager[data-narrow] > span { left: auto; font-size: 0; }
 .device-approvals-pager[data-narrow] > span::after { content: attr(data-short); font-size: max(12px, min(14px, var(--note))); }

@@ -31,7 +31,6 @@ export const enCapture: Record<string, string> = {
   "Am PC läuft gerade kein Spiel.": "No game is running on the PC.", "Das geht am PC gerade nicht. Warum, steht dort auf der Karte.": "The PC cannot do that right now. The card there says why.",
   "Einen Bereich oder ein Fenster wählst du mit der Maus am PC.": "You choose an area or a window with the mouse on the PC.",
   // ---- what a screen reader hears (captureSpoken.ts) ----
-  "Screenshot aufnehmen": "Take a screenshot",
   "Screenshot von {name}": "Screenshot of {name}",
   "Letzte Minute speichern": "Save the last minute", "Letzte {n} Minuten speichern": "Save the last {n} minutes", "Letzte {n} Sekunden speichern": "Save the last {n} seconds",
 };

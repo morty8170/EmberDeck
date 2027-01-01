@@ -54,7 +54,7 @@ ways to install:
 | **Just for me** (under **Options**) | Installs to your user folder without administrator rights. No service: the CPU temperature is not available, and FPS need a one-time unlock that takes effect after you sign in to Windows again. | You cannot or do not want to use administrator rights. |
 
 With **For all users** the folder must be under "Program Files"; the setup says so when **Install** is greyed out. Under
-**Options** you can also pick the folder, add a desktop shortcut or autostart, and switch **Install updates
+**Options** you can also pick the folder, leave out the desktop shortcut, and switch **Install updates
 automatically** off if EmberDeck should only report new versions (see [Updating](#updating)). When EmberDeck is already
 installed, the setup keeps its type and folder (and the shortcuts and update mode); to switch between **For all users**
 and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
@@ -73,15 +73,21 @@ copied, and the files copied so far are removed again. An update or repair can b
 files, so the installed version stays complete. If something goes wrong, the setup ends on an error page with the reason,
 **Open log** and **Try again**.
 
-The last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**): may EmberDeck send anonymous
-usage numbers, a random installation ID and the version, so the project can count active installations? It shows how
-many installations take part (the community numbers), five short points (such as no name, no e-mail, no account) and
-**More about privacy** (**Mehr zum Datenschutz**). Nothing is preselected: **No, thanks** (**Nein, danke**) and **Yes,
-happy to support** (**Ja, gerne unterstützen**) both finish the installation and start EmberDeck, if **Start and set up
-afterwards** (**Danach starten und einrichten**) is on. If you close the window instead, EmberDeck asks once at its
-first start. Nothing is sent before you agree, and you can change your answer any time under **Settings → Help & info →
-Usage numbers** (see [Privacy](PRIVACY.md#anonymous-usage-numbers)). Updates and repairs do not ask, and neither does a
-new installation whose data folder already holds an answer.
+The last page of a new installation has three boxes, **all ticked in advance**. Take out what you do not want, then press
+**Done** (**Fertig**); nothing of it happens before that:
+
+| Box | What it does |
+| --- | --- |
+| **Start and set up now** (**Jetzt starten und einrichten**) | Starts EmberDeck with its first-run setup. Without the tick the installer only closes. |
+| **Start with Windows** (**Mit Windows starten**) | EmberDeck starts when you sign in to Windows (with **Second screen** only when that screen is connected). For your Windows account only, also when you installed it for all users. |
+| **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) | EmberDeck sends a random installation ID and its version, nothing else, so the project can count active installations. **Details** beside it says what is sent and kept ([Privacy](PRIVACY.md#anonymous-usage-numbers)). |
+
+You can change the last two at any time in EmberDeck: autostart under **Settings → Display & devices**, the usage numbers under
+**Settings → Help & info → Usage numbers**. If you close the window instead of pressing **Done**, EmberDeck does not start by itself, autostart
+stays off, and EmberDeck asks about the usage numbers once at its first start.
+
+Updates and repairs have no such page and change none of this. If you install again over settings you kept, the page leaves
+the usage numbers out (your earlier decision stays) and the box for autostart shows how it is.
 
 ## 3. First-run setup
 
@@ -117,11 +123,12 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
    animations and text size (and **Orientation** when there is only one screen and no display step). Changes are visible
    immediately. **Animations** start at **Off** (**Aus**, reduced motion is on by default); **Calm**, **Gentle** or
    **Lively** bring particles and motion.
-6. **Connections**: weather, Home Assistant, Discord and the status of AI tools, sensors and games. Everything here is
+6. **Connections**: weather, Home Assistant, Discord, Codex and Claude Code, sensors and games. Everything here is
    optional and can be done later. The weather starts off: switch on **Show weather** (*Wetter anzeigen*) and then
    search for your place (the card says when it still waits for one). Home Assistant and Discord each have a folded
-   step-by-step guide (**Guide: connect …**), and **Open the guide as its own page** opens a full guide page; see
-   [integrations](integrations.md).
+   step-by-step guide (**Guide: connect …**), and **Open the guide as its own page** opens a full guide page. Codex and
+   Claude Code each have a card with the one next step as a button: install, sign in or try again
+   ([what you need](integrations.md#connecting-codex-or-claude-code)). See [integrations](integrations.md).
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
 
@@ -138,9 +145,9 @@ After the setup, EmberDeck offers a short **tour** of the real interface. You ca
 [Phone and tablet display](phone-and-tablet.md#first-start)); with **Both**, it adds this window after the panel's
 tour.
 
-If the installer's page about the usage numbers was closed without an answer, EmberDeck asks **Support EmberDeck**
-once after the setup and the tour offer. The question ends only with one of its two answers; nothing is sent before
-you agree.
+If the installer's last page was closed without **Done**, EmberDeck asks **Support EmberDeck** once after the setup and the
+tour offer: may it send the anonymous usage numbers? Nothing is preselected there, the question ends only with one of its
+two answers, and nothing is sent before a yes.
 
 ## 4. Find your way around
 
@@ -150,9 +157,9 @@ The menu bar at the bottom is always there:
 
 | Button | What it does |
 | --- | --- |
-| **Views** | Switch between Home, Gaming, Media, Development, Discord Stream and Standby |
-| **Mixer** | Volume per app, output and microphone |
-| **AI Center** | Tasks and approvals of Codex and Claude Code (if installed) |
+| **Views** | Switch between Home, Gaming, Media, Development, Discord and Standby |
+| **Mixer** | A fader for the output, each app and the microphone: drag to set it, tap to mute |
+| **AI Center** | Tasks, conversations and approvals of Codex and Claude Code (both optional) |
 | **Notifications** | Notification history and do not disturb |
 | **Settings** | Everything else, including **Customise layout** |
 

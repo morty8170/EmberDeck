@@ -1,0 +1,3 @@
+/* A temperature (Temperature.tsx): like the text around it, from its mark on red with a sign. */
+.heat { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.heat[data-hot] { color: var(--danger); font-weight: 680; & > svg { width: 1em; height: 1em; margin-right: .22em; vertical-align: -.12em; stroke-width: 2.4; } }

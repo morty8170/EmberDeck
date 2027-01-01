@@ -50,11 +50,14 @@ public sealed partial class GameService
         foreach (var source in new Func<GameEntry[]>[] { ReadSteam, ReadEpic, ReadGog, ReadEaApp, ReadUbisoft, ReadRockstar, ReadBattleNet, () => _manual, () => ReadLibrary(Path.Combine(_consoleRoot, "library.sqlite3")) })
             try { games.AddRange(source()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or JsonException) { Log.Error("game-library", ex); }
-        // Games Windows recognised (Game Bar) that no launcher knows: the "games without a launcher".
+        return Joined(games, ReadGameConfigStore());
+    }
+    /// <summary>The launchers' games and those Windows recognised (Game Bar) that no launcher knows, the "games without a launcher". An
+    /// engine is left out only here, after its folder was compared.</summary>
+    internal static GameEntry[] Joined(IReadOnlyList<GameEntry> games, IEnumerable<GameEntry> windows)
+    {
         var roots = games.Select(g => g.InstallPath).Where(p => p.Length > 3).ToList();
-        foreach (var game in ReadGameConfigStore())
-            if (!roots.Any(root => IsInside(game.InstallPath + "\\x", root)) && !IsLauncherHelper(game.Title)) games.Add(game with { Source = "Windows" });
-        return [.. games];
+        return [.. games.Where(g => !g.Engine), .. windows.Where(game => !roots.Any(root => IsInside(game.InstallPath + "\\x", root)) && !IsLauncherHelper(game.Title)).Select(game => game with { Source = "Windows" })];
     }
     private static bool IsLauncherHelper(string title) => Regex.IsMatch(title, "(?i)launcher|steam|epic games|origin|ea app|battle\\.net|ubisoft|galaxy|overwolf|discord|nvidia|geforce|radeon|xbox app");
 

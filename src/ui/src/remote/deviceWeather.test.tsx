@@ -41,7 +41,7 @@ const places: [string, ReactNode, (temperature: number) => string][] = [
   ["the weather card", weatherCard, degrees],
   ["the media card while nothing plays", card("media", { idleWeather: true }), degrees],
   ["the Standby view", <DeviceModePage key="standby" mode="standby" />, degrees],
-  ["the screen saver", <SaverPanel key="saver" look={{ infoWeather: true }} time={new Date(noon)} shift={{ x: 0, y: 0 }} />, (temperature) => `${temperature}° · Bedeckt`],
+  ["the screen saver", <SaverPanel key="saver" look={{ infoWeather: true }} time={new Date(noon)} shift={{ x: 0, y: 0 }} />, (temperature) => `${temperature}°Heute`],
   ["the day arc clock", card("clock", { clockDesign: "dayarc" }), (temperature) => `08:0${temperature}`],
 ];
 const unreachable = /nicht erreichbar/;

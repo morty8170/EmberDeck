@@ -20,7 +20,7 @@
 .shelf-boards i { position: relative; display: grid; }
 .shelf-boards span { font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .shelf-boards .shelf-short { display: none; }
-.app .shelf-boards > button[aria-checked="true"] { background: var(--s-soft); color: var(--accent); }
+.app .shelf-boards > button[aria-checked="true"] { background: var(--pick); color: var(--u-ink); }
 .shelf-boards > button[aria-checked="true"] span { color: var(--u-ink); }
 /* Something new came to the PC. */
 .shelf-boards > button[data-news] i::after { content: ""; position: absolute; top: -3px; right: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -48,7 +48,9 @@
 .shelf-tile-signs svg { width: 66%; height: 66%; }
 .shelf-tile-tick { color: var(--accent); }
 .shelf-tile-name { flex: 1; align-self: stretch; min-height: 0; font-size: var(--shelf-text); font-weight: 600; line-height: 1.22; }
+.shelf-tile-name { container-type: inline-size; }
 .shelf-tile-name > * { display: block; }
+.shelf-tile-name > span { font-size: max(12px, min(var(--shelf-text), 13cqi)); }
 /* Room for the menu of a template (shelfItems.ts: menuRoom). */
 .shelf-tile:has(+ .shelf-more) .shelf-tile-name { padding-right: 28px; }
 .shelf-tile-name > span { text-wrap: balance; }
@@ -79,7 +81,7 @@
     .shelf-tile-picture { transition: opacity 140ms ease; }
   }
 }
-:is(.shelf-boards > button, .shelf-tile, .shelf-more, .card-settings-back):focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 2px; }
+:is(.shelf-boards > button, .shelf-tile, .shelf-more, .card-settings-back):focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 /* Inside its room: the list and the rail cut what stands out. */
 :is(.shelf-boards > button, .shelf-tile, .shelf-more):focus-visible { outline-offset: -2px; }
 

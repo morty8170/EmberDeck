@@ -28,7 +28,7 @@ export function LazyDeviceCenterDialog({ onClose, prefer, openCount }: { onClose
 const PairClose = createContext<() => void>(() => undefined);
 function PairFrame({ children }: { children: ReactNode }) {
   const close = useContext(PairClose);
-  return <Dialog title={t("Gerät koppeln")} onClose={close}>{children}</Dialog>;
+  return <Dialog icon={<TabletSmartphone size={24} />} title={t("Gerät koppeln")} onClose={close}>{children}</Dialog>;
 }
 const Pair = lazyPart(notOnPhone("devices/PairDialog.tsx", () => import("./PairDialog").then((m) => m.PairDialog)), {
   frame: (content, state) => (state === "waiting" ? null : <PairFrame>{content}</PairFrame>),

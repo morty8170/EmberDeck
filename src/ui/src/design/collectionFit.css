@@ -1,28 +1,5 @@
 /* Collections on the dashboard. Never change the row pitch counted by the phone's "+N" controls. */
 :root[data-ultra] .app .grid-stack .widget {
-  /* The title needs to remain readable against cover art, including in light themes. */
-  & .game-card {isolation:isolate;background:var(--u-well)}
-  & .game-card::after {pointer-events:none;background:linear-gradient(transparent, rgb(8 10 16 / .86) 78%) /* keep-color */;}
-  & .game-card:not(:has(.game-art))::after {display:none}
-  & .game-card:has(.game-art) .game-caption :is(h2,p,span) {color:#fff /* keep-color */;text-shadow:0 1px 3px #000b /* keep-color */;}
-  & .game-caption {width:100%;min-width:0;padding:clamp(8px,min(5cqw,6cqh),28px)}
-  & .game-caption h2 {margin:clamp(3px,2.4cqh,12px) 0;color:var(--u-ink);font-size:max(13px,calc(clamp(16px,min(7.5cqw,13cqh),44px) * var(--font-scale)));
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.32}
-  & .game-caption :is(span,p) {color:var(--u-dim);margin:0;line-height:1.2}
-  & .game-library-head {color:var(--u-ink);font-variant-numeric:tabular-nums}
-  & .game-library-head > span:first-child {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  & .game-library-all {flex:none;font-size:max(13px,calc(14px * var(--card-text)))}
-  & .game-grid .game-tile :is(small,.game-tile-title) {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  & .game-tile > small {white-space:nowrap;margin:0;color:var(--u-dim)}
-  & .game-tile:focus-visible .game-cover {outline:2px solid var(--accent);outline-offset:-2px}
-  & .game-tile.starting .game-cover {opacity:.55}
-  @container deck-widget (height < 172px) {
-    & .game-caption > span {display:none}
-    & .game-caption h2 {margin:0 0 3px}
-  }
-  @container deck-widget (height < 125px) {
-    & .game-caption h2 {-webkit-line-clamp:1}
-  }
 
   /* Friends and windows: reserve the whole remainder for the changing title, after icons/actions. */
   & .friends-widget .friend-text, & .windows-widget .window-text {flex:1;min-width:0}
@@ -129,8 +106,6 @@
   & .news-text small {font-size:max(12px,min(calc(12px * var(--font-scale)),max(14px,4.4cqw)));color:var(--u-dim);gap:5px;white-space:nowrap}
   & .news-source {min-width:0;overflow:hidden;text-overflow:ellipsis}
   & .news-when {flex:none}
-  & .news-widget .news-categories button {background:var(--u-well);border-color:var(--u-edge);color:var(--u-ink);border-radius:10px}
-  & .news-widget .news-categories button.active {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--u-well))}
   @container deck-widget (width < 340px) {
     & .news-widget .ticker-item.single {flex-direction:column;align-items:start;gap:1px;justify-content:center}
     & .news-widget .ticker-item.single > svg {display:none}

@@ -9,6 +9,8 @@ import { classicClockFaces, clockHandStyles, validClockFields, validTimeZone } f
 /* ---------------- shapes ---------------- */
 // The clock's faces and its time zone check live with the clock designs (clock/clockConfig.ts).
 export { clockFaces, validTimeZone, type ClockFace } from "./clock/clockConfig";
+/** What a GitHub card shows unless chosen otherwise. */
+export const defaultGithubParts: NonNullable<WidgetConfig["githubShow"]> = ["stars", "downloads", "release", "issues", "pulls", "actions"];
 export interface Note { id: string; title: string; text: string; updated?: number }
 export interface ChecklistItem { id: string; text: string; done: boolean }
 export interface Checklist { id: string; title: string; items: ChecklistItem[] }

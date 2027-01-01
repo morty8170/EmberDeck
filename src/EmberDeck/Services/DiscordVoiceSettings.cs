@@ -1,15 +1,15 @@
 namespace EmberDeck.Services;
 
-// Volume controls for Discord voice: own microphone (input), own speakers (output) and the local volume or mute of one
-// member. All of them are covered by the rpc.voice.write scope the connection already asks for; nothing new is requested.
-// The member settings are local to this Discord client (nobody else hears a difference).
+// Volume controls for Discord voice: own microphone (input), own speakers (output) and the local mute of one member. All of
+// them are covered by the rpc.voice.write scope the connection already asks for; nothing new is requested. The mute is local
+// to this Discord client (nobody else hears a difference). How loud one member is for you is set in Discord itself.
 public sealed partial class DiscordConnection
 {
     /// <summary>Voice actions the panel may send; anything else goes through the normal action list.</summary>
-    internal static bool IsVoiceSetting(string? action) => action is "inputVolume" or "outputVolume" or "userVolume" or "userMute";
+    internal static bool IsVoiceSetting(string? action) => action is "inputVolume" or "outputVolume" or "userMute";
 
     /// <summary>The RPC command and its arguments for a volume action, after checking every value: numbers must be finite and
-    /// inside Discord's documented range (input 0-100, output and members 0-200), member ids must be snowflakes, mute must be
+    /// inside Discord's documented range (input 0-100, output 0-200), member ids must be snowflakes, mute must be
     /// true or false. Empty or wrong values are refused, never replaced by 0. Key: what "newest wins" groups by.</summary>
     internal static (string Command, JsonObject Args, string Key) VoiceSettingRequest(JsonNode args)
     {
@@ -20,11 +20,6 @@ public sealed partial class DiscordConnection
                 return ("SET_VOICE_SETTINGS", new JsonObject { ["input"] = new JsonObject { ["volume"] = Volume(args["value"], 100) } }, "input");
             case "outputVolume":
                 return ("SET_VOICE_SETTINGS", new JsonObject { ["output"] = new JsonObject { ["volume"] = Volume(args["value"], 200) } }, "output");
-            case "userVolume":
-                {
-                    var user = Snowflake(args["id"]);
-                    return ("SET_USER_VOICE_SETTINGS", new JsonObject { ["user_id"] = user, ["volume"] = Volume(args["value"], 200) }, "volume:" + user);
-                }
             case "userMute":
                 {
                     var user = Snowflake(args["id"]);

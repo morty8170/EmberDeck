@@ -14,10 +14,9 @@
   --glass-opacity: 0.78;
   --surface: #242025;
   /* Input fields everywhere (dialogs, setup, guide pages): a little darker than the surface, in every theme. */
-  --field-bg: oklch(from var(--surface) calc(l - .05) c h);
   /* Secondary text. Not remapped by the colour step: a theme's palette sets its lightness (--tc-ml, themePacks.ts),
      so it keeps 4.5:1 on that theme's cards; without a palette (Ember dark) it stays as written. */
-  --muted: oklch(from #b6c0d0 var(--tc-ml, l) var(--tc-nc, c) var(--tc-nh, h)) /* keep-color */;
+  --muted: oklch(from #b6c0d0 var(--tc-ml, l) var(--tc-nc, c) var(--tc-nh, 290)) /* keep-color */;
   --line: #ffffff20;
   /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
      dialogs; a widget's sheet on a phone or tablet (widgets/sheet) too, so a confirmation opened from it lies above it;
@@ -74,7 +73,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 input,

@@ -1,0 +1,98 @@
+/* The connection of Codex and Claude Code (AgentConnection.tsx): page, card and dock. Loads with the first place that shows
+   it and stays loaded, so every rule is bound to .agent-connect. It stands in windows with their own rules for headings,
+   text and buttons (settings, setup, KI-Center); the class twice gives these rules the last word wherever the file loads.
+   Colours are the design's own variables: every theme, light and dark, Classic and Glass. */
+:root[data-ultra] .app .agent-connect.agent-connect {
+  --ac-text:clamp(14px,calc(14px * var(--font-scale)),22px);--ac-small:clamp(13px,calc(13px * var(--font-scale)),20px);
+  --ac-surface:color-mix(in srgb,var(--u-ink) 6%,var(--u-base));--ac-deep:color-mix(in srgb,var(--u-ink) 13%,var(--u-base));
+  position:relative;min-width:0;color:var(--u-ink);
+  & :is(p,ol) {margin:0;padding:0;list-style:none}
+  & .agent-connect-body {container-type:inline-size;min-width:0;overflow-wrap:anywhere}
+  & .agent-connect-title {display:block;margin:0;outline:none;color:var(--u-ink);font-weight:650;letter-spacing:-.02em;text-wrap:balance}
+  & .agent-connect-lead {display:block;color:var(--u-dim);font-size:var(--ac-text);line-height:1.5;text-wrap:pretty}
+  & .agent-connect-tile {display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 15%,var(--u-base));color:var(--accent)}
+  & .agent-connect-wait {display:flex;align-items:center;gap:11px;color:var(--u-ink);font-size:var(--ac-text);font-weight:560;line-height:1.4;& > svg {flex:none;color:var(--accent)}}
+  & .agent-connect-hint {display:block;color:var(--u-dim);font-size:var(--ac-small);line-height:1.45;text-wrap:pretty}
+  & .agent-connect-problem {display:block;justify-self:start;max-width:100%;padding:10px 13px;border-radius:12px;background:color-mix(in srgb,var(--danger) 13%,var(--u-base));color:var(--u-ink);font-size:var(--ac-small);line-height:1.45}
+  & .agent-connect-found {display:block;color:var(--u-ink);font-size:var(--ac-small);font-weight:560;line-height:1.45}
+  /* The code is read here and typed elsewhere: large, on one line at every text size and in every width (ten signs), and it can be
+     marked. */
+  & .agent-connect-code {display:block;justify-self:start;max-width:100%;padding:.3em .55em;border-radius:16px;background:var(--ac-deep);color:var(--u-ink);font:600 clamp(20px,min(12.4cqi,calc(36px * var(--font-scale))),52px)/1.2 "Cascadia Code",Consolas,monospace;letter-spacing:.05em;white-space:nowrap;user-select:text}
+  & .agent-connect-actions {display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-width:0}
+  & .agent-connect-actions > button {
+    display:inline-flex;align-items:center;justify-content:center;gap:10px;width:auto;min-height:48px;margin:0;padding:8px 18px;border-radius:14px;
+    text-align:center;white-space:normal;font-size:max(15px,var(--ac-text));font-weight:600;line-height:1.22;
+    & > svg {flex:none}
+    &.primary-button {min-height:52px;padding-inline:18px}
+    /* Quiet ways have no box: their first letter stands in line with everything above, also on a line of their own. */
+    &.text-button {min-height:48px;padding-inline:0;border:0;background:none;color:var(--u-ink);&:focus-visible {outline-offset:3px}}
+    &[aria-disabled] {opacity:.55}
+  }
+
+  /* ---------- page: sentence and button together, a little above the middle; too little height: the text scrolls, the button stays ---------- */
+  &.agent-connect-page {
+    --ac-text:max(15px,calc(16px * var(--font-scale)));--ac-small:max(14px,calc(14px * var(--font-scale)));
+    display:grid;grid-template:"path" auto "." minmax(0,2fr) "body" minmax(0,auto) "act" auto "." minmax(0,3fr) / minmax(0,1fr);height:100%;min-height:0;
+    padding:4px max(var(--ac-side,28px),calc((100% - 720px) / 2)) 14px;
+    & .agent-connect-path {grid-area:path;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:18px;
+      & > li {display:flex;align-items:center;gap:6px;min-width:0;padding-top:8px;border-top:5px solid var(--ac-deep);font-size:var(--ac-small);line-height:1.35;color:var(--u-dim);overflow-wrap:anywhere;& > svg {flex:none;color:var(--accent)}}
+      & > [data-step=done] {border-top-color:color-mix(in srgb,var(--accent) 55%,var(--u-base))}
+      & > [data-step=now] {border-top-color:var(--accent);color:var(--u-ink);font-weight:650}
+    }
+    & .agent-connect-body {grid-area:body;overflow:auto;display:grid;gap:14px;align-content:start;padding-bottom:22px}
+    & .agent-connect-tile {width:64px;height:64px;border-radius:20px}
+    & .agent-connect-title {font-size:clamp(22px,calc(29px * var(--font-scale)),42px);line-height:1.18;letter-spacing:-.03em}
+    & .agent-connect-lead {max-width:64ch;line-height:1.55}
+    & .agent-connect-steps {display:grid;gap:9px;margin-top:4px;counter-reset:step;
+      & > li {counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;font-size:var(--ac-text);line-height:1.6}
+      & > li::before {content:counter(step);display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:var(--ac-deep);font-size:14px;font-weight:620}
+    }
+    & .agent-connect-actions {grid-area:act;gap:6px 26px;& > .primary-button {min-width:min(250px,100%);min-height:56px;padding-inline:26px}}
+  }
+
+  /* ---------- card: settings and first setup ---------- */
+  &.agent-connect-card {
+    display:grid;grid-template-rows:1fr auto;gap:14px;padding:18px;border:1px solid transparent;border-radius:clamp(14px,var(--card-radius),24px);background:var(--ac-surface);
+    & .agent-connect-body {display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 14px;align-content:start;align-items:center}
+    & .agent-connect-tile {grid-row:1/3;width:46px;height:46px;border-radius:15px}
+    & .agent-connect-title {align-self:end;font-size:clamp(17px,calc(18px * var(--font-scale)),27px);line-height:1.22}
+    & .agent-state {align-self:start;font-size:var(--ac-text)}
+    & .agent-connect-body > :not(.agent-connect-tile,.agent-connect-title,.agent-state) {grid-column:1/-1;margin-top:12px}
+  }
+
+  /* Beside the other cards of the setup's step: their surface and corners (design/controls.css). */
+  .connections-grid > &.agent-connect-card {padding:14px 16px;border-radius:var(--control-corner);background:var(--ed-rail);
+    & .agent-connect-tile {width:42px;height:42px;border-radius:13px}
+    & .agent-connect-body {grid-template-columns:42px minmax(0,1fr);gap:0 12px}
+    & .agent-connect-title {font-size:max(15px,calc(16px * var(--font-scale)))}
+  }
+
+  /* ---------- dock: in place of the composer ---------- */
+  &.agent-connect-dock {
+    display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 14px 14px 18px;border-radius:18px;background:var(--ac-surface);
+    & .agent-connect-body {flex:1 1 260px;display:grid;gap:4px}
+    & .agent-connect-title {font-size:clamp(16px,calc(17px * var(--font-scale)),25px);line-height:1.35}
+    & .agent-connect-code {margin-block:6px;font-size:clamp(20px,min(12.4cqi,calc(28px * var(--font-scale))),40px)}
+  }
+
+  @media (max-height:660px) {
+    &.agent-connect-page {
+      & .agent-connect-tile {width:52px;height:52px;border-radius:17px}
+      & .agent-connect-body {gap:10px;padding-bottom:14px}
+      & .agent-connect-path {padding-bottom:12px}
+      & .agent-connect-title {font-size:clamp(20px,calc(25px * var(--font-scale)),34px)}
+      & .agent-connect-lead {line-height:1.5}
+      & .agent-connect-steps {gap:6px;margin-top:0}
+    }
+    &.agent-connect-card {gap:10px;padding:14px;& .agent-connect-body > :not(.agent-connect-tile,.agent-connect-title,.agent-state) {margin-top:9px}}
+  }
+  @media (max-width:900px), (max-height:520px) {
+    &.agent-connect-page .agent-connect-tile {display:none}
+  }
+  /* A Windows contrast theme draws an edge around every button and no fills. */
+  @media (forced-colors:active) {
+    & .agent-connect-actions > button.text-button.text-button {padding-inline:14px}
+    & .agent-connect-code, & .agent-connect-problem {border:1px solid CanvasText}
+    &.agent-connect-page .agent-connect-path > li {border-top-color:GrayText;&:is([data-step=done],[data-step=now]) {border-top-color:Highlight}}
+  }
+}

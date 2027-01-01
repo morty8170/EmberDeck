@@ -38,7 +38,7 @@ function readLater(): Later | null {
 
 export function UpdateCard({ offer }: { offer?: UpdateOffer }) {
   const link = useLink();
-  const { run, toast } = useDeckActions();
+  const { run, worked } = useDeckActions();
   const [later, setLater] = useState(readLater);
   // This device's own tap, until the PC's answer ("sent") and until its state or the link says more ("taken").
   const [asked, setAsked] = useState<"sent" | "taken" | null>(null);
@@ -95,7 +95,7 @@ export function UpdateCard({ offer }: { offer?: UpdateOffer }) {
     const next = { version: offer.version, until: nextMorning() };
     try { localStorage.setItem(laterKey(), JSON.stringify(next)); } catch { /* storage unavailable: until the link is built again */ }
     setLater(next);
-    toast(t("EmberDeck erinnert dich morgen wieder."));
+    worked(t("EmberDeck erinnert dich morgen wieder."));
   };
 
   const title = installing ? t("EmberDeck wird aktualisiert …") : why ? t("Update nicht gestartet") : t("EmberDeck {version} ist bereit", { version: offer!.version });

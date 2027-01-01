@@ -11,7 +11,7 @@
 /* A press leaves it as it is: it has no look of its own, and what is taken into the hand starts exactly where the card lies. */
 .phone-studio .st-box { --press-scale: 1; padding: 0; border: 0; border-radius: var(--st-r); background: none; cursor: grab; touch-action: none; -webkit-touch-callout: none; transition: box-shadow 120ms ease, background-color 160ms ease; }
 @media (hover: hover) { .st-over:not([data-busy], [data-finger="true"]) .st-box:hover:not([aria-pressed="true"]) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 58%, transparent); } }
-.phone-studio .st-box:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 70%, var(--u-ink)); outline-offset: 5px; }
+.phone-studio .st-box:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 5px; }
 /* A press finds it up to the middle of the gap beside it: on a page of small cards every one is large enough for a finger. */
 .st-box::before { content: ""; position: absolute; inset: calc(var(--st-gap) / -2); }
 /* A finger rests: the card answers before it comes along. */

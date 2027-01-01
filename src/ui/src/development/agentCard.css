@@ -1,0 +1,87 @@
+/* An agent's card on the PC (AgentCard.tsx): cardPlan.ts says how large every part is and what has room, in px at the normal text
+   size; --card-text makes them the person's. The heights drawn here are the ones it counts with. */
+:root[data-ultra] .app .dev-card {
+  position: relative; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  & > .dev-card-head { flex: none; }
+  &:not([data-tall]) > .dev-card-head { gap: calc(9px * var(--card-text)); }
+  &:not([data-tall]) .dev-card-name { display: flex; align-items: center; gap: calc(12px * var(--card-text)); & > strong { flex: none; } & > .agent-state { min-width: 0; line-height: 1.25; } }
+  & .dev-card-sign { flex: none; color: var(--accent); }
+  & .dev-card-time { flex: none; color: var(--u-dim); font-size: max(12px, calc(.78 * var(--name) * var(--card-text))); white-space: nowrap; }
+
+  & > .dev-card-main { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+  & .dev-card-title { flex: none; min-width: 0; padding-top: calc(var(--gap) * var(--card-text)); font-size: max(14px, calc(var(--title) * var(--card-text))); font-weight: 680; line-height: 1.16; letter-spacing: -.028em; }
+  /* The task is what a tap on the card opens, wherever it lands: the other buttons lie above it. */
+  & .dev-card-title > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); width: 100%; min-height: 0; margin-bottom: -.14em; padding: 0 0 .14em; border: 0; border-radius: 6px; overflow: hidden; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+  & .dev-card-title > button::after { content: ""; position: absolute; inset: calc(-1 * var(--dev-reach, 8px)); border-radius: inherit; }
+  & .dev-card-title > button:active { scale: none; }
+  & :is(.dev-card-buttons, .dev-hints, button.dev-card-missing) { position: relative; z-index: 1; }
+  & :is(.dev-card-sub, .dev-card-said) { flex: none; padding-top: calc(var(--near) * var(--card-text)); font-size: max(12px, calc(var(--text) * var(--card-text))); line-height: 1.36; color: var(--u-dim); }
+  & .dev-card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .dev-card-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; overflow-wrap: anywhere; text-wrap: pretty; }
+  & .dev-card-doing { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: calc(var(--near) * var(--card-text)) calc(10px * var(--card-text)); padding-top: calc(var(--gap) * var(--card-text)); font-size: max(13px, calc(var(--doing) * var(--card-text))); font-weight: 620; line-height: 1.36; }
+  & .dev-card-doing > svg { width: 1em; height: 1em; color: var(--accent); }
+  & .dev-card-doing > span:not(.dev-steps) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .dev-steps { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; height: calc(10px * var(--card-text)); }
+  & .dev-steps > i { border-radius: 99px; background: var(--dev-bar); }
+  & .dev-steps > [data-step=done] { background: color-mix(in srgb, var(--u-ink) 68%, var(--u-base)); }
+  & .dev-steps > [data-step=now] { background: var(--accent); }
+  & .dev-card-step { flex: none; padding-top: calc(var(--near) * var(--card-text)); color: var(--u-dim); font-size: max(12px, calc(var(--small) * var(--card-text))); line-height: 1.36; }
+
+  & .dev-card-question { flex: none; padding-top: calc(var(--gap) * var(--card-text)); font-size: max(13px, calc(var(--doing) * var(--card-text))); font-weight: 620; line-height: 1.36; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .dev-card-code { flex: none; margin-top: calc(var(--near) * var(--card-text)); padding: calc(10px * var(--card-text)) calc(16px * var(--card-text)); border-radius: 14px; background: var(--dev-ground); font: 500 max(12px, calc(var(--text) * var(--card-text)))/1.45 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; user-select: none;
+    & > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; } }
+  & .dev-card-buttons { flex: none; display: flex; gap: calc(10px * var(--card-text)); margin-top: auto; padding-top: calc(var(--gap) * var(--card-text)); }
+  & .dev-card-buttons > button { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: calc(10px * var(--card-text)); min-width: 0; height: calc(var(--button) * var(--card-text)); min-height: 44px; margin: 0; padding: 0 calc(20px * var(--card-text)); border: 0; border-radius: 16px; font-size: max(13px, calc(16px * var(--card-text))); font-weight: 600; line-height: 1.15; white-space: nowrap;
+    & > svg { flex: none; }
+    &.secondary-button { background: var(--dev-well); color: var(--u-ink); & > svg { color: var(--accent); } } }
+  & .dev-focus-runs > b { font-variant-numeric: tabular-nums; }
+  /* Not set up: what it is and the way there stand together in the middle, no hole between them. */
+  &[data-mood=bad]:not([data-look=line]) > .dev-card-main { justify-content: center; & > .dev-card-buttons { margin-top: calc(.6 * var(--gap) * var(--card-text)); } }
+  /* A request has the whole width for its one way on, what it asks for stands right above it. */
+  &[data-mood=asks] .dev-card-buttons > button { flex: 1 1 0; }
+  &[data-mood=asks] .dev-card-question { margin-top: auto; }
+  &[data-mood=asks] .dev-card-question ~ .dev-card-buttons { margin-top: 0; }
+  &[data-mood=asks] .dev-tile { background: color-mix(in srgb, var(--accent) 24%, var(--u-base)); }
+
+  /* The limits: a name, how much, the bar in ink; only one that runs out takes a colour. */
+  & > .dev-card-limits { position: relative; flex: none; display: grid; grid-template-columns: repeat(var(--windows), minmax(0, 1fr)); gap: 0 calc(24px * var(--card-text)); padding-top: calc(2 * var(--gap) * var(--card-text)); line-height: 1.36; }
+  & .limit-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: end; gap: 0 10px; min-width: 0; }
+  & .limit-block > .limit-name { align-self: end; color: var(--u-dim); font-size: max(12px, calc(var(--small) * var(--card-text))); line-height: 1.36; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .limit-block > .limit-value { color: inherit; font-size: max(13px, calc(var(--value) * var(--card-text))); font-weight: 680; line-height: 1.15; letter-spacing: -.02em; & > small { color: inherit; font-size: 1em; font-weight: inherit; } }
+  & .limit-block > .meter { grid-column: 1 / -1; height: calc(var(--bar) * var(--card-text)); margin-top: calc(var(--near) * var(--card-text)); border-radius: 99px; background: var(--dev-bar); & > span { border-radius: inherit; background: var(--u-ink); } }
+  & .limit-block.high > .meter > span { background: var(--accent); }
+  & .limit-block.critical > .meter > span { background: var(--danger); }
+  & .limit-block.critical > .limit-value { color: var(--danger); }
+  & .limit-block > small { grid-column: 1 / -1; margin: 0; padding-top: calc(var(--near) * var(--card-text)); color: var(--u-dim); font-size: max(12px, calc(var(--small) * var(--card-text))); line-height: 1.36; }
+  & .limit-block > small.limit-forecast { color: var(--u-ink); &.full { color: var(--danger); } &.ok { display: none; } }
+  & > [data-limits="1"] .limit-block > small, & > [data-limits="2"] .limit-block > .limit-forecast { display: none; }
+  & > [data-old] .limit-block { color: var(--u-dim); & > .meter > span { opacity: .55; } }
+  & > .dev-card-limits > .limits-age { position: static; grid-column: 1 / -1; padding-top: calc(var(--near) * var(--card-text)); color: var(--u-dim); font-size: max(12px, calc(var(--small) * var(--card-text))); line-height: 1.36; text-align: start; }
+  & .dev-card-missing { grid-column: 1 / -1; width: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--u-dim); font-size: max(12px, calc(var(--small) * var(--card-text))); font-weight: 400; line-height: 1.36; text-align: start; }
+  & button.dev-card-missing { justify-self: start; color: var(--u-ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--dev-bar); text-underline-offset: .25em; &::after { content: ""; position: absolute; inset: min(0px, (100% - 44px) / 2) -8px; } }
+
+  /* Beside the task: one limit above the other, behind a thin line. */
+  &[data-look=side] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) calc(var(--side) * var(--card-text)); column-gap: calc(44px * var(--card-text));
+    & > .dev-card-head { grid-area: 1 / 1 / 2 / 3; }
+    & > .dev-card-main { grid-area: 2 / 1; }
+    & > .dev-card-limits { grid-area: 2 / 2; grid-template-columns: minmax(0, 1fr); align-content: center; gap: calc(1.4 * var(--gap) * var(--card-text)); padding: 0; &::before { content: ""; position: absolute; inset-block: 0; left: calc(-22px * var(--card-text)); width: 1px; background: var(--dev-edge); } } }
+  &[data-look=side]:not([data-tall]) > .dev-card-limits { grid-row: 2; }
+  /* In one column what it does right now stands at the lower end, over the limits (with buttons there it stays with its task). */
+  &[data-look=stack]:not([data-mood=asks]) > .dev-card-main:not(:has(> .dev-card-buttons)) > .dev-card-doing { margin-top: auto; }
+  /* One line for everything. */
+  &[data-look=line] { flex-direction: row; align-items: center; gap: calc(16px * var(--card-text));
+    & > .dev-card-head { flex: 0 1 auto; }
+    & > .dev-card-main { flex-direction: row; align-items: center; gap: 10px; }
+    & .dev-card-title { flex: 1 1 0; padding: 0; }
+    & .dev-card-buttons { flex: none; margin: 0; padding: 0; & > button { padding-inline: 14px; } }
+    & :is(.dev-card-time, .dev-card-name) { display: none; } }
+  &[data-soft] .dev-card-question { white-space: normal; }
+}
+@media (forced-colors: active) {
+  :root[data-ultra] .app .widget.widget.widget .dev-card-title > button.dev-title { border: 0 !important; }
+  :root[data-ultra] .app .dev-card { & .dev-card-code { border: 1px solid CanvasText; } & .secondary-button { border: 1px solid ButtonText; } & .dev-steps > i { border: 1px solid CanvasText; forced-color-adjust: none; } & .dev-steps > [data-step=done] { background: CanvasText; } & .dev-steps > [data-step=now] { background: Highlight; } }
+}
+/* The card around it, on a page and on a dashboard: a request is warm, with an edge of its own. */
+:root[data-ultra] .app .widget:has(.dev-card[data-mood=asks]:not([data-soft])) { background: color-mix(in srgb, var(--accent) 15%, var(--u-base)); box-shadow: inset 0 0 0 1.5px var(--accent); }
+:root[data-ultra] .app .widget:has(> .widget-body > .dev-card) > .widget-title-bar { display: none; }
+:root[data-ultra] .app [data-widget-kind=agents] .widget > .widget-body:has(> .dev-card) { padding: clamp(8px, 4.4cqh, 20px) clamp(12px, 3.4cqw, 24px); --dev-reach: 24px; }

@@ -1,0 +1,36 @@
+/* fixed-colors */
+/* What only the PC's Standby has (PanelStandby.tsx): the way back over the other templates, own backgrounds, bar displays. */
+
+/* Over the other templates: what is new, and who waits, in one line; the way back comes with a touch and goes again. Its place is
+   reckoned so that it never lies on a clock (freshNews.ts roomFor). */
+.standby-foot {
+  position: absolute; inset: auto 0 0; z-index: 6; container: foot / inline-size; font-size: max(14px, calc(14px * var(--font-scale))); pointer-events: none;
+  &[data-up] { inset: 0 0 auto; }
+  & > div { display: flex; align-items: center; gap: 12px; }
+  & .ot-row, & .ot-button, & .ot-more { pointer-events: auto; background: #100f13; }
+  & .ot-row:is([data-ask], [data-fresh]) { background: var(--st-ask); }
+  & .ot-acts { transition: opacity .2s ease-out; }
+  &:not([data-shown]) .ot-acts:not(:focus-within) { opacity: 0; & .ot-button { pointer-events: none; } }
+}
+/* Narrow: the line for itself at the edge, the way back over it. */
+@container foot (max-width: 50em) {
+  .standby-foot > div { display: grid; grid-template: "acts acts acts" auto "row more ." auto / minmax(0, max-content) auto minmax(0, 1fr); gap: 8px; & .ot-row { grid-area: row; } & .ot-more { grid-area: more; } & .ot-acts { grid-area: acts; } }
+  .standby-foot[data-up] > div { grid-template-areas: "row more ." "acts acts acts"; }
+  .standby-foot .ot-many { display: none; } .standby-foot .ot-few { display: inline; } .standby-foot .ot-more { padding-inline: 12px; }
+}
+/* A chosen picture or gradient behind the page: what can be tapped gets a ground, the words a soft shade. */
+.own-bg:is(.bg-photo, .bg-gradient) .one-thing { text-shadow: 0 1px 14px #000a; & :is(.ot-row, .ot-button) { background: #0a090cc4; } & .ot-ask button { text-shadow: none; } }
+/* The receding menu bar (standbyStage.css) stays readable through the night's glass. */
+.standby-night ~ .workspace[data-quiet] .deck-dock:not(:hover) { opacity: .85; }
+
+/* A long, low bar: the huge thing on the left, the words beside it. */
+@container one (min-aspect-ratio: 5 / 2) and (max-height: 480px) and (min-width: 1200px) {
+  .ot:not([data-list]) { grid-template: "big head" auto "big line" minmax(0, 1fr) "big foot" auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: 44px; padding: 12px 18px 6px;
+    & .ot-head { grid-area: head; }
+    & .ot-big { grid-area: big; }
+    & .ot-line { grid-area: line; flex-direction: column; align-items: flex-start; justify-content: center; justify-self: start; gap: 6px; text-align: start; font-size: calc(42px * var(--font-scale)); & > * { max-width: 100%; } }
+    & .ot-foot { grid-area: foot; } }
+}
+@container one (min-aspect-ratio: 5 / 2) and (max-height: 480px) and (min-width: 1200px) and (max-width: 84em) {
+  .ot-many, .ot-row[data-fresh] time, .standby-tones .ot-oled:not([aria-pressed=true]) span { display: none; } .ot-few { display: inline; }
+}

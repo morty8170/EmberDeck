@@ -33,6 +33,9 @@ const allowed: [string, RegExp][] = [
   ["startCancelled.ts", /^Dieser Shortcut läuft gerade noch\.$/], // StartCancelledException, compared as it is
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
   ["hardware/SpeedTest.tsx", /^((Cloudflare|LibreSpeed) hat die Messung abgelehnt \(HTTP 403\)\. Wähle |Zu viele Anfragen\. Warte etwas oder)/], // SpeedTestService's errors, compared as they are
+  ["gaming/keyRow.ts", /^Discord(?:-Anwendung in den Einstellungen unter Integrationen hinterlegen| wird geprüft)\.$/], // the host's words while Discord was never set up, compared as they are
+  ["gaming/values.ts", /^FPS-Messung nicht verfügbar\.$/], // the frame rate's state as the host sends it (compared)
+  ["agents/useSend.ts", /^Projektordner existiert nicht\.$/], // the host's refusal of a folder that is gone, compared as it is
   ["agentStatus.ts", /^Bereit \(pausiert\)$/], // Codex status as the host sends it (compared, shown through t())
   ["sensorServiceHint.tsx", /^Der CPU-Sensordienst ist gestoppt\. /], // CpuSensorAccess.ServiceStopped, compared as it is
   ["widgets/powerPlanNames.ts", /^Höchstleistung$/], // Windows' own name of a power plan, compared as it is

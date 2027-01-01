@@ -7,7 +7,7 @@
 /* From onboarding/setup.css: */
 .help-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin-bottom: 14px; }
 .help-checks { display: grid; gap: 6px; margin-bottom: 14px; }
-.help-checks .state-ok { color: #7bd88f; }
+.help-checks .state-ok { color: var(--state-ok); }
 .help-checks .state-off { color: #8c838a; }
 .help-checks .state-warn { color: #f0b45a; }
 .whats-new { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; color: #d5ccd2; line-height: 1.45; }
@@ -38,7 +38,7 @@
 /* From editors.css: */
 .shortcut-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
 .mode-rules { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
-.mode-rule { background: #2a252b; border: 1px solid #51464e; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.mode-rule { background: var(--well); border: 1px solid var(--u-edge); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .mode-rule.off { opacity: .6; }
 .mode-rule-head { display: flex; align-items: center; gap: 12px; }
 .mode-rule-move { display: flex; gap: 6px; }
@@ -52,8 +52,8 @@
 @media (max-width: 1100px), (max-height: 650px) {
   .settings-pane { max-height: none; }
 }
-.app .background-choice { background: #2a252b; border-color: #51464e; }
-.app .background-choice.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, #2a252b); }
+.app .background-choice { background: var(--well); border-color: var(--u-edge); }
+.app .background-choice.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--well)); }
 /* From settings-panel.css: */
 .app .settings-layout:not(.compact) > .settings-side, .app .settings-layout:not(.compact) > .settings-pane {
   min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 24px;
@@ -74,8 +74,8 @@
 .settings-group .settings-group-title { margin: 4px 4px 8px; }
 .mode-games { margin-top: 10px; }
 .mode-game-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 8px; }
-.app .mode-game.on { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, #231f25); border-color: color-mix(in srgb, var(--accent) 60%, #4a4148); color: #fff4e6; }
-.app .mode-game .game-cover { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: #2a252b; }
+.app .mode-game.on { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, #231f25); border-color: color-mix(in srgb, var(--accent) 60%, var(--u-edge)); color: #fff4e6; }
+.app .mode-game .game-cover { width: 40px; height: 58px; aspect-ratio: auto; border-radius: 9px; overflow: hidden; display: grid; place-items: center; background: var(--well); }
 .app .mode-game .game-cover img { width: 100%; height: 100%; object-fit: cover; }
 .app .mode-game .game-initials { font-weight: 700; font-size: max(12px, calc(15px * var(--font-scale))); color: #d9ccd4; }
 .mode-game-state { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #5b5059; display: grid; place-items: center; }

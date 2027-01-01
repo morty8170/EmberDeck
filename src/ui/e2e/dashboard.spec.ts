@@ -301,7 +301,7 @@ test("touch dragging uses native touch events and settings remain reachable", as
     .getByRole("button", { name: "Einstellungen", exact: true })
     .click();
   await expect(
-    page.getByRole("dialog", { name: "Dein EmberDeck" }),
+    page.getByRole("dialog", { name: "Einstellungen" }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Seiten & Profile", exact: true })
@@ -432,7 +432,7 @@ test("adding a page, adding a widget and removing it can be undone", async () =>
   await page.getByRole("button", {name:"Einstellungen",exact:true}).click();
   await page.getByRole("button", {name:"Layout anpassen",exact:true}).click();
   await page
-    .getByRole("button", { name: "Seite hinzufügen", exact: true })
+    .getByRole("button", { name: "Neue Seite", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Erstes Widget hinzufügen", exact: true }),
@@ -447,7 +447,7 @@ test("adding a page, adding a widget and removing it can be undone", async () =>
   await addButton.click();
   await expect(page.locator(".widget")).toHaveCount(1);
   await page
-    .getByRole("button", { name: "Wetter konfigurieren", exact: true })
+    .getByRole("button", { name: "Wetter einstellen", exact: true })
     .click();
   await page.getByRole("button", { name: "Entfernen", exact: true }).click();
   // Removing asks first; the confirmation arms after a moment.
@@ -602,32 +602,36 @@ test("Claude telemetry fixtures render independent limits and context for an obs
   await send(payload);
   await metrics(1024, 600);
   await page.getByRole("button", {name: "KI-Center", exact: true}).click();
-  await page.getByRole("button", {name: "Claude", exact: true}).click();
-  const compose = page.locator(".task-compose");
-  await expect(compose).toBeVisible();
-  await page.locator(".session-list button").filter({hasText: payload.session_name}).click();
-  await expect(page.locator(".account-limits")).toContainText(/5 Stunden\s*30\s?%/);
+  const task = (name: string) => page.locator(".ki-task").filter({hasText: name}), limits = page.locator(".ki-limits"), blocks = page.locator(".ki-pop .limit-block");
+  await task(payload.session_name).click();
+  await expect(limits).toContainText(/5-Stunden-Limit\s*30\s?%/);
+  await limits.click();
   // Only the windows the account reports have a place: no empty one for the week.
-  await expect(page.locator(".account-limits .limit-block")).toHaveCount(1);
-  await expect(page.locator(".agent-main")).toContainText("Kontext: 12,5 % genutzt");
-  await expect(page.locator(".agent-main")).toContainText("claude-test-fixture");
-  // An observed session is only watched: nothing here sends it a task or starts one for it.
-  await expect(compose).toHaveCount(0);
-  await expect(page.getByRole("button", {name: "Im Claude-Terminal starten", exact: true})).toHaveCount(0);
+  await expect(blocks).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", {name: "Details zur Aufgabe", exact: true}).click();
+  await expect(page.locator(".ki-facts")).toContainText(/Kontext\s*12,5\s?% von 200\.000 Tokens genutzt/);
+  await expect(page.locator(".ki-facts")).toContainText("claude-test-fixture");
+  await page.keyboard.press("Escape");
+  // An observed session is only watched: nothing here sends it a task or starts one for it, and it says why.
+  await expect(page.locator(".ki-sheet textarea")).toHaveCount(0);
+  await expect(page.locator(".ki-note")).toContainText("EmberDeck hat es nicht begonnen und zeigt es nur.");
   for (const [width, height] of [[1024, 600], [800, 480]]) {
     await metrics(width, height);
-    await page.locator(".account-limits").scrollIntoViewIfNeeded();
+    await expect(limits).toBeInViewport();
     await page.screenshot({path: path.resolve(`../../artifacts/claude-telemetry-fixture-${width}x${height}.png`)});
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight)).toBe(true);
   }
   // A session that has asked nothing yet names no limits: that says nothing about the account, the known ones stay.
   await send({...payload, session_name: "Claude-Telemetrie · ohne Limits", rate_limits: null});
-  await expect(page.locator(".session-list button").filter({hasText: "ohne Limits"})).toHaveCount(1);
-  await expect(page.locator(".account-limits")).toContainText(/5 Stunden\s*30\s?%/);
+  await expect(page.locator(".ki-head h2")).toContainText("ohne Limits");
+  await expect(limits).toContainText(/5-Stunden-Limit\s*30\s?%/);
   // A window that is no longer reported goes instead of keeping its last value.
   await send({...payload, rate_limits: {seven_day: {used_percentage: 8, resets_at: Math.floor(Date.now()/1000)+86400}}});
-  await expect(page.locator(".account-limits")).toContainText(/8\s?%/);
-  await expect(page.locator(".account-limits")).not.toContainText(/30\s?%/);
-  await expect(page.locator(".account-limits .limit-block")).toHaveCount(1);
+  await expect(limits).toContainText(/Wochenlimit\s*8\s?%/);
+  await expect(limits).not.toContainText(/30\s?%/);
+  await limits.click();
+  await expect(blocks).toHaveCount(1);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", {name: "Schließen", exact: true}).click();
 });

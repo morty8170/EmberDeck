@@ -24,8 +24,9 @@ internal static class CaptureForDevices
 
         var kept = state["replay"]!;
         var (word, reason) = ((string)kept["state"]!, (string?)kept["reason"]);
-        // Off although it is on: until the PC has counted the keys.
-        var stands = (string)kept["mode"]! == "off" || reason == "crashed" ? "off" : word == "off" ? "starting" : word == "waiting" && !games ? "paused" : word;
+        // "Starting" where they are on and nothing runs yet. On without anything that needs them, as before the first tap on the key of the
+        // Gaming page (CaptureService.PhoneKey), nothing ever starts: there they are off, and a tap leads to the switch.
+        var stands = (string)kept["mode"]! == "off" || reason == "crashed" || (int)kept["holds"]! == 0 ? "off" : word == "off" ? "starting" : word == "waiting" && !games ? "paused" : word;
         var replay = new JsonObject { ["state"] = stands, ["holds"] = kept["holds"]!.DeepClone() };
         if (reason is "battery" or "noScreen" or "crashed") replay["reason"] = reason;
         // Whether a device may switch them on again, or only ask at the PC.

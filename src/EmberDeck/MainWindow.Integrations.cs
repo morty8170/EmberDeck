@@ -79,10 +79,21 @@ public partial class MainWindow
     private async Task<object> RefreshAgentsAsync()
     {
         if (Agents.AgentStart.Off) throw Agents.AgentStart.Refusal();
-        if (_codex.Installed(renew: true))
-            try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
+        await _codex.CheckAsync(renew: true);
         await _claude.RefreshAsync(force: true);
         await _claude.ProbeLimitsAsync(force: true);
+        return true;
+    }
+    /// <summary>The agent a command is about; anything else is an invalid request.</summary>
+    private static bool ForCodex(JsonNode args) => Arg.Str(args, "agent") switch { "codex" => true, "claude" => false, _ => throw Arg.Invalid("agent") };
+    /// <summary>"agents.check": what went wrong is in "connection", which goes out with the change.</summary>
+    private async Task<object> CheckAgentAsync(JsonNode args) =>
+        new { setup = ForCodex(args) ? await _codex.CheckAsync(renew: true, asked: true) : await _claude.CheckAsync() };
+    private async Task<object> AgentSessionAsync(JsonNode args) =>
+        ForCodex(args) ? await _codex.SessionAsync(Arg.Str(args, "sessionId")) : _claude.Session(Arg.Str(args, "sessionId"));
+    private async Task<object> RemoveAgentSessionAsync(JsonNode args)
+    {
+        if (ForCodex(args)) await _codex.RemoveAsync(Arg.Str(args, "sessionId")); else _claude.Remove(Arg.Str(args, "sessionId"));
         return true;
     }
     private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(Arg.Str(args, "key"), Arg.Str(args, "sessionId"), Arg.Str(args, "connectionId"), args); return true; }

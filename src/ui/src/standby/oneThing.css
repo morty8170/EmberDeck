@@ -1,0 +1,63 @@
+/* fixed-colors */
+/* The Standby page "Klassisch" (OneThing.tsx): one huge thing on black, everything else small around it. It measures its own
+   box, never the window, so the settings' preview is the same picture, smaller. */
+.one-thing { position: absolute; inset: 0; container: one / size; font-size: calc(17px * var(--font-scale)); }
+.ot { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 14px 26px 4px; &[data-list] { grid-template-rows: auto minmax(0, 1fr) auto; } }
+.ot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; min-height: 44px; font-size: calc(20px * var(--font-scale)); font-weight: 520; }
+.ot-time { font-size: 1.75em; font-weight: 640; line-height: 1; letter-spacing: -.03em; }
+
+/* The huge thing takes the room there is: as wide as its letters let it (--wide, in em), never higher than the box. */
+.ot-big { display: grid; place-items: center; min-height: 0; container-type: size; animation: ot-in .28s ease-out; }
+.reduce-motion .ot-big { animation: none; }
+.ot-clock, .ot-count, .ot-ask > strong { font: 460 min(96cqw / var(--wide), 112cqh)/.74 var(--clock-font, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif); letter-spacing: -.04em; white-space: nowrap;
+  & small { margin-inline-start: .3em; font-size: .3em; font-weight: 550; letter-spacing: -.02em; } }
+.ot-clock { color: var(--st-face); font-weight: 370; & b { position: relative; top: -.055em; font-weight: inherit; } }
+[data-night] .ot-clock { font-weight: 300; }
+.ot-count { color: var(--st-hot); }
+.ot-ask { display: grid; justify-items: center; gap: 4cqh; text-align: center;
+  & svg { width: auto; height: 21cqh; color: var(--st-hot); stroke-width: 1.5; }
+  & > strong { font-size: min(94cqw / var(--wide), 27cqh); font-weight: 660; line-height: 1; }
+  & p { font-size: calc(18px * var(--font-scale)); color: var(--st-dim); }
+  & button { min-height: 60px; padding: 4px 32px; border-radius: 18px; background: var(--st-hot); color: var(--accent-ink); font-size: calc(1.2 * var(--st-text, 14px) * var(--font-scale)); font-weight: 600; } }
+
+.ot-line { display: flex; align-items: baseline; justify-content: center; justify-self: center; gap: 0 .45em; max-width: 100%; min-height: 48px; line-height: 1.2; letter-spacing: -.02em; text-align: center;
+  &, .standby-tones & { margin: 0; padding: 4px 0 16px; font-size: calc(30px * var(--font-scale)); }
+  & :is(time, strong) { font-weight: 620; }
+  & time { flex: none; color: var(--st-hot); }
+  & :is(strong, span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & span { font-size: max(14px, .63em); letter-spacing: 0; color: var(--st-dim); } }
+.ot-foot { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: max(14px, calc(var(--st-text, 14px) * var(--font-scale))); --tap: max(56px, calc(2.5em + 8px)); min-height: var(--tap);
+  & > .ot-row:not([data-fresh]) { max-width: 50cqw; } & > :first-child:not([data-ask], [data-fresh], .ot-acts) { margin-inline-start: -8px; } }
+.ot-more { flex: none; color: var(--st-dim); white-space: nowrap; }
+.ot-list { --st-text: 17px; place-self: center; width: min(720px, 100%); max-height: 100%; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: none; }
+
+/* High contrast paints a plate behind the letters, higher than the digits: the small texts stay before it. */
+@media (forced-colors: active) { .ot > :not(.ot-big) { position: relative; z-index: 1; } }
+
+/* Upright: the hours above the minutes, one thing below the other. */
+@container one (max-aspect-ratio: 4 / 5) {
+  .ot { --st-text: 17px; padding: 6px 10px 0; }
+  .ot-head { font-size: calc(19px * var(--font-scale)); }
+  .ot-clock { display: grid; justify-items: center; gap: .13em; font-size: min(86cqw / var(--upright), 56cqh); & b { display: none; } .ot & small { margin: 0 0 -.4em; font-size: .13em; line-height: 1.2; } &:has(small) { font-size: min(86cqw / var(--upright), 48cqh); } }
+  .ot-ask > strong { font-size: min(90cqw / var(--upright), 18cqh); white-space: normal; }
+  .ot-line { flex-direction: column; align-items: center;
+    & > * { max-width: 100%; } & strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
+  /* Two lines always, also with nothing to say: the clock keeps its size whatever comes. */
+  .ot-foot { display: grid; grid-template: "row row" var(--tap) "more acts" var(--tap) / auto minmax(0, 1fr); gap: 6px 10px; & > .ot-row, & > .ot-row:not([data-fresh]) { grid-area: row; max-width: 100%; }
+    & > .ot-more { grid-area: more; } & > .ot-acts { grid-area: acts; } &:not(:has(> .ot-more)) > .ot-acts { grid-column: 1 / -1; } & > :first-child:not([data-ask], [data-fresh], .ot-acts) { margin: 0; } }
+}
+/* Large letters on a small screen: the number alone. */
+@container one ((max-width: 20em) or ((max-width: 36em) and (min-aspect-ratio: 4 / 5))) { .ot-many, .ot-row[data-fresh] time { display: none; } .ot-few { display: inline; } .standby-tones .ot-more { padding-inline: 12px; gap: 4px; } }
+@container one (max-width: 27em) { .standby-tones .ot-more { padding-inline: 8px; gap: 4px; } .standby-tones .ot-acts > .ot-button { gap: 8px; } }
+@container one (max-width: 20em) { .ot-more[aria-expanded=false] svg { display: none; } .standby-tones .ot-foot .ot-more { min-width: 56px; justify-content: center; } .standby-tones .ot-acts > .ot-button:not(.ot-oled) { gap: 8px; padding-inline: 8px; } }
+@container one (max-width: 620px) { .ot-sky span { display: none; } .ot-acts { flex: 1; margin: 0; } .standby-tones .ot-acts > * { flex: 1; padding-inline: 12px; line-height: 1.15; white-space: normal; } }
+@container one ((max-width: 620px) or (max-width: 34em) or ((max-width: 960px) and (min-aspect-ratio: 4 / 5))) { .standby-tones .ot-oled:not([aria-pressed=true]) { flex: none; padding-inline: 18px; & span { display: none; } } }
+/* Low: 7-inch panels, a phone on its side. */
+@container one (max-height: 440px) {
+  .ot { padding: 2px 8px 0; }
+  .ot-head { min-height: 32px; font-size: calc(17px * var(--font-scale)); }
+  .ot-ask { gap: 3cqh; & button { min-height: 48px; } }
+  .ot-line, .standby-tones .ot-line { padding: 0 0 4px; font-size: calc(24px * var(--font-scale)); }
+  .ot-foot { --tap: max(48px, 2.5em); }
+  .standby-tones .ot-foot :is(.ot-button, .ot-more, .ot-row > *) { min-height: max(48px, 2.5em); padding-block: 0; }
+}

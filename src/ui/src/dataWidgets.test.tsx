@@ -26,7 +26,6 @@ vi.mock("./DeckContext", () => {
 
 import { defaultProfile, newWidget } from "./profile";
 import { GameCover, WidgetContent } from "./widgets";
-import { MediaPage } from "./NowPlaying";
 import { SymbolEditor } from "./FeatureSettings";
 import { closeHardwareDetail, currentHardwareDetail } from "./widgets/hardware/detailTarget";
 import { partsLoading } from "./lazyPart";
@@ -56,6 +55,7 @@ afterEach(() => {
 });
 async function render(node: ReactNode) {
   await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
+  for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
   await act(async () => { await Promise.resolve(); });
 }
 async function later(ms: number) {
@@ -327,8 +327,9 @@ describe("usage limits widget", () => {
       limits: { rateLimits: { primary: { usedPercent: 95, windowDurationMins: 300, resetsAt: past }, secondary: { usedPercent: 42, windowDurationMins: 10080, resetsAt: future } } } } } as Snapshot;
     setDeck({ snapshot });
     await render(<WidgetContent widget={widget("limits", { limitsAgent: "codex" })} />);
-    const gauges = [...container.querySelectorAll(".limit-gauge")];
-    expect(gauges[0].textContent).toContain("Zurückgesetzt");
+    // (The card loads with the first one shown.)
+    while (partsLoading()) await act(async () => { await partsLoading(); });
+    const gauges = [...container.querySelectorAll(".quota-gauge")];
     expect(gauges[0].textContent).not.toContain("95");
     expect(gauges[0].getAttribute("aria-label")).toContain("zurückgesetzt");
     expect(gauges[1].textContent).toContain("42");
@@ -397,35 +398,6 @@ it("fits the mixer when the audio snapshot arrives after the dashboard has mount
   // Four places: the output, two programs and "+N".
   expect(container.querySelectorAll(".mix-strip")).toHaveLength(3);
   expect(container.querySelector(".mix-more strong")?.textContent).toBe("3");
-});
-
-describe("media page materials", () => {
-  it.each(["classic", "glass"] as const)("uses the selected %s material and keeps the cover in place when paused", async (design) => {
-    const profile = defaultProfile();
-    profile.settings.interfaceDesign = design;
-    profile.settings.dynamicBackground = false;
-    const snapshot = { ...emptySnapshot(), media: { available: true, playing: true, title: "Test", cover: "cover.jpg" } };
-    setDeck({ profile, snapshot });
-    const page = () => <MediaPage onOpen={vi.fn()} />;
-    await render(page());
-    const cover = container.querySelector(".np-cover img");
-    expect(cover?.getAttribute("src")).toBe("cover.jpg");
-    expect(container.querySelector(".np-strip")?.classList.contains("glass-surface")).toBe(design === "glass");
-    expect(!!container.querySelector(".np-backdrop img")).toBe(design === "glass");
-    setDeck({ profile, snapshot: { ...snapshot, media: { ...snapshot.media, playing: false } } });
-    await render(page());
-    expect(container.querySelector(".np-cover img")).toBe(cover);
-    expect(container.querySelector(".np-play")?.getAttribute("aria-label")).toBe("Abspielen");
-  });
-  it("keeps an explicitly chosen album backdrop on a solid Classic player", async () => {
-    const profile = defaultProfile();
-    profile.settings.interfaceDesign = "classic";
-    profile.settings.dynamicBackground = true;
-    setDeck({ profile, snapshot: { ...emptySnapshot(), media: { available: true, cover: "cover.jpg" } } });
-    await render(<MediaPage onOpen={vi.fn()} />);
-    expect(container.querySelector(".np-backdrop img")?.getAttribute("src")).toBe("cover.jpg");
-    expect(container.querySelector(".np-strip.glass-surface")).toBeNull();
-  });
 });
 
 /* ---------------- Game covers ---------------- */

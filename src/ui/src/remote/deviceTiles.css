@@ -112,7 +112,7 @@
   & .widget:has(.even-tiles) .widget-heading {font-size:max(13px,min(15px*var(--font-scale),9cqw))}
   /* The question before a PC action, with large text on a narrow phone: no word of its title breaks, and the two answers
      stand below each other where one of them is wider than half. */
-  @media (width < 480px) {& .dialog-header h2 {font-size:min(max(20px,20px*var(--font-scale)),6.7vw)}}
+  @media (width < 480px) {& .dialog-header h2 {font-size:min(clamp(20px,20px*var(--font-scale),32px),6.7vw)}}
   & .power-confirm {display:flex;flex-wrap:wrap;& > button {flex:1 1 calc(50% - 5px);min-width:min-content}}
   /* The one-time hint under the name, in a tile with room for both. */
   @container home-tile (height >= 140px) {

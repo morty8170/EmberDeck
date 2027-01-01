@@ -47,7 +47,7 @@ describe("NewsSpotlight", () => {
     expect(await shown()).toEqual(releaseFor("0.35.0")!.items.slice(0, 6));
   });
 
-  it("never speaks for the anonymous usage numbers: they are opt-in with a question of their own", async () => {
+  it("never speaks for the anonymous usage numbers: they have a question of their own", async () => {
     // A notice that closes by itself can never stand for a decision (usage/ConsentDialog.tsx asks).
     await render(<NewsSpotlight version="0.25.2" tour={false} onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
     expect(getByRole("region", "Neu in Version 0.25.2").textContent).not.toMatch(/anonym|Nutzungszahlen/);

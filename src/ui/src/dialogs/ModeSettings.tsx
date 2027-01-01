@@ -111,7 +111,7 @@ export function ModeSettings({ hidePanelOnly = false }: {
         </section>;
       })}
     </div>
-    <ChoiceChips label={t("Wenn nichts zutrifft")} value={rules.fallback} options={modes.filter((m) => m !== "standby").map((m) => [m, m === "standard" ? t("Start") : modeLabels[m]] as const)}
+    <ChoiceChips label={t("Wenn nichts zutrifft")} value={rules.fallback} options={modes.filter((m) => m !== "standby").map((m) => [m, modeLabels[m]] as const)}
       onChange={(fallback) => set({ fallback })} />
     <Stepper label={t("Wechselverzögerung")} unit="s" value={profile.settings.modeDelay} min={1} max={60}
       onChange={(delay) => update((p) => { p.settings.modeDelay = delay ?? 5; })} />

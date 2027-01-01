@@ -20,14 +20,16 @@ const line = 1.28, near = 2;
 export const noticeColumnGap = 36;
 /** The dot before a message with the room after it. */
 const dot = 19;
-const tight = 8, least = 14, textOf = (title: number) => Math.max(12, title * .85), sourceOf = (title: number) => Math.max(12, title * .64);
+const tight = 8;
 const between = (low: number, value: number, high: number) => Math.max(low, Math.min(high, value));
 interface Look { title: number; lines: number; source: boolean }
-const tall = ({ title, lines, source }: Look) => line * (title + lines * textOf(title) + (source ? sourceOf(title) : 0)) + near * (source ? 2 : 1);
-const column = (look: Look, rows: number) => rows * tall(look) + tight * (rows - 1);
 
-/** `titles`: the width of every message's title in em. */
-export function noticePlan({ width, height }: { width: number; height: number }, titles: readonly number[]): NoticePlan {
+/** `titles`: the width of every message's title in em. `smallest`: the 12 px no letter goes below, in the card's own px: with small
+ * letters (80 %) they are 15 of them, and the lines are higher than the card's scale says. */
+export function noticePlan({ width, height }: { width: number; height: number }, titles: readonly number[], smallest = 12): NoticePlan {
+  const least = Math.max(14, smallest * 13 / 12), textOf = (title: number) => Math.max(smallest, title * .85), sourceOf = (title: number) => Math.max(smallest, title * .64);
+  const tall = ({ title, lines, source }: Look) => line * (title + lines * textOf(title) + (source ? sourceOf(title) : 0)) + near * smallest / 12 * (source ? 2 : 1);
+  const column = (look: Look, rows: number) => rows * tall(look) + tight * (rows - 1);
   const count = titles.length, first = Math.min(count, 3);
   if (!width || !height || !count) return { shown: first, across: 1, rows: Math.max(1, first), title: 18, text: 15, titleLines: 1, source: 0, lines: 1, gap: tight };
   // The height alone says how many stand below each other: a wider card with its larger letters has not one less.

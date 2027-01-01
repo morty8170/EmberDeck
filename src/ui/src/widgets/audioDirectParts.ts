@@ -5,6 +5,7 @@ import { lazyPart } from "../lazyPart";
 
 const load = () => import("./AudioDirect");
 export const VolumeCard = lazyPart(() => load().then((m) => m.VolumeCard));
+export const VolumeDeviceTile = lazyPart(() => load().then((m) => m.VolumeDeviceTile));
 export const MixerCard = lazyPart(() => load().then((m) => m.MixerCard));
 export const MixerSheet = lazyPart(() => load().then((m) => m.MixerSheet));
 export const AudioDevicesDirect = lazyPart(() => load().then((m) => m.AudioDevicesDirect));

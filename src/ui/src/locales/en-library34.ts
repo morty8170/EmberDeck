@@ -15,7 +15,7 @@ export const enLibrary34: Record<string, string> = {
   "Vorlage löschen": "Delete template",
   "Die Vorschau zeigt den echten Zustand. Nach dem Einrichten erscheinen hier deine Daten.": "The preview shows the real state. Once it is set up, your data appears here.",
   "Noch kein Wetterstandort eingerichtet.": "No weather location set up yet.",
-  "Codex ist nicht verbunden.": "Codex is not connected.",
-  "Claude Code ist auf diesem PC nicht eingerichtet.": "Claude Code is not set up on this PC.",
+  "Codex ist noch nicht eingerichtet.": "Codex is not set up yet.",
+  "Claude Code ist noch nicht eingerichtet.": "Claude Code is not set up yet.",
   "Weder Codex noch Claude Code ist eingerichtet.": "Neither Codex nor Claude Code is set up.",
 };

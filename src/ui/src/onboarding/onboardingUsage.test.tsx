@@ -640,6 +640,7 @@ describe("keep-awake step", () => {
     // The screen stays on through the auto-lock; Guided Access only holds the device on EmberDeck and needs it too.
     expect(headings().slice(0, 2)).toEqual(["Automatische Sperre: Nie", "Zusätzlich: Gerät auf EmberDeck festhalten"]);
     expect(text).toContain("Einstellungen → Anzeige & Helligkeit → Automatische Sperre → „Nie“.");
+    expect(text).toContain("Im Stromsparmodus sperrt iOS nach 30 Sekunden, auch bei „Nie“.");
     expect(text).toContain("Geführter Zugriff einschalten");
     expect(text).toContain("In den Optionen des Geführten Zugriffs die automatische Sperre auf „Nie“ stellen, sonst geht der Bildschirm trotzdem aus.");
     expect(text).not.toContain("Aktiv lassen");
@@ -653,6 +654,8 @@ describe("keep-awake step", () => {
     expect(android).toContain("App fixieren");
     expect(android).not.toContain("Entwickleroptionen");
     expect(android).not.toContain("Automatische Sperre: Nie");
+    expect(android).not.toContain("Kurzbefehle");
+    expect(android).toContain("Ist der PC länger als drei Minuten weg, darf sich das Gerät sperren.");
     expect(android).not.toContain("Geführter Zugriff");
     for (const name of ["Testgerät", "iPhone", "Pixel 8"]) {
       const unknown = await guide(name);

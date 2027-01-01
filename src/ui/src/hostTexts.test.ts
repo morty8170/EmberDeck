@@ -147,7 +147,10 @@ describe("status texts in an English problem report", () => {
   it("cover every state a connection can have", () => {
     const states = ["Services/HomeAssistantService.cs", "Agents/CodexAdapter.cs", "Agents/ClaudeAdapter.cs"].flatMap((file) =>
       [...read(`src/EmberDeck/${file}`).matchAll(/\b[Ss]tatus\s*=(?!=)([^;\n]*)/g)].flatMap((m) => [...m[1].matchAll(/"([A-ZÄÖÜ][^"\\]*)"/g)].map((text) => text[1])));
-    expect(states).toEqual(expect.arrayContaining(["Verbunden", "Nicht verbunden", "CLI angemeldet"]));
+    // An agent that is not ready: one line per state in AgentConnection.cs; a ready Codex in its adapter.
+    states.push(...[...read("src/EmberDeck/Agents/AgentConnection.cs").matchAll(/=> "([A-ZÄÖÜ][^"\\]*)",/g)].map((m) => m[1]));
+    states.push(...(/return _up \? "([^"]+)" : "([^"]+)";/.exec(read("src/EmberDeck/Agents/CodexAdapter.Connection.cs"))?.slice(1) ?? []));
+    expect(states).toEqual(expect.arrayContaining(["Verbunden", "Bereit (pausiert)", "Nicht verbunden", "Nicht installiert", "Nicht angemeldet", "Startet nicht", "CLI angemeldet"]));
     expect(states.filter((text) => text !== "Home Assistant" && !report.some(({ german }) => german === text))).toEqual([]);
   });
 });

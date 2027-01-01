@@ -14,7 +14,8 @@ import { Bot, Check, CloudSun, Gamepad2, Gauge, Hand, House, MessageCircle, Moni
 import { BackgroundArt } from "../Backgrounds";
 import { DesignChoice } from "../DesignChoice";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
-import { ChoiceChips, DiscordApplicationFields, PlaceSearch, Toggle, useWeatherSwitch } from "../dialogs";
+import { ChoiceChips, Toggle } from "../dialogs";
+import { DiscordApplicationFields, PlaceSearch, useWeatherSwitch } from "../dialogs/ConnectionSettings";
 import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
@@ -43,11 +44,12 @@ import { appPaired, applyUsage, setupDevice, setupResult } from "./setupRemote";
 import { usageLabels, UsageStep } from "./UsageStep";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
-import { codexConnected } from "../agentStatus";
+import { AgentConnection } from "../agents/AgentConnection";
 import { evenRow } from "../evenRow";
 import { useRadioGroup } from "../radioGroup";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
 import { languages, msg, setLanguage, t, type Language } from "../i18n";
+import "../locales/en-pc-windows";
 import { percent } from "../numberFormat";
 import { useFpsPermit } from "../FpsPermit";
 
@@ -492,7 +494,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   // Its explanation lies above the setup (setup.css), not on the dialog layer below it.
   const fpsPermit = useFpsPermit("setup-backdrop");
   const { app } = useDeckStatus();
-  const snapshot = useSnapshotOf("claude", "codex", "cpuTemperatureIssue", "fps", "sensors");
+  const snapshot = useSnapshotOf("cpuTemperatureIssue", "fps", "sensors");
   const needs = new Set(presetNeeds(preset));
   const wants = (interest: Interest, ...caps: string[]) => chosen.includes(interest) || caps.some((c) => needs.has(c as never));
   const [games, setGames] = useState<number | null>(null);
@@ -505,10 +507,8 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   }, [run]);
   const cards: ReactNode[] = [];
   if (wants("smarthome", "ha")) cards.push(<HomeAssistantCard key="ha" />);
-  if (wants("ai", "codex", "claude")) cards.push(<StatusCard key="ai" icon={Bot} title={t("KI-Center")} lines={[
-    [codexConnected(snapshot.codex.status), codexConnected(snapshot.codex.status) ? t("Codex ist verbunden.") : t("Codex nicht gefunden: Codex CLI installieren und anmelden, EmberDeck verbindet sich dann selbst.")],
-    [!!snapshot.claude.installed, snapshot.claude.installed ? t("Claude Code ist installiert.") : t("Claude Code nicht gefunden: nach der Installation erscheint es hier automatisch.")],
-  ]} />);
+  // Each agent with its one next step, right here: the settings and the KI-Center lie below the setup.
+  if (wants("ai", "codex", "claude")) cards.push(<AgentConnection key="codex" agent="codex" look="card" inSetup />, <AgentConnection key="claude" agent="claude" look="card" inSetup />);
   if (wants("communication", "discord")) cards.push(<DiscordCard key="discord" />);
   if (wants("monitor") || wants("gaming")) cards.push(<StatusCard key="sensors" icon={Gauge} title={t("Sensoren")} lines={[
     [snapshot.sensors.some((x) => x.value !== null), t("{length} Sensoren liefern Werte.", { length: snapshot.sensors.filter((x) => x.value !== null).length })],

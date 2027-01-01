@@ -13,6 +13,7 @@ import { tidyingOwn } from "../ownEntries";
 import { applyQuietly, takeOver } from "../profileHistory";
 import { createSnapshotStore, emptySnapshot } from "../snapshotStore";
 import type { Profile, Shortcut, Snapshot } from "../types";
+import { setHour12 } from "../calendarTime";
 
 type Run = (method: string, args?: unknown) => Promise<unknown>;
 type Toast = (text: string, action?: { label: string; run: () => void }) => void;
@@ -32,6 +33,7 @@ function createActions() {
   return {
     run: vi.fn<Run>(async () => undefined),
     toast,
+    worked: vi.fn<(text: string) => void>(),
     // Every change is a step here, but one marked `history: false` stays none, as in DeckContext.
     update: vi.fn((made: (p: Profile) => void, options?: { history?: boolean }) => {
       const next = structuredClone(history.present), change = tidyingOwn(made, ownGone);
@@ -100,7 +102,7 @@ function useSnapshotOfStore() {
 /** The hooks of DeckContext, reading the fake above. */
 export const fakeDeckHooks = {
   useDeckActions: () => actions as unknown as DeckActions,
-  useProfile: () => useHistory().present,
+  useProfile: () => { const profile = useHistory().present; setHour12(profile.settings.clock24 === false); return profile; },
   useHistory,
   useSaving: () => useSyncExternalStore(subscribe, () => saving),
   useDeckStatus: () => status,

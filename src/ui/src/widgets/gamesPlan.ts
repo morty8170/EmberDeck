@@ -1,10 +1,6 @@
-// Where everything stands on the games card of a phone or tablet, reckoned before it is drawn (GamesDirect.tsx). Pure: px, the
-// widths of texts in em as `em` measures them (on a device in the card's own font), lines as direct/lines.ts breaks them
-// (never inside a word).
+// Where everything stands on the card of the game being played on a phone or tablet, reckoned before it is drawn (GamesDirect.tsx). Pure: px, the
+// widths of texts in em as `em` measures them (on a device in the card's own font), lines as direct/lines.ts breaks them (never inside a word).
 //
-// - The library: coverWall says how many pictures a card shows, coverFace how the games of a card stand in their places: the
-//   covers (2 : 3) alone, as a cover says its name itself, or with their names beside or below them – all of a card or none.
-//   A game without a cover has a plate with its name, wide enough for its longest word.
 // - The game being played: playingPlan gives the picture a place of its own at the right of the text or above it, where it is
 //   recognised (a cover without a wide picture also in the corner, beside the name), and the text the rest. A larger card
 //   never shows fewer numbers.
@@ -15,123 +11,6 @@ import { flow, lettersOf, type Measure } from "./direct/lines";
 const between = (low: number, value: number, high: number) => Math.max(low, Math.min(value, high));
 /** Without a font to measure: the mean widths of evenRow.ts and a little more. */
 const mean: Measure = (text) => nameWidth(text, 1) * 1.05;
-
-/* ------------------------------------------------ library ------------------------------------------------ */
-
-/** `plain`: it is known to have no cover. */
-export interface GameWords { title: string; note: string; plain?: boolean }
-/** How the games of a card stand in cells of one size (CSS px at text size 1): the cover's box; how wide a plate is, and
- * whether it has room for a sign above its name; the names' letters and lines; whether the line under the name (when it was
- * played) has room as a whole; how high it all is. */
-export interface CoverFace { form: "bare" | "side" | "top"; cover: CardSize; plate: number; sign: boolean; letters: number; lines: number; noted: boolean; tall: number }
-
-/** Letters of the line under a name, a line of a name, that line; what the text keeps free beside a cover and below one. */
-const LETTERS = 12, NAME_LINE = 1.25, NOTE = 17, ASIDE = 16, BELOW = 8;
-/** How much better a cover looks with its name. */
-const NAMED = 1.3;
-/** px on the screen: what a plate keeps free at both sides together; the width below which a cover needs its name beside it, and
- * the least width of such covers in several rows of one column and of more. */
-const INSIDE = 8, TELLS = 50, SMALL = 42, SMALLS = 48;
-/** The least letters of a name: 12 px on the screen, at a larger text size a little less than normal ones. */
-const leastOf = (scale: number) => Math.max(11, Math.ceil(1200 / scale) / 100);
-/** `whole`: how many of the names are; `read`: how much of the lines they need; `cut`: a word ends in "…". */
-interface NameFit { size: number; lines: number; whole: number; read: number; cut: boolean }
-/** The largest letters, at most `most`, at which every name stands whole in `room`; else such at which every word does; else
- * the least. Nothing where there is no room for a line. */
-function nameFit(names: readonly string[], room: CardSize, most: number, least: number, lines: number, em: Measure): NameFit | null {
-  let cut: NameFit | null = null;
-  for (let size = Math.max(least, most); ; size = Math.max(least, size - .5)) {
-    const has = Math.min(lines, Math.floor(room.height / (size * NAME_LINE) + .02));
-    if (has > 0) {
-      const broken = names.map((name) => flow(name, room.width / size, lettersOf(1, em))), needs = Math.max(1, ...broken.map((name) => name.lines.length)), long = broken.some((name) => name.long);
-      const whole = broken.filter((name) => !name.long && name.lines.length <= has).length / Math.max(1, names.length);
-      if (!long && needs <= has) return { size, lines: needs, whole: 1, read: 1, cut: false };
-      if (size <= least || !long && has > 1 && size <= 13.5) cut ??= { size, lines: Math.min(has, needs), whole, read: Math.min(1, has / needs), cut: long };
-    }
-    if (size <= least) return cut;
-  }
-}
-/** The longest word on the plates of these games, em. */
-const plainWord = (games: readonly GameWords[], em: Measure) => Math.max(0, ...games.flatMap(({ title, plain }) => (plain ? lettersOf(1, em).words(title).map(({ width }) => width) : [])));
-
-/** `alone`: the only game of its card always has its name in words, in larger letters; `more`: "+N", which then ends the line
- * under the name; `scale`: the text size; `em`: how wide texts are. */
-export interface Faced { alone?: boolean; more?: string; scale?: number; em?: Measure }
-export function coverFace({ width, height }: CardSize, games: readonly GameWords[], { alone = false, more = "", scale = 1, em = mean }: Faced = {}): CoverFace {
-  // The line under a name is never drawn below 12 px on the screen (gamesDirect.css .game-note), also at a smaller text size.
-  const small = Math.max(1, 1 / scale), line = NOTE * small, fine = LETTERS * small;
-  const names = games.map(({ title }) => title), notes = Math.max(0, ...games.map(({ note }) => em(note))) * fine + (more ? em(more) * fine + 10 : 0), least = leastOf(scale);
-  const most = alone ? between(14, Math.min(width * .09, height * .15), 26) : 15, shape = width / height * 1.5, full = Math.min(width, height / 1.5);
-  // Without its name a cover fills a place that has nearly its shape.
-  const cover = shape > .88 && shape < 1.14 ? { width, height } : { width: full, height: full * 1.5 }, plains = games.filter(({ plain }) => plain);
-  const plate = Math.min(width, Math.max(cover.width, (plainWord(plains, em) * 12 + INSIDE) / scale)), inner = { width: plate - INSIDE / scale, height: cover.height - INSIDE / scale }, inside = nameFit(plains.map(({ title }) => title), inner, 15, 12 / scale, 3, em) ?? { size: 12 / scale, lines: 1 };
-  let best: CoverFace = { form: "bare", cover, plate, sign: inner.height - inside.lines * inside.size * NAME_LINE >= 28, letters: inside.size, lines: inside.lines, noted: false, tall: cover.height };
-  // Small covers and those with room for a line below them have their names. Else a cover with its name looks as good as one
-  // a third as wide again without.
-  let looks = alone || cover.width * scale < TELLS || height - full * 1.5 - BELOW >= least * NAME_LINE ? 0 : cover.width;
-  const attempt = (form: "side" | "top", wide: number, lines: number, cut = false) => {
-    const side = form === "side", tall = wide * 1.5, room = side ? { width: width - wide - ASIDE, height } : { width, height: height - tall - BELOW }, under = more ? line : 0;
-    const fit = room.width >= 40 ? nameFit(names, { width: room.width, height: room.height - under }, side || alone ? most : 14, least, lines, em) : null;
-    if (!fit || fit.cut && !cut) return;
-    const needs = fit.lines * fit.size * NAME_LINE, noted = notes <= room.width && room.height - needs >= line, text = needs + (noted ? line : under);
-    const look = wide * NAMED * (.5 + .5 * (alone ? fit.read : fit.whole)) * (fit.size < 12.5 ? .9 : 1) * (alone && side ? 1.15 : 1);
-    if (look > looks) { looks = look; best = { form, cover: { width: wide, height: tall }, plate: wide, sign: true, letters: fit.size, lines: fit.lines, noted, tall: side ? Math.max(tall, text) : tall + BELOW + text }; }
-  };
-  const beside = Math.min(height, alone ? width * .75 : Infinity) / 1.5;
-  for (const part of [1, .92, .84, .76, .68, .6]) attempt("side", beside * part, alone ? 8 : 3);
-  // (As wide as they are at least in several rows: what fits there fits in any higher one, too.)
-  if (height * scale > SMALL * 1.5) attempt("side", SMALL / scale, alone ? 8 : 3);
-  if (alone) for (const lines of [5, 4, 3, 2, 1]) {
-    const above = Math.min(width, (height - BELOW - lines * most * NAME_LINE - line) / 1.5);
-    if (above >= 40) attempt("top", above, lines);
-  }
-  else for (const part of [1, .97, .94, .91, .88, .85, .82]) if (part === 1 || full * part >= 48) attempt("top", full * part, 3, true);
-  // (A word that is wider than the card.)
-  if (alone && !looks) { attempt("side", beside * .6, 3, true); attempt("top", Math.min(width, (height - BELOW - 2 * line) / 1.5), 1, true); }
-  return best;
-}
-
-/** Between two pictures; "+N" with its gap on a card without a title line, and the narrowest single one that has it beside. */
-const GAP = 6, MORE = 54, BESIDE = 160;
-/** What a card shows: `cols` × `rows` pictures, how they stand and the space between them (px); `fill`: how much of the card's
- * height they take. */
-export interface CoverWall { cols: number; rows: number; form: CoverFace["form"]; across: number; down: number; fill: number }
-
-/** The pictures of a card of this size: as many as are still easy to tell apart, and of equal numbers the ones that are larger,
- * have their names and use its height. Which arrangements are possible depends on their places alone: so a larger card never
- * shows fewer than a smaller one. `scale`: the text size. */
-export function coverWall(card: CardSize, games: readonly GameWords[], { scale = 1, em = mean }: { scale?: number; em?: Measure } = {}): CoverWall {
-  const count = games.length, low = card.height <= 124, margin = card.width < 260 ? 22 : 34;
-  const room = { width: card.width - (low ? 20 : margin), height: card.height - (low ? card.height < 91 ? 12 : 16 : card.height < 180 ? 44 : 62) };
-  const tries: { cols: number; rows: number; shown: number; cell: CardSize; chip: boolean }[] = [];
-  for (let cols = 1; cols <= Math.min(count, Math.max(1, room.width / 50)); cols++) for (let rows = 1; rows <= Math.min(Math.ceil(count / cols), low ? 1 : Math.max(1, room.height / (SMALL * 1.5))); rows++) {
-    const shown = Math.min(count, cols * rows), chip = low && shown < count && (cols > 1 || room.width >= BESIDE * scale);
-    const cell = { width: (room.width - (chip ? MORE : 0) + GAP) / cols - GAP, height: (room.height + GAP) / rows - GAP };
-    // (A low card's margins are smaller: the next higher one has to have the room as well.) A usual word has room on a plate.
-    const usual = Math.min(72, 51.5 + 2.5 * cols), least = Math.max(usual, Math.min(76, plainWord(games.slice(0, shown), em) * 12 + INSIDE));
-    /** All names stand whole beside covers of this width, in letters of so many px. */
-    const beside = (cover: number, letters: number) => nameFit(games.slice(0, shown).map(({ title }) => title), { width: cell.width - cover - ASIDE * scale, height: cell.height }, letters, letters, 3, em)?.whole === 1;
-    // Without names a row is as high as a usual cover, and one of small covers has them beside (in several rows only where the
-    // text has its full size, design/cardText.css).
-    const small = cols > 1 ? SMALLS : SMALL, sized = cols === 1 || card.width >= 260 && card.height >= 180;
-    const high = cell.height >= (rows > 1 ? Math.max(82, usual * 1.42) : TELLS * 1.5) || (rows > 1 ? cell.height >= small * 1.5 && sized && beside(small, leastOf(scale) * scale) : beside(cell.height / 1.5, 13));
-    if (shown === 1 || high && Math.min(cell.width, (card.width - margin + GAP) / cols - GAP) >= least) tries.push({ cols, rows, shown, cell, chip });
-  }
-  let best: CoverWall = { cols: 1, rows: 1, form: "bare", across: GAP, down: GAP, fill: 1 }, most = 0, looks = 0;
-  for (const { cols, rows, shown, cell, chip } of tries.sort((a, b) => b.shown - a.shown)) {
-    if (shown < most) break;
-    const face = coverFace({ width: cell.width / scale, height: cell.height / scale }, games.slice(0, shown), { alone: shown === 1, more: shown === 1 && count > 1 && !chip ? `+${count - 1}` : "", scale, em });
-    const bare = face.form === "bare", cover = face.cover.width * scale, fill = ((face.tall * scale + GAP) * rows - GAP) / room.height;
-    // (The last of an odd number would stand alone in the middle of two columns.)
-    const look = cover * (bare ? 1 : NAMED) * (face.noted ? 1.05 : 1) * Math.min(1, fill / .75) ** 2 * (1 - .3 * (cols * rows - shown) / cols) * (cols === 2 && shown === count && shown % 2 ? .75 : 1);
-    if (shown === most && look <= looks) continue;
-    // A few pictures stand together in the middle, not far apart.
-    const free = (has: number, used: number, places: number, atMost: number) => between(GAP, (has - used * places) / (places + 1), atMost);
-    most = shown; looks = look;
-    best = { cols, rows, form: face.form, across: bare ? free(room.width - (chip ? MORE : 0), Math.max(cover, face.plate * scale), cols, 28) : GAP, down: free(room.height, face.tall * scale, rows, 20), fill };
-  }
-  return best;
-}
 
 /* ------------------------------------------- the game being played ------------------------------------------- */
 

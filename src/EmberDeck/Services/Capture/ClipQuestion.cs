@@ -21,7 +21,13 @@ internal sealed class ClipQuestion(TimeProvider clock)
     }
 
     /// <summary>The person closed it without a yes.</summary>
-    public void NotNow() => End(clock.GetTimestamp());
+    /// <returns>The device whose question it was; null: none, it was a tap on the PC's own key.</returns>
+    public string? NotNow()
+    {
+        var device = _open?.Device;
+        End(clock.GetTimestamp());
+        return device;
+    }
     private void End(long at)
     {
         if (_open is not { } open) return;

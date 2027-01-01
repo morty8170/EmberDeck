@@ -11,6 +11,8 @@ const pairs = [...catalogs, ...earlyPairs(), ...windows, ...installerPairs(), ..
 const names = [...catalogs, ...windows.filter(({ where }) => where.startsWith("src/EmberDeck.Setup/"))];
 // The phone and the PC can speak different languages, so one hint names the German buttons too, and says so.
 const onGermanPc = /\(on a German PC: [^)]*\)/g;
+// How a clock is read in parts of Germany and Austria: the English text shows the German words on purpose.
+const saidInGerman = /“(?:drei)?viertel drei”/g;
 
 /** German sentences with more than one English: the setup and the interface name the same choices. Single words and short
  * labels may differ by place ("Start" is a page and a phase). */
@@ -30,7 +32,7 @@ function withGermanWord(texts: readonly TextPair[], vocabulary: readonly TextPai
   const german = germanWords(vocabulary);
   return texts.flatMap((pair) => {
     // The same wording in both languages is a name or a unit ("Discord", "{w} × {h}").
-    const words = pair.german === pair.english ? [] : german(pair.english.replace(onGermanPc, ""), 1);
+    const words = pair.german === pair.english ? [] : german(pair.english.replace(onGermanPc, "").replace(saidInGerman, ""), 1);
     return words.length ? [`${pair.where}: ${words.join(", ")} in “${pair.english.slice(0, 160)}”`] : [];
   });
 }

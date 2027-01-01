@@ -94,7 +94,8 @@ test("nothing stays highlighted after a tap on any card or the menu bar", async 
     await neutral(page, tap);
     await tap(await middle(page, selector, n), how);
     taps++;
-    await page.waitForTimeout(1000);
+    // (A volume shows what was set for 1.5 s, then what the PC says; the demo PC says it every 2 s only.)
+    await page.waitForTimeout(selector.includes("tap-controls") ? 2700 : 1000);
     if (await dialogs(page).count()) { await tap(await middle(page, closeButton)); await expect(dialogs(page)).toHaveCount(0); await page.waitForTimeout(1000); }
     await keepLooks(page, ".app", "tapped");
     await neutral(page, tap);
@@ -123,7 +124,7 @@ test("nothing stays highlighted after a window that a tap opened has closed agai
     },
     "by itself after a volume key": async () => { await page.keyboard.press("AudioVolumeUp"); await byItself(); },
   };
-  for (const opener of ['[gs-id="tap-sensors"] .sensor-open', '[gs-id="tap-controls"] .deck-tile', '[gs-id="tap-media"] .widget-open', ".deck-dock .touch-action"])
+  for (const opener of ['[gs-id="tap-sensors"] .sensor-open', '[gs-id="tap-controls"] .volume-mixer', '[gs-id="tap-media"] .widget-open', ".deck-dock .touch-action"])
     for (const [how, close] of Object.entries(ways)) {
       await neutral(page, tap);
       await keepLooks(page, ".app", "before");
@@ -194,7 +195,7 @@ test("a mouse still shows what it is over, and nothing once it has left", async 
 
 for (const contrast of ["none", "active"] as const) test(`the keyboard shows its frame at once, also right after a tap (contrast theme: ${contrast})`, async () => {
   const { page, tap, end } = await open(contrast);
-  await tap(await middle(page, '[gs-id="tap-controls"] .deck-tile'));
+  await tap(await middle(page, '[gs-id="tap-controls"] .volume-mixer'));
   await expect(dialogs(page)).toHaveCount(1);
   await page.waitForTimeout(600);
   expect(await shownRing(page), "after the tap").toBe("");
@@ -203,7 +204,7 @@ for (const contrast of ["none", "active"] as const) test(`the keyboard shows its
   await page.keyboard.press("Escape");
   await expect(dialogs(page)).toHaveCount(0);
   await page.waitForTimeout(300);
-  expect(await page.evaluate(() => document.activeElement?.classList.contains("deck-tile")), "the focus is back on the tile").toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.classList.contains("volume-mixer")), "the focus is back on the button").toBe(true);
   expect(await shownRing(page), "closed with Escape").toMatch(/\dpx$/);
   await page.keyboard.press("Tab");
   expect(await shownRing(page), "Tab on the page").toMatch(/\dpx$/);

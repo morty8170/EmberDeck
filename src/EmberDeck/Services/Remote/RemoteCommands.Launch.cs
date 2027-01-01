@@ -35,6 +35,8 @@ public sealed partial class RemoteCommandTable
         // The Discord card: microphone, sound, leaving the call, looking through servers and voice channels, joining one and
         // keeping it as a favourite, a fixed list (DiscordButton).
         entries["discord.action"] = Control(RemoteScopes.DiscordVoice, Grant.DiscordControl, (t, c) => t.DiscordButton(c));
+        // Who sits in the voice channels this session knows, read like the call's people in the state (RemoteCommands.Discord.cs).
+        entries["discord.members"] = View(RemoteScopes.DiscordVoice, (t, c) => t.DiscordMembers(c));
     }
 
     /// <summary>A saved shortcut tile by its id: only with shortcut tiles on the device's dashboard (a shortcuts widget
@@ -417,8 +419,8 @@ public sealed partial class RemoteCommandTable
     /// "channels" to look through the PC's servers and their voice channels (RemoteCommands.Discord.cs); "join" with the
     /// handle of a channel this session was shown there, of one of the PC's saved favourites or of the call this session
     /// just left ("Wieder beitreten"); "favorites" to list the favourites and "favorite" to keep a channel or take one away;
-    /// and "userMute" (lane L9d: a person of the PC's call muted or heard again for the PC only, Discord's local mute).
-    /// Anything else of the host's "discord.action" (text channels, messages, volumes) stays on the PC.</summary>
+    /// "userMute" (lane L9d: a person of the PC's call muted or heard again for the PC only, Discord's local mute).
+    /// Anything else of the host's "discord.action" (text channels, messages, the PC's own volumes) stays on the PC.</summary>
     private async Task<JsonNode?> DiscordButton(Call c)
     {
         var action = Arg.Str(c.Args, "action");

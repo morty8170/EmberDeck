@@ -25,24 +25,25 @@ export function film(name: string): Picture[] {
   });
 }
 
-/** Watches a film on a card: nobody stands there twice, nobody who stays moves (only the microphone, always the last one, when
- * the row gets longer), and nobody goes and is back a moment later. `seen`: what stood there at each mark. */
+/** Watches a film on a card: nobody stands there twice, the ones who stay keep their order, a new program comes after the last one
+ * (only where places are short into the place of one it takes), the microphone is always the last one, and nobody goes and is back a
+ * moment later. `seen`: what stood there at each mark. */
 export function watcher() {
   const seen: Record<string, string[]> = {}, left = new Map<string, number>(), faults: string[] = [];
   let before: string[] = [];
-  const sentence = (text: string) => text.endsWith("."), names = (list: string[]) => list.filter((name) => name !== "_");
   return {
     seen, faults,
-    /** `slots`: how many places the row has (a sentence fills all free ones); missing: a card without gaps, where only the
-     * order counts. */
-    look({ at, mark }: Picture, shown: string[], slots?: number) {
-      const places = shown.flatMap((text) => (sentence(text) ? Array<string>((slots ?? shown.length) - shown.length + 1).fill("_") : [text])), stay = names(places).filter((name) => before.includes(name));
-      const spot = (list: string[], name: string) => (name === "Mikro" && list.at(-1) === name && before.length !== places.length ? "last" : list.indexOf(name));
-      const order = (list: string[]) => (slots ? stay.map((name) => `${name} ${spot(list, name)}`) : list.filter((name) => stay.includes(name))).join(", ");
-      if (new Set(names(places)).size < names(places).length) faults.push(`${at} s: twice in ${places.join(", ")}`);
+    look({ at, mark }: Picture, shown: string[]) {
+      // (A sentence stands where the programs would be.)
+      const places = shown.filter((text) => !text.endsWith(".")), stay = places.filter((name) => before.includes(name)), order = (list: string[]) => list.filter((name) => stay.includes(name)).join(", ");
+      if (new Set(places).size < places.length) faults.push(`${at} s: twice in ${places.join(", ")}`);
       if (order(before) !== order(places)) faults.push(`${at} s: moved from ${before.join(", ")} to ${places.join(", ")}`);
-      for (const name of names(places)) if (!before.includes(name) && at - (left.get(name) ?? -9) < 3) faults.push(`${at} s: ${name} was gone for ${at - left.get(name)!} s`);
-      for (const name of names(before)) if (!places.includes(name)) left.set(name, at);
+      if (places.includes("Mikro") && places.at(-1) !== "Mikro") faults.push(`${at} s: the microphone is not the last one in ${places.join(", ")}`);
+      // Only programs may come between the ones who stay, and only when just as many left.
+      const came = places.filter((name) => !before.includes(name) && name !== "Mikro"), gone = before.filter((name) => !places.includes(name)).length, last = Math.max(-1, ...stay.filter((name) => name !== "Mikro").map((name) => places.indexOf(name)));
+      if (came.filter((name) => places.indexOf(name) < last).length > gone) faults.push(`${at} s: ${came.join(", ")} came into the row: ${places.join(", ")}`);
+      for (const name of places) if (!before.includes(name) && at - (left.get(name) ?? -9) < 3) faults.push(`${at} s: ${name} was gone for ${at - left.get(name)!} s`);
+      for (const name of before) if (!places.includes(name)) left.set(name, at);
       if (mark) seen[mark] = shown;
       before = places;
     },

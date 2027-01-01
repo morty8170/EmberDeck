@@ -92,11 +92,11 @@ describe("remote support of widget kinds", () => {
     // Without Launch: shortcuts are not shared with the device (the way names the tier), games are only looked at.
     expect(widgetAvailability(widget("shortcuts"), defaultScopes, false)).toBe("not-shared");
     expect(rightFor(widget("shortcuts"))).toBe("launch");
-    expect(supportOf(widget("game"))).toMatchObject({ commands: ["games.library", "games.cover"] });
+    expect(supportOf(widget("game"))).toMatchObject({ commands: ["games.library", "games.cover", "hardware.history"] });
     // With it: shortcut tiles start by id, game tiles start games; the data area still counts.
     expect(widgetAvailability(widget("shortcuts"), defaultScopes, true)).toBe("live");
     expect(supportOf(widget("shortcuts"), true)).toMatchObject({ commands: ["shortcut.start"] });
-    expect(supportOf(widget("game"), true)).toMatchObject({ commands: ["games.library", "games.cover", "games.launch"] });
+    expect(supportOf(widget("game"), true)).toMatchObject({ commands: ["games.library", "games.cover", "games.launch", "hardware.history"] });
     expect(widgetAvailability(widget("game"), ["system"], true)).toBe("not-shared");
     // The PC actions need their own grant.
     expect(widgetAvailability(widget("power"), defaultScopes, true)).toBe("not-shared");

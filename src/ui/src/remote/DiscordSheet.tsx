@@ -1,104 +1,32 @@
 // The Discord menu of a phone or tablet: the sheet behind the card's head line, its „Alle Server“, its "+N" and its green
-// button (DiscordCard.tsx), whatever the card's size. First level: the call with its people or that there is none, the PC's
-// favourites, and the servers, with a search field where there are many. A server leads to its voice channels in the same
-// sheet: join or switch to one, keep it as a favourite with the star; back (the button, the phone's back, Escape) leads to
-// the servers as they stood. All of it is the PC's Discord through the host's fixed list of actions
-// (RemoteCommands.Launch.cs) and needs the right "Discord bedienen"; without it the card opens no menu. Every id is a handle
-// of one session with the PC, so a new session (back from the lock screen) reads again and the server on show is found by its
-// name. The preview on the PC says where the servers stand and asks for nothing.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { ChevronRight, LoaderCircle, Radio, RotateCcw, Search, Star, Volume2, X } from "lucide-react";
-import type { DiscordFavorite } from "../commands";
+// button (DiscordCard.tsx), and behind "Alle Server" of the page (DeviceDiscordPage.tsx). First level: the
+// call with its people, each a round face to tap, or that there is none, the PC's favourites with who sits
+// there, and the servers, with a search field where there are many. A server leads to its voice channels in the same sheet:
+// join or switch to one, keep it as a favourite with the star; back (the button, the phone's back, Escape) leads to the servers
+// as they stood. All of it is the PC's Discord through the host's fixed list of actions (RemoteCommands.Launch.cs) and needs the
+// right "Discord bedienen"; without it the card opens no menu. Every id is a handle of one session with the PC
+// (deviceDiscord.ts), so the server on show is found by its name in a new one. The preview on the PC says where the servers
+// stand and asks for nothing.
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Search, X } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
-import type { Channel, Server } from "../DiscordText";
+import { callName, useLeave } from "../discord/calls";
+import { ChannelRow, Failed, ServerRow, StarKey, Waiting } from "../discord/Channels";
+import { LeaveDot } from "../discord/Keys";
+import { useOwnVoice } from "../discord/ownVoice";
+import { useSitting } from "../discord/sitting";
+import { Stage } from "../discord/Stage";
+import type { Server } from "../DiscordText";
 import { t } from "../i18n";
 import { hostRole } from "../transport";
 import type { DiscordState } from "../types";
-import { DeckTile } from "../widgets/Controls";
 import { GuildBadge } from "../widgets/Discord";
-import { longestWord } from "../widgets/direct/evenGrid";
-import { SHEET_WORD, type EvenTile } from "../widgets/direct/EvenTiles";
-import { callName, LeaveButton, PeopleRows, useJoin, useWayBack, type CallPeople } from "../widgets/DiscordCallDirect";
 import { WidgetSheet } from "../widgets/sheet/WidgetSheet";
-import { useLinkState } from "./useLink";
+import { useChannels, useDevicePlaces, type FavoriteList, type ServerList } from "./deviceDiscord";
 import "../locales/en-direct-l9d";
+import "../locales/en-discord37";
 import "./discordSheet.css";
-
-/** The one with the PC an answer is from (remoteLink.ts sessionAt); the next one refuses its handles. */
-export type Session = number | null | undefined;
-/** The PC's favourites as the card holds them (DiscordCard.tsx): null while they are read. `stale`: the link is coming back, or
- * these are still the handles of the session before. `again` reads them after a failure, `keep` takes the PC's new list. */
-export interface FavoriteList { channels: DiscordFavorite[] | "failed" | null; stale: boolean; again: () => void; keep: (channels: DiscordFavorite[]) => void }
-
-/* ---------------- the way back and the favourites as tiles ---------------- */
-
-const Busy = () => <LoaderCircle className="spin" />, Kept = () => <Star fill="currentColor" strokeWidth={1.8} />;
-/** The call just left first, while the PC still lets this device join it again (the notice is shorter), then the favourites, or
- * that the PC did not name them. `here`: the channel of the call. `joining`: the one the PC is on the way to. */
-export function joinTiles(list: FavoriteList["channels"], back: { id: string; name: string } | null,
-  { enter, again, here, joining }: { enter: (id: string) => void; again: () => void; here?: string; joining?: string | null }): EvenTile[] {
-  return [
-    ...(back ? [{ names: [back.name], detail: t("Wieder beitreten"), node: <DeckTile key="back" icon={joining === back.id ? Busy : RotateCcw} title={back.name} state={t("Wieder beitreten")}
-      label={t("{name} wieder beitreten", { name: back.name })} onClick={() => enter(back.id)} /> }] : []),
-    ...(list === "failed" ? [{ names: [t("Favoriten nicht geladen")], detail: t("Erneut versuchen"), node: <DeckTile key="again" icon={RotateCcw} title={t("Favoriten nicht geladen")}
-      state={t("Erneut versuchen")} label={t("Favoriten nicht geladen – erneut versuchen")} onClick={again} /> }] : (list ?? []).map(({ id, name, guildName }) => {
-      const connected = id === here, state = connected ? t("Verbunden") : guildName;
-      return { names: [name], detail: state, node: <DeckTile key={id} className={connected ? "discord-here" : ""} icon={joining === id ? Busy : Kept} title={name} state={state} disabled={connected}
-        label={connected ? `${name}, ${state}` : t("{name} auf {guildName} beitreten", { name, guildName })} onClick={() => enter(id)} /> };
-    })),
-  ];
-}
-
-/* ---------------- what the PC's Discord says ---------------- */
-
-/** The last list, so the menu does not start empty every time. */
-let knownServers: { session: Session; guilds: Server[] } | null = null;
-/** Tests only: no servers of one test reach the next. */
-export function forgetServersForTests() { knownServers = null; }
-/** The PC fetches the servers' logos in the background: they are read again this often (ms), at most so many times, as on the
- * PC (widgets/Discord.tsx). */
-const LOGOS_MS = 3000, LOGOS_TRIES = 12;
-
-/** The servers, read when the menu opens, in every new session and with `again`. "failed": the PC did not name them. */
-function useServers(): { guilds: Server[] | "failed" | null; stale: boolean; away: boolean; again: () => void } {
-  const { run } = useDeckActions(), link = useLinkState(), session = link?.sessionAt, open = link?.state === "open";
-  const [answer, setAnswer] = useState(knownServers), [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!open || hostRole() !== "remote") return;
-    let live = true, timer = 0, tries = 0;
-    const read = () => void run("discord.action", { action: "servers" }, { quiet: true }).then((reply) => {
-      if (!live) return;
-      const guilds = Array.isArray(reply?.guilds) ? reply.guilds : null;
-      if (guilds) setAnswer(knownServers = { session, guilds });
-      setFailed(!guilds);
-      if (reply?.iconsPending && tries++ < LOGOS_TRIES) timer = window.setTimeout(read, LOGOS_MS);
-    });
-    read();
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [run, session, open, attempt]);
-  const stale = !open || !answer || answer.session !== session;
-  // (This session's list stays good when reading it once more fails.)
-  return { guilds: failed && open && stale ? "failed" : answer?.guilds ?? null, stale, away: !open, again: () => { setFailed(false); setAttempt((n) => n + 1); } };
-}
-
-/** The voice and stage channels of the chosen server; a list on show stays when reading it once more fails. `stale`: the
- * server's handle is not (or not yet) one of this session, so nothing is asked with it. */
-function useChannels(id: string | undefined, stale: boolean): { channels: Channel[] | "failed" | null; again: () => void } {
-  const { run } = useDeckActions();
-  const [answer, setAnswer] = useState<{ id: string; channels: Channel[] | "failed" } | null>(null), [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!id || stale || hostRole() !== "remote") return;
-    let live = true;
-    void run("discord.action", { action: "channels", id }, { quiet: true }).then((reply) => {
-      if (!live) return;
-      const channels = Array.isArray(reply?.channels) ? reply.channels.filter(({ type }) => type === 2 || type === 13) : null;
-      setAnswer((old) => channels ? { id, channels } : old?.id === id && old.channels !== "failed" ? old : { id, channels: "failed" });
-    });
-    return () => { live = false; };
-  }, [run, id, stale, attempt]);
-  return { channels: answer && answer.id === id ? answer.channels : null, again: () => { setAnswer(null); setAttempt((n) => n + 1); } };
-}
 
 /* ---------------- the sheet ---------------- */
 
@@ -111,9 +39,6 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return <section className="discord-part" aria-labelledby={id}><h3 id={id}>{title}</h3>{children}</section>;
 }
-const Waiting = ({ text }: { text: string }) => <p className="discord-note" data-waiting role="status"><LoaderCircle className="spin" size={16} aria-hidden="true" />{text}</p>;
-const Failed = ({ text, again }: { text: string; again: () => void }) => <div className="discord-note" role="alert"><p>{text}</p>
-  <button type="button" className="discord-again" onClick={again}><RotateCcw size={18} aria-hidden="true" />{t("Erneut versuchen")}</button></div>;
 
 /** The field only gets the focus (and the phone its keyboard) with a tap on it. */
 function SearchBox({ value, onChange, onFocus }: { value: string; onChange: (value: string) => void; onFocus: () => void }) {
@@ -130,12 +55,12 @@ function SearchBox({ value, onChange, onFocus }: { value: string; onChange: (val
   </div>;
 }
 
-/** `call`: its people as the card shows them, null: none. `em`: how wide a text is in the page's font. */
-export function DiscordSheet({ discord, call, favorites, em, returnFocus, onClose }: { discord: DiscordState; call: CallPeople | null; favorites: FavoriteList;
-  em: (text: string) => number; returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const { run, toast } = useDeckActions(), join = useJoin(), back = useWayBack(), preview = hostRole() === "preview", here = discord.voice?.id || undefined;
-  const { guilds, stale, away, again } = useServers(), list = Array.isArray(guilds) ? guilds : null;
-  const [chosen, setChosen] = useState<Server | null>(null), [query, setQuery] = useState(""), [joining, setJoining] = useState<string | null>(null);
+/** `start`: the server it opens with. `look`: this device may only look, so it lists the people of the call and nothing else. */
+export function DiscordSheet({ discord, favorites, servers, start, look, returnFocus, onClose }: { discord: DiscordState; favorites: FavoriteList; servers: ServerList; start?: Server; look?: boolean; returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+  const { run, toast } = useDeckActions(), preview = hostRole() === "preview", call = discord.voice?.id ? discord.voice : null, here = call?.id;
+  const voice = useOwnVoice(discord), leave = useLeave(call);
+  const { guilds, stale, away, again } = servers, list = Array.isArray(guilds) ? guilds : null, { places, join, joining } = useDevicePlaces(favorites, guilds);
+  const [chosen, setChosen] = useState<Server | null>(start ?? null), [query, setQuery] = useState("");
   /** Stars on their way to the PC, by channel. */
   const [flips, setFlips] = useState<Readonly<Record<string, boolean>>>({});
 
@@ -184,19 +109,15 @@ export function DiscordSheet({ discord, call, favorites, em, returnFocus, onClos
     return () => observer.disconnect();
   }, [many]);
 
+  const near = Array.isArray(places) ? places.filter((place) => !(place.back && call)) : places;
+  const rooms = useSitting(preview || look ? [] : server ? (Array.isArray(channels) ? channels.map(({ id }) => id) : []) : Array.isArray(near) ? near.map(({ id }) => id) : [], call);
   /** Joins, and the menu has done its work; refused, it stays and the deck says why. `old`: a handle of the session before. */
-  const enter = async (id: string, old: boolean) => {
-    if (old) { toast(t("Verbinde …")); return; }
-    if (joining) return;
-    setJoining(id);
-    const joined = await join(id);
-    setJoining(null);
-    if (joined) onClose();
-  };
+  const enter = async (id: string, old: boolean) => { if (await join({ id }, old)) onClose(); };
   const starred = (id: string) => flips[id] ?? (Array.isArray(favorites.channels) && favorites.channels.some((favorite) => favorite.id === id));
-  const star = async (id: string) => {
-    if (stale) { toast(t("Verbinde …")); return; }
-    if (id in flips) return;
+  /** `old`: a handle of the session before. */
+  const star = async (id: string, old: boolean) => {
+    if (old) { toast(t("Verbinde …")); return; }
+    if (preview || id in flips) return;
     const on = !starred(id);
     setFlips((now) => ({ ...now, [id]: on }));
     const kept = (await run("discord.action", { action: "favorite", id, on }))?.channels;
@@ -207,49 +128,38 @@ export function DiscordSheet({ discord, call, favorites, em, returnFocus, onClos
   };
 
   const asked = many ? plain(query).split(/\s+/).filter(Boolean) : [], found = list?.filter(({ name }) => asked.every((word) => plain(name).includes(word))) ?? [];
-  const tiles = joinTiles(favorites.channels, call ? null : back, { enter: (id) => void enter(id, favorites.stale), again: favorites.again, here, joining });
-  const names = tiles.flatMap((tile) => tile.names);
-  const count = call ? t("{length} im Sprachkanal", { length: call.members.length }) : t("Kein Gespräch aktiv");
+  const count = call ? t("{n} im Kanal", { n: call.voice_states?.length ?? 0 }) : t("Kein Gespräch aktiv");
   return <WidgetSheet className="discord-sheet" returnFocus={returnFocus} onClose={onClose} onBack={server ? () => setChosen(null) : undefined}
-    title={server ? server.name : call && discord.voice ? callName(discord.voice) : "Discord"} subtitle={server ? t("Sprachkanäle") : count}
-    icon={server ? <GuildBadge name={server.name} icon={server.icon} /> : <DiscordLogo size={18} />}
-    headerExtra={!server && call && discord.voice ? <LeaveButton channel={discord.voice} onLeft={onClose} /> : undefined}>
+    title={server ? server.name : call ? callName(call) : "Discord"} subtitle={server ? t("Sprachkanäle") : count}
+    icon={server || call?.guild ? <GuildBadge name={(server ?? call!.guild!).name} icon={(server ?? call!.guild!).icon} /> : <DiscordLogo size={18} />}
+    headerExtra={!server && call && !look ? <LeaveDot onLeave={() => void leave().then((left) => { if (left) onClose(); })} /> : undefined}>
     <div ref={root} className="discord-menu" hidden={deeper} data-returned={been || undefined}>
-      {!asked.length && call && <PeopleRows call={call} />}
-      {!asked.length && <Part title={t("Favoriten")}>
-        {tiles.length ? <div className="even-tiles even-sheet" data-look="stack" data-lines={2} data-state
-            style={{ "--tile-word": longestWord(names, em, SHEET_WORD).toFixed(2), "--tile-wide": longestWord(names, em).toFixed(2) } as CSSProperties}>{tiles.map(({ node }) => node)}</div>
-          : favorites.channels ? <p className="discord-note">{t("Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.")}</p> : <Waiting text={t("Wird geladen …")} />}
+      {!asked.length && call && <Stage discord={discord} call={call} voice={voice} flows />}
+      {!look && !asked.length && <Part title={t("Favoriten")}>
+        {near === "failed" ? <Failed text={t("Favoriten nicht geladen")} again={favorites.again} />
+          : !near ? <Waiting text={t("Wird geladen …")} />
+          : near.length ? <ul className="dc-flat">{near.map((place) => <ChannelRow key={place.id} place={place} rooms={rooms} here={place.id === here} go={{ inCall: !!call, joining, join: ({ id }) => void enter(id, favorites.stale), refusal: null }}>
+            {!place.back && <StarKey name={place.name} on={starred(place.id)} onTap={() => void star(place.id, favorites.stale)} />}</ChannelRow>)}</ul>
+          : <p className="dc-note-line">{t("Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.")}</p>}
       </Part>}
-      <Part title={t("Server")}>
-        {preview ? <p className="discord-note">{t("Auf dem Gerät stehen hier deine Discord-Server.")}</p>
+      {!look && <Part title={t("Server")}>
+        {preview ? <p className="dc-note-line">{t("Auf dem Gerät stehen hier deine Discord-Server.")}</p>
           : guilds === "failed" ? <Failed text={t("Discord hat die Server gerade nicht geliefert.")} again={again} />
           : !list ? <Waiting text={away ? t("Verbinde …") : t("Server werden geladen …")} />
-          : !list.length ? <p className="discord-note">{t("Discord meldet keine Server.")}</p>
+          : !list.length ? <p className="dc-note-line">{t("Discord meldet keine Server.")}</p>
           : <>
             {many && <SearchBox value={query} onChange={setQuery} onFocus={lift} />}
-            {!found.length && <p className="discord-note" role="status">{t("Kein Server mit „{text}“.", { text: query.trim() })}</p>}
-            <ul className="discord-servers-list">{found.map((guild) => <li key={guild.id}><button type="button" className="discord-server" onClick={(event) => show(guild, event.currentTarget)}>
-              <span aria-hidden="true"><GuildBadge name={guild.name} icon={guild.icon} /></span><span className="discord-row-name">{guild.name}</span><ChevronRight size={18} aria-hidden="true" />
-            </button></li>)}</ul>
+            {!found.length && <p className="dc-note-line" role="status">{t("Kein Server mit „{text}“.", { text: query.trim() })}</p>}
+            <ul className="dc-flat">{found.map((guild) => <ServerRow key={guild.id} name={guild.name} icon={guild.icon} onOpen={(event) => show(guild, event.currentTarget)} />)}</ul>
           </>}
-      </Part>
+      </Part>}
     </div>
     {server && <div className="discord-menu" data-level="2">
       {channels === "failed" || guilds === "failed" ? <Failed text={t("Discord hat die Kanäle gerade nicht geliefert.")} again={guilds === "failed" ? again : readChannels} />
         : !channels ? <Waiting text={away ? t("Verbinde …") : t("Kanäle werden geladen …")} />
-        : !channels.length ? <p className="discord-note">{t("Keine Sprachkanäle sichtbar.")}</p>
-        : <ul className="discord-channels" aria-label={t("Sprachkanäle")}>{channels.map(({ id, name, type }) => {
-          const connected = id === here, busy = joining === id, Icon = busy ? LoaderCircle : type === 13 ? Radio : Volume2;
-          return <li key={id} data-connected={connected || undefined}>
-            <button type="button" className="discord-join" disabled={connected} aria-current={connected || undefined} aria-busy={busy || undefined} onClick={() => void enter(id, stale)}>
-              <Icon className={busy ? "spin" : undefined} size={20} aria-hidden="true" />
-              <span><span className="discord-row-name">{name}</span> <span className="discord-word">{connected ? t("Verbunden") : busy ? t("Verbinde …") : here ? t("Wechseln") : t("Beitreten")}</span></span>
-            </button>
-            <button type="button" className="discord-star" aria-pressed={starred(id)} aria-label={t("{name} als Favorit merken", { name })} onClick={() => void star(id)}>
-              <Star size={20} fill={starred(id) ? "currentColor" : "none"} aria-hidden="true" /></button>
-          </li>;
-        })}</ul>}
+        : !channels.length ? <p className="dc-note-line">{t("Keine Sprachkanäle sichtbar.")}</p>
+        : <ul className="dc-flat" aria-label={t("Sprachkanäle")}>{channels.map(({ id, name }) => <ChannelRow key={id} within place={{ id, name, guildName: server.name, icon: server.icon }} rooms={rooms} here={id === here}
+            go={{ inCall: !!call, joining, join: () => void enter(id, stale), refusal: null }}><StarKey name={name} on={starred(id)} onTap={() => void star(id, stale)} /></ChannelRow>)}</ul>}
     </div>}
   </WidgetSheet>;
 }

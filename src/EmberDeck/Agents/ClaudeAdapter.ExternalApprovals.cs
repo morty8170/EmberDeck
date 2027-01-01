@@ -228,6 +228,7 @@ public sealed partial class ClaudeAdapter
             if (asked is { Retracted.Task.IsCompleted: true } || Waits(id) || (!here && _stop.IsCancellationRequested)) return;
             _telemetry.Answered(id, here);
             if (_telemetry.Sessions.TryGetValue(id, out var session) && ClaudeTelemetry.Text(session["status"]) == "waiting") session["status"] = "running";
+            LookAfterAgents();
         }
     }
 
@@ -262,8 +263,7 @@ public sealed partial class ClaudeAdapter
         if (agent != Text(asked.Request["agent_id"]))
             // "background_tasks" lists what still runs. Without it (older versions of Claude Code) a request stays here, and one
             // in Claude's own dialog is not waited for.
-            return agent.Length == 0 && kind == "Stop" && !(hook["background_tasks"] is JsonArray tasks
-                ? tasks.Any(task => Text(task?["type"]) is not ("shell" or "monitor" or "MCP task")) : asked.Place == Place.Here);
+            return agent.Length == 0 && kind == "Stop" && !(ClaudeTelemetry.AgentsAtWork(hook) ?? asked.Place == Place.Here);
         return kind switch
         {
             "UserPromptSubmit" or "Stop" or "StopFailure" => true,

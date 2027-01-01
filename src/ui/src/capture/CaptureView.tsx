@@ -63,7 +63,7 @@ export function CaptureView({ onClose, onQuestion, ...browse }: Browse & { onClo
   const { title, empty, body, answers, onKey } = useBrowser(browse), { replay } = browse.state;
   // Nothing stands between a question and its answers.
   const keeps = canKeep(browse.state) && !answers;
-  return <QuietLayer title={title} className={`cap-view${keeps ? " cap-view-keeps" : ""}`} onClose={onClose} onKey={({ key }) => onKey(key)} actions={empty ? <button type="button" onClick={onClose}>{t("Schließen")}</button> : answers}>
+  return <QuietLayer icon={<Image size={24} />} title={title} className={`cap-view${keeps ? " cap-view-keeps" : ""}`} onClose={onClose} onKey={({ key }) => onKey(key)} actions={empty ? <button type="button" onClick={onClose}>{t("Schließen")}</button> : answers}>
     {body}{keeps && <KeepSwitch replay={replay} onQuestion={onQuestion} />}</QuietLayer>;
 }
 

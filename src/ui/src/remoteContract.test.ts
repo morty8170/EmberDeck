@@ -214,11 +214,11 @@ describe("phone page and the host's device rules", () => {
     // Lane L9d: a person's local mute ("userMute", the direct controls' tap on another person). 0.35.2: looking through
     // servers and voice channels and keeping one as a favourite (RemoteCommands.Discord.cs).
     expect(allowed).toEqual(["channels", "deafen", "favorite", "favorites", "join", "leave", "mute", "servers", "userMute"]);
-    // The device's card (DiscordCard.tsx), its menu (DiscordSheet.tsx) and the controls both are made of (discordSelfMute.ts,
-    // DiscordCallDirect.tsx).
-    for (const file of [join("remote", "DiscordCard.tsx"), join("remote", "DiscordSheet.tsx"), join("widgets", "discordSelfMute.ts"), join("widgets", "DiscordCallDirect.tsx")]) {
+    // What the device's page (DeviceDiscordPage.tsx), its card (DiscordCard.tsx) and its menu (DiscordSheet.tsx) read, and the
+    // controls all of them are made of (discord/).
+    for (const file of [join("remote", "deviceDiscord.ts"), join("remote", "DiscordSheet.tsx"), join("discord", "ownVoice.ts"), join("discord", "people.ts"), join("discord", "calls.ts")]) {
       const ui = stripComments(readFileSync(join(__dirname, file), "utf8"));
-      const sent = new Set([...ui.matchAll(/act\("([a-zA-Z]+)"/g), ...ui.matchAll(/action: "([a-zA-Z]+)"/g)].map((m) => m[1]));
+      const sent = new Set([...ui.matchAll(/(?<!\{ )\baction: ([^,;}]+)/g), ...ui.matchAll(/\{ action: ([^,;}]+)/g)].flatMap((m) => [...m[1].matchAll(/"([a-zA-Z]+)"/g)].map((w) => w[1])));
       expect([file, [...sent].filter((action) => !allowed.includes(action))]).toEqual([file, []]);
       expect(sent.size).toBeGreaterThan(0);
     }

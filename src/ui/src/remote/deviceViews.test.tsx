@@ -12,13 +12,17 @@ import { setLanguage } from "../i18n";
 import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { appSet, MIC, OUT, sets, sheet, testAudio } from "../test/audioCard";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle } from "../test/dom";
 import type { RemoteTierName } from "../commands";
 import { setTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Mode, Snapshot } from "../types";
 import { clearRefused, WidgetGateContext } from "../widgetContext";
-import { DeviceModePage, deviceViewCards } from "./DeviceViews";
+import { forgetOwnVoiceForTests } from "../discord/ownVoice";
+import { forgetPeopleForTests } from "../discord/people";
+import { forgetSittingForTests } from "../discord/sitting";
+import { forgetFavoritesForTests, forgetServersForTests } from "./deviceDiscord";
+import { DeviceModePage } from "./DeviceViews";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { remoteKinds } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
@@ -48,51 +52,56 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setLanguage("de"); });
 
 describe("automatic views on a device", () => {
-  it("starts Gaming with the PC history graph and honors a per-layout override", async () => {
-    // The hardware card; the network card beside it has cells of the same kind.
-    const hardware = () => document.querySelector('.device-view [data-widget-kind="sensors"]')!;
-    await show("gaming");
-    expect(hardware().querySelectorAll(".graphs .sensor-row")).toHaveLength(3);
-    expect(document.querySelectorAll('.device-view [data-widget-kind="network"] .sensor-row')).toHaveLength(3);
-    cleanup();
-    await show("gaming", scopeNames, "bars");
-    expect(hardware().querySelectorAll(".sensor-list .meter")).toHaveLength(3);
-    cleanup();
-    await show("gaming", scopeNames, "numbers");
-    expect(hardware().querySelector(".sensor-list .meter, .sensor-list.graphs")).toBeNull();
-    expect(hardware().querySelectorAll(".sensor-list .sensor-row")).toHaveLength(3);
+  it("shows Gaming as one picture, with the load as the layout asks: numbers alone, a bar, the last minutes", async () => {
+    const none = [0, 0, 0], one = [1, 1, 1];
+    const parts = async (look?: "bars" | "numbers" | "graph") => { cleanup(); await show("gaming", scopeNames, look); await settle(); return [...document.querySelectorAll(".gm-device .gm-part")]; };
+    fakeDeck.reset({ snapshot: { ...snapshot, game: { id: "steam:1", title: "Testspiel", source: "Steam", process: "testspiel" } } as unknown as Snapshot });
+    for (const look of [undefined, "numbers"] as const) expect((await parts(look)).map((part) => part.querySelectorAll(".gm-bar, .gm-curve").length)).toEqual(none);
+    expect((await parts("bars")).map((part) => part.querySelectorAll(".gm-bar").length)).toEqual(one);
+    expect((await parts("graph")).map((part) => part.querySelectorAll(".gm-curve").length)).toEqual(one);
+    expect(document.querySelector(".device-view-card")).toBeNull();
   });
   it("sends every card through the gate", async () => {
-    await show("gaming");
-    expect(document.querySelectorAll(".device-view-card")).toHaveLength(deviceViewCards.gaming.length);
-    // OLED protection needs the right "PC-Steuerung" (lane L8a), which this device does not hold: the way to it.
-    expect(document.querySelector('[data-widget-kind="oled"] .remote-placeholder')?.getAttribute("data-kind")).toBe("not-shared");
-    cleanup();
     await show("discord");
-    expect(document.querySelector('[data-widget-kind="discord"] .remote-discord')?.textContent).toContain("Testkanal");
+    expect(document.querySelector('[data-widget-kind="discord"] .dc-head')?.textContent).toContain("Testkanal");
     cleanup();
     await show("development");
     expect(document.querySelectorAll(".remote-agent")).toHaveLength(2);
-    cleanup();
-    // The calendar needs Home Assistant and Calendar.
-    await show("standby", ["system", "media", "weather", "homeAssistant"]);
-    expect(document.querySelector('[data-widget-kind="calendar"] .remote-placeholder')?.getAttribute("data-kind")).toBe("not-shared");
-    expect(document.querySelector('[data-widget-kind="oled"] .remote-placeholder')).not.toBeNull();
+    expect([...document.querySelectorAll(".dev-lane-name")].map((name) => name.textContent)).toEqual(["Codex", "Claude", "PC"]);
+  });
+
+  it("Development never names a task, a project or a folder, and sees the hardware only with its data area", async () => {
+    const state = { ...snapshot, codex: { ...snapshot.codex, activeCount: 1 }, claude: { status: "Nicht installiert", installed: false, sessions: [], sessionCount: 0, activeCount: 0, waitingCount: 0 } } as unknown as Snapshot;
+    fakeDeck.reset({ snapshot: state });
+    // (More than a PC would send: whatever comes, a device shows times and states alone.)
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "agents.activity" ? { since: new Date(Date.now() - 7_200_000).toISOString(), spans: [
+      { agent: "codex", state: "working", from: new Date(Date.now() - 1_440_000).toISOString(), to: null, session: "geheim-1", title: "Geheimer Titel" }] } : undefined));
+    await show("development", ["agents"]);
+    const page = document.querySelector(".device-view-development")!;
+    expect(page.textContent).toContain("seit 24 Min");
+    expect(page.innerHTML).not.toMatch(/geheim|Geheimer/);
+    // Not set up: no card, no row, no way to set it up from here. No GitHub card on this device: no builds.
+    expect([...document.querySelectorAll(".dev-lane-name")].map((name) => name.textContent)).toEqual(["Codex"]);
+    expect([document.querySelectorAll(".remote-agent").length, page.textContent!.includes("Einrichten")]).toEqual([1, false]);
+    expect(fakeDeck.actions.run.mock.calls.map(([method]) => method).filter((method) => /^(hardware|github|timer)\./.test(method as string))).toEqual([]);
   });
 
   it("offers no PC-only action and puts up no message on any view", async () => {
     let clicked = 0;
-    for (const mode of ["gaming", "media", "development", "discord", "standby"] as const) {
-      await show(mode);
-      for (const button of [...document.querySelectorAll<HTMLButtonElement>(".device-view button")]) { clicked++; await act(async () => { button.click(); }); }
+    // (The Gaming page's keys: gaming/DeviceGaming.test.tsx.)
+    for (const mode of ["media", "development", "discord", "standby"] as const) {
+      // (With every right: what a missing one does is said in the tests of each card and in deviceMedia.test.tsx.)
+      await show(mode, scopeNames, undefined, "launch");
+      for (const button of [...document.querySelectorAll<HTMLButtonElement>(".mode-page button, .one-thing button")]) { clicked++; await act(async () => { button.click(); }); }
       cleanup();
     }
     // Not an empty check: the views have controls (media, volume, microphone …) and they were all pressed.
     expect(clicked).toBeGreaterThan(3);
     const used = [...fakeDeck.actions.run.mock.calls.map(([method]) => method as string), ...sent.map((m) => m.method)];
     expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((method) => method !== "init" && !allowed.has(method as never))).toEqual([]);
-    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    // (Standby reads the running timers for its notifications card; starting one takes the timer's own card and right.)
+    expect(used.filter((method) => method !== "init" && method !== "timer.read" && !allowed.has(method as never))).toEqual([]);
+    expect(fakeDeck.actions.toast.mock.calls.map(([text]) => text)).toEqual([]);
   });
 });
 
@@ -100,12 +109,13 @@ describe("the mixer of the Discord view on a device", () => {
   // User report: beside the call stood only the overall volume; Discord, the music and the game could not be set there.
   const audio = testAudio();
   const during = (sessions = audio.sessions) => fakeDeck.reset({ snapshot: { ...snapshot, audio: { ...audio, sessions } } as unknown as Snapshot });
-  const mixer = () => document.querySelector<HTMLElement>('.device-view-discord [data-widget-kind="mixer"]')!;
+  const mixer = () => document.querySelector<HTMLElement>('.discord-page [data-widget-kind="mixer"]')!;
   const sliders = (scope: ParentNode) => allByRole("slider", scope).map(nameOf);
-  /** The room of the card, as measured in a browser (happy-dom lays nothing out). */
+  /** The room of the card on a tablet, as measured in a browser (happy-dom lays nothing out). */
   const room = (width: number, height: number) => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    const box = (page: number, other: number) => function (this: HTMLElement) { return this.classList.contains("discord-page") ? page : other; };
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(box(1168, width));
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(box(760, height));
   };
 
   it.each([
@@ -120,8 +130,8 @@ describe("the mixer of the Discord view on a device", () => {
     expect(allByRole("button", mixer()).filter((b) => b.hasAttribute("aria-pressed"))).toHaveLength(names.length);
     expect(queryByRole("button", mute, mixer())).not.toBeNull();
     // The call keeps its own card.
-    expect(document.querySelectorAll(".device-view-discord .device-view-card")).toHaveLength(2);
-    expect(document.querySelector('[data-widget-kind="discord"] .remote-discord')?.textContent).toContain("Testkanal");
+    expect([...document.querySelectorAll<HTMLElement>(".discord-page .dp-call, .discord-page .dp-mix")].map((one) => one.dataset.widgetKind)).toEqual(["discord", "mixer"]);
+    expect(document.querySelector('[data-widget-kind="discord"] .dc-head')?.textContent).toContain("Testkanal");
   });
 
   it("sets and mutes one app alone, the overall volume and the microphone", async () => {
@@ -149,7 +159,7 @@ describe("the mixer of the Discord view on a device", () => {
     expect(shown).toBeGreaterThan(6);
     expect(shown).toBeLessThan(14);
     await click(getByRole("button", `${14 - shown} weitere anzeigen`, mixer()));
-    const open = sheet("Dein Audiomixer")!;
+    const open = sheet("Audiomixer")!;
     expect(sliders(open)).toHaveLength(14);
     await click(getByRole("button", "Demo-App 8 stummschalten", open));
     expect(sets()).toEqual([appSet("hSESSIONMEHR00007", { mute: true })]);
@@ -178,11 +188,91 @@ describe("the mixer of the Discord view on a device", () => {
     expect(discord.getAttribute("aria-valuenow")).toBe("90");
   });
 
-  it("follows its own data area: without “Media” a calm placeholder, the call stays", async () => {
+  it("follows its own data area: without “Media” neither volumes nor what plays, and no empty frame – the call has the room", async () => {
     during();
     await show("discord", scopeNames.filter((scope) => scope !== "media"));
-    expect(mixer().querySelector(".remote-placeholder")?.getAttribute("data-kind")).toBe("not-shared");
-    expect(sliders(mixer())).toEqual([]);
-    expect(document.querySelector('[data-widget-kind="discord"] .remote-discord')?.textContent).toContain("Testkanal");
+    expect([mixer(), document.querySelector('.discord-page :is(.dp-media, .dc-levels, .remote-placeholder)'), sliders(document.querySelector(".discord-page")!)]).toEqual([null, null, []]);
+    expect(document.querySelector('[data-widget-kind="discord"] .dc-head')?.textContent).toContain("Testkanal");
+  });
+});
+
+describe("the Discord page of a device", () => {
+  const people = [["p0", "Demo"], ["p1", "Alex"]].map(([id, name]) => ({ user: { id, username: name.toLowerCase(), global_name: name }, voice_state: {} }));
+  const user = { id: "p0", username: "demo", global_name: "Demo" }, inCall = { ready: true, user, audio: { mute: false, deaf: false }, voice: { id: "h1", name: "Testkanal", guild: { id: "s1", name: "Testserver", icon: null }, voice_states: people } };
+  /** What the PC answers a device: the names of its favourites, no servers' ids. */
+  const favorites = [{ id: "h1", name: "Testkanal", guildName: "Testserver" }, { id: "h2", name: "Werkbank", guildName: "Testserver" }];
+  async function page(discord: unknown, { control = true, pc = false, scopes = scopeNames, refuses = () => false }: { control?: boolean; pc?: boolean; scopes?: readonly Scope[]; refuses?: () => boolean } = {}) {
+    for (const forget of [forgetFavoritesForTests, forgetServersForTests, forgetSittingForTests, forgetOwnVoiceForTests, forgetPeopleForTests]) forget();
+    fakeDeck.reset({ snapshot: { ...snapshot, audio: testAudio(), discord } as unknown as Snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => refuses() ? undefined : method === "discord.members" ? { channels: { h2: { count: 1, people: [{ id: "x", name: "Kim" }] } } }
+      : (args as { action?: string })?.action === "favorites" ? { channels: favorites } : (args as { action?: string })?.action === "servers" ? { guilds: [{ id: "s1", name: "Testserver", icon: null }], iconsPending: false } : true);
+    const one = link(scopes, "control"), state = { ...one.get(), discordControl: control, pcControl: pc, sessionAt: 1 } as LinkState;
+    await render(<RemoteLinkContext.Provider value={{ ...one, get: () => state }}><WidgetGateContext.Provider value={RemoteGate}><DeviceModePage mode="discord" /></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+  }
+  const labels = (scope = ".discord-page") => [...document.querySelectorAll<HTMLElement>(`${scope} button`)].map(nameOf);
+  const methods = () => new Set(fakeDeck.actions.run.mock.calls.map(([method, args]) => `${method}${(args as { action?: string })?.action ? `:${(args as { action: string }).action}` : ""}`));
+
+  it("is the PC's page: the people as faces, the channels with who is there, the keys – but no stream and no chat", async () => {
+    await page(inCall);
+    expect(document.querySelector(".dc-head small")?.textContent).toBe("Testserver, 2 im Kanal");
+    expect(getByRole("button", "Werkbank auf Testserver beitreten").getAttribute("aria-description")).toBe("Kim");
+    expect(labels()).toEqual(expect.arrayContaining(["Mikro stumm", "Ton aus", "Gespräch verlassen", "Alle Server", "Alex für dich stummschalten"]));
+    expect(labels().filter((name) => /Stream|Nachrichten|Chat/.test(name))).toEqual([]);
+    await click(getByRole("button", "Alex für dich stummschalten"));
+    await click(getByRole("button", "Alle Server"));
+    expect(document.querySelector('[role="dialog"] .widget-sheet-title')?.textContent).toBe("Testkanal");
+    expect([...methods()].filter((one) => !/^(capture\.read|media\.\w+|discord\.(members|action:(favorites|servers|channels|userMute)))$/.test(one))).toEqual([]);
+  });
+
+  it("has „Nicht stören“ and a clip or screenshot beside the mixer on a tablet that may control the PC; a phone has no place for them and asks nothing", async () => {
+    await page(inCall);
+    expect([queryByRole("button", "Nicht stören"), methods().has("capture.read"), document.querySelector(".dp-quick")]).toEqual([null, false, null]);
+    cleanup();
+    await page(inCall, { pc: true });
+    expect([!!queryByRole("button", "Nicht stören"), methods().has("capture.read")]).toEqual([true, true]);
+    await click(getByRole("button", "Nicht stören"));
+    expect(fakeDeck.actions.run.mock.calls.find(([method]) => method === "dnd.set")?.[1]).toMatchObject({ on: true });
+    cleanup();
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+    try {
+      await page(inCall, { pc: true });
+      expect([queryByRole("button", "Nicht stören"), methods().has("capture.read")]).toEqual([null, false]);
+    } finally { Object.assign(window, { innerWidth, innerHeight }); }
+  });
+
+  it("only shows without “Discord bedienen”: no channels to go to, no leaving, and a touch says why", async () => {
+    await page(inCall, { control: false });
+    expect(document.querySelector(".dc-head strong")?.textContent).toBe("Testkanal");
+    expect(labels().filter((name) => /beitreten|verlassen|Server|Kanäle/.test(name))).toEqual([]);
+    await click(getByRole("button", "Alex für dich stummschalten"));
+    await click(getByRole("button", "Mikro stumm"));
+    expect([...methods()]).toEqual([]);
+    expect(new Set(fakeDeck.actions.toast.mock.calls.map(([text]) => text))).toEqual(new Set(["Für dieses Gerät nicht freigegeben."]));
+    cleanup();
+    await page({ ready: true, user, audio: { mute: false, deaf: false } }, { control: false });
+    expect(document.querySelector(".dc-calm")!.textContent).toContain("Tritt am PC in Discord einem Sprachkanal bei");
+  });
+
+  it("says what it could not read instead of an empty list, once, and asks again on a tap; the preview asks for nothing", async () => {
+    const idle = { ready: true, user, audio: { mute: false, deaf: false } }, told = () => [...document.querySelectorAll('.discord-page [role="alert"] span')].map((e) => e.textContent);
+    let answers = false;
+    await page(idle, { refuses: () => !answers });
+    expect(told()).toEqual(["Favoriten nicht geladen"]);
+    expect([document.querySelector(".dp-tree"), document.querySelector(".discord-page")!.textContent!.includes("Noch keine Favoriten"), !!queryByRole("button", "Alle Server")]).toEqual([null, false, true]);
+    answers = true;
+    await click(getByRole("button", "Erneut versuchen"));
+    expect([told(), !!document.querySelector(".dp-tree"), !!queryByRole("button", "Werkbank auf Testserver beitreten")]).toEqual([[], true, true]);
+    cleanup();
+    setTransport({ kind: "preview", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "preview");
+    await page(idle);
+    expect([...methods()].filter((one) => one.startsWith("discord"))).toEqual([]);
+  });
+
+  it("names the way in the place of the call without the data area “Discord-Sprachkanal”, and asks for nothing", async () => {
+    await page(undefined, { scopes: scopeNames.filter((scope) => scope !== "discordVoice") });
+    expect(document.querySelector('[data-widget-kind="discord"] .remote-placeholder')?.getAttribute("data-kind")).toBe("not-shared");
+    expect(document.querySelector(".dc-stage, .dc-list, .dc-joins")).toBeNull();
+    expect([...methods()].filter((one) => one.startsWith("discord"))).toEqual([]);
   });
 });

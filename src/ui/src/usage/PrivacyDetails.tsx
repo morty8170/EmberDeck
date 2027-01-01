@@ -1,6 +1,6 @@
 // "Datenschutz bei den Nutzungszahlen": what is sent, how an installation is recognised, when, how long it is kept,
-// Cloudflare's part, how to withdraw and what the community numbers count. The same text as the setup's details page
-// (src/EmberDeck.Setup) and docs/PRIVACY.md; the full privacy policy opens on GitHub in the reader's language.
+// Cloudflare's part, how to withdraw and what the community numbers count. The same words as "Details" on the setup's last
+// page (src/EmberDeck.Setup), kept in docs/usage-consent-text.md; the full privacy policy opens on GitHub in the reader's language.
 import { ExternalLink } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { language, t } from "../i18n";
@@ -16,7 +16,7 @@ export function PrivacyPolicyLink({ className = "text-button" }: { className?: s
 /** `link`: the policy link below the rows (the question shows it in its answer row instead). */
 export function PrivacyDetails({ link = true }: { link?: boolean }) {
   const rows: [string, string][] = [
-    [t("Was gesendet wird"), t("Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst nach deiner Zustimmung, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.")],
+    [t("Was gesendet wird"), t("Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst, wenn das Senden eingeschaltet ist, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.")],
     [t("Wiedererkennung"), t("Über die ID erkennt der Zähldienst dieselbe Installation wieder, damit sie nur einmal zählt. Gespeichert wird nicht die ID selbst, sondern nur ein Prüfwert (Hash) davon.")],
     [t("Wann"), t("Etwa eine Minute nach dem Start, danach alle 30 Minuten, solange EmberDeck läuft.")],
     [t("Wie lange"), t("Gespeichert werden der Hash, die Version und der Zeitpunkt der letzten Meldung. 31 Tage nach der letzten Meldung wird der Eintrag automatisch gelöscht.")],

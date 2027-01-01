@@ -1,0 +1,44 @@
+/* fixed-colors */
+/* The Discord window of the PC (DiscordWindow.tsx): the parts of the page (discord.css) in a window. */
+.app .dialog.dc-window { --card-text: var(--text-user, 1); border-radius: 22px; }
+.app .dialog.dc-window-large { width: min(1180px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 24px)); }
+.app .dialog.dc-window-large > .dialog-content { flex: 1 1 0; display: flex; min-height: 0; padding: 14px 16px 16px; overflow: hidden; }
+.dc-win { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; overscroll-behavior: contain; color: var(--u-ink);
+  & h3 { margin: 0; padding: .1em 6px; font-size: max(14px, calc(16px * var(--card-text, 1))); font-weight: 650; letter-spacing: -.01em; }
+}
+.dc-win-call, .dc-win-side { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.dc-win-call { container: dcwin / inline-size; }
+.dc-win-call > .dc-keys { flex: none; height: clamp(76px, 13dvh, 104px); }
+.dc-win-call > .dc-connect { min-height: 240px; }
+.app .dc-window .dc-tabs { align-self: flex-start; max-width: 100%; & > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+.dc-win-joins { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); grid-auto-rows: minmax(max(60px, calc(50px * var(--card-text, 1))), 104px); gap: 8px; }
+.dc-win-joins > li:has(> .dc-star) { display: flex; align-items: center; gap: 2px; & > .dc-join { flex: 1; } }
+/* (Beside its star a tile is narrower: its name goes before the faces.) */
+@container dcnear (width < 240px) { .app .dc-win-joins > li:has(> .dc-star) > .dc-join { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n f"; & > .dc-server { display: none; } } }
+@container dcnear (width < 345px) { .dc-win-joins > li:has(> .dc-star) { & .dc-faces { display: none; } & .dc-count { display: inline-flex; } } }
+.dc-win:is([data-form="beside"], [data-form="stacked"]) { display: grid; gap: 18px; overflow: hidden;
+  & > .dc-win-side { padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--u-ink) 5%, transparent); overflow-y: auto; overscroll-behavior: contain; & > .discord-text { min-height: 0; } }
+}
+.dc-win[data-form="beside"] { grid-template: minmax(0, 1fr) / minmax(0, 1.42fr) minmax(330px, 1fr); }
+.dc-win[data-form="stacked"] { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) / minmax(0, 1fr); }
+.dc-win[data-fits] > .dc-win-call { flex: 1; min-height: 0; overflow: hidden; & > .dc-win-joins { flex: 1; min-height: 0; align-content: start; overflow-y: auto; overscroll-behavior: contain; } }
+.dc-win[data-form="tabs"] > .dc-win-side:has(> .discord-text) { flex: 1; min-height: 260px; & > .discord-text { flex: 1; min-height: 0; } }
+/* An upright panel gives it more of its height. */
+@media (orientation: portrait) { .app .dialog.dc-window-large { height: min(1240px, calc(100dvh - 24px)); } }
+@media (max-width: 860px), (max-height: 520px) { .app .dialog.dc-window-large { width: calc(100vw - 16px); height: min(1240px, calc(100dvh - 16px)); & > .dialog-content { padding: 10px 12px 12px; } } .dc-win { gap: 12px; } .dc-win[data-form="beside"] { gap: 12px; } .dc-win-call { gap: 8px; } }
+/* (A narrow row has the number instead of the faces, so the channel's name stays whole.) */
+.dc-win-side .dc-flat > li { container: dcnear / inline-size; min-width: 0; }
+@container dcnear (width < 335px) { .dc-win-side .dc-flat { & .dc-faces { display: none; } & .dc-count { display: inline-flex; } } }
+.app .dc-turn { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); & > svg { width: 22px; height: 22px; } }
+/* The two volumes of Discord itself, lying. */
+.dc-own-volumes { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; & > .fader { height: 56px; --letters: max(14px, calc(15px * var(--card-text, 1))); } }
+/* Little height: two beside each other. */
+@media (max-height: 520px) { .dc-win-call > .dc-keys { height: 60px; } .dc-own-volumes { grid-template-columns: repeat(2, minmax(0, 1fr)); & > .fader { height: 48px; } } .dc-win-joins { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); } }
+.dc-level, .dc-level > section { display: flex; flex-direction: column; gap: 6px; }
+.dc-level { gap: 14px; }
+.dc-level-head { display: flex; align-items: center; gap: 11px; min-width: 0; & > h3 { flex: 1; min-width: 0; padding-inline: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
+.app .dc-find { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 15px; background: color-mix(in srgb, var(--u-ink) 8%, transparent); & > svg { flex: none; color: var(--u-dim); } & > input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; outline: none; } &:has(> input:focus-visible) { outline: 2px solid var(--focus-ring); } }
+.dc-streams { display: flex; flex-direction: column; gap: 14px; color: var(--u-ink); }
+.dc-steps { margin: 0; padding: 0 0 0 1.4em; display: grid; gap: 6px; font-size: max(14px, calc(15px * var(--card-text, 1))); line-height: 1.45; & > li::marker { color: var(--u-dim); font-weight: 650; } }
+.app .dc-restore { align-self: flex-start; display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 18px; border-radius: 15px; }
+.dc-small-print { margin: 0; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--card-text, 1))); line-height: 1.45; }

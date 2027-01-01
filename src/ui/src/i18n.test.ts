@@ -16,6 +16,8 @@ import "./locales/en-setup-rights";
 import "./locales/en-spotify";
 import "./locales/en-studio";
 import "./locales/en-direct-l9d";
+import "./locales/en-discord37";
+import "./locales/en-discord37-pc";
 import "./locales/en-direct-l9h";
 import "./locales/en-direct-l9i1-sheet";
 import "./locales/en-vpn34";
@@ -26,6 +28,7 @@ import "./locales/en-whatsnew36";
 import "./locales/en-whatsnew37";
 import "./locales/en-tour35";
 import "./locales/en-settings35";
+import "./locales/en-gaming";
 import "./locales/en-shortcut-editor";
 import "./locales/en-shortcut-places";
 import "./locales/en-studio-shelf";
@@ -52,6 +55,14 @@ import "./locales/en-device-clips";
 import "./locales/en-phone";
 import "./locales/en-send";
 import "./locales/en-glass";
+import "./locales/en-agent-connection";
+import "./locales/en-center";
+import "./locales/en-claude-options";
+import "./locales/en-media";
+import "./locales/en-development";
+import "./locales/en-development-pc";
+import "./locales/en-standby37";
+import "./locales/en-pc-windows";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.
@@ -81,6 +92,18 @@ for (const file of sources(root)) {
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 
 afterEach(() => setLanguage("de"));
+
+describe("a text of somebody else", () => {
+  it("is never taken for a part of the catalog, whatever it says", () => {
+    setLanguage("en");
+    for (const text of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(t(text)).toBe(text);
+      expect(tIn("agents", text)).toBe(text);
+    }
+    expect(t("Letzter Fehler: constructor")).not.toContain("function");
+    setLanguage("de");
+  });
+});
 
 describe("English catalog", () => {
   it("has an English text for every interface text", () => {

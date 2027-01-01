@@ -37,8 +37,8 @@ export function RotateHint({ to, form, platform, still = false }: {
       <span className="remote-rotate-icon" aria-hidden="true"><Icon size={46} strokeWidth={1.4} /></span>
       <strong>{to === "landscape" ? t("Ins Querformat drehen") : t("Ins Hochformat drehen")}</strong>
       <p>{to === "landscape"
-        ? t("Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })
-        : t("Dieses Gerät steht auf „Immer hoch“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })}</p>
+        ? t("Dieses Gerät steht auf „Querformat“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })
+        : t("Dieses Gerät steht auf „Hochformat“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })}</p>
       {lock && <p className="remote-rotate-lock">{lock}</p>}
     </div>
   </div>;

@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.RegularExpressions;
+using EmberDeck.Agents;
 using EmberDeck.Services.Report;
 
 namespace EmberDeck.Services.Remote;
@@ -8,7 +9,7 @@ namespace EmberDeck.Services.Remote;
 /// <summary>
 /// The folders files from phones and tablets never go into (<see cref="RemoteFolderRules"/>), gathered anew for each file:
 /// those of Windows, of EmberDeck and of installed programs with everything below; and exactly the ones something is started
-/// from: the search path (EmberDeck starts the AI agents from it), and each program, script and start folder any saved
+/// from: every folder EmberDeck looks for the AI agents in, with the search path (AgentSearch.Folders), and each program, script and start folder any saved
 /// profile names, wherever in the profile it stands; and the projects of the AI agents, those they ran in and those a step
 /// sends them to, with the folders above them. A shortcut made or imported later that points into the receiving folder so
 /// stops receiving instead of opening a way. Reads
@@ -16,10 +17,10 @@ namespace EmberDeck.Services.Remote;
 /// </summary>
 /// <param name="data">EmberDeck's data folder (with profile.json, its backup and profiles\).</param>
 /// <param name="program">EmberDeck's program folder.</param>
-/// <param name="path">The search path; null: that of this process.</param>
+/// <param name="search">Where the AI agents' programs are looked for, with the search path; null: as the search does it now.</param>
 /// <param name="more">Further folders something is started from: the chosen adb folder.</param>
 /// <param name="projects">The projects the AI agents ran in (<see cref="Projects"/>).</param>
-internal sealed partial class RemoteFolderSources(string data, string program, Func<string?>? path = null, Func<IEnumerable<string>>? more = null, Func<IEnumerable<string>>? projects = null)
+internal sealed partial class RemoteFolderSources(string data, string program, Func<SearchPlaces>? search = null, Func<IEnumerable<string>>? more = null, Func<IEnumerable<string>>? projects = null)
 {
     /// <summary>What the target of a step names, as far as these rules care.</summary>
     internal enum StepTarget
@@ -74,7 +75,10 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
             Refuse(Of(Environment.SpecialFolder.DesktopDirectory));
             Refuse(Path.Combine(Of(Environment.SpecialFolder.UserProfile), "Downloads"));
             Refuse(ReportFiles.Folder());
-            foreach (var entry in ((path ?? (() => Environment.GetEnvironmentVariable("PATH")))() ?? "").Split(Path.PathSeparator)) Refuse(entry);
+            // The next check starts a "codex.exe" that lies in one of them.
+            var places = (search ?? SearchPlaces.Now)();
+            foreach (var entry in (places.Path ?? "").Split(Path.PathSeparator)) Refuse(entry);
+            foreach (var folder in AgentSearch.Folders(places)) Refuse(folder);
             foreach (var folder in more?.Invoke() ?? []) Refuse(folder);
             if (Profiles() is not { } saved) return null;
             foreach (var folder in saved.SelectMany(profile => profile.Folders ?? [])) Refuse(folder);

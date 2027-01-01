@@ -162,6 +162,140 @@ public sealed partial class RemoteProjectionTests
         }
     }
 
+    private const string SmallPicture = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    /// <summary>A picture of so many characters that Windows cannot read (random bytes behind the name of a WebP).</summary>
+    private static string Heavy(int length, string type = "webp") => $"data:image/{type};base64," + new string('A', length);
+    private static JsonObject Call(JsonObject? guild, params string?[] pictures) => new()
+    {
+        ["discord"] = new JsonObject
+        {
+            ["ready"] = true, ["user"] = new JsonObject { ["id"] = "500", ["username"] = "ich" },
+            ["voice"] = new JsonObject
+            {
+                ["id"] = "301", ["name"] = "Lounge", ["guild_id"] = "901", ["guild"] = guild,
+                ["voice_states"] = new JsonArray([.. pictures.Select((picture, i) => (JsonNode)new JsonObject { ["mute"] = false, ["volume"] = 40, ["user"] = new JsonObject { ["id"] = $"{600 + i}", ["username"] = $"Gast {i}", ["avatarData"] = picture } })]),
+            },
+        },
+    };
+
+    /// <summary>A phone learns the name and the logo of the call's server, also where none of its channels is a favourite, and a handle of its
+    /// session for it; the real id stays here, and without the data area there is nothing.</summary>
+    [Fact]
+    public void The_server_of_the_call_reaches_a_device_with_its_name_its_logo_and_a_handle()
+    {
+        var handles = new RemoteHandles();
+        var state = Call(new JsonObject { ["id"] = "901", ["name"] = "Demo\u0007-Server", ["icon"] = SmallPicture, ["owner"] = "4711" });
+        var voice = RemoteProjection.Snapshot(state, RemoteScopes.DiscordVoice, handles, Base)["discord"]!["voice"]!;
+        Assert.Equal(["icon", "id", "name"], voice["guild"]!.AsObject().Select(p => p.Key).Order());
+        Assert.Equal((handles.Handle(RemoteHandles.DiscordGuild, "901"), "Demo-Server"), (voice["guild"]!["id"]!.GetValue<string>(), voice["guild"]!["name"]!.GetValue<string>()));
+        Assert.StartsWith("data:image/", voice["guild"]!["icon"]!.GetValue<string>());
+        foreach (var real in new[] { "901", "4711", "guild_id" }) Assert.DoesNotContain(real, voice.ToJsonString());
+        // A push between two updates says the same; a logo that is no embedded picture or far too large is none, the name stays.
+        Assert.Equal(voice.ToJsonString(), RemoteProjection.Patch(state, RemoteScopes.DiscordVoice, handles, Base)["discord"]!["voice"]!.ToJsonString());
+        foreach (var odd in new[] { "https://cdn.discordapp.com/icons/901/a.png", Heavy(200_000), null })
+        {
+            var guild = RemoteProjection.Snapshot(Call(new JsonObject { ["id"] = "901", ["name"] = "Demo-Server", ["icon"] = odd }), All, handles, Base)["discord"]!["voice"]!["guild"]!;
+            Assert.Equal(("Demo-Server", null), (guild["name"]!.GetValue<string>(), guild["icon"]));
+        }
+        // A private call has none, one whose server is not known yet neither.
+        Assert.Null(RemoteProjection.Snapshot(Call(null), All, handles, Base)["discord"]!["voice"]!["guild"]);
+        Assert.False(RemoteProjection.Snapshot(state, All & ~RemoteScopes.DiscordVoice, handles, Base).ContainsKey("discord"));
+        // How loud somebody is for the PC is nobody's business on a device any more.
+        Assert.DoesNotContain("volume", RemoteProjection.Snapshot(Call(null, SmallPicture), All, handles, Base)["discord"]!["voice"]!.ToJsonString());
+    }
+
+    /// <summary>The state of a call goes out again with every change of it, also over a slow line: the pictures of its people share one room.</summary>
+    [Fact]
+    public void The_pictures_of_a_call_never_make_a_huge_message()
+    {
+        string?[] Pictures(JsonObject state) => [.. RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base)["discord"]!["voice"]!["voice_states"]!.AsArray().Select(one => one!["user"]!["avatarData"]?.GetValue<string>())];
+        // Twenty-five faces as Discord has them in 256 pixels all fit.
+        var usual = Heavy(18_000);
+        Assert.All(Pictures(Call(null, [.. Enumerable.Repeat(usual, 25)])), picture => Assert.Equal(usual, picture));
+        // Heavier ones until the room is used; one that is too heavy alone takes none from the others.
+        var heavy = Heavy(70_000);
+        var sent = Pictures(Call(null, [Heavy(90_000), .. Enumerable.Repeat(heavy, 24), SmallPicture]));
+        Assert.Null(sent[0]);
+        Assert.Equal(RemoteCallPictures.Room / heavy.Length, sent.Count(picture => picture == heavy));
+        Assert.InRange(sent.Sum(picture => picture?.Length ?? 0), 1, RemoteCallPictures.Room);
+        Assert.Null(Pictures(Call(null, "https://cdn.discordapp.com/avatars/1/a.png"))[0]);
+    }
+
+    /// <summary>The own picture moves on a phone too, unless it is so heavy that its first picture has to do.</summary>
+    [Fact]
+    public void The_own_picture_moves_on_a_device_unless_it_is_too_heavy()
+    {
+        static string? Own(string picture) => RemoteProjection.Snapshot(new JsonObject { ["discord"] = new JsonObject { ["ready"] = true, ["user"] = new JsonObject { ["id"] = "500", ["username"] = "ich", ["avatarData"] = picture } } },
+            All, new RemoteHandles(), Base)["discord"]!["user"]!["avatarData"]?.GetValue<string>();
+        string light = Gif(20), heavy = Gif(120);
+        Assert.InRange(light.Length, 1, RemoteCallPictures.Moving);
+        Assert.Equal(light, Own(light));
+        Assert.True(heavy.Length > RemoteCallPictures.Moving, $"{heavy.Length}");
+        var still = Own(heavy)!;
+        Assert.Matches("^data:image/(png|jpeg);base64,", still);
+        Assert.InRange(still.Length, 1, RemoteCallPictures.Each);
+        Assert.Equal(still, Own(heavy));
+        // One that nobody can read has no first picture.
+        Assert.Null(Own(Heavy(RemoteCallPictures.Moving + 1, "gif")));
+    }
+    /// <summary>An animated GIF of so many pictures of random dots, 64 by 64.</summary>
+    private static string Gif(int pictures)
+    {
+        var (dots, encoder) = (new Random(7), new System.Windows.Media.Imaging.GifBitmapEncoder());
+        for (var i = 0; i < pictures; i++)
+        {
+            var pixels = new byte[64 * 64];
+            dots.NextBytes(pixels);
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(64, 64, 96, 96, System.Windows.Media.PixelFormats.Gray8, null, pixels, 64)));
+        }
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return "data:image/gif;base64," + Convert.ToBase64String(stream.ToArray());
+    }
+
+    /// <summary>The microphone key of a phone tells the truth only when it knows which microphone Discord uses: that one as the handle it has
+    /// in the mixer, Discord's "Default" as such, and nothing for anything else (the key then claims nothing).</summary>
+    [Fact]
+    public void Discords_microphone_is_the_mixers_handle_and_nothing_else_of_it_leaves()
+    {
+        const string headset = "{0.0.1.00000000}.{99999999-2222-3333-4444-555555555555}";
+        static JsonObject State(JsonNode? chosen) => new()
+        {
+            ["audio"] = new JsonObject { ["devices"] = new JsonArray(new JsonObject { ["id"] = headset, ["name"] = "Headset", ["flow"] = "Capture", ["volume"] = 1, ["mute"] = false }) },
+            ["discord"] = new JsonObject
+            {
+                ["ready"] = true,
+                ["audio"] = new JsonObject
+                {
+                    ["mute"] = false, ["deaf"] = false, ["output"] = new JsonObject { ["volume"] = 100, ["device_id"] = DeviceId },
+                    ["input"] = new JsonObject { ["volume"] = 80, ["device_id"] = chosen, ["available_devices"] = new JsonArray(new JsonObject { ["id"] = headset, ["name"] = WindowCanary }) },
+                },
+            },
+        };
+        var handles = new RemoteHandles();
+        string? Sent(JsonNode? chosen, RemoteScopes scopes) => RemoteProjection.Snapshot(State(chosen), scopes, handles, Base)["discord"]!["audio"]!["input"]!["device_id"]?.GetValue<string>();
+
+        var state = RemoteProjection.Snapshot(State(headset), All, handles, Base);
+        var known = state["audio"]!["devices"]![0]!["id"]!.GetValue<string>();
+        Assert.NotEqual(headset, known);
+        Assert.Equal(known, state["discord"]!["audio"]!["input"]!["device_id"]?.GetValue<string>());
+        Assert.Equal(["device_id", "volume"], state["discord"]!["audio"]!["input"]!.AsObject().Select(p => p.Key).Order());
+        Assert.Equal(["volume"], state["discord"]!["audio"]!["output"]!.AsObject().Select(p => p.Key));
+        NoCanary(state);
+        // A push of Discord alone (without the sound) says the same.
+        var push = State(headset);
+        push.Remove("audio");
+        Assert.Equal(known, RemoteProjection.Patch(push, All, handles, Base)["discord"]!["audio"]!["input"]!["device_id"]?.GetValue<string>());
+
+        Assert.Equal("default", Sent("default", All));
+        Assert.Equal("default", Sent("communications", All));
+        // Not one of Windows' microphones, or none named: nothing, never the raw text.
+        foreach (var other in new JsonNode?[] { WindowCanary, DeviceId, "", 7, null }) Assert.Null(Sent(other, All));
+        // A device that may not see the sound devices gets no stand-in for one; without Discord nothing at all.
+        Assert.Null(Sent(headset, All & ~RemoteScopes.Media));
+        Assert.False(RemoteProjection.Snapshot(State(headset), All & ~RemoteScopes.DiscordVoice, handles, Base).ContainsKey("discord"));
+    }
+
     [Fact]
     public void Audio_ids_become_handles()
     {
@@ -828,7 +962,7 @@ public sealed partial class RemoteProjectionTests
         var handles = new RemoteHandles();
         var state = new JsonObject
         {
-            ["media"] = new JsonObject { ["available"] = true, ["title"] = "Film", ["source"] = vlc, ["sessions"] = new JsonArray(vlc, "Spotify.exe") },
+            ["media"] = new JsonObject { ["available"] = true, ["title"] = "Film", ["source"] = vlc, ["sessions"] = new JsonArray(vlc, "Spotify.exe", "Demo.Browser"), ["sessionNames"] = new JsonArray("VLC", "Spotify", ""), ["mixer"] = "vlc" },
             ["mediaLast"] = new JsonObject { ["title"] = "Alt", ["source"] = vlc, ["app"] = vlc },
         };
         var snapshot = RemoteProjection.Snapshot(state, All, handles, Base);
@@ -837,7 +971,13 @@ public sealed partial class RemoteProjectionTests
         Assert.True(handles.TryResolve(RemoteHandles.MediaSource, source, out var real));
         Assert.Equal(vlc, real);
         // Plain player ids stay as they are: the interface recognises players by them (Spotify).
-        Assert.Equal([source, "Spotify.exe"], snapshot["media"]!["sessions"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal([source, "Spotify.exe", "Demo.Browser"], snapshot["media"]!["sessions"]!.AsArray().Select(n => n!.GetValue<string>()));
+        // The catalogue's names come along, one for each player: a handle says nothing to the person who chooses.
+        Assert.Equal(["VLC", "Spotify", ""], snapshot["media"]!["sessionNames"]!.AsArray().Select(n => n!.GetValue<string>()));
+        // So does the program in the mixer it sounds through, as the name its audio session has on the device; never a place on the disk.
+        Assert.Equal("vlc", snapshot["media"]!["mixer"]!.GetValue<string>());
+        state["media"]!["mixer"] = @"C:\Apps\player.exe";
+        Assert.Null(RemoteProjection.Snapshot(state, All, handles, Base)["media"]!["mixer"]);
         Assert.Equal(source, snapshot["mediaLast"]!["app"]!.GetValue<string>());
         Assert.Equal(source, snapshot["mediaLast"]!["source"]!.GetValue<string>());
     }

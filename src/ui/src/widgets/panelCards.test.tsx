@@ -16,7 +16,7 @@ import { cleanup, render } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import type { Snapshot } from "../types";
 import { LargeMixer } from "./Audio";
-import { GameLibrary } from "./Games";
+import { GameLibrary } from "../gaming/PanelGames";
 
 beforeEach(() => fakeDeck.reset());
 afterEach(() => { cleanup(); document.body.replaceChildren(); vi.restoreAllMocks(); setLanguage("de"); });
@@ -149,21 +149,16 @@ describe("clock", () => {
 });
 
 describe("games", () => {
-  it("end below a whole row of covers", async () => {
-    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "games.library" ? ["Skyline Drift", "Lantern Woods", "Tidewater"].map((title, i) => ({ id: `steam:${i}`, title, source: "Steam" })) : undefined));
-    // Two covers beside each other, 200 px high; the card has room for 370 px.
-    const row = (el: Element) => Math.floor([...el.parentElement!.children].indexOf(el) / 2) * 200;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.matches(".game-tile") ? rect(row(this), row(this) + 200) : rect(0, 370); });
-    for (const [name, height] of [["clientHeight", 370], ["offsetHeight", 370], ["scrollHeight", 400]] as const) vi.spyOn(HTMLElement.prototype, name, "get").mockReturnValue(height);
-    const grid = (await render(<GameLibrary />)).querySelector<HTMLElement>(".game-grid")!;
-    expect(grid.children).toHaveLength(3);
-    expect(grid.style.marginBottom).toBe("170px");
-  });
-
-  it("keep the lower parts of letters whole in the rows of a flat card", () => {
-    const rows = expect.stringContaining("height < 461px");
-    expect(declared("design/widgetLayout.css", ".game-tile :is(.game-tile-title,small)", "padding-bottom")).toEqual([{ value: ".14em", context: rows }]);
-    expect(declared("design/widgetLayout.css", ".game-tile :is(.game-tile-title,small)", "margin-bottom")).toEqual([{ value: "-.14em", context: rows }]);
+  it("are their covers and the way to the library, nothing beside them; the name is spoken and the tooltip", async () => {
+    const titles = ["Skyline Drift", "Lantern Woods", "Tidewater"], answer = async (method: string) => (method === "games.library" ? titles.map((title, i) => ({ id: `steam:${i}`, title, source: "Steam", lastPlayed: 1_700_000_000 - i })) : `https://games.emberdeck.local/${"0".repeat(32)}.jpg?v=1`);
+    fakeDeck.actions.run.mockImplementation(answer as never);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(560);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(220);
+    const root = await render(<GameLibrary />), covers = [...root.querySelectorAll<HTMLElement>(".gm-cover")];
+    expect(covers.map(({ title }) => title)).toEqual(titles);
+    expect(covers.map((cover) => cover.getAttribute("aria-label"))).toEqual(titles.map((title) => expect.stringMatching(new RegExp(`^${title} starten, .+`))));
+    expect(root.textContent).toBe("");
+    expect(root.querySelector(".gm-all")!.getAttribute("aria-label")).toBe("Bibliothek");
   });
 });
 
@@ -171,52 +166,26 @@ describe("audio", () => {
   it("writes a program's name in whole words, each with its own ellipsis, never broken inside one", async () => {
     const audio = { devices: [{ id: "out", name: "Lautsprecher", flow: "Render", active: true, volume: .5, mute: false }], sessions: [{ id: "1", name: "Music production suite", deviceId: "out", playing: true, volume: .5, mute: false, pid: 1 }] };
     fakeDeck.reset({ snapshot: { ...emptySnapshot, audio } as Snapshot });
-    const name = [...(await render(<LargeMixer />)).querySelectorAll<HTMLElement>(".mix-name")].find((el) => el.textContent === "Music production suite")!;
-    expect([...name.querySelectorAll(".mix-word")].map((word) => word.textContent)).toEqual(["Music", "production", "suite"]);
+    const name = [...(await render(<LargeMixer />)).querySelectorAll<HTMLElement>(".fader-name")].find((el) => el.textContent === "Music production suite")!;
+    expect([...name.querySelectorAll(".fader-word")].map((word) => word.textContent)).toEqual(["Music", "production", "suite"]);
     expect(name.closest<HTMLElement>(".mix-strip")!.title).toBe("Music production suite");
-    const value = (part: string, prop: string) => declared("design/widgetLayout.css", part, prop).map((d) => d.value);
-    for (const [prop, wanted] of [["display", "inline-block"], ["white-space", "nowrap"], ["overflow", "hidden"], ["text-overflow", "ellipsis"], ["max-width", "100%"]]) expect(value(".mix-word", prop), prop).toEqual([wanted]);
+    const value = (part: string, prop: string) => declared("widgets/fader/fader.css", part, prop).map((d) => d.value);
+    for (const [prop, wanted] of [["display", "inline-block"], ["overflow", "hidden"], ["text-overflow", "ellipsis"], ["max-width", "100%"]]) expect(value(".fader-word", prop), prop).toEqual([wanted]);
     // The letters follow the widest word, so dots come only below 12 px.
-    // Where a name has one line, a word with a soft hyphen stays whole and counts whole.
-    expect(value(".mix-title.long", "font-size").map((v) => /^clamp\(12px,.*\/ var\((--\w+)\)\),1em\)$/.exec(v)?.[1])).toEqual(["--word", "--whole", "--whole"]);
-    expect(declared("design/widgetLayout.css", ".mix-word.soft", "white-space")).toContainEqual({ value: "nowrap", context: expect.stringContaining("height < 121px") });
+    expect(value(".fader-name", "font-size")[0]).toMatch(/^clamp\(12px, .*var\(--fit, 1\), var\(--letters\)\)$/);
   });
 
-  it("gives the fader of a flat card the whole strip to grab, name and all", () => {
-    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "inset")).toEqual([{ value: "-3px -2px calc(-1*var(--foot))", context: expect.stringContaining("height < 96px") }]);
-    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding")).toContainEqual({ value: "3px 2px var(--foot)", context: expect.stringContaining("height < 96px") });
-  });
-
-  it("lets the fader of every card without mute buttons reach into the gap above its name", () => {
-    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "margin-bottom")).toEqual([{ value: "-6px", context: expect.stringContaining("height < 205px") }]);
-    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding-bottom")).toEqual([{ value: "6px", context: expect.stringContaining("height < 205px") }]);
-  });
-
-  it("makes a wide card's numbers no wider than the room beside the level", () => {
-    const size = declared("design/widgetLayout.css", ".mix-strip .fader > output", "font-size").map((d) => d.value).find((v) => v.includes("28px"))!;
-    expect(size).toContain("100cqw/var(--slots)");
+  it("gives a finger the whole column, name and all: nothing on it takes the touch", () => {
+    expect(declared("widgets/fader/fader.css", ".fader-face", "pointer-events")).toContainEqual({ value: "none", context: "" });
+    expect(declared("widgets/fader/fader.css", ".level-tap)", "inset")).toEqual([{ value: "0", context: "" }]);
   });
 
   it("ends the title's button before the list button where both stand close", () => {
     expect(declared("design/widgetLayout.css", ".widget-open:has(.mix-count)", "margin-inline-end")).toEqual([{ value: "0", context: expect.stringContaining("width < 262px") }]);
   });
 
-  it("writes no % on a flat card that larger ones leave out", () => {
-    const [low] = declared("design/widgetLayout.css", ".mix-number small", "display").filter((d) => d.value === "none");
-    expect(low.context).toContain("width < 130px");
-    expect(low.context).not.toContain("96px");
-  });
-
-  it("keeps a mixer name's box inside its strip on a flat card, whose sides are narrower", () => {
-    for (const prop of ["margin-inline", "padding-inline"]) expect(declared("design/widgetLayout.css", ".mix-strip :is(.mix-name,.mix-title)", prop), prop).toEqual([{ value: "0", context: expect.stringContaining("height < 96px") }]);
-  });
-
   it("keeps the mixer's list button off the strips below it on a low card", () => {
-    expect(declared("design/widgetLayout.css", "[data-widget-kind=mixer] .widget-options", "height")).toEqual([{ value: "32px", context: expect.stringContaining("height < 150px") }]);
-  });
-
-  it("shows the volume on every mixer card", () => {
-    expect(declared("design/widgetLayout.css", ".fader > output", "display").map((d) => d.value)).toEqual(["flex"]);
+    expect(declared("design/widgetLayout.css", "[data-widget-kind=mixer] .widget-options", "height")).toEqual([{ value: "32px", context: expect.stringContaining("height < 172px") }]);
   });
 
   it("places the button for more devices beside the row of a flat card", () => {
@@ -238,20 +207,20 @@ describe("hardware", () => {
 });
 
 describe("letters", () => {
-  it("keep their foot on a channel's button and on a PC action", () => {
+  it("keep their foot on a PC action, a call's name and a channel", () => {
     const file = "design/panelCards.css";
-    // styles/touch-widgets.css cuts every span of such a button, also the box around its lines; only the lines need it.
-    expect(declared(file, ".discord-quick .deck-channel", "overflow").map((d) => d.value)).toEqual(["visible"]);
     const room = (line: string) => [declared(file, line, "padding-bottom")[0]?.value, declared(file, line, "margin-bottom")[0]?.value];
-    for (const line of [".deck-channel > span", ":is(.discord-profile > div:last-child > *,.deck-channel > small)", ".deck-tile-text :is(strong,small,.fit-label)"])
-      expect(room(line), line).toEqual([".1em", "-.1em"]);
+    expect(room(".deck-tile-text :is(strong,small,.fit-label)")).toEqual([".1em", "-.1em"]);
+    // The Discord card's name and the channels on it.
+    expect(declared("widgets/discordPanel.css", ".deck-words > *", "padding-block")[0]?.value).toBe(".12em");
+    expect(declared("discord/discord.css", ".dc-words > *", "padding-block")[0]?.value).toBe(".12em");
     // On a small tile the box around name and state cuts as well.
     expect(room(".deck-tile .deck-tile-text")).toEqual(["3px", "-3px"]);
   });
 
   it("keep all of the \"…\" beside a centred line that is too long", () => {
     // The browser adds it to the line as it stands in the middle, so up to half of it is outside.
-    const line = ".deck-message > span", value = (property: string) => declared("design/panelCards.css", line, property)[0]?.value;
+    const line = ".deck-message > span", value = (property: string) => declared("widgets/discordPanel.css", line, property)[0]?.value;
     expect([value("padding-inline"), value("margin-inline")]).toEqual([".45em", "-.45em"]);
   });
 });
@@ -262,13 +231,6 @@ describe("picture frame", () => {
     expect(value("white-space")).toEqual([{ value: "normal", context: expect.stringMatching(/width < 190px\) and \(height >= 110px/) }]);
     // Never broken inside a word: a word that is too long ends with "…" (design/widgetFit.css).
     expect([value("overflow-wrap")[0]?.value, value("hyphens")[0]?.value]).toEqual(["normal", "manual"]);
-  });
-});
-
-describe("Codex and Claude", () => {
-  it("never keep a scroll bar beside the hint, which is there whole or not at all", () => {
-    expect(declared("design/panelCards.css", ".development-output[data-hint] > div", "overflow").map((d) => d.value)).toEqual(["hidden"]);
-    expect(readFileSync(join(__dirname, "Agents.tsx"), "utf8")).toContain(`className="development-output" data-hint={hint ? "" : undefined}`);
   });
 });
 

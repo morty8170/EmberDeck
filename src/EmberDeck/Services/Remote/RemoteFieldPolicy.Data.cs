@@ -18,5 +18,8 @@ public static partial class RemoteFieldPolicy
         // brings the friends' ids themselves ("steam.friends").
         part.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends;
         part.NowSent.Add("friendFavorites");
+        // A number that changes with the agents' record of the last two hours ("agents.activity"); the record itself is that
+        // command's answer.
+        part.SnapshotKeys["agentActivity"] = RemoteScopes.Agents;
     }
 }

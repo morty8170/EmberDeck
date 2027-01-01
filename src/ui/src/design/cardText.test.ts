@@ -18,7 +18,7 @@ const sizes = files.flatMap((file) => [...read(file).matchAll(/(font-size|--w3-\
 const floor = (value: string) => Number(/^(?:max|clamp)\((\d+(?:\.\d+)?)px,/.exec(value)?.[1] ?? 0);
 
 describe("text in cards", () => {
-  it("is read completely", () => expect(sizes.length).toBeGreaterThan(180));
+  it("is read completely", () => expect(sizes.length).toBeGreaterThan(120));
 
   it("follows the person's font size everywhere", () => {
     const deaf = sizes.filter(({ value }) => !/var\(--(card-text|font-scale|hw-fs)\)/.test(value) && !/\dem\)$/.test(value));

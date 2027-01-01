@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Windows power plans (Energiesparpläne) through the documented power API: list, active plan, switch. Switching needs
+/// Windows power plans (Energiepläne) through the documented power API: list, active plan, switch. Switching needs
 /// no administrator rights. Devices that only offer the Windows 11 power mode (Best performance / Balanced / Best power
 /// efficiency) on top of one plan keep that mode; EmberDeck changes plans, not the mode.
 /// </summary>
@@ -32,7 +32,7 @@ public static class PowerPlanService
         catch (Exception ex) when (ex is Win32Exception or DllNotFoundException or EntryPointNotFoundException)
         {
             Log.Error("power-plans", ex);
-            return new { active = (string?)null, plans = Array.Empty<object>(), error = "Windows liefert keine Energiesparpläne." };
+            return new { active = (string?)null, plans = Array.Empty<object>(), error = "Windows liefert keine Energiepläne." };
         }
     }
 
@@ -45,9 +45,9 @@ public static class PowerPlanService
 
     public static object Set(string id)
     {
-        if (!Guid.TryParse(id, out var guid) || !Enumerate().Contains(guid)) throw new InvalidOperationException("Diesen Energiesparplan gibt es auf diesem PC nicht.");
+        if (!Guid.TryParse(id, out var guid) || !Enumerate().Contains(guid)) throw new InvalidOperationException("Diesen Energieplan gibt es auf diesem PC nicht.");
         var result = PowerSetActiveScheme(IntPtr.Zero, ref guid);
-        if (result != 0) throw new InvalidOperationException($"Windows hat den Energiesparplan nicht gewechselt (Fehler {result}).");
+        if (result != 0) throw new InvalidOperationException($"Windows hat den Energieplan nicht gewechselt (Fehler {result}).");
         return Read();
     }
 

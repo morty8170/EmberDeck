@@ -24,8 +24,8 @@ describe("Standby settings", () => {
   it("show the six templates with live previews, Klassisch chosen and its switches as before", async () => {
     await render(<StandbySettings />);
     const radios = allByRole("radio", templates());
-    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["Klassisch", "Nachttisch · OLED-schonend", "Uhr + Wetter", "Info-Wand", "Minimal OLED · OLED-schonend", "Fotorahmen"]);
-    expect(tile("Klassisch").getAttribute("aria-checked")).toBe("true");
+    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["Klassisch · OLED-schonend", "Nachttisch · OLED-schonend", "Uhr + Wetter", "Info-Wand", "Minimal OLED · OLED-schonend", "Fotorahmen"]);
+    expect(tile(/^Klassisch/).getAttribute("aria-checked")).toBe("true");
     // One tab stop; every preview is hidden from screen readers and inert (no focus, no taps inside).
     expect(radios.filter((r) => r.tabIndex === 0)).toHaveLength(1);
     for (const radio of radios) {
@@ -33,8 +33,8 @@ describe("Standby settings", () => {
       expect(preview.getAttribute("aria-hidden")).toBe("true");
       expect(preview.querySelector(".standby-thumb-stage")!.hasAttribute("inert")).toBe(true);
     }
-    // The real pages: the classic view, and the other templates' widgets in the grid.
-    expect(tile("Klassisch").querySelector(".standby-page")).not.toBeNull();
+    // The real pages: the one huge thing on black, and the other templates' widgets in the grid.
+    expect(tile(/^Klassisch/).querySelector(".standby-thumb-stage.bg-black .one-thing .ot-clock")).not.toBeNull();
     expect(tile(/^Info-Wand/).querySelectorAll(".grid-stack-item").length).toBe(3);
     for (const label of ["Sekunden an der Uhr", "Wetter", "Termine", "Status (Meldungen, Musik, Gespräch)"]) expect(queryByRole("switch", label), label).not.toBeNull();
     await click(getByRole("switch", "Sekunden an der Uhr"));
@@ -56,7 +56,7 @@ describe("Standby settings", () => {
 
   it("choose a template carefully: arrows move the focus only, a tap or Enter chooses it", async () => {
     await render(<StandbySettings />);
-    tile("Klassisch").focus();
+    tile(/^Klassisch/).focus();
     await key(templates(), "ArrowRight");
     expect(fakeDeck.profile.settings.standby).toBeUndefined();
     await click(tile(/^Nachttisch/));
@@ -91,14 +91,15 @@ describe("Standby settings", () => {
   it("choose the background, the photos and their interval; write drift and cover only when chosen", async () => {
     await render(<StandbySettings />);
     const backgrounds = getByRole("radiogroup", "Hintergrund im Standby");
-    expect(allByRole("radio", backgrounds).map((r) => r.textContent)).toEqual(["Wie Theme", "Schwarz", "Farbverlauf", "Fotos"]);
+    // Klassisch is black by itself; the theme's wallpaper belongs to the pages of widgets.
+    expect(allByRole("radio", backgrounds).map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([["Schwarz", "true"], ["Farbverlauf", "false"], ["Fotos", "false"]]);
     await click(getByRole("radio", "Fotos", backgrounds));
     expect(fakeDeck.profile.settings.standby).toEqual({ template: "classic", background: "photo" });
     expect(getByRole("button", "Ordner wählen")).toBeTruthy();
     expect(document.body.textContent).toContain("Noch keine Fotos gewählt. Bis dahin bleibt der Hintergrund schwarz.");
     await click(getByRole("radio", "5 Minuten", getByRole("radiogroup", "Wechsel alle")));
     expect(fakeDeck.profile.settings.standby?.photoSeconds).toBe(300);
-    await click(getByRole("radio", "Wie Theme", backgrounds));
+    await click(getByRole("radio", "Schwarz", backgrounds));
     expect(fakeDeck.profile.settings.standby).toEqual({ template: "classic", photoSeconds: 300 });
     await click(getByRole("switch", "Langsam wandern"));
     expect(fakeDeck.profile.settings.standby?.drift).toBe(true);
@@ -106,6 +107,13 @@ describe("Standby settings", () => {
     expect(fakeDeck.profile.settings.standby).not.toHaveProperty("drift");
     await click(getByRole("switch", "Albumcover bei Musik"));
     expect(fakeDeck.profile.settings.standby?.cover).toBe(true);
+    await click(tile(/^Info-Wand/));
+    const wall = getByRole("radiogroup", "Hintergrund im Standby");
+    expect(allByRole("radio", wall).map((r) => r.textContent)).toEqual(["Wie Theme", "Schwarz", "Farbverlauf", "Fotos"]);
+    await click(getByRole("radio", "Schwarz", wall));
+    expect(fakeDeck.profile.settings.standby).toMatchObject({ template: "infoWall", background: "black" });
+    await click(getByRole("radio", "Wie Theme", wall));
+    expect(fakeDeck.profile.settings.standby).not.toHaveProperty("background");
   });
 
   it("asks App for the editor with Anpassen", async () => {

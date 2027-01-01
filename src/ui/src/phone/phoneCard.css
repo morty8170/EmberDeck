@@ -25,7 +25,7 @@
     & > em > i {min-width:1.2em;padding:.1em .5em;border-radius:99px;font-style:normal;font-weight:600;text-align:center;color:var(--u-ink);background:color-mix(in srgb,var(--u-ink) 13%,transparent)}
     /* Seen already: its symbol steps back. */
     &[data-read] > svg {opacity:.6}
-    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
+    &:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-3px}
   }
   & div.phone-notice {cursor:default}
 
@@ -33,7 +33,7 @@
   & .phone-files {
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-sizing:border-box;width:100%;min-width:0;height:100%;min-height:0;margin:0;padding:0;border:0;overflow:hidden;
     border-radius:var(--phone-round);background:none;color:var(--u-ink);font:inherit;transition:scale .12s var(--press-ease),filter .12s ease-out;
-    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-2px}
+    &:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px}
   }
   & .phone-photos {flex:none;display:grid;grid-template-columns:repeat(var(--pf-cols),var(--pf-width));grid-auto-rows:var(--pf-height);justify-content:center;gap:6px}
   /* Nothing to show: the card has measured its texts and says what has room (phonePlan.ts emptyPlan); the rest is read out. */
@@ -78,9 +78,9 @@
   /* The line alone is a tile of its own. */
   & .phone-files:not(:has(> :is(.phone-photos,.phone-others))) {background:var(--u-tile,var(--u-well));justify-content:center;& > .phone-line {height:auto;padding-block:0;color:var(--u-ink);& > span {white-space:normal;text-wrap:balance}}}
   & .phone-why {display:block;max-width:44em;padding:5px 16px 0;font-size:max(12px,calc(var(--pf-line)*.92));line-height:1.35;color:var(--u-dim);text-wrap:balance}
-  &.reduce-motion :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}
+  &.reduce-motion :is(.phone-notice,.phone-files,.phone-photo > img),&.reduce-motion [data-coming]::after {transition:none}
 }
-@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.phone-notice,.phone-files,.phone-photo > img,[data-coming]::after) {transition:none}}
+@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.phone-notice,.phone-files,.phone-photo > img),:root[data-ultra] .app [data-coming]::after {transition:none}}
 /* "From your phone" is longer than "Vom Handy": on a narrow card it is as large as it fits. */
 :root[data-ultra][lang=en] .app:not([data-role=device]) .grid-stack [data-widget-kind=phone] > .widget {
   @container deck-widget (width < 270px) {& .widget-heading {gap:5px;font-size:max(13px,min(calc(15px * var(--card-text)),calc((100cqw - 48px) / 7.7)))}}

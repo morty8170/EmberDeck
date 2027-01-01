@@ -53,6 +53,20 @@ public sealed class CaptureNeedsTests
         Assert.Equal(300, Seconds(Profile(Card("""{ "captureKeys": ["clip:300"] }"""), mode: "gaming")));
     }
 
+    [Theory]
+    [InlineData("true", 30)] [InlineData("false", 0)] [InlineData("\"true\"", 0)] [InlineData("1", 0)] [InlineData("null", 0)]
+    public void The_key_of_the_gaming_page_counts_once_it_was_used(string flag, int seconds)
+    {
+        var profile = Profile(more: $$""" "settings": { "pages": { "gamingQuick": true, "gamingClip": {{flag}} } } """);
+        Assert.Equal(seconds, Seconds(profile));
+        // Also out of a file somebody else made: with it a yes from before ends (CaptureService.ProfileChanged).
+        Assert.Equal(seconds > 0, CaptureNeeds.Anywhere(profile));
+    }
+
+    [Fact]
+    public void The_key_of_the_gaming_page_never_shortens_anything() =>
+        Assert.Equal(120, Seconds(Profile(Card("""{ "captureKeys": ["clip:120"] }"""), """ "settings": { "pages": { "gamingClip": true } } """)));
+
     [Fact]
     public void A_card_placed_upright_counts_like_any_other() =>
         Assert.Equal(60, Seconds(Profile("""{ "id": "w", "kind": "capture", "portrait": { "x": 0, "y": 0, "w": 6, "h": 3 }, "config": { "captureKeys": ["clip:60"] } }""")));

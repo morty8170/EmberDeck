@@ -29,7 +29,7 @@ export const enStudioBars: Record<string, string> = {
     "You arrange portrait yourself. Turn this on and the cards rearrange to follow landscape.",
   // ---- The chosen card ----
   "Tippe auf eine Karte, um sie zu ändern.": "Tap a card to change it.",
-  "Einstellen@card": "Set up",
+  "Einstellen@card": "Configure",
   "Auf andere Seite": "To another page",
 };
 

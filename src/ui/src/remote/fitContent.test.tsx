@@ -101,7 +101,7 @@ describe("a part that picks for itself, in a body with levels", () => {
   };
 
   it("picks again on every level, so the body comes back to its own size", async () => {
-    need = { full: 140, reset: 120, bars: 95, counts: 60 };
+    need = { full: 140, reset: 120, bars: 95, name: 60 };
     const { body, part } = await card();
     expect([body.dataset.fit, part.dataset.fit]).toEqual(["full", "bars"]);
     // The card was lower for a moment: the body is on a smaller level, and there the part found room for everything.
@@ -118,7 +118,7 @@ describe("a part that picks for itself, in a body with levels", () => {
     const reports: (() => void)[] = [];
     vi.stubGlobal("ResizeObserver", class { constructor(private readonly report: () => void) {} observe() { reports.push(this.report); } unobserve() { /* never */ } disconnect() { /* never */ } });
     restore.push(() => vi.unstubAllGlobals());
-    need = { full: 140, reset: 120, bars: 95, counts: 60 };
+    need = { full: 140, reset: 120, bars: 95, name: 60 };
     high = 0;
     const { body, part } = await card();
     expect([measured, body.dataset.fit, part.dataset.fit]).toEqual([0, undefined, undefined]);
@@ -129,9 +129,9 @@ describe("a part that picks for itself, in a body with levels", () => {
   });
 
   it("the size it finds for itself is no change of the widget, so a card that nothing fits comes to rest", async () => {
-    need = { full: 500, reset: 500, bars: 500, counts: 500 };
+    need = { full: 500, reset: 500, bars: 500, name: 500 };
     const { body, part } = await card();
-    expect([body.dataset.fit, part.dataset.fit]).toEqual(["z70", "counts line short broken"]);
+    expect([body.dataset.fit, part.dataset.fit]).toEqual(["z70", "name broken"]);
     await sleep(300);
     let looks = 0;
     const all = body.querySelectorAll.bind(body);

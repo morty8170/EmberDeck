@@ -9,13 +9,14 @@ import { useId, useState } from "react";
 import { RotateCcw, ScanEye, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../../../ConfirmDialog";
 import { useDeckActions } from "../../../DeckContext";
-import { locale, t } from "../../../i18n";
+import { t } from "../../../i18n";
 import { AppCableHint, appCableTitle } from "../../AppCableHint";
 import { deviceKind, kindBeside } from "../../deviceKind";
 import { NameField } from "../../NameField";
 import { connectionLabel } from "../../UsbSection";
 import { Part } from "./parts";
 import type { GroupProps } from "./shared";
+import { dayAndTime } from "../../../calendarTime";
 
 /** What the group is about, or what the device needs right now. */
 export const manageValue = ({ device, status }: Pick<GroupProps, "device" | "status">): string => appCableTitle(device, status) ?? t("Name, Verbindung, entfernen");
@@ -40,7 +41,7 @@ export function ManageGroup({ device, status, take, edit, paused }: GroupProps &
     <dl className="device-settings-facts">
       {what && <><dt>{t("Erkannt als")}</dt><dd>{what}</dd></>}
       <dt>{t("Verbindung")}</dt><dd>{(!paused && connectionLabel(device)) || t("Nicht verbunden")}</dd>
-      {!reachable && !Number.isNaN(seen.getTime()) && <><dt>{t("Zuletzt gesehen")}</dt><dd>{seen.toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</dd></>}
+      {!reachable && !Number.isNaN(seen.getTime()) && <><dt>{t("Zuletzt gesehen")}</dt><dd>{dayAndTime(seen.getTime(), "medium")}</dd></>}
       {/* The PC's log names a device only by the start of its id (never by its name): this is how to find it there. */}
       <dt>{t("Kennung im Protokoll")}</dt><dd>{device.id.slice(0, 8)}</dd>
     </dl>

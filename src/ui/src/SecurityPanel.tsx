@@ -4,13 +4,15 @@
 import { useEffect, useState } from "react";
 import { AppWindow, CheckCircle2, CircleDashed, ExternalLink, FileDown, Info, RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion, ToggleRight, AlertTriangle, type LucideIcon } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "./DeckContext";
-import { language, locale, t } from "./i18n";
+import { language, t } from "./i18n";
+import "./locales/en-pc-windows";
 import {
   componentText, reenableText, securityParts, showGuide, signatureText, smartAppControlText, smartScreenText, summaryText, visibleParts,
 } from "./security";
 import type { SecurityComponent, SecurityReport } from "./types";
 // Its styles come with this panel (a part that loads when first opened, SettingsDialog.tsx), not with the start.
 import "./styles/security.css";
+import { dayAndTime } from "./calendarTime";
 
 const summaryIcons: Record<string, LucideIcon> = { ok: ShieldCheck, attention: Info, blocked: ShieldAlert, checking: ShieldQuestion };
 
@@ -79,7 +81,7 @@ export function SecurityPanel() {
         <dt>SmartScreen</dt><dd>{smartScreenText(report)}</dd>
         <dt>{t("Code-Signatur")}</dt><dd>{signatureText(report)}</dd>
         <dt>Windows</dt><dd>{[report.windows.version, `Build ${report.windows.build}.${report.windows.revision}`].filter(Boolean).join(" · ")}</dd>
-        <dt>{t("Zuletzt geprüft")}</dt><dd>{new Date(report.checkedAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</dd>
+        <dt>{t("Zuletzt geprüft")}</dt><dd>{dayAndTime(Date.parse(report.checkedAt))}</dd>
       </dl>
     </>}
 

@@ -82,13 +82,13 @@ describe("built widgets on a device", () => {
     await click(getByRole("button", "Tasten"));
     expect(asked()).toEqual([{ method: "custom.run", args: { widget: "w-custom", block: "b1" } }]);
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tasten wird gestartet …");
+    expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("Tasten wird gestartet …");
     // A value with a hold action only: Enter runs it as the hold ("long").
     await key(getByRole("button", /^Licht/), "Enter");
     expect(asked().at(-1)).toEqual({ method: "custom.run", args: { widget: "w-custom", block: "b2", long: true } });
     await answer({ result: true });
     // A switch says nothing when it worked (only starts do).
-    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(1);
+    expect([fakeDeck.actions.worked, fakeDeck.actions.toast].map((said) => said.mock.calls.length)).toEqual([1, 0]);
     // Never the PC's own commands with a target.
     expect(sent.map((m) => m.method)).not.toContain("shortcut.run");
     expect(sent.map((m) => m.method)).not.toContain("power.action");
@@ -174,14 +174,15 @@ describe("music apps on a device", () => {
       return document.querySelectorAll(".media-device-app").length;
     };
     // The buttons are at least 40 px wide on the smallest cards, else 44 px (mediaDirect.css).
+    // (With more apps than fit the last place is "⋯".)
     expect(await shown(145, 102)).toBe(2);
     expect(await shown(162, 156)).toBe(2);
     expect(await shown(197, 102)).toBe(3);
     expect(await shown(145, 180)).toBe(2);
-    expect(await shown(776, 565, false)).toBe(3);
+    expect(await shown(776, 565, false)).toBe(4);
     // On a tall card they stand under each other, with their names; under a play button only once the cover has the width.
     const listed = async (width: number, height: number, direct = true) => (await shown(width, height, direct), document.querySelector(".media-idle")!.hasAttribute("data-list"));
-    expect(await shown(336, 662)).toBe(3);
+    expect(await shown(336, 662)).toBe(4);
     expect([await listed(336, 662), await listed(336, 436), await listed(382, 661, false), await listed(382, 757, false)]).toEqual([true, false, false, true]);
   });
 
@@ -200,6 +201,26 @@ describe("music apps on a device", () => {
     // The PC would start its first app: not offered while that one is off the card.
     expect(await card(["demo-music"], null)).toEqual(["Sample Radio öffnen", "Podcast Box öffnen"]);
     expect(await card(["sample-radio"], null)).toEqual(["Demo Music abspielen", "Demo Music öffnen", "Podcast Box öffnen"]);
+  });
+
+  it("has every music app in the sheet behind „⋯“, with the last title to go on with", async () => {
+    const apps = ["Demo Music", "Sample Radio", "Podcast Box", "Fourth"].map((name) => ({ id: name.toLowerCase().replace(" ", "-"), name, icon: null, running: false }));
+    fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, mediaLast: { title: "Lied" } } as unknown as Snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps" ? apps : undefined);
+    const state = { role: "remote", state: "open", paired: true, scopes: ["media"], tier: "launch", name: "Demo-Pixel" } as unknown as LinkState;
+    await render(<RemoteLinkContext.Provider value={{ transport: null as never, get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined }}>
+      <DeviceLaunchContext.Provider value><MediaWidget widget={{ ...widget("media"), config: { musicAppsHidden: ["fourth"] } }} size={{ width: 145, height: 102 }} direct /></DeviceLaunchContext.Provider></RemoteLinkContext.Provider>);
+    expect([...document.querySelectorAll(".media-device-app")].map((b) => b.getAttribute("aria-label"))).toEqual(["Demo Music öffnen", "Alle Musik-Apps"]);
+    await click(getByRole("button", "Alle Musik-Apps"));
+    // The whole player, as while something plays: going on with the last title, and every app of the card.
+    const sheet = getByRole("dialog", "Mediensteuerung"), names = [...sheet.querySelectorAll(".widget-sheet-body button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names.filter((name) => name === "Weiterhören" || / öffnen$/.test(name ?? ""))).toEqual(["Weiterhören", "Weiterhören", "Demo Music öffnen", "Sample Radio öffnen", "Podcast Box öffnen"]);
+    await click(getByRole("button", "Podcast Box öffnen", sheet));
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("media.launch", { id: "podcast-box" });
+    // The music starts: the card below changes, the sheet stays.
+    await act(async () => { fakeDeck.actions.patchSnapshot({ media: { available: true, source: "Demo.Player", title: "Slow Ember", playing: true, position: 0, positionAt: 0, duration: 200, controls: { play: true } } as never }); });
+    await settle();
+    expect(getByRole("dialog", "Mediensteuerung").querySelector("h2.widget-sheet-title ~ *, .mp-words h2")?.textContent).toBe("Slow Ember");
   });
 
   it("starts the first music app when there is no last title, and says why nothing plays", async () => {
@@ -232,7 +253,7 @@ describe("music apps on a device", () => {
     await click(getByRole("button", "Weiterhören"));
     expect(sent.at(-1)).toMatchObject({ method: "media.resume", args: {} });
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Demo Music wird gestartet …");
+    expect(fakeDeck.actions.worked).toHaveBeenLastCalledWith("Demo Music wird gestartet …");
     await click(getByRole("button", "Demo Music öffnen"));
     expect(sent.at(-1)).toMatchObject({ method: "media.launch", args: { id: "demo-music" } });
     expect(document.querySelector(".media-idle strong")?.textContent).toBe("Keine Wiedergabe");

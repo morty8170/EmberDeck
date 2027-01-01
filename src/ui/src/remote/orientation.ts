@@ -1,4 +1,4 @@
-// The orientation of a phone or tablet layout (its settings: "Beim Drehen"). "Dreht mit" – also a layout that never chose
+// The orientation of a phone or tablet layout (its settings: "Beim Drehen"). "Automatisch" – also a layout that never chose
 // one – follows the screen; the panel's own setting (settings.orientation) never applies to a device.
 // A page cannot turn the screen itself (iOS Safari has no orientation lock), so a fixed orientation the device is not
 // held in is said with a hint (RotateHint.tsx) instead of squeezing the other raster into the screen.

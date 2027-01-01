@@ -44,6 +44,14 @@ public sealed class CoverStore
         return $"https://{Host}/{key}";
     }
 
+    /// <summary>A cover that is still on the screen is the last to go.</summary>
+    public void Touch(string? address)
+    {
+        if (address == null || !address.StartsWith($"https://{Host}/", StringComparison.Ordinal)) return;
+        var key = address[($"https://{Host}/").Length..];
+        lock (_gate) if (_covers.ContainsKey(key)) { _order.Remove(key); _order.AddLast(key); }
+    }
+
     /// <summary>A cover saved as data URI (the "last played" file) as an address of this store.</summary>
     public string? AddDataUri(string? dataUri)
     {

@@ -1,0 +1,28 @@
+/* The focus timer as a card (FocusCard.tsx): the time as large as the card, its length and the one button below; on a low card
+   beside it. The same on the PC, a phone and a tablet. */
+:root[data-ultra] .app .dev-focus {
+  flex: 1 1 auto; height: 100%; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: calc(8px * var(--card-text));
+  /* (Its sentence gives way a little before it ends with "…".) */
+  & .dev-card-name > small { font-size: max(12px, min(calc(15.6px * var(--card-text)), 4.1cqw)); overflow: hidden; text-overflow: ellipsis; }
+  & .dev-focus-time { align-self: center; font-size: calc(min(132px, 40cqh, 25cqw) * min(1.1, var(--card-text))); font-weight: 640; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+  & .dev-focus-keys { display: flex; gap: 12px; min-width: 0; }
+  & .dev-focus-keys > button { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 52px; margin: 0; padding: 0 20px; border: 0; border-radius: 16px; font-size: max(14px, calc(16px * var(--card-text))); font-weight: 600; line-height: 1.15; & > svg { flex: none; } &.secondary-button { background: var(--dev-well); color: var(--u-ink); } }
+  & .dev-focus-keys > .dev-focus-main { flex: 1 1 0; }
+  & .dev-lengths { flex: 0 1 auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 18px; background: var(--dev-well); }
+  & .dev-lengths > button { display: grid; place-items: center; min-width: 0; min-height: 46px; margin: 0; padding: 0 calc(14px * var(--card-text)); border: 0; border-radius: 14px; background: none; color: var(--u-dim); font-size: max(13px, calc(15px * var(--card-text))); font-weight: 550; white-space: nowrap; }
+  & .dev-lengths > [aria-checked=true] { background: var(--dev-on); color: var(--u-ink); font-weight: 640; }
+}
+@container deck-widget (width < 470px) {
+  :root[data-ultra] .app .dev-focus { & .dev-focus-keys { display: grid; } & .dev-lengths > button { padding-inline: 4px; } }
+}
+/* Neither high nor wide (a small phone, also held sideways): the time beside its name, the keys below both. */
+@container deck-widget (height < 330px) and (width < 420px) {
+  :root[data-ultra] .app .dev-focus { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; gap: 8px 14px;
+    & > .dev-card-head { align-self: center; & > .dev-tile { display: none; } }
+    & > .dev-card-head > .dev-card-name > small { font-size: max(12px, calc(14px * var(--card-text))); line-height: 1.28; white-space: normal; text-wrap: balance; }
+    & .dev-focus-time { font-size: min(72px, 27cqh, 18cqw / max(1, var(--card-text))); }
+    & .dev-focus-keys { grid-column: 1 / -1; gap: 8px; } }
+}
+@container deck-widget (height < 236px) and (width >= 420px) {
+  :root[data-ultra] .app .dev-focus { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 4px 20px; & > .dev-card-head { grid-column: 1 / -1; } & .dev-focus-keys { grid-area: 2 / 2; display: grid; align-content: center; gap: 8px; } & .dev-focus-time { font-size: min(76px, 40cqh, 20cqw / var(--card-text)); } }
+}

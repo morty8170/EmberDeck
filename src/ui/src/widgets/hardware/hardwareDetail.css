@@ -8,8 +8,8 @@
 .hw-tabs, .hw-choice, .hw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .hw-tabs > button, .hw-choice > button { min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--muted); background: var(--hw-tint);
   font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
-.hw-tabs > button.active, .hw-choice > button.active { color: inherit; background: var(--hw-on); box-shadow: inset 0 0 0 1px var(--accent); }
-.hw-tabs > button:focus-visible, .hw-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hw-tabs > button.active, .hw-choice > button.active { color: inherit; background: var(--pick); }
+.hw-tabs > button:focus-visible, .hw-choice > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* On a phone's sheet the tabs stay one row that scrolls sideways (the sheet itself scrolls up and down, like the widget
    library's categories); the edge fades where more tabs follow (data-more from the component). The padding keeps the
    focus ring inside the row; only the left one is pulled back (on the right the sheet's body would scroll sideways). */
@@ -21,12 +21,19 @@
 .hw-sheet .hw-tabs[data-more="left"] { mask-image: linear-gradient(90deg, transparent, #000 32px); }
 .hw-sheet .hw-tabs[data-more="left right"] { mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .hw-panel { display: grid; gap: 16px; min-width: 0; }
+/* A phone held across: the value at the left, its facts beside it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .hw-sheet .hw-panel:has(> .hw-big + .hw-facts) { grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: 12px 18px; }
+  .hw-sheet .hw-panel:has(> .hw-big + .hw-facts) > :not(.hw-big, .hw-facts) { grid-column: 1 / -1; }
+  .hw-sheet .hw-big { max-width: 12em; }
+  .hw-sheet .hw-big > p { flex-wrap: wrap; }
+}
 .hw-panel h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: calc(15px * var(--hw-fs)); font-weight: 650; }
 .hw-panel h4 { margin: 4px 0 0; font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
-.hw-small { margin: 0; font-size: calc(12px * var(--hw-fs)); line-height: 1.35; }
+.hw-small { margin: 0; font-size: max(12px, calc(12px * var(--hw-fs))); line-height: 1.35; }
 .hw-note { margin: 0; padding: 8px 10px; border-radius: 10px; color: var(--hw-warn); background: color-mix(in srgb, var(--hw-warn) 12%, transparent);
   font-size: calc(13px * var(--hw-fs)); overflow-wrap: anywhere; }
-.hw-note small { display: block; margin-top: 3px; color: var(--muted); font-size: calc(12px * var(--hw-fs)); }
+.hw-note small { display: block; margin-top: 3px; color: var(--muted); font-size: max(12px, calc(12px * var(--hw-fs))); }
 
 /* The value large and its name; the facts and the speed test's results as tiles (label above the value). */
 .hw-big { display: grid; gap: 2px; }
@@ -39,7 +46,7 @@
 .hw-big.rates svg, .hw-speed h3 svg { color: var(--accent); }
 .hw-facts, .hw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(132px * var(--hw-fs)), 1fr)); gap: 8px; margin: 0; }
 .hw-facts > div, .hw-tiles > div { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 12px; background: var(--hw-tint); }
-.hw-facts dt, .hw-tiles dt { color: var(--muted); font-size: calc(12px * var(--hw-fs)); overflow-wrap: anywhere; hyphens: auto; }
+.hw-facts dt, .hw-tiles dt { color: var(--muted); font-size: max(12px, calc(12px * var(--hw-fs))); overflow-wrap: anywhere; hyphens: auto; }
 .hw-facts dd, .hw-tiles dd { margin: 0; overflow-wrap: anywhere; }
 .hw-facts dd { font-size: calc(16px * var(--hw-fs)); font-weight: 600; }
 .hw-tiles strong { font-size: calc(22px * var(--hw-fs)); font-weight: 650; }
@@ -67,13 +74,14 @@
 .hw-chart-rule { stroke: var(--line); stroke-dasharray: 3 4; }
 .hw-chart-area { fill: currentColor; opacity: .14; }
 .hw-chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.hw-chart-top, .hw-chart-bottom { position: absolute; right: 2px; padding: 0 4px; border-radius: 4px; color: var(--muted); font-size: calc(11px * var(--hw-fs));
+.hw-chart-top, .hw-chart-bottom { position: absolute; right: 2px; padding: 0 4px; border-radius: 4px; color: var(--muted); font-size: max(12px, calc(11px * var(--hw-fs)));
   background: color-mix(in srgb, var(--surface) 78%, transparent); }
 .hw-chart-top { top: 0; }
 .hw-chart-bottom { bottom: 0; }
-.hw-chart-axis { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
-.hw-chart-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; font-size: calc(12px * var(--hw-fs)); }
-.hw-chart-stats > div { display: grid; gap: 1px; min-width: 0; }
+.hw-chart-axis { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-size: max(12px, calc(11px * var(--hw-fs))); }
+/* Each value as wide as it is, all three in one row wherever they have room (columns with a width in em wrapped in a larger font). */
+.hw-chart-stats { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 0; font-size: max(12px, calc(12px * var(--hw-fs))); }
+.hw-chart-stats > div { display: grid; flex: 1 0 auto; gap: 1px; min-width: 0; max-width: 100%; }
 .hw-chart-stats dt, .hw-program-name small, .hw-speed-list li > span:first-child { color: var(--muted); }
 .hw-chart-stats dd { margin: 0; font-size: calc(14px * var(--hw-fs)); font-weight: 600; overflow-wrap: anywhere; }
 .hw-speed-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
@@ -92,12 +100,12 @@
 .hw-temp-table thead th:first-child { width: 46%; }
 .hw-temp-table :is(th, td) { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; }
 .hw-temp-table :is(th[scope="row"], thead th:first-child) { text-align: left; overflow-wrap: anywhere; }
-.hw-temp-table thead th { color: var(--muted); font-size: calc(12px * var(--hw-fs)); }
+.hw-temp-table thead th { color: var(--muted); font-size: max(12px, calc(12px * var(--hw-fs))); }
 /* The sensor whose row on the card opened the view: marked by a tint and in words. */
 .hw-temp-table tr[data-tapped] :is(th, td) { background: var(--hw-on); font-weight: 650; }
 .hw-temp-table tr[data-tapped] > :first-child { padding-left: 8px; border-radius: 8px 0 0 8px; }
 .hw-temp-table tr[data-tapped] > :last-child { padding-right: 8px; border-radius: 0 8px 8px 0; }
-.hw-temp-tapped { display: block; font-size: calc(11px * var(--hw-fs)); font-weight: 500; }
+.hw-temp-tapped { display: block; font-size: max(12px, calc(11px * var(--hw-fs))); font-weight: 500; }
 
 /* The speed test. */
 .hw-speed { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--hw-tint); }

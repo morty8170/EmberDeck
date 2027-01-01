@@ -13,6 +13,8 @@ export type MediaForm = "stack" | "row" | "below" | "foot" | "bar" | "large" | "
 export interface MediaLayout {
   form: MediaForm;
   time: boolean;
+  /** 5 seconds back and forward beside play. */
+  skip: boolean;
   /** Shuffle, repeat and the album. */
   modes: boolean;
   /** With buttons, while Spotify plays: its heart and library beside the rest (else in the sheet). */
@@ -27,9 +29,34 @@ export interface MediaLayout {
   hint: boolean;
 }
 
+/** px a row of so many buttons needs at a finger's size (the play button is a little larger), with the card's margins. */
+const rowOf = (count: number, play: boolean) => 48 * count - 4 + (play ? 8 : 0) + 32;
+
 /** The player's layout in a card of this size (its inner box in px). `timeline`: the title has a length (a radio station
- * has none). A card that is larger both ways shows at least the same parts (mediaLayout.test.ts). */
-export function mediaLayout({ width, height }: CardSize, buttons: boolean, { timeline = true, spotify = false } = {}): MediaLayout {
+ * has none). `skip`: the person wants the buttons for 5 seconds. A card that is larger both ways shows at least the same parts
+ * (mediaLayout.test.ts). */
+export function mediaLayout(size: CardSize, buttons: boolean, wanted: { timeline?: boolean; spotify?: boolean; skip?: boolean } = {}): MediaLayout {
+  const plain = plainLayout(size, buttons, wanted);
+  return wanted.skip ? withSkip(size, buttons, plain) : plain;
+}
+
+/** The same with the two buttons more, where a row has them beside previous, next and "⋯" (without room they are in the sheet
+ * only). Shuffle, repeat and Spotify's buttons stay in that row if it has room for all; in one column they stand in a second
+ * one from the height on where every width up to that has the column. A cover the row leaves too little beside it stands above the
+ * whole width of the buttons instead. */
+function withSkip({ width, height }: CardSize, buttons: boolean, plain: MediaLayout): MediaLayout {
+  const main = (buttons ? 3 : 2) + 2, fits = (count: number) => rowOf(count, buttons) <= width;
+  if (!fits(main + 1) || plain.form === "stack") return plain;
+  const room = (count: number) => fits(count) || (plain.form === "tall" && height >= Math.max(430, rowOf(count, buttons) / .87 + 5));
+  const modes = plain.modes && room(main + 3), extras = plain.extras && modes && room(main + 5), count = main + 1 + 2 * Number(modes) + 2 * Number(extras);
+  const split = plain.split && (modes || extras) || !fits(count);
+  const beside = width - 60 - 50 * count, under = height - 32 - (plain.time ? 50 : 0) - 60;
+  const tight = plain.form === "bar" ? width < 246 + 50 * count : ["row", "below", "large"].includes(plain.form) && beside < Math.min(under, .4 * width);
+  // In a flat card with the buttons below it the cover has no room for a timeline between them.
+  return { ...plain, skip: true, modes, extras, next: plain.next && extras, split, form: tight ? "foot" : plain.form, time: plain.time && !(tight && height < 168) };
+}
+
+function plainLayout({ width, height }: CardSize, buttons: boolean, { timeline = true, spotify = false }: { timeline?: boolean; spotify?: boolean }): MediaLayout {
   const ratio = width / height, wide = width >= 560;
   const extras = spotify && buttons && (width >= 710 ? height >= 236 : width >= 460 ? height >= 300 : width >= 376 && height >= 560);
   // One column, once its cover is about as large as beside the names, which then have the whole width.
@@ -48,7 +75,7 @@ export function mediaLayout({ width, height }: CardSize, buttons: boolean, { tim
   const modes = wide ? height >= 236 : height >= (width < 276 ? 430 : 300);
   // Very tall: the buttons grow into a second row instead of leaving a hole.
   const split = (tall && modes && (height >= 2.2 * width || (!buttons && width < 276))) || (extras && width < 460);
-  return { form, time, modes, extras, next: extras && height >= (width < 500 ? 760 : 640), split,
+  return { form, time, skip: false, modes, extras, next: extras && height >= (width < 500 ? 760 : 640), split,
     tuck: form === "stack", hint: tall || (width >= 276 && height >= 140) };
 }
 
