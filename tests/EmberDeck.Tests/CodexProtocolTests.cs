@@ -38,7 +38,8 @@ public sealed class CodexProtocolTests : IDisposable
         var thread = Guid.NewGuid().ToString();
         File.WriteAllText(Path.Combine(_directory, "codex-managed.json"), $$$"""[{"id":"{{{thread}}}","title":"Task","cwd":"C:\\project","status":"completed"}]""");
         var broker = new RequestBroker(_directory); var notifications = new NotificationCenter(_directory);
-        var adapter = new CodexAdapter(broker, notifications, _directory);
+        // Installed, wherever the tests run: without a program a lost connection is rightly called "Nicht installiert".
+        var adapter = new CodexAdapter(broker, notifications, _directory, null, () => @"C:\Example\codex.exe");
         var server = new FakeServer();
         adapter.AttachForTest(server.AdapterReads, server.AdapterWrites);
         return (adapter, broker, notifications, server, thread);

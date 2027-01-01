@@ -23,7 +23,8 @@ import { useAgreedSteps } from "./useAgreedSteps";
 
 function Probe() { useAgreedSteps(); return null; }
 const target = "https://example.com/";
-const agreed = async (yes: Events["agreed"]) => { await act(async () => { for (const handler of host.handlers) handler(yes); }); await vi.waitFor(() => expect(fakeDeck.actions.update).toHaveBeenCalled()); };
+// The first yes loads the part that lifts the marks: on a busy PC that takes longer than the second waitFor gives by itself.
+const agreed = async (yes: Events["agreed"]) => { await act(async () => { for (const handler of host.handlers) handler(yes); }); await vi.waitFor(() => expect(fakeDeck.actions.update).toHaveBeenCalled(), { timeout: 20_000 }); };
 /** What the last update makes of this profile. */
 const changed = (profile: Profile) => { (fakeDeck.actions.update.mock.calls.at(-1)![0] as (p: Profile) => void)(profile); return profile; };
 
